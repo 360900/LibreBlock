@@ -312,4 +312,14 @@ class TextLayoutTest {
         assertTrue(TextLayout.pieces(text).isEmpty())
         assertEquals(0, TextLayout.width(text, fonts))
     }
+
+    @Test
+    fun `marks and variation selectors count like any code point`() {
+        val fonts = FontManager(font('a'.code to 6.0f, 0x0301 to 3.0f))
+        assertEquals(9, TextLayout.width("a\u0301", fonts))
+        assertEquals(12, TextLayout.width("a\uFE0F", fonts))
+        assertEquals(12, TextLayout.width("a\u200D", fonts))
+        assertEquals(12, TextLayout.width("a\uDB40\uDD00", fonts))
+        assertEquals(listOf("a", "\u0301", "a"), TextLayout.split(TextComponent("a\u0301a"), 8.0f, fonts).map { it.text.message })
+    }
 }

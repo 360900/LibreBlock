@@ -25,6 +25,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -83,6 +84,19 @@ class SignEditorServerTextTest {
             session.events.addParent(context.events)
             test(session)
         }
+    }
+
+    fun `an editor opened while joining goes above the connecting screen`() = play { session ->
+        session.data("old")
+        val connecting = ConnectScreen(this, session)
+        gui.open(connecting)
+        SignEditorS2CP(session.buffer { writeBlockPosition(position); writeVarInt(1) }).handle(session)
+        settle()
+        assertEquals(gui.screens.size, 2)
+        val editor = gui.screens.first() as SignEditScreen
+        assertSame(gui.screens.last(), connecting)
+        editor.close()
+        assertEquals(gui.screens, listOf<Any>(connecting))
     }
 
     fun `an unanswered edit stays and the next editor starts from it`() = play { session ->

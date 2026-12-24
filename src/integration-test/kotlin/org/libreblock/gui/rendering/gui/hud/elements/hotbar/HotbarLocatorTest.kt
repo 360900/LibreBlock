@@ -20,14 +20,16 @@ import de.bixilon.kmath.vec.vec3.i.Vec3i
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.EntityRotation
-import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -345,5 +347,48 @@ class HotbarLocatorTest {
 
         session.camera::entity.forceSet(DataObserver<Entity?>(spawn(session, "zombie", UUID(1, 6), Vec3d(3.0, 64.0, 3.0), Vec3d(3.0, 64.0, 3.0))))
         assertTrue(render(hotbar).none { it.y == hearts && it.width == 9.0f && it.height == 9.0f })
+    }
+
+    private fun remotePlayer(session: PlaySession): RemotePlayerEntity {
+        val player = RemotePlayerEntity(session, session.registries.entityType[minecraft("player")]!!, EntityData(session), Vec3d(3.0, 64.0, 3.0), EntityRotation.EMPTY, PlayerAdditional("camera"))
+        player.init()
+        session.world.entities.add(null, UUID(1, 7), player)
+        player.heal(6.0f)
+        return player
+    }
+
+    fun `a camera on another player shows its hotbar, hearts and food with the local experience`() {
+        val session = createSession()
+        session.player.localGamemode = Gamemodes.SURVIVAL
+        session.player.healthCondition = HealthCondition(hp = 20.0f, hunger = 6)
+        session.player.items.hotbar = 4
+        session.player.experienceCondition = ExperienceCondition(level = 5, total = 100, bar = 0.5f)
+        session.player.experienceDisplayStart = session.player.age
+        val (renderer, hotbar) = renderer(session)
+        renderer.context.font = encodedFont()
+        val other = remotePlayer(session)
+        other.equipment[EquipmentSlots.OFF_HAND] = writtenBook(session, "Other")
+        session.camera::entity.forceSet(DataObserver<Entity?>(other))
+        hotbar.tick()
+        val recorder = Recorder()
+        hotbar.forceRender(Vec2f.EMPTY, SizingRecorder(recorder), null)
+        val quads = recorder.quads
+        assertTrue(quads.any { it.x == HudSpec.selectionX(960, 0).toFloat() && it.width == 24.0f && it.height == 23.0f })
+        assertTrue(quads.any { it.width == 29.0f && it.height == 24.0f }, "off hand plate")
+        // ten containers and the hearts of 7 health, ten empty and ten full food icons
+        val y = 512.0f - 39.0f
+        assertEquals(quads.count { it.y == y && it.x < 480.0f && it.width == 9.0f && it.height == 9.0f }, 14)
+        assertEquals(quads.count { it.x >= 480.0f && it.width == 9.0f && it.height == 9.0f }, 20)
+        assertTrue(recorder.chars.contains("gui.experience.level"))
+    }
+
+    fun `a creative player sees only the hotbar of the camera player`() {
+        val session = createSession()
+        session.player.localGamemode = Gamemodes.CREATIVE
+        val (_, hotbar) = renderer(session)
+        session.camera::entity.forceSet(DataObserver<Entity?>(remotePlayer(session)))
+        val quads = render(hotbar)
+        assertEquals(quads.count { it.y == HudSpec.hotbarY(512).toFloat() && it.width == 182.0f && it.height == 22.0f }, 1)
+        assertTrue(quads.none { it.width == 9.0f && it.height == 9.0f })
     }
 }

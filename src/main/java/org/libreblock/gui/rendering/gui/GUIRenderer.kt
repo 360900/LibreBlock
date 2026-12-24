@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerListSprites
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.MenuItems
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogSprites
@@ -354,8 +355,11 @@ class GUIRenderer(
         menuToasts?.layout?.dismiss(kind)
     }
 
+    /** The world is already drawn behind the connecting screen, which stays until the session plays. */
+    val joining get() = context.session != null && gui.screens.any { it is ConnectScreen }
+
     /** The loading-level screen is open: the HUD block, camera overlays included, is not drawn (ui/hud statement 2). */
-    val levelLoading get() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen
+    val levelLoading get() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen || joining
 
     /** Whether the HUD block is left out: the level is loading, or there is none while the session is configured again. */
     val levelHidden get() = levelLoading || !context.inWorld

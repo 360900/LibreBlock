@@ -13,10 +13,13 @@
 
 package org.libreblock.singleplayer
 
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.LibreBlockSIT
 import org.libreblock.client.Client
+import org.libreblock.client.ClientStates
+import org.libreblock.client.DialogFlowHarness
 import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.profile.ProfileOptions
@@ -27,10 +30,15 @@ import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.OptimizeScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
+import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.RpcSignals
@@ -389,6 +397,68 @@ class StartCancelTest {
             await { manager.state == SingleplayerState.STOPPED }
             assertTrue(pressed.elapsedNow() >= 10.seconds, "${pressed.elapsedNow()}")
             assertFalse(runtime.server!!.isAlive)
+            assertReleased(store, world)
+        } finally {
+            manager.stop()
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 90_000)
+    fun `Cancel stops an own world whose login is still being prepared`() = cancelLogin(drawn = false)
+
+    @Test(timeOut = 90_000)
+    fun `Cancel stops an own world already drawn behind the connecting screen`() = cancelLogin(drawn = true)
+
+    /** The world's server runs and accepted the login; the player cancels before the world is shown. */
+    private fun cancelLogin(drawn: Boolean) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Cancel"))
+        val runtime = runtime()
+        val manager = manager(store, runtime)
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            manager.start(world, "Player")
+            val session = DialogFlowHarness.createPlaySession()
+            manager.attach(session)
+            SingleplayerSessions.attach(session, manager)
+            client.connect(session, starter = {})
+            fun connecting() = gui.gui.screens.firstNotNullOfOrNull { it as? ConnectScreen }
+            await { connecting() != null }
+            val cancelled = CompletableFuture<Unit>()
+            if (!drawn) client.rendering.runOnRenderThread {
+                context.renderer.register(object : Renderer {
+                    override val context = client.context
+                    override val framebuffer = null
+
+                    override fun init(latch: AbstractLatch) {
+                        if (!cancelled.isDone) runCatching { connecting()!!.cancel() }.fold(cancelled::complete, cancelled::completeExceptionally)
+                    }
+                })
+            }
+            session.state = PlaySessionStates.SPAWNING
+            if (drawn) {
+                await { context.session === session }
+                DialogFlowHarness.awaitFrames(context)
+                assertEquals(manager.state, SingleplayerState.RUNNING)
+                assertFalse(context.paused, "a paused world never finishes loading")
+                context.queue += { runCatching { connecting()!!.cancel() }.fold(cancelled::complete, cancelled::completeExceptionally) }
+            }
+            cancelled.get(30, TimeUnit.SECONDS)
+            DialogFlowHarness.awaitState(client, ClientStates.TITLE)
+            await { manager.state == SingleplayerState.STOPPED && context.session == null && context.preparing == null }
+            await { gui.gui.screens.singleOrNull() is TitleScreen }
+            assertNull(client.session)
+            assertNull(context.connecting)
+            assertNull(context.joinTimings)
+            assertTrue(session.state.disconnected, session.state.toString())
+            assertFalse(runtime.server!!.isAlive)
+            assertEquals(runtime.server!!.exitCode, 0)
             assertReleased(store, world)
         } finally {
             manager.stop()

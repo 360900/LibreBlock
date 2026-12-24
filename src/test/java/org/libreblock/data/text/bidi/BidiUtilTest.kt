@@ -182,4 +182,14 @@ class BidiUtilTest {
         assertEquals(true, BidiUtil.needsBidi("a\u064B"))
         assertEquals(false, BidiUtil.needsBidi("Hello, world! 1.5% \u00E9"))
     }
+
+    @Test
+    fun `a right to left mark comes to the left of its letter`() = assertEquals("\u05B8\u05D0", visual("\u05D0\u05B8", false))
+
+    @Test
+    fun `marks are not composed or reordered left to right`() {
+        assertEquals("e\u0301", visual("e\u0301", false))
+        assertEquals("\u0E01\u0E34", visual("\u0E01\u0E34", false))
+        assertEquals("\u0915\u093F", visual("\u0915\u093F", false))
+    }
 }

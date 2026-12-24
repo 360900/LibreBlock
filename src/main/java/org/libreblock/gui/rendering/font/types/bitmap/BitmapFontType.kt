@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.GlyphSheet
 import org.libreblock.gui.rendering.font.types.GlyphAtlas.Companion.updateArray
 import org.libreblock.gui.rendering.font.types.PostInitFontType
+import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.int
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.location
@@ -115,6 +116,9 @@ class BitmapFontType(
                     if (codePoint == 0) continue
                     if (!GlyphAtlas.fits(cellWidth, cellHeight)) {
                         chars[codePoint] = missing; continue
+                    }
+                    if (cellWidth == 0 || cellHeight == 0) {
+                        chars[codePoint] = EmptyCodeRenderer(advance(0, 1.0f).toFloat()); continue
                     }
                     val x = column * cellWidth
                     val y = row * cellHeight

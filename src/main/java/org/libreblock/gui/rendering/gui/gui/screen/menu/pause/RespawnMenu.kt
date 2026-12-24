@@ -153,6 +153,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
         fun register(guiRenderer: GUIRenderer) {
             val session = guiRenderer.context.requireSession()
             session.events.listen<PlayerDeathEvent> {
+                if (guiRenderer.joining) return@listen // shown once the connecting screen closed
                 session.player.unshownDeath = null
                 guiRenderer.context.queue += { if (guiRenderer.context.session === session) open(guiRenderer, it.message) }
             }

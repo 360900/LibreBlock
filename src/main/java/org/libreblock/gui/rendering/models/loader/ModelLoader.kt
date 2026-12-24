@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.DefaultBlockEntityModels
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
+import org.libreblock.gui.rendering.entities.model.code.SyncedEntityModels
 import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
@@ -39,6 +40,7 @@ class ModelLoader(
     val block = BlockLoader(this)
     val item = ItemLoader(this)
     val skeletal = SkeletalLoader(this)
+    val synced = SyncedEntityModels(this)
     private var cleanupPending = false
 
     /** The equipment layer uses of this session's entity models, which a resource reload gives the models of new assets. */
@@ -134,6 +136,7 @@ class ModelLoader(
         // still hold this session's textures, even after their array layers are released.
         if (cleanupPending) cleanup()
         skeletal.unload()
+        synced.unload()
         equipment.clear()
         block.unload()
         item.unload()

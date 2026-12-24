@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
@@ -166,5 +167,58 @@ class GlyphMetricsTest {
     fun `strict unihex lines`() {
         assertThrows(IOException::class.java) { UnihexFontType.read("004a:0000000018242442427E424242420000".toByteArray(), Int2ObjectOpenHashMap()) }
         assertThrows(IOException::class.java) { UnihexFontType.read("0041:0000000018242442427E424242420000\r\n".toByteArray(), Int2ObjectOpenHashMap()) }
+    }
+
+    /** The top left glyph of a sheet of [size] pixels whose first cell has its last visible column at [width] */
+    private fun sheet(size: Vec2i, width: Int, columns: Int = 16, rows: Int = 16, height: Int = 8, ascent: Int = 7, alpha: Int = 1): CodePointRenderer {
+        val buffer = RGBA8Buffer(size)
+        if (width > 0) buffer.setRGBA(width - 1, 0, 0xFF, 0xFF, 0xFF, alpha)
+        val chars = List(rows) { row -> IntArray(columns) { 0x100 + row * columns + it } }
+        return BitmapFontType.load(buffer, GlyphAtlas(null), BitmapFontType.Definition("font/test.png".toResourceLocation(), height, ascent, chars), missing)[0x100]!!
+    }
+
+    @Test
+    fun `replaced sheets keep the grid, height and ascent`() {
+        for ((size, width, expected) in listOf(
+            Triple(Vec2i(128, 128), 5, listOf(6.0f, 8.0f, 8.0f)),
+            Triple(Vec2i(256, 256), 9, listOf(6.0f, 8.0f, 8.0f)),
+            Triple(Vec2i(512, 512), 18, listOf(6.0f, 8.0f, 8.0f)),
+            Triple(Vec2i(64, 64), 3, listOf(7.0f, 8.0f, 8.0f)),
+            Triple(Vec2i(100, 100), 5, listOf(8.0f, 8.0f, 8.0f)),
+            Triple(Vec2i(128, 256), 5, listOf(4.0f, 4.0f, 8.0f)),
+            Triple(Vec2i(256, 128), 10, listOf(11.0f, 16.0f, 8.0f)),
+            Triple(Vec2i(130, 130), 5, listOf(6.0f, 8.0f, 8.0f)),
+        )) {
+            val glyph = sheet(size, width) as TextureGlyph
+            assertEquals(expected, listOf(glyph.advance, glyph.right - glyph.left, glyph.bottom - glyph.top), "$size")
+            assertEquals(0.0f, glyph.top, 1.0E-5f, "$size")
+        }
+        val accented = sheet(Vec2i(288, 1800), 10, rows = 75, height = 12, ascent = 10) as TextureGlyph
+        assertEquals(6.0f, accented.advance)
+        assertArrayEquals(floatArrayOf(0.0f, 9.0f, -3.0f, 9.0f), accented.quad())
+    }
+
+    @Test
+    fun `cells above 256 pixels are missing and empty cells are invisible`() {
+        assertSame(missing, sheet(Vec2i(4112, 16), 5))
+        assertSame(missing, sheet(Vec2i(16, 4112), 1))
+        assertEquals(EmptyCodeRenderer(1.0f), sheet(Vec2i(10, 128), 0))
+        assertEquals(EmptyCodeRenderer(1.0f), sheet(Vec2i(128, 10), 0))
+    }
+
+    @Test
+    fun `an opaque sheet has full width glyphs`() {
+        assertEquals(9.0f, sheet(Vec2i(128, 128), 8, alpha = 0xFF).advance)
+    }
+
+    @Test
+    fun `a unihex mark is a glyph of its own set columns`() {
+        val letter = unihex("0041:" + "7E".repeat(16))
+        val mark = unihex("0301:" + "3C".repeat(4) + "00".repeat(12))
+        assertEquals(4.0f, letter.advance)
+        assertEquals(3.0f, letter.right)
+        assertEquals(3.0f, mark.advance)
+        assertEquals(2.0f, mark.right)
+        assertEquals(1.0f, unihex("0301:" + "10".repeat(16)).advance)
     }
 }

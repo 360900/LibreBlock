@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.font.text
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -42,10 +43,13 @@ import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
+import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.TestGlyphAtlas
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontProvider
+import org.libreblock.gui.rendering.font.types.unicode.unihex.UnihexFontType
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
@@ -295,5 +299,20 @@ class TextDrawingTest {
     fun `extension on the glyph at raw offset 0 before the first reload`() {
         val quads = draw(LegacyComponentReader.parse(TextComponent("").underline(), "a§xb")).filter { !it.glyph }
         assertEquals(listOf(9.0f to 15.0f, 15.0f to 18.0f), quads.map { it.start.x to it.end.x })
+    }
+
+    @Test
+    fun `marks are drawn beside their letter`() {
+        val glyphs = Int2ObjectOpenHashMap<UnihexFontType.HexGlyph>()
+        UnihexFontType.read(("0065:" + "7E".repeat(16) + "\n0301:" + "3C".repeat(4) + "00".repeat(12) + "\n00E9:" + "FF".repeat(16)).toByteArray(), glyphs)
+        val fonts = FontManager(Font(listOf(FontProvider(UnihexFontType.load(glyphs, emptyList(), DynamicGlyphAtlas(TestGlyphAtlas.array()), missing))), missing))
+        val text = TextComponent("e\u0301")
+        val info = TextRenderInfo(Vec2f.MAX)
+        ChatComponentRenderer.render(TextOffset(Vec2f(0.0f, 0.0f)), fonts, TextRenderProperties(shadow = false), info, null, null, text)
+        info.rewind()
+        val recorder = Recorder()
+        ChatComponentRenderer.render(TextOffset(Vec2f(0.0f, 0.0f)), fonts, TextRenderProperties(shadow = false), info, recorder, null, text)
+        assertEquals(listOf(0.0f to 3.0f, 4.0f to 6.0f), recorder.quads.map { it.start.x to it.end.x })
+        assertEquals(7, TextLayout.width(text, fonts))
     }
 }

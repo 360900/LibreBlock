@@ -173,7 +173,7 @@ class RenderContext(
         }
         val screen = (top as? LayoutedGUIElement<*>)?.layout ?: top
         val pausing = overlay || (screen != null && ScreenInterruption.pauses(screen))
-        setPaused(SingleplayerSessions.pausable(session) && pausing)
+        setPaused(SingleplayerSessions.pausable(session) && pausing && gui?.joining != true) // a paused world would never finish loading
     }
 
     private fun setPaused(next: Boolean) {

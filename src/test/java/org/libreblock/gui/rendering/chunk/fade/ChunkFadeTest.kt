@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.fade
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ChunkFadeTest {
@@ -27,6 +28,16 @@ class ChunkFadeTest {
         assertTrue(ChunkFade.visibility(150, 0.75f) < ChunkFade.ENTITY_VISIBILITY)
         assertEquals(1.0f, ChunkFade.visibility(750, 0.75f))
         assertEquals(1.0f, ChunkFade.visibility(0, 0.0f))
+    }
+
+    @Test
+    fun `wait of the loading screen after the first mesh`() {
+        fun visible(elapsed: Long, seconds: Float) = ChunkFade.visibility(elapsed, seconds) >= ChunkFade.ENTITY_VISIBILITY
+        assertFalse(visible(224, 0.75f))
+        assertTrue(visible(225, 0.75f))
+        assertFalse(visible(599, 2.0f))
+        assertTrue(visible(600, 2.0f))
+        assertTrue(visible(0, 0.0f))
     }
 
     @Test

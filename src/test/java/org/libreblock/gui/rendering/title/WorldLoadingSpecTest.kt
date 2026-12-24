@@ -22,6 +22,8 @@ import org.libreblock.protocol.network.session.play.load.ClientLoadTracker
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class WorldLoadingSpecTest {
@@ -99,6 +101,19 @@ class WorldLoadingSpecTest {
         assertFalse(tracker.ready(30_000))
         tracker.tick(30_001, false)
         assertTrue(tracker.ready(30_001))
+    }
+
+    @Test
+    fun `a frame that found the section is remembered until the next tick`() {
+        val tracker = ClientLoadTracker(0)
+        assertNull(tracker.frame())
+        tracker.chunksLoadStart()
+        assertSame(tracker, tracker.frame())
+        tracker.compiled()
+        assertNull(tracker.frame())
+        assertEquals(ClientLoadTracker.States.WAITING_FOR_PLAYER_CHUNK, tracker.state)
+        tracker.tick(50, false)
+        assertTrue(tracker.ready(50))
     }
 
     @Test

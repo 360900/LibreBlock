@@ -17,6 +17,8 @@ import org.libreblock.data.world.audio.EndFlashSound
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.protocol.ProtocolStates
 
 /** Boss world darkening amount and its previous tick value (rule 66). */
 class BossDarkening {
@@ -65,6 +67,7 @@ class WorldEnvironment(private val world: World) {
     val partial: Float get() = world.session.ticker.timer.world()
 
     private fun supplied(): Set<EnvironmentAttribute<*>> {
+        if ((world.session.connection as? NetworkConnection)?.state == ProtocolStates.CONFIGURATION) return supplied // frames go on while the registry is replaced
         val registry = world.session.registries.biome
         if (registry.size != suppliedSize) {
             suppliedSize = registry.size

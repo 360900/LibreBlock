@@ -65,9 +65,12 @@ object EntityModels {
         val name = name(model, texture)
 
         fun register(loader: ModelLoader): ResourceLocation {
-            register(loader, name, mesh.retexture(resource))
+            register(loader, name, build())
             return name
         }
+
+        /** The mesh with its texture. */
+        fun build() = mesh.retexture(resource)
 
         companion object {
             /** A model textured by a synced asset id (below textures/, without extension). */

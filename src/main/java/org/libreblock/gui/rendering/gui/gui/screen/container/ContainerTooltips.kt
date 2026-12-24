@@ -70,6 +70,7 @@ object ContainerTooltips {
     )
 
     private const val COLOR_GRAY = 0xFFAAAAAA.toInt()
+    private const val DESCRIPTION_LINE = 9
     private const val COLOR_DARK_GRAY = 0xFF555555.toInt()
     private const val COLOR_RED = 0xFFFF5555.toInt()
     private const val COLOR_BLUE = 0xFF5555FF.toInt()
@@ -233,7 +234,7 @@ object ContainerTooltips {
 
     /** The height of the bundle preview image: 13 plus the grid (or empty description) plus 8. */
     fun bundlePreviewHeight(preview: BundlePreview, emptyDescription: List<ChatComponent>): Int =
-        (if (preview.empty) emptyDescription.size * 10 else preview.rows * 24) + 13 + 8
+        (if (preview.empty) emptyDescription.size * DESCRIPTION_LINE else preview.rows * 24) + 13 + 8
 
     /** Title lines and body lines (tooltip rule 9.1): wrapped at 170 pixels with split-lines on, otherwise unwrapped with a one-line title. */
     fun splitTitle(rawLines: List<ChatComponent>, split: Boolean, measure: (ChatComponent) -> Int): Pair<List<ChatComponent>, List<ChatComponent>> {
@@ -400,7 +401,7 @@ object ContainerTooltips {
         if (preview.empty) {
             for (line in emptyDesc) {
                 hud.text(line, x, cy, COLOR_GRAY)
-                cy += 10
+                cy += DESCRIPTION_LINE
             }
         } else {
             val more = preview.contents.size > preview.shown
@@ -423,7 +424,7 @@ object ContainerTooltips {
         val barKey = preview.barKey
         if (barKey != null) {
             val label = session.language.tr(barKey)
-            hud.text(label, x + (96 - hud.width(label)) / 2, cy + 3)
+            hud.text(label, x + 48 - hud.width(label) / 2, cy + 3)
         }
     }
 

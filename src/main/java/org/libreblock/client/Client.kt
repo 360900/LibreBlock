@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
@@ -443,7 +444,11 @@ class Client(
     private fun onState(conn: Connection, value: PlaySessionStates) {
         val session = conn.session ?: return
         when {
-            value == PlaySessionStates.SPAWNING -> if (context.session !== session) conn.timings?.mark("login")
+            // the terrain loads behind the connecting screen, so the world is drawn from the login on
+            value == PlaySessionStates.SPAWNING -> if (context.session !== session) {
+                conn.timings?.mark("login")
+                tasks.execute { attach(conn) }
+            }
             // never block the observer lock on the render thread
             value == PlaySessionStates.PLAYING -> {
                 conn.configured = true
@@ -514,6 +519,11 @@ class Client(
     /** Runs on the render thread in the last attach step; a release that won meanwhile makes it undo the attach. */
     private fun attached(conn: Connection): Boolean {
         val session = conn.session ?: return false
+        // The world loads behind the connecting screen, which keeps its Cancel button and status until the session plays; that state attaches again.
+        if (conn.timings != null && !conn.entered && session.state != PlaySessionStates.PLAYING) {
+            gui()?.let { TerrainScreen.cover(it, session) }
+            return synchronized(lock) { state != ClientStates.QUITTING && conn.session === session }
+        }
         // ui/screens 7, 28 and ui/multiplayer-realms 7.5: keep a reconfiguration above the connecting screen.
         val gui = gui()?.gui
         if (conn.timings == null) {
@@ -527,6 +537,7 @@ class Client(
                         val index = stack.indexOfFirst { (it as? LayoutedGUIElement<*>)?.layout === connecting }
                         if (index >= 0) while (stack.size > index) stack.removeAt(stack.lastIndex)
                     }
+                    if (gui.elementOrder.isEmpty()) gui.openNoScreen()
                 } else {
                     connecting.close()
                 }
@@ -554,6 +565,7 @@ class Client(
                 it.session = session
             }
         }
+        conn.entered = true
         val attaching = tasks.submit(Runnable { attach(conn) })
         if (waits) attaching.get()
     }
@@ -957,6 +969,9 @@ class Client(
         @Volatile var configured = false
         @Volatile var preparing = false
         @Volatile var transfer = false
+
+        /** Attached with [enterPlay], which does not wait for the session to play. */
+        @Volatile var entered = false
         @Volatile var parent = false
         @Volatile var screen: ConnectScreen? = null
         @Volatile var reason: ChatComponent? = null

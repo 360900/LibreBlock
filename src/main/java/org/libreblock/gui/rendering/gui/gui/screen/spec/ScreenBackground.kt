@@ -30,7 +30,7 @@ object ScreenBackground {
         when (type) {
             Backgrounds.MENU -> {
                 if (panorama && !blurred) panorama(canvas)
-                menu(canvas)
+                menu(canvas, inWorld = !panorama)
             }
             Backgrounds.IN_GAME -> gradient(canvas, ScreenSpec.IN_GAME_TOP, ScreenSpec.IN_GAME_BOTTOM)
             Backgrounds.DEATH -> gradient(canvas, ScreenSpec.DEATH_TOP, ScreenSpec.DEATH_BOTTOM)

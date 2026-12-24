@@ -74,8 +74,8 @@ class InteractionManagerKeys(
 
     private fun registerSpectate() {
         input.bindings.register(STOP_SPECTATING, KeyBinding(
-            KeyActions.PRESS to setOf(KeyCodes.KEY_LEFT_SHIFT),
-        )) { interactions.spectate.spectate(null) }
+            KeyActions.PRESS to setOf(KeyCodes.UNKNOWN),
+        )) { interactions.camera.set(interactions.session.player) }
     }
 
     private fun registerHotbar() {

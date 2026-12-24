@@ -45,6 +45,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.modding.event.events.OpenBookEvent
 import org.libreblock.modding.event.events.PlayerDeathEvent
@@ -321,6 +323,87 @@ class ServerScreensTest {
         session.serverClose()
         settle()
         assertEquals(gui.screens, emptyList<Any>())
+        assertEquals(session.sent(), emptyList<Any>())
+    }
+
+    private fun GUIRenderer.joining(session: PlaySession) = ConnectScreen(this, session).also {
+        gui.open(it)
+        assertTrue(joining)
+    }
+
+    fun `a menu opened while joining goes above the connecting screen`() = play { session ->
+        val connecting = joining(session)
+        val first = ContainerTestUtil.createChest(session, 5)
+        session.player.items.openFromServer(first)
+        settle()
+        assertEquals(gui.screens.size, 2)
+        assertSame((top() as ContainerScreen<*>).container, first)
+        assertSame(gui.screens.last(), connecting)
+        assertTrue(levelLoading)
+
+        val second = ContainerTestUtil.createChest(session, 6)
+        session.player.items.openFromServer(second)
+        settle()
+        assertEquals(gui.screens.size, 2)
+        assertSame((top() as ContainerScreen<*>).container, second)
+        assertSame(gui.screens.last(), connecting)
+        assertEquals(session.sent(), emptyList<Any>())
+
+        (top() as ContainerScreen<*>).closeFromClient()
+        settle()
+        assertEquals(gui.screens, listOf<Any>(connecting))
+        assertEquals((session.sent().single() as CloseContainerC2SP).containerId, 6)
+    }
+
+    fun `a server close while joining keeps the connecting screen`() = play { session ->
+        val connecting = joining(session)
+        session.serverClose()
+        settle()
+        assertEquals(gui.screens, listOf<Any>(connecting))
+
+        session.player.items.openFromServer(ContainerTestUtil.createChest(session, 5))
+        settle()
+        dialog(session)
+        assertEquals(gui.screens.size, 3)
+        session.serverClose(5)
+        settle()
+        assertEquals(gui.screens, listOf<Any>(connecting))
+        assertNull(session.player.items.opened)
+        assertEquals(session.sent(), emptyList<Any>())
+        assertTrue(joining)
+    }
+
+    fun `the server's screens leave the reconfiguring screen on top`() = play { session ->
+        val connecting = joining(session)
+        session.player.items.openFromServer(ContainerTestUtil.createChest(session, 5))
+        settle()
+        val reconfiguring = ReconfigureScreen(this, session)
+        gui.push(reconfiguring)
+        val second = ContainerTestUtil.createChest(session, 6)
+        session.player.items.openFromServer(second)
+        settle()
+        assertEquals(gui.screens.size, 3)
+        assertSame(top(), reconfiguring)
+        assertSame((gui.screens[1] as ContainerScreen<*>).container, second)
+        session.serverClose(6)
+        settle()
+        assertEquals(gui.screens, listOf<Any>(reconfiguring, connecting))
+        gui.remove(reconfiguring)
+        assertEquals(gui.screens, listOf<Any>(connecting))
+    }
+
+    fun `a book opened while joining takes the place of the menu above the connecting screen`() = play { session ->
+        val connecting = joining(session)
+        val chest = ContainerTestUtil.createChest(session, 5)
+        session.player.items.openFromServer(chest)
+        session.holdBook()
+        settle()
+        session.openBook()
+        settle()
+        assertEquals(gui.screens.size, 2)
+        assertTrue(top() is BookViewScreen)
+        assertSame(gui.screens.last(), connecting)
+        assertSame(session.player.items.opened, chest)
         assertEquals(session.sent(), emptyList<Any>())
     }
 

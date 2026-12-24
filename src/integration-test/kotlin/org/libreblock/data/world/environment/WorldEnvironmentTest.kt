@@ -14,6 +14,7 @@
 package org.libreblock.data.world.environment
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.dimension.DimensionProperties
@@ -21,8 +22,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.SoundInstance
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -130,6 +134,28 @@ class WorldEnvironmentTest {
         registry.add(0, biome(mapOf(EnvironmentAttributes.FOG_END to AttributeModifier.Override(123.0f))))
         environment.tick()
         assertEquals(123.0f, environment[EnvironmentAttributes.FOG_END, 0.0f])
+    }
+
+    fun `the biome registry is not read while the server reconfigures`() {
+        val session = createSession()
+        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
+        session::connection.forceSet(connection)
+        val environment = session.world.environment
+        val registry = session.registries.biome
+        fun supply(attribute: EnvironmentAttribute<Float>) {
+            registry.clear()
+            registry.add(0, Biome(minecraft("plains"), 0.0f, 0.0f, attributes = mapOf(attribute to AttributeModifier.Override(10.0f))))
+        }
+        connection.state = ProtocolStates.PLAY
+        supply(EnvironmentAttributes.FOG_START)
+        assertEquals(environment.input().supplied, setOf(EnvironmentAttributes.FOG_START))
+
+        session.world.clear()
+        connection.state = ProtocolStates.CONFIGURATION
+        supply(EnvironmentAttributes.FOG_END)
+        assertEquals(environment.input().supplied, emptySet<Any>())
+        connection.state = ProtocolStates.PLAY
+        assertEquals(environment.input().supplied, setOf(EnvironmentAttributes.FOG_END))
     }
 
     fun `hide lightning flash applies as soon as the option changes`() {

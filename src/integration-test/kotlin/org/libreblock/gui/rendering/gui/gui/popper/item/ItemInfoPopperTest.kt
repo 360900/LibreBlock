@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
+import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
@@ -121,6 +122,37 @@ class ItemInfoPopperTest {
         val gui = GuiRenderTestUtil.create(session)
         val popper = ItemInfoPopper(gui, Vec2f.EMPTY, bundle(session, emptyList()), listOf(TextComponent("f")), wrap = false)
         val description = ContainerTooltips.emptyDescription(session) { HudCanvas.width(gui, it) }
-        assertEquals(popper.size, Vec2f(96.0f, (10 + description.size * 10 + 21).toFloat()))
+        assertEquals(popper.size, Vec2f(96.0f, (10 + description.size * 9 + 21).toFloat()))
+    }
+
+    fun `an empty bundle image is centred in a wider tooltip`() {
+        assertEquals(ContainerFormulas.bundleLeft(0, 101), 2)
+        val left = ContainerFormulas.bundleLeft(20, 150)
+        assertEquals(left, 47)
+        val session = createSession()
+        val gui = GuiRenderTestUtil.create(session)
+        gui.context.font = GuiRenderTestUtil.font()
+        val preview = ContainerTooltips.bundlePreview(session, bundle(session, emptyList()))!!
+        val description = listOf(TextComponent("a"), TextComponent("b"))
+        assertEquals(ContainerTooltips.bundlePreviewHeight(preview, description), 39)
+        val recording = RecordingGuiConsumer()
+        ContainerTooltips.drawBundlePreview(ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, recording, null)), session, preview, left, 40, -1, description, null)
+        val gray = recording.chars.filter { it.tint == HudCanvas.argb(0xFFAAAAAA.toInt()) }
+        assertEquals(gray.map { it.start }, listOf(Vec2f(47.0f, 40.0f), Vec2f(47.0f, 49.0f)))
+        assertEquals(recording.chars.filter { it.tint == HudCanvas.argb(-1) }.minOf { it.start.y }, 65.0f)
+        assertEquals(ContainerTooltips.bundleBar(preview, left, 62), listOf(Draw.Sprite("container/bundle/bundle_progressbar_border", 47, 62, 96, 13)))
+    }
+
+    fun `the preview of a bundle popper is centred under a wide title`() {
+        val session = createSession()
+        val gui = GuiRenderTestUtil.create(session)
+        gui.context.font = GuiRenderTestUtil.font()
+        val popper = ItemInfoPopper(gui, Vec2f.EMPTY, bundle(session, emptyList()), listOf(TextComponent("a".repeat(30))), wrap = false)
+        val recording = RecordingGuiConsumer()
+        popper.forceRender(Vec2f.EMPTY, recording, null)
+        assertTrue(popper.size.x > 96.0f)
+        val gray = recording.chars.filter { it.tint == HudCanvas.argb(0xFFAAAAAA.toInt()) }
+        assertEquals(popper.size.x, 150.0f)
+        assertEquals(gray.minOf { it.start.x }, 27.0f)
     }
 }

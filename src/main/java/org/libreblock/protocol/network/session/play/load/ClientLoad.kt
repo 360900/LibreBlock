@@ -15,21 +15,15 @@
 package org.libreblock.protocol.network.session.play.load
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.concurrent.schedule.RepeatedTask
-import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
-import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
-import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
-import java.lang.ref.WeakReference
 import kotlin.math.floor
 
 /** Keeps the session spawning until the client is loaded, then sends player_loaded. */
@@ -45,18 +39,16 @@ class ClientLoad(private val session: PlaySession) {
     @Volatile
     var nextCloseDelay = 0L
 
-    private val task = task(this)
-
     @Synchronized
     fun start(reason: WorldLoadReasons) {
         this.reason = reason
-        if (tracker == null) TaskScheduler += task
         tracker = ClientLoadTracker(millis(), nextCloseDelay)
         nextCloseDelay = 0L
     }
 
     fun chunksLoadStart() = tracker?.chunksLoadStart()
 
+    /** Once per client tick, before the entities tick. */
     @Synchronized
     fun tick() {
         val tracker = tracker ?: return
@@ -69,11 +61,15 @@ class ClientLoad(private val session: PlaySession) {
         if (session.state == PlaySessionStates.SPAWNING) session.state = PlaySessionStates.PLAYING
     }
 
+    /** Stops waiting for the client to load until the next [start]. */
+    @Synchronized
+    fun cancel() {
+        tracker?.cancel()
+    }
+
     @Synchronized
     fun stop() {
-        if (tracker == null) return
         tracker = null
-        TaskScheduler -= task
     }
 
     private fun cameraPosition(context: RenderContext?): Vec3d {
@@ -91,27 +87,11 @@ class ClientLoad(private val session: PlaySession) {
         if (y < dimension.minY || y > dimension.maxY) return true
         if (player.gamemode == Gamemodes.SPECTATOR) return true
         if (player.health <= 0.0) return true
-        val x = floor(camera.x).toInt()
-        val z = floor(camera.z).toInt()
-        if (context != null) {
-            val renderer = context.renderer[ChunkRenderer] ?: return false
-            return renderer.isReady(BlockPosition(x, y, z))
-        }
-        return session.world.chunks[ChunkPosition(x shr 4, z shr 4)] != null
+        if (Rendering.current != null) return false // also while the renderer still prepares this session
+        return session.world.chunks[ChunkPosition(floor(camera.x).toInt() shr 4, floor(camera.z).toInt() shr 4)] != null
     }
 
     companion object {
         fun millis() = System.nanoTime() / 1_000_000L
-
-        /** The scheduler outlives sessions: its task holds the load weakly and leaves once a session that never closed is gone. */
-        private fun task(load: ClientLoad): RepeatedTask {
-            val reference = WeakReference(load)
-            lateinit var task: RepeatedTask
-            task = RepeatedTask(TickUtil.INTERVAL) {
-                val load = reference.get()
-                if (load == null) TaskScheduler -= task else load.tick()
-            }
-            return task
-        }
     }
 }

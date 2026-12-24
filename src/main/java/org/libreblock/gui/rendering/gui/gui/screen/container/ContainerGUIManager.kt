@@ -122,16 +122,16 @@ object ContainerGUIManager {
             return
         }
         if (session.player.items.serverChanges != chosenAt) return
-        if (container !is PlayerInventory) return renderer.gui.open(screen)
+        if (container !is PlayerInventory) return renderer.gui.openFromServer(screen)
         val index = shown.firstOrNull()?.let { renderer.gui.elementOrder.indexOf(it) } ?: 0
         close()
         renderer.gui.insert(index, screen)
     }
 
-    /** Opens [screen] in place of every open screen; the menu of a replaced container screen stays open, without a close packet. */
+    /** Opens [screen] in place of every open screen but a connecting one; the menu of a replaced container screen stays open, without a close packet. */
     fun replace(renderer: GUIRenderer, screen: LayoutedElement) {
         keepMenus(renderer)
-        renderer.gui.open(screen)
+        renderer.gui.openFromServer(screen)
     }
 
     /** The menus of the open container screens stay open, without a close packet, when another screen takes their place. */
@@ -146,8 +146,7 @@ object ContainerGUIManager {
         val containers = screens.mapNotNull { (it as? ContainerScreen<*>)?.container ?: (it as? LecternScreen)?.container }
         if (items.serverChanges != changes && items.opened in containers) return
         for (container in containers) container.close(force = true)
-        renderer.gui.clear()
-        renderer.gui.openNoScreen()
+        if (renderer.gui.clearFromServer()) renderer.gui.openNoScreen()
     }
 
     fun loadAtlases(atlas: AtlasManager) {

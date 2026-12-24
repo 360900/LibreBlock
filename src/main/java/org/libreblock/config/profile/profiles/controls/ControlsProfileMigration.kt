@@ -19,6 +19,7 @@ import org.libreblock.util.json.Jackson
 object ControlsProfileMigration {
     private val STICKY_DEBUG_TOGGLE = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("STICKY" to listOf("KEY_F3"))))
     private val RELEASE_SPECTATOR_EFFECTS = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("RELEASE" to listOf("KEY_F4"))))
+    private val SHIFT_STOP_SPECTATING = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("PRESS" to listOf("KEY_LEFT_SHIFT"))))
     private val SHIFT_CHORDS = mapOf("libreblock:debug_smart_culling" to "KEY_L", "libreblock:debug_chunk_section_visibility" to "KEY_V")
         .mapValues { (_, key) -> Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("MODIFIER" to listOf("KEY_F3", "KEY_LEFT_SHIFT"), "PRESS" to listOf(key)))) }
 
@@ -53,5 +54,14 @@ object ControlsProfileMigration {
     fun migrate4(data: ObjectNode) {
         val bindings = data["bindings"]?.nullCast<ObjectNode>() ?: return
         for ((name, old) in SHIFT_CHORDS) if (bindings[name] == old) bindings.remove(name)
+    }
+
+    /**
+     * Stopping to spectate has no key of its own any more, as the server ends it on sneaking; drop the stored old default
+     */
+    fun migrate5(data: ObjectNode) {
+        val bindings = data["bindings"]?.nullCast<ObjectNode>() ?: return
+        if (bindings["libreblock:stop_spectating"] != SHIFT_STOP_SPECTATING) return
+        bindings.remove("libreblock:stop_spectating")
     }
 }

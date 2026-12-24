@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.client.crash.ClientCrashes
@@ -58,6 +59,7 @@ import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
+import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
@@ -431,6 +433,64 @@ class SessionTickerTest {
             assertEquals(player.physics.position, position)
             val network = session.connection as TestNetwork
             assertEquals(generateSequence { network.take() }.map { it::class }.toList(), listOf(ClientTickEndC2SP::class))
+        } finally {
+            session.load.stop()
+            TickTimer.GAME.paused = previous
+        }
+    }
+
+    fun `the tick that ends the load reports it before the first player tick`() {
+        val player = create(floor = true)
+        val session = player.session
+        session.world.loaded = true
+        player.physics().sendMovement()
+        session.packets()
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        session::state.forceSet(DataObserver(PlaySessionStates.SPAWNING))
+        try {
+            session.load.start(WorldLoadReasons.OTHER)
+            session.load.chunksLoadStart()
+            TickTimer.GAME.paused = false
+            player.forceTeleport(player.physics.position + Vec3d(0.0, 3.0, 0.0))
+            val position = player.physics.position
+            tick(ticker)
+            assertEquals(session.state, PlaySessionStates.PLAYING)
+            assertTrue(player.physics.position != position)
+            val network = session.connection as TestNetwork
+            val packets = generateSequence { network.take() }.toList()
+            assertTrue(packets.first() is PlayerLoadedC2SP)
+            assertTrue(packets.last() is ClientTickEndC2SP)
+            assertTrue(packets.size > 2)
+        } finally {
+            session.load.stop()
+            TickTimer.GAME.paused = previous
+        }
+    }
+
+    fun `the player waits through a reconfiguration during the load`() {
+        val player = create(floor = true)
+        val session = player.session
+        session::util.forceSet(SessionUtil(session))
+        session.world.loaded = true
+        player.physics().sendMovement()
+        val previous = TickTimer.GAME.paused
+        try {
+            session.load.start(WorldLoadReasons.OTHER)
+            session.load.chunksLoadStart()
+            session.load.tracker!!.compiled()
+            read(session, "", ::ReconfigureS2CP).handle(session)
+            session.packets()
+            val ticker = SessionTicker(session).apply { init() }
+            TickTimer.GAME.paused = false
+            player.forceTeleport(player.physics.position + Vec3d(0.0, 3.0, 0.0))
+            val position = player.physics.position
+            tick(ticker)
+            player.tick()
+            player.physics().sendMovement()
+            assertEquals(player.physics.position, position)
+            val network = session.connection as TestNetwork
+            assertEquals(generateSequence { network.take() }.toList(), emptyList<Any>())
         } finally {
             session.load.stop()
             TickTimer.GAME.paused = previous

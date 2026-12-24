@@ -19,6 +19,7 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.registries.registries.synced.KnownPackRepository
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.world.time.ClockManager
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -43,6 +44,7 @@ class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (strict) SyncedRegistryCollector.checkRequired(session.registries, tags)
         session.tags = tags
         ItemDefaults.bind(session.registries, tags)
+        if (configuration.received) Rendering.current?.models?.synced?.update(session)
         if (configuration.received) session.registries.syncedData[DialogRegistry.REGISTRY]?.let { session.dialogs.entries = it.toList() }
         tags.ids[DialogRegistry.REGISTRY]?.let { session.dialogs.tags = it }
         session.player.items.creative.onTags()

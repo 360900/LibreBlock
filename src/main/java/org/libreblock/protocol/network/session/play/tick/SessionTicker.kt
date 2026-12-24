@@ -85,6 +85,7 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     private fun addDefault() {
+        tasks += Runnable { session.load.tick() }
         tasks += Runnable { if (!session.world.loaded) session.camera.effect.clear() }
         tasks += Runnable { session.camera.interactions.tick(timer.paused) }
         tasks += Runnable { TutorialHost.look(session) }

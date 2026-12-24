@@ -117,9 +117,7 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
             }
         }
 
-        private fun register(loader: ModelLoader) {
-            for (motif in loader.context.requireSession().registries.motif) model(motif).let { for ((name, mesh) in it.names.zip(it.meshes)) EntityModels.register(loader, name, mesh) }
-        }
+        private fun register(loader: ModelLoader) = loader.synced.register { registries -> registries.motif.flatMap { motif -> model(motif).let { it.names.zip(it.meshes) } }.toMap() }
 
         val FACTORY = Factory<Painting>(Painting.identifier, extra = ::register) { r, e -> PaintingRenderer(r, e) }
     }

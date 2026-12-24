@@ -17,12 +17,14 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.junit.jupiter.api.Test
 import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.dimension.CardinalLight
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.state.apply.BlockRotation
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FaceBakerTest {
@@ -132,5 +134,97 @@ class FaceBakerTest {
         assertEquals(Directions.EAST, BlockRotation(0, 1, 0).rotate(Directions.NORTH))
         assertEquals(Directions.NORTH, BlockRotation(1, 0, 0).rotate(Directions.UP))
         assertEquals(Directions.DOWN, BlockRotation(0, 0, 1).rotate(Directions.EAST))
+    }
+
+    private fun turned(axis: Axes, angle: Float, direction: Directions, variant: BlockRotation = BlockRotation.NONE, cull: Directions? = null, rescale: Boolean = false): FaceBaker.Quad {
+        val face = ModelFace("#all", null, 0, cull = cull)
+        return FaceBaker.bake(element(Vec3f(0), Vec3f(16), face, ElementRotation(Vec3f(0.5f), axis, angle, rescale)), direction, face, variant, false)
+    }
+
+    private fun shade(direction: Directions) = CardinalLight.DEFAULT[direction]
+
+    @Test
+    fun `faces turned by 45 degrees take the first of the two equal directions`() {
+        val table = listOf(
+            Triple(Axes.X, 45.0f, mapOf(Directions.UP to Directions.UP, Directions.NORTH to Directions.UP, Directions.DOWN to Directions.DOWN, Directions.SOUTH to Directions.DOWN)),
+            Triple(Axes.X, -45.0f, mapOf(Directions.UP to Directions.UP, Directions.SOUTH to Directions.UP, Directions.DOWN to Directions.DOWN, Directions.NORTH to Directions.DOWN)),
+            Triple(Axes.Y, 45.0f, mapOf(Directions.NORTH to Directions.NORTH, Directions.EAST to Directions.NORTH, Directions.SOUTH to Directions.SOUTH, Directions.WEST to Directions.SOUTH)),
+            Triple(Axes.Y, -45.0f, mapOf(Directions.NORTH to Directions.NORTH, Directions.WEST to Directions.NORTH, Directions.SOUTH to Directions.SOUTH, Directions.EAST to Directions.SOUTH)),
+            Triple(Axes.Z, 45.0f, mapOf(Directions.UP to Directions.UP, Directions.EAST to Directions.UP, Directions.DOWN to Directions.DOWN, Directions.WEST to Directions.DOWN)),
+            Triple(Axes.Z, -45.0f, mapOf(Directions.UP to Directions.UP, Directions.WEST to Directions.UP, Directions.DOWN to Directions.DOWN, Directions.EAST to Directions.DOWN)),
+        )
+        for ((axis, angle, faces) in table) {
+            for (rescale in listOf(false, true)) for (direction in Directions.VALUES) {
+                assertEquals(faces[direction] ?: direction, turned(axis, angle, direction, rescale = rescale).direction, "$direction by $angle around $axis, rescale=$rescale")
+            }
+        }
+        assertEquals(1.0f, shade(turned(Axes.X, 45.0f, Directions.UP).direction))
+        assertEquals(0.5f, shade(turned(Axes.X, 45.0f, Directions.DOWN).direction))
+        assertEquals(0.8f, shade(turned(Axes.Y, 45.0f, Directions.WEST).direction))
+    }
+
+    @Test
+    fun `45 degree faces never get the west or east shade in any variant`() {
+        for (axis in Axes.VALUES) for (angle in listOf(45.0f, -45.0f)) for (y in 0 until 4) for (x in 0 until 4) {
+            val variant = BlockRotation(x, y, 0)
+            for (direction in Directions.VALUES) {
+                if (direction.axis == axis) {
+                    assertEquals(variant.rotate(direction), turned(axis, angle, direction, variant).direction)
+                    continue
+                }
+                assertTrue(turned(axis, angle, direction, variant).direction.axis != Axes.X, "$direction by $angle around $axis, x=$x y=$y")
+            }
+        }
+    }
+
+    @Test
+    fun `other angles turn at 45 degrees`() {
+        assertEquals(0.6f, shade(turned(Axes.Y, 22.5f, Directions.WEST).direction))
+        assertEquals(Directions.WEST, turned(Axes.Y, 44.0f, Directions.WEST).direction)
+        assertEquals(Directions.SOUTH, turned(Axes.Y, 46.0f, Directions.WEST).direction)
+        assertEquals(Directions.SOUTH, turned(Axes.Y, 134.0f, Directions.WEST).direction)
+    }
+
+    @Test
+    fun `free angles turn the normal about x, then y, then z`() {
+        val rotation = ElementRotation.deserialize(mapOf("x" to 90.0f, "y" to 90.0f))!!
+        val face = ModelFace("#all", null, 0)
+        val element = element(Vec3f(0), Vec3f(16), face, rotation)
+        // up turned by x 90 is south, south turned by y 90 is east
+        assertEquals(Directions.EAST, FaceBaker.bake(element, Directions.UP, face, BlockRotation.NONE, false).direction)
+    }
+
+    @Test
+    fun `the element rotation never changes the cull side`() {
+        val quad = turned(Axes.Y, 45.0f, Directions.NORTH, BlockRotation(0, 1, 0), cull = Directions.NORTH)
+        assertEquals(Directions.EAST, quad.cull)
+        assertNull(turned(Axes.Y, 45.0f, Directions.NORTH).cull)
+    }
+
+    @Test
+    fun `a face without a normal is up`() {
+        val face = ModelFace("#all", null, 0)
+        val rotation = ElementRotation(Vec3f(0.5f), FloatArray(9))
+        assertEquals(Directions.UP, FaceBaker.bake(element(Vec3f(0), Vec3f(16), face, rotation), Directions.WEST, face, BlockRotation.NONE, false).direction)
+    }
+
+    @Test
+    fun `crossed planes shade by their override or by north and south`() {
+        fun plane(z: Boolean, override: String?): ModelElement {
+            val from = if (z) listOf(0.8, 0.0, 8.0) else listOf(8.0, 0.0, 0.8)
+            val to = if (z) listOf(15.2, 16.0, 8.0) else listOf(8.0, 16.0, 15.2)
+            val faces = (if (z) listOf("north", "south") else listOf("west", "east")).associateWith { mapOf("texture" to "#cross") }
+            val rotation = mapOf("origin" to listOf(8.0, 8.0, 8.0), "axis" to "y", "angle" to 45.0, "rescale" to true)
+            return ModelElement.deserialize(listOfNotNull("from" to from, "to" to to, "rotation" to rotation, "faces" to faces, override?.let { "shade_direction_override" to it }).toMap())!!
+        }
+        fun shades(override: String?) = listOf(true, false).flatMap { z ->
+            val element = plane(z, override)
+            element.faces.map { (direction, face) -> direction to shade(element.shadeDirection ?: FaceBaker.bake(element, direction, face, BlockRotation.NONE, false).direction) }
+        }.toMap()
+        assertEquals(Directions.VALUES.filter { it.axis != Axes.Y }.associateWith { 0.8f }, shades(null))
+        assertEquals(Directions.VALUES.filter { it.axis != Axes.Y }.associateWith { 1.0f }, shades("up"))
+        val tendril = plane(true, null)
+        val north = FaceBaker.bake(tendril.copy(rotation = ElementRotation(Vec3f(0.5f), Axes.Y, -45.0f)), Directions.NORTH, tendril.faces[Directions.NORTH]!!, BlockRotation.NONE, false)
+        assertEquals(Directions.NORTH, north.direction)
     }
 }

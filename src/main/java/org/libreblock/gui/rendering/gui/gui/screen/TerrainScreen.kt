@@ -26,12 +26,15 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Terrain
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
 /** "Loading terrain..." shown while the client loads after login or respawn, with its background by transition reason (spec ui/screens statements 30 to 32, ui/title-loading statements 20 to 24). */
@@ -101,15 +104,43 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
     companion object {
         private val NETHER_PORTAL = minecraft("nether_portal")
 
+        /** Opens the screen in place of the open ones, an open one is updated in place. While [session] still joins, its connecting screen stays instead. */
+        private fun open(guiRenderer: GUIRenderer, session: PlaySession) {
+            if (guiRenderer.joining || reconfiguring(session)) return
+            val top = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
+            if (top is TerrainScreen) return top.update()
+            guiRenderer.gui.clear(preserveChat = true)
+            guiRenderer.gui.push(TerrainScreen(guiRenderer, session))
+        }
+
+        /** Covers the world of a [session] attached before it plays, below what the server opened meanwhile; not while the connecting screen covers it or the server reconfigures the session. */
+        fun cover(guiRenderer: GUIRenderer, session: PlaySession) {
+            val screens = guiRenderer.gui.screens
+            if (session.state != PlaySessionStates.SPAWNING || guiRenderer.joining || reconfiguring(session) || screens.any { it is TerrainScreen }) return
+            guiRenderer.gui.insert(screens.size, TerrainScreen(guiRenderer, session))
+        }
+
+        private fun reconfiguring(session: PlaySession) = (session.connection as? NetworkConnection)?.state == ProtocolStates.CONFIGURATION
+
+        /** The world plays: a screen on top closes itself, one below another screen just goes. */
+        private fun finish(guiRenderer: GUIRenderer) {
+            val screen = guiRenderer.gui.screens.firstNotNullOfOrNull { it as? TerrainScreen } ?: return
+            if ((guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout === screen) screen.tick() else guiRenderer.gui.remove(screen)
+        }
+
         fun register(guiRenderer: GUIRenderer) {
             val session = guiRenderer.context.requireSession()
+            var attaching = true
             session::state.observeRendering(this, instant = true, context = guiRenderer.context) {
-                if (guiRenderer.context.session !== session || it != PlaySessionStates.SPAWNING) return@observeRendering
-                val top = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
-                if (top is TerrainScreen) return@observeRendering top.update()
-                guiRenderer.gui.clear(preserveChat = true)
-                guiRenderer.gui.push(TerrainScreen(guiRenderer, session))
+                if (guiRenderer.context.session !== session) return@observeRendering
+                when (it) {
+                    PlaySessionStates.PLAYING -> finish(guiRenderer)
+                    // what the server opened during the attach stays, only the menus of the title go
+                    PlaySessionStates.SPAWNING -> if (attaching && guiRenderer.gui.screens.none { screen -> screen is TitleScreen }) cover(guiRenderer, session) else open(guiRenderer, session)
+                    else -> Unit
+                }
             }
+            attaching = false
         }
     }
 }

@@ -40,6 +40,10 @@ class ConnectScreen(
     private val cancel = button(tr("gui.cancel"), 200) { onCancel() }
     private var narrated = 0L
 
+    /** The screen looks the same while the world is already drawn behind it. */
+    override val panorama get() = true
+    override val animated get() = true
+
     init {
         canPop = false
         session?.let(::observe)

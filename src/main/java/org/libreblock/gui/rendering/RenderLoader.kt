@@ -248,6 +248,7 @@ object RenderLoader {
         debugShortcuts?.registerPlay()
         textures.static.load(null)
         textures.static.upload(null)
+        models.synced.commit()
         renderer[GUIRenderer]?.postInitPlay()
     }
 

@@ -33,7 +33,6 @@ class InteractionManager(val camera: SessionCamera) {
     val attack = AttackHandler(this)
     val breaking = BreakHandler(this)
     val use = UseHandler(this)
-    val spectate = SpectateHandler(this)
     val spectatorMenu = SpectatorMenuHandler(this)
 
     enum class Keys { ATTACK, USE, PICK, DROP, DROP_STACK, SWAP, SPECTATOR_HOTBAR }
@@ -59,7 +58,6 @@ class InteractionManager(val camera: SessionCamera) {
     var missTime = 0
 
     fun init() {
-        spectate.init()
         use.init()
         observePlayer()
         session.onPlayerChanged { observePlayer() }

@@ -29,6 +29,7 @@ import org.libreblock.util.logging.LogMessageType
 class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
+        session.load.cancel() // the next login starts it again
         session.secureChat.reconfigure()
         session.util.resetWorld()
         session.waypoints.clear()

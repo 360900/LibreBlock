@@ -50,12 +50,14 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.client.ClientStates
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenInterruption
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
@@ -362,7 +364,7 @@ class GUIManager(
     /** Closes the open screen to no screen when it may not stay inside a nether portal. */
     fun closeInPortal() {
         val screen = elementOrder.firstOrNull()?.screen ?: return
-        if (screen is TerrainScreen || ScreenInterruption.allowedInPortal(screen)) return
+        if (screen is TerrainScreen || guiRenderer.joining || ScreenInterruption.allowedInPortal(screen)) return
         clear()
     }
 
@@ -378,7 +380,7 @@ class GUIManager(
         if ((elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is DebugOptionsScreen) return pop()
         if (!interruptible()) return
         closeAsEscape()
-        open(DebugOptionsScreen)
+        if (guiRenderer.joining) push(DebugOptionsScreen) else open(DebugOptionsScreen)
     }
 
     /** F3 + 5: toggles the Environment Attribute Options screen over the current screen without closing it. */
@@ -472,15 +474,46 @@ class GUIManager(
 
     fun open(builder: GUIBuilder<*>, noScreen: Boolean = false) {
         val replacing = elementOrder.isNotEmpty()
-        clear()
+        clear(preserveChat = false, follows = replacing)
         _push(this[builder], replacing, noScreen)
     }
 
     /** Opens [element] in place of every open screen. */
     fun open(element: LayoutedElement) {
         val replacing = elementOrder.isNotEmpty()
-        clear()
+        clear(preserveChat = false, follows = replacing)
         _push(layout(element), replacing)
+    }
+
+    /** Opens [element], a screen the server asked for, in place of every open screen. While the session still joins it goes on top of the connecting screen, in place of those above that. */
+    fun openFromServer(element: LayoutedElement) {
+        val above = screens.indexOfFirst { it is ConnectScreen }
+        if (above < 0) return open(element)
+        if (above == 0) return push(element)
+        val layouted = layout(element)
+        context.input.clear()
+        rearrange { stack ->
+            stack.removeAbove(above)
+            stack.add(stack.indexOfFirst { !it.reconfiguring }, layouted)
+        }
+    }
+
+    private val GUIElement.reconfiguring get() = (this as? LayoutedGUIElement<*>)?.layout is ReconfigureScreen
+
+    /** The server can not close the reconfiguring screen: it has the disconnect button. */
+    private fun MutableList<GUIElement>.removeAbove(index: Int) {
+        subList(0, index).removeAll { !it.reconfiguring }
+    }
+
+    /** Closes every open screen for the server, except the connecting screen of a session that still joins and what is below it; true if none is left. */
+    fun clearFromServer(): Boolean {
+        val above = screens.indexOfFirst { it is ConnectScreen }
+        if (above < 0) {
+            clear()
+            return true
+        }
+        if (above > 0) rearrange { it.removeAbove(above) }
+        return false
     }
 
     fun popOrPause() {
@@ -641,13 +674,14 @@ class GUIManager(
 
         orderLock.acquire()
         val empty = elementOrder.isEmpty()
+        val follows = screenFollows
         if (empty) {
-            context.input.handler.handler = null
+            releaseInput(follows)
             guiRenderer.popper.clear()
             guiRenderer.dragged.element = null
         }
         orderLock.release()
-        if (empty) openNoScreen()
+        if (empty) openNoScreen(follows)
     }
 
     fun pop() {
@@ -669,11 +703,12 @@ class GUIManager(
         unloadTransient(toPop)
         orderLock.acquire()
         if (elementOrder.isEmpty()) {
-            context.input.handler.handler = null
+            val follows = screenFollows
+            releaseInput(follows)
             guiRenderer.popper.clear()
             guiRenderer.dragged.element = null
             orderLock.release()
-            openNoScreen()
+            openNoScreen(follows)
         } else {
             val toOpen = elementOrder.firstOrNull()
             orderLock.release()
@@ -684,12 +719,20 @@ class GUIManager(
 
     private val dead get() = (context.session?.player as LocalPlayerEntity?)?.isDeadOrDying == true
 
+    /** Whether [openNoScreen] opens the title or a preserved chat screen. */
+    private val screenFollows get() = context.session == null || (!dead && preservedChat != null)
+
+    /** Nothing is open anymore. If a screen [follows] at once the pointer stays released: capturing it in between would warp it, and that movement counts as mouse input. */
+    private fun releaseInput(follows: Boolean) {
+        if (follows) context.input.clear() else context.input.handler.handler = null
+    }
+
     /** Opening "no screen" opens the title screen without a world, the death screen while dead, otherwise a preserved chat screen (ui/screens). */
-    fun openNoScreen() {
+    fun openNoScreen(replacing: Boolean = false) {
         val session = context.session
         if (session == null) {
             dropPreservedChat()
-            return push(TitleScreen)
+            return _push(this[TitleScreen], replacing)
         }
         if (dead) {
             RespawnMenu.openDead(guiRenderer, session)
@@ -697,7 +740,7 @@ class GUIManager(
         }
         val chat = preservedChat ?: return
         preservedChat = null
-        _push(chat, noScreen = true)
+        _push(chat, replacing, noScreen = true)
     }
 
     private fun GUIElement.isChat() = (this as? LayoutedGUIElement<*>)?.layout is ChatElement
@@ -709,7 +752,9 @@ class GUIManager(
         unloadTransient(chat)
     }
 
-    fun clear(preserveChat: Boolean = false) {
+    fun clear(preserveChat: Boolean = false) = clear(preserveChat, false)
+
+    private fun clear(preserveChat: Boolean, follows: Boolean) {
         if (elementOrder.isNotEmpty()) stopTextInput()
         var preserved: GUIElement? = null
         if (!preserveChat || context.session == null) {
@@ -742,7 +787,7 @@ class GUIManager(
         narration.close(narration.screen)
         guiRenderer.popper.clear()
         guiRenderer.dragged.element = null
-        context.input.handler.handler = null
+        releaseInput(follows)
     }
 
     fun unload() {

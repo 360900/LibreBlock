@@ -81,4 +81,19 @@ class ControlsProfileMigrationTest {
         val visibility = chord("KEY_V", "KEY_F3")
         assertEquals(migrate4(culling, visibility), mapOf("libreblock:debug_smart_culling" to culling, "libreblock:debug_chunk_section_visibility" to visibility))
     }
+
+    private fun migrate5(vararg keys: String): Any? {
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("version" to 5, "bindings" to mapOf("libreblock:stop_spectating" to mapOf("action" to mapOf("PRESS" to keys.toList())))))
+        ControlsProfileManager.migrate(tree)
+        val migrated: JsonObject = Jackson.MAPPER.convertValue(tree, Jackson.JSON_MAP_TYPE)
+        return migrated["bindings"]
+    }
+
+    fun `m5 drops the old Left Shift default of stop spectating`() {
+        assertEquals(migrate5("KEY_LEFT_SHIFT"), emptyMap<String, Any>())
+    }
+
+    fun `m5 keeps a chosen key of stop spectating`() {
+        assertEquals(migrate5("KEY_K"), mapOf("libreblock:stop_spectating" to mapOf("action" to mapOf("PRESS" to listOf("KEY_K")))))
+    }
 }

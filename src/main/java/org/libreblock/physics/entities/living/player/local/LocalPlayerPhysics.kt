@@ -321,7 +321,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
         val autoJumped = autoJumpRequest
         if (autoJumped) {
-            input.jumping = true
+            if (entity.session.camera.entity === entity) input.jumping = true
             autoJumpRequest = false
         }
 

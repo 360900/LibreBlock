@@ -137,6 +137,7 @@ import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.load.ClientLoad
+import org.libreblock.protocol.network.session.play.load.ClientLoadTracker
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
@@ -187,6 +188,7 @@ class ChunkRendererTest {
         player::class.java.getFieldOrNull("physics")!!.field[player] = PlayerPhysics(player)
 
 
+        session::load.forceSet(ClientLoad(session))
         session::camera.forceSet(SessionCamera(session))
         session.camera::entity.forceSet(DataObserver(player))
 
@@ -828,6 +830,9 @@ class ChunkRendererTest {
 
             renderer.world.chunks[ChunkPosition(1, 0)]!!.light.enabled = true
             session.load.tick()
+            assertFalse(loaded(), "only a frame tests the section")
+            renderer.frame()
+            session.load.tick()
             assertTrue(loaded())
             assertEquals(session.state, PlaySessionStates.PLAYING)
             assertNull(renderer.loaded[renderer.camera()], "no mesh was built for it")
@@ -835,6 +840,59 @@ class ChunkRendererTest {
             session.load.stop()
             setRenderingCurrent(previous)
         }
+    }
+
+    private fun ChunkRenderer.startLoad(fade: Float): ClientLoadTracker {
+        session.profiles.block.rendering.chunkFade = fade
+        session.load.start(WorldLoadReasons.OTHER)
+        return session.load.tracker!!
+    }
+
+    fun `a camera section of air is compiled without neighbours once the level chunks start`() {
+        val renderer = create()
+        val tracker = renderer.startLoad(0.0f)
+        renderer.load(0, 0)
+        renderer.frames(20)
+        assertTrue(renderer.sections.hasMesh(renderer.camera()))
+        assertFalse(tracker.compiled, "tested only after the level chunks started")
+        tracker.chunksLoadStart()
+        renderer.frame()
+        assertTrue(tracker.compiled)
+        assertTrue(renderer.drawn().isEmpty(), "nothing else is drawn yet")
+    }
+
+    fun `a camera section of air waits for its fade`() {
+        val renderer = create()
+        val tracker = renderer.startLoad(0.75f)
+        tracker.chunksLoadStart()
+        val start = System.currentTimeMillis()
+        renderer.load(0, 0)
+        assertTrue(renderer.frames { tracker.compiled })
+        assertTrue(System.currentTimeMillis() - start >= 225)
+    }
+
+    fun `a camera section with blocks waits for its neighbours and its mesh`() {
+        val renderer = create()
+        val tracker = renderer.startLoad(0.0f)
+        tracker.chunksLoadStart()
+        renderer.load(0, 0)
+        renderer.place(renderer.camera())
+        renderer.frames(20)
+        assertFalse(tracker.compiled)
+        renderer.loadAround(skip = ChunkPosition(0, 0))
+        assertTrue(renderer.frames { tracker.compiled })
+    }
+
+    fun `a frame started before the level chunks does not count for the load`() {
+        val renderer = create()
+        val tracker = renderer.startLoad(0.0f)
+        renderer.load(0, 0)
+        renderer.frames(20)
+        renderer.prepareDrawAsync()
+        renderer.postPrepareDraw()
+        tracker.chunksLoadStart()
+        renderer.postFrameDraw()
+        assertFalse(tracker.compiled)
     }
 
     fun `a resort for this frame's camera is uploaded before the translucent layer draws`() {

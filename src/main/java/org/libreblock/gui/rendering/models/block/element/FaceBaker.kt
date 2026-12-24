@@ -78,6 +78,10 @@ object FaceBaker {
         val nx = by * az - bz * ay
         val ny = bz * ax - bx * az
         val nz = bx * ay - by * ax
+        return direction(nx, ny, nz)
+    }
+
+    private fun direction(nx: Float, ny: Float, nz: Float): Directions? {
         if (!nx.isFinite() || !ny.isFinite() || !nz.isFinite() || (nx == 0.0f && ny == 0.0f && nz == 0.0f)) return null
 
         var best: Directions? = null
@@ -89,6 +93,11 @@ object FaceBaker {
             best = direction
         }
         return best
+    }
+
+    private fun direction(normal: Directions, element: FloatArray, variant: IntArray): Directions? {
+        val (x, y, z) = FloatArray(3) { element[it * 3] * normal.vector.x + element[it * 3 + 1] * normal.vector.y + element[it * 3 + 2] * normal.vector.z }
+        return direction(variant[0] * x + variant[1] * y + variant[2] * z, variant[3] * x + variant[4] * y + variant[5] * z, variant[6] * x + variant[7] * y + variant[8] * z)
     }
 
     private fun reorder(direction: Directions, positions: FloatArray, uv: FloatArray): Boolean {
@@ -111,12 +120,14 @@ object FaceBaker {
         val positions = corners(direction, floatArrayOf(element.from.x, element.from.y, element.from.z), floatArrayOf(element.to.x, element.to.y, element.to.z))
         val uv = uv(face, direction, element)
 
+        val normal = direction(positions)
         element.rotation?.apply(positions)
         if (!rotation.identity) {
             rotation.apply(positions)
             if (uvLock) rotation.lockUV(direction, uv)
         }
-        val rotated = direction(positions) ?: rotation.rotate(direction)
+        // the corners are rounded, only the turned normal keeps both components equal at 45 degrees
+        val rotated = (if (element.rotation == null) direction(positions) else normal?.let { direction(it, element.rotation.matrix, rotation.matrix) }) ?: Directions.UP
         if (element.rotation == null) reorder(rotated, positions, uv)
 
         return Quad(positions, uv, rotated, face.cull?.let { rotation.rotate(it) })

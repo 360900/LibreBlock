@@ -143,7 +143,7 @@ class CreditsRollScreen(
 
     private fun finish() {
         if (!poem) return guiRenderer.gui.pop()
-        guiRenderer.gui.clear()
+        guiRenderer.gui.clearFromServer()
         context.input.bindings.releaseToggles()
         context.session?.connection?.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }

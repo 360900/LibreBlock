@@ -18,8 +18,8 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.primitive.d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
@@ -31,6 +31,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.TamableAnimal
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
@@ -1788,5 +1789,76 @@ class MovementSpecIT {
         assertFalse(player.dead)
         assertEquals(player.dimensions.x, width)
         assertEquals(player.dimensions.y, height)
+    }
+
+    private fun cow(session: PlaySession): Entity {
+        val cow = session.registries.entityType[minecraft("cow")]!!.build(session, Vec3d(4.5, FLOOR, 4.5), EntityRotation.EMPTY, null, UUID(0, 9))!!
+        cow.init()
+        session.world.entities.add(900, UUID(0, 9), cow)
+        return cow
+    }
+
+    fun `a survival player keeps the last input while the camera is a cow`() {
+        val session = world()
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(forward = true))
+        player.tick()
+        assertEquals(player.physics().input.forwards, 0.98f)
+        session.camera.set(cow(session))
+        player.input = PlayerMovementInput()
+        player.tick()
+        assertEquals(player.physics().input.forwards, 0.9604f, 1.0E-6f)
+        player.tick(9)
+        assertEquals(player.physics().input.forwards, 0.8007f, 1.0E-4f)
+        assertTrue(player.physics.position.z > 1.0)
+    }
+
+    fun `a jump held at the switch goes on until the player is immobile`() {
+        val session = world()
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(jump = true))
+        player.tick()
+        session.camera.set(cow(session))
+        player.input = PlayerMovementInput()
+        var jumps = 0
+        repeat(60) {
+            val before = player.physics.velocity.y
+            player.tick()
+            if (player.physics.velocity.y > before + 0.2) jumps++
+        }
+        assertTrue(jumps >= 3, "$jumps jumps")
+        player.healthCondition = HealthCondition(hp = 0.0f)
+        player.tick()
+        assertFalse(player.physics().input.jumping)
+    }
+
+    fun `auto jump needs the camera on the player`() {
+        val session = world()
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.tick()
+        session.camera.set(cow(session))
+        player.physics().autoJumpRequest = true
+        player.tick()
+        assertFalse(player.physics().input.jumping)
+        player.ground(true)
+        session.camera.set(player)
+        player.physics().autoJumpRequest = true
+        player.tick()
+        assertTrue(player.physics().input.jumping)
+    }
+
+    fun `no movement packets on foot and no hand lag while the camera is a cow`() {
+        val session = world()
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, yaw = 40.0f)
+        player.tick(2)
+        val hands = player.hands
+        val lag = listOf(hands.armYaw0, hands.armYaw, hands.armPitch0, hands.armPitch)
+        assertTrue(hands.armYaw0 != hands.armYaw)
+        session.camera.set(cow(session))
+        session.packets()
+        repeat(100) {
+            player.forceRotate(EntityRotation(it.toFloat(), 5.0f))
+            player.tick()
+        }
+        assertEquals(session.packets(), emptyList<Any>())
+        assertEquals(listOf(hands.armYaw0, hands.armYaw, hands.armPitch0, hands.armPitch), lag)
     }
 }

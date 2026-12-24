@@ -41,23 +41,34 @@ import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.jukebox.JukeboxSong
+import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.JoinTimings
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.entities.renderer.decoration.PaintingRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FarmSkins
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -72,6 +83,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.Multiplayer
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.modding.event.events.KickEvent
+import org.libreblock.modding.event.events.PlayerDeathEvent
 import org.libreblock.modding.event.events.session.play.PlaySessionCreateEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.modding.event.master.GlobalEventMaster
@@ -83,12 +95,15 @@ import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHan
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.ServerLink
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.s2c.common.resourcepack.RemoveResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.common.resourcepack.ResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
+import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -447,6 +462,246 @@ class ConnectFlowTest {
         assertNull(client.context.session)
     }
 
+    fun `the world is attached behind the connecting screen from the login on`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession()
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        val connecting = screen<ConnectScreen>(gui)!!
+        val timings = context.joinTimings!!
+        val played = CompletableFuture<PlaySessionStates>()
+        client.whenPlaying(session) { played.complete(session.state) }
+        for (state in listOf(PlaySessionStates.SPAWNING, PlaySessionStates.JOINING, PlaySessionStates.SPAWNING)) {
+            session.state = state
+            until("the world is drawn") { context.session === session }
+            awaitFrames(context, 2)
+            assertEquals(gui.gui.screens, listOf<Any>(connecting))
+            assertTrue(gui.levelLoading)
+            assertEquals(client.state, ClientStates.CONNECTING)
+            assertFalse(timings.ready)
+            assertFalse(played.isDone)
+        }
+        session.state = PlaySessionStates.PLAYING
+        assertEquals(played.get(30, SECONDS), PlaySessionStates.PLAYING)
+        assertEquals(client.state, ClientStates.PLAYING)
+        awaitFrames(context, 2)
+        assertTrue(timings.ready)
+        assertNull(context.joinTimings)
+        assertTrue(gui.gui.elementOrder.isEmpty())
+        assertFalse(gui.levelLoading)
+    }
+
+    fun `cancelling a login while its world is prepared leaves nothing behind`() = cancelLogin { client, session, cancel ->
+        val cancelled = AtomicBoolean()
+        duringAttach(client, init = {
+            assertSame(client.context.preparing, session)
+            cancel()
+            cancelled.set(true)
+        })
+        session.state = PlaySessionStates.SPAWNING
+        until("the cancel") { cancelled.get() }
+    }
+
+    fun `cancelling a login in its last attach step leaves nothing behind`() = cancelLogin { client, session, cancel ->
+        val cancelling = CommitPause(client).use {
+            session.state = PlaySessionStates.SPAWNING
+            it.await()
+            val cancelling = CompletableFuture.runAsync { cancel() }
+            until("the session is given up") { client.session == null }
+            cancelling
+        }
+        cancelling.get(30, SECONDS)
+    }
+
+    fun `cancelling a login behind which the world is already drawn leaves nothing behind`() = cancelLogin { client, session, cancel ->
+        session.state = PlaySessionStates.SPAWNING
+        until("the world is drawn") { client.context.session === session }
+        awaitFrames(client.context, 2)
+        client.context.queue += { cancel() }
+    }
+
+    /** Cancels the join of a server from its list with the button of the connecting screen, then joins again. */
+    private fun cancelLogin(join: (Client, PlaySession, () -> Unit) -> Unit) = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        val played = AtomicBoolean()
+        client.whenPlaying(session) { played.set(true) }
+        client.connect(session, starter = {}, fromList = true)
+        session.network.state = ProtocolStates.PLAY
+        awaitScreen<ConnectScreen>(gui)
+        val connecting = screen<ConnectScreen>(gui)!!
+        val timings = context.joinTimings!!
+        join(client, session) {
+            assertSame(screen<ConnectScreen>(gui), connecting)
+            connecting.cancel()
+        }
+        awaitState(client, ClientStates.TITLE)
+        awaitScreen<MultiplayerScreen>(gui)
+        until("the world is gone") { context.session == null && context.preparing == null }
+        awaitFrames(context, 2)
+        assertFalse(gui.gui.screens.any { it is ConnectScreen || it is TerrainScreen || it is DisconnectedScreen }, gui.gui.screens.toString())
+        assertNull(client.session)
+        assertNull(context.connecting)
+        assertNull(context.joinTimings)
+        assertFalse(timings.ready)
+        assertFalse(played.get())
+        assertTrue(session.state.disconnected, session.state.toString())
+
+        val next = createPlaySession()
+        client.connect(next, starter = {})
+        until("the next connecting screen") { screen<ConnectScreen>(gui)?.session === next }
+        next.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        assertSame(context.session, next)
+    }
+
+    fun `a dialog opened during the attach stays open`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession()
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        CommitPause(client, after = { DialogScreens.open(gui, DialogFlowHarness.dialog(session), session) }).use {
+            session.state = PlaySessionStates.SPAWNING
+            it.await()
+        }
+        awaitScreen<DialogScreen>(gui)
+        awaitFrames(context, 2)
+        val dialog = screen<DialogScreen>(gui)
+        assertEquals(gui.gui.screens.map { it::class }, listOf(DialogScreen::class, ConnectScreen::class))
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(context, 2)
+        assertEquals(gui.gui.screens, listOf<Any?>(dialog))
+    }
+
+    fun `the terrain screen goes below a dialog that replaced the connecting screen during the attach`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession()
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        val dialog = CompletableFuture<Any>()
+        duringAttach(client, postInit = {
+            gui.gui.clear()
+            DialogScreens.open(gui, DialogFlowHarness.dialog(session), session)
+            dialog.complete(gui.gui.screens.single())
+        })
+        session.state = PlaySessionStates.SPAWNING
+        until("the world is drawn") { context.session === session }
+        awaitFrames(context, 2)
+        assertSame(gui.gui.screens.first(), dialog.get(30, SECONDS))
+        assertEquals(gui.gui.screens.drop(1).map { it::class }, listOf(TerrainScreen::class))
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(context, 2)
+        assertEquals(gui.gui.screens, listOf(dialog.get()))
+    }
+
+    fun `menus the server opens and closes during the join leave the connecting screen`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession()
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        val connecting = screen<ConnectScreen>(gui)!!
+        session.state = PlaySessionStates.SPAWNING
+        until("the world is drawn") { context.session === session }
+        val items = session.player.items
+        items.openFromServer(ContainerTestUtil.createChest(session, 5))
+        awaitFrames(context, 3)
+        assertEquals((gui.gui.screens.first() as ContainerScreen<*>).container.id, 5)
+        assertEquals(gui.gui.screens.drop(1), listOf<Any>(connecting))
+        assertTrue(gui.levelLoading)
+        items.closeFromServer(5)
+        awaitFrames(context, 3)
+        assertEquals(gui.gui.screens, listOf<Any>(connecting))
+        assertTrue(gui.levelLoading)
+
+        items.openFromServer(ContainerTestUtil.createChest(session, 6))
+        awaitFrames(context, 3)
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(context, 3)
+        assertEquals((gui.gui.screens.single() as ContainerScreen<*>).container.id, 6)
+        assertFalse(gui.levelLoading)
+    }
+
+    fun `a death during the join after a transfer shows the death screen with the world`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession()
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        client.rendering.runOnRenderThread {
+            gui.gui.clear()
+            ConnectScreen.open(gui, session, transfer = true, keepParent = true)
+        }
+        until("the transfer screen") { screen<ConnectScreen>(gui)?.transfer == true }
+        val shown = CompletableFuture<List<Any>>()
+        client.whenPlaying(session) { shown.complete(gui.gui.screens) }
+        session.state = PlaySessionStates.SPAWNING
+        until("the world is drawn") { context.session === session }
+        awaitFrames(context, 2)
+        val cause = ChatComponent.of("Tester was slain")
+        session.player.healthCondition = HealthCondition(hp = 0.0f)
+        session.player.unshownDeath = cause
+        session.events.fire(PlayerDeathEvent(session, cause))
+        awaitFrames(context, 2)
+        assertTrue(screen<ConnectScreen>(gui)?.transfer == true)
+        session.state = PlaySessionStates.PLAYING
+        val death = shown.get(30, SECONDS).single() as RespawnMenu
+        assertEquals(death.cause?.message, "Tester was slain")
+    }
+
+    /** Every join prepares its assets from the login on, so a reconfiguration can replace the registries at any point of it. */
+    fun `registries replaced during the attach get their entity models`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        session::util.forceSet(SessionUtil(session))
+        client.connect(session, starter = {})
+        session.network.state = ProtocolStates.PLAY
+        awaitScreen<ConnectScreen>(gui)
+        /** The server's finish configuration, handled off the render thread as every packet is. */
+        fun replace(name: String) = CompletableFuture.runAsync {
+            val entry = minecraft(name)
+            session.configuration = SyncedRegistryCollector().apply {
+                addEntries(minecraft("cow_variant"), listOf(entry to mapOf("asset_id" to "minecraft:entity/test/$name", "baby_asset_id" to "minecraft:entity/test/${name}_baby", "model" to "cold")))
+                addEntries(minecraft("painting_variant"), listOf(entry to mapOf("asset_id" to "minecraft:$name", "width" to 2, "height" to 1)))
+                addEntries(minecraft("jukebox_song"), JukeboxSong.REQUIRED.map { it to mapOf("sound_event" to "minecraft:test", "description" to "test", "length_in_seconds" to 1.0f, "comparator_output" to 1) })
+            }
+            session.ticker.exclusive { ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session) }
+        }.get(30, SECONDS)
+
+        fun assertModels(name: String) {
+            val entry = minecraft(name)
+            val models = FarmSkins.COW_SKINS[session.registries.cowVariants[entry]]!!.models.map { it.name } + PaintingRenderer.model(session.registries.motif[entry]!!).names
+            for (model in models) assertNotNull(context.models.skeletal[model], model.toString())
+        }
+
+        val steps = Collections.synchronizedList(ArrayList<String>())
+        fun step(name: String) {
+            replace(name)
+            steps += name
+        }
+        duringAttach(client, init = { step("before_read") }, postInit = { step("before_commit") })
+        session.state = PlaySessionStates.SPAWNING
+        until("the world is drawn") { context.session === session || client.state == ClientStates.DISCONNECTED }
+        awaitFrames(context, 2)
+        assertEquals(steps, listOf("before_read", "before_commit"))
+        assertNull(session.error)
+        client.rendering.runOnRenderThread { assertModels("before_commit") }
+
+        replace("while_loading")
+        awaitFrames(context, 2)
+        client.rendering.runOnRenderThread { assertModels("while_loading") }
+
+        session.state = PlaySessionStates.SPAWNING
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        replace("while_playing")
+        awaitFrames(context, 2)
+        client.rendering.runOnRenderThread { assertModels("while_playing") }
+        assertNull(session.error)
+        assertSame(context.session, session)
+    }
+
     /** A failure after configuration shows the disconnect screen. */
     fun `a failed final attach does not signal a world frame`() = withClient { client, gui ->
         val context = client.context
@@ -520,6 +775,36 @@ class ConnectFlowTest {
         assertSame(screen<ReconfigureScreen>(gui)?.session, session)
         session.network.state = ProtocolStates.PLAY
         awaitFrames(client.context, 2)
+        assertTrue(gui.gui.elementOrder.isEmpty())
+    }
+
+    fun `attaching before the world loaded keeps the reconfiguration above the connecting screen`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession().networked(ServerData("First", "localhost"))
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        client.rendering.runOnRenderThread {
+            session.network.state = ProtocolStates.PLAY
+            session.state = PlaySessionStates.SPAWNING
+            session.network.state = ProtocolStates.CONFIGURATION
+            ReconfigureScreen.open(gui, session)
+        }
+        until("the world is drawn") { context.session === session }
+        awaitFrames(context, 2)
+        val reconfigure = gui.gui.screens.first()
+        assertSame((reconfigure as ReconfigureScreen).session, session)
+        assertTrue(menuButtons(reconfigure).isNotEmpty(), "Disconnect")
+        assertEquals(gui.gui.screens.drop(1).map { it::class }, listOf(ConnectScreen::class))
+        session.network.state = ProtocolStates.PLAY
+        awaitFrames(context, 2)
+        assertEquals(gui.gui.screens.map { it::class }, listOf(ConnectScreen::class))
+        session.state = PlaySessionStates.JOINING
+        session.state = PlaySessionStates.SPAWNING
+        awaitFrames(context, 2)
+        assertEquals(gui.gui.screens.map { it::class }, listOf(ConnectScreen::class))
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(context, 2)
         assertTrue(gui.gui.elementOrder.isEmpty())
     }
 
@@ -2265,6 +2550,30 @@ class ConnectFlowTest {
         fun await() = assertTrue(paused.await(30, SECONDS))
 
         override fun close() = resume.countDown()
+    }
+
+    /** Runs [init] on the render thread before the next attach loads its entity models, and [postInit] once they are uploaded and the world is not drawn yet. */
+    @Suppress("UNCHECKED_CAST")
+    private fun duringAttach(client: Client, init: () -> Unit = {}, postInit: () -> Unit = {}) = client.rendering.runOnRenderThread {
+        val manager = client.context.renderer
+        val pending = manager.javaClass.getDeclaredField("pending").apply { isAccessible = true }.get(manager) as MutableCollection<Renderer>
+        manager.register(object : Renderer {
+            override val context = client.context
+            override val framebuffer = null
+            private var done = false
+
+            override fun init(latch: AbstractLatch) {
+                if (done) return
+                done = true
+                pending += object : Renderer {
+                    override val context = client.context
+                    override val framebuffer = null
+
+                    override fun postInit(latch: AbstractLatch) = postInit()
+                }
+                init()
+            }
+        })
     }
 
     private fun parkRenderer(client: Client, resume: CountDownLatch) {

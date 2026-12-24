@@ -62,6 +62,7 @@ import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.load.ClientLoadTracker
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import kotlin.math.floor
@@ -96,6 +97,7 @@ class ChunkRenderer(
 
     var limitChunkTransferTime = true
     @Volatile private var minimized = false
+    private var loading: ClientLoadTracker? = null
     private var sortCamera: BlockPosition? = null
     private var sortIndex = 0
     private var blockTags = session.tags[MinecraftTagTypes.BLOCK]
@@ -234,6 +236,7 @@ class ChunkRenderer(
     }
 
     override fun prepareDrawAsync() {
+        loading = session.load.tracker?.frame()
         checkTags()
         invalidateMarked()
         sections.extract(selectMeshes = !minimized)
@@ -254,6 +257,7 @@ class ChunkRenderer(
         global.update()
         sections.work()
         unloadRetired()
+        loading?.let { if (isReady(sections.cameraBlock)) it.compiled() }
     }
 
     private fun collectMeshes() {
