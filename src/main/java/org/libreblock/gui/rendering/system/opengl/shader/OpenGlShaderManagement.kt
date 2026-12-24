@@ -103,6 +103,10 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
         system.programs.compile((shader as OpenGlNativeShader).code ?: return)
     }
 
+    override fun recompile(shader: NativeShader) {
+        ignoreAll { system.programs.compile((shader as OpenGlNativeShader).changed() ?: return) } // reloading reports the error
+    }
+
     override val compiling get() = system.programs.busy
 
     private var preparing = false
@@ -120,8 +124,8 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
     override var stagesFailed = false
         private set
 
-    /** The variant of [shader] for a stage does not compile */
-    fun failStages(shader: OpenGlNativeShader, error: Exception) {
+    /** [shader], or its variant for a stage, does not compile */
+    fun failStages(shader: NativeShader, error: Exception) {
         cancelStages()
         stagesFailed = true
         Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Improved transparency is not available with these resource packs, $shader does not compile for it: $error" }
@@ -134,6 +138,7 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
             preparing = true
             val own = created.filter { !it.loaded }
             for (shader in own) ignoreAll { shader.prepare(); compile(shader) } // loading reports the error
+            for (shader in targets.changedShaders()) if (shader !in own) recompile(shader)
             for (shader in LinkedHashSet(shaders.map { it.native as OpenGlNativeShader }.filter { it.loaded }) + own) {
                 for (stage in shader.missing(targets::defines)) started.firstOrNull { it.matches(stage) }?.let { loading += it } ?: run { starting += stage }
             }
@@ -166,8 +171,7 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
         }
     }
 
-    /** Forgets what [prepareStages] did not finish or could not */
-    fun cancelStages() {
+    override fun cancelStages() {
         stagesFailed = false
         preparing = false
         started.clear()

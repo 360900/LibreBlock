@@ -38,6 +38,7 @@ import java.io.InputStream
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -77,6 +78,12 @@ class OpenGlNativeShaderTest {
         warmed.getOrPut(key) { ArrayDeque() } += program
     }
 
+    /** The programs of the workers need no draw to warm them up, which a context would be needed for */
+    @Suppress("UNCHECKED_CAST")
+    private fun drawn(programs: IntRange) {
+        (OpenGlProgramCache::class.java.getDeclaredField("drawn").apply { isAccessible = true }.get(system.programs) as MutableSet<Int>) += programs
+    }
+
     private fun shader() = OpenGlNativeShader(system, vertex, null, fragment)
 
     @Test
@@ -91,6 +98,95 @@ class OpenGlNativeShaderTest {
         assertTrue(shader.loaded)
         assertEquals(7, shader.program)
         assertNull(shader.code)
+    }
+
+    /** The overlay of the reload that recovers from it is drawn with the old program */
+    @Test
+    fun `a reload that fails keeps the program and the next one works`() {
+        val shader = shader()
+        shader.prepare()
+        linked(shader.code!!.key, 7)
+        shader.load()
+
+        val code = files.put(fragment, "#version 330 core\n#include \"libreblock:nowhere\"\nvoid main() {}")!!
+        assertFails { shader.reload() }
+        assertTrue(shader.loaded)
+        assertEquals(7, shader.program)
+
+        files[fragment] = code
+        shader.reload()
+        assertTrue(shader.loaded)
+        assertEquals(7, shader.program)
+    }
+
+    @Test
+    fun `only changed code compiles ahead of a reload`() {
+        val next = AtomicInteger(10)
+        compiler({ next.getAndIncrement() })
+        drawn(10..20)
+        try {
+            val shaders = OpenGlShaderManagement(system)
+            val shader = shader()
+            shader.prepare()
+            linked(shader.code!!.key, 7)
+            shader.load()
+
+            fun recompile(): Boolean {
+                shader.prepare()
+                shaders.recompile(shader)
+                val started = shaders.compiling || next.get() > 10
+                while (shaders.compiling) Thread.sleep(1)
+                return started
+            }
+            assertFalse(recompile())
+            files[fragment] = "#version 330 core\nvoid main() { }"
+            assertTrue(recompile())
+            assertEquals(7, shader.program)
+            assertEquals(11, next.get())
+        } finally {
+            system.programs.destroy()
+        }
+    }
+
+    @Test
+    fun `a pack that breaks a full-screen shader of improved transparency turns it off until the next try`() {
+        val names = listOf("blit", "cull", "composite", "clouds")
+        for (name in names) for (type in listOf("vsh", "fsh")) files[libreblock("rendering/shader/transparency/$name/$name.$type")] = "#version 330 core\n// $name\nvoid main() {}"
+        val builders = Collections.synchronizedSet(HashSet<Thread>())
+        val next = AtomicInteger(10)
+        compiler({ builders += Thread.currentThread(); next.getAndIncrement() })
+        drawn(10..20)
+        try {
+            val shaders = OpenGlShaderManagement(system)
+            system.set(OpenGlRenderSystem::class.java, "shader", shaders)
+            system.context.set(RenderContext::class.java, "system", system)
+            val targets = OpenGlTransparencyTargets(system)
+            fun ready(): Boolean {
+                while (!shaders.prepareStages(targets)) shaders.prepare(false)
+                while (shaders.compiling) Thread.sleep(1)
+                return targets.ready()
+            }
+            val cull = libreblock("rendering/shader/transparency/cull/cull.fsh")
+            val code = files.remove(cull)!!
+            assertFalse(ready())
+            assertTrue(shaders.stagesFailed)
+            assertFalse(targets.ready(), "not tried every frame")
+
+            files[cull] = code
+            shaders.cancelStages()
+            assertTrue(ready())
+            assertEquals(14, next.get())
+            assertFalse(Thread.currentThread() in builders)
+            assertEquals(4, shaders.count())
+
+            files -= cull
+            shaders.reload() // must not fail for the whole client
+            targets.reload()
+            assertFalse(ready())
+            assertTrue(shaders.stagesFailed)
+        } finally {
+            system.programs.destroy()
+        }
     }
 
     @Test

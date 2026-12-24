@@ -128,13 +128,25 @@ class OpenGlNativeShader(
         return prepared?.takeIf { it.defines == defines && it.assets === assets && it.revision == assets.packRevision } ?: build()
     }
 
+    /** The code to compile ahead of a [load] or [reload], null when that keeps the program */
+    fun changed(): ProgramSource? {
+        val code = code().also { prepared = it }
+        return code.source.takeIf { !loaded || it != source }
+    }
+
+    private fun link(code: Code) = system.programs.link(code.source, code.files, "$vertex with $geometry with $fragment")
+
+    private fun take(code: Code, program: Int) {
+        transparent = code.transparent
+        handler = program
+        source = code.source
+        loaded = true
+    }
+
     override fun load() {
         val code = code()
         prepared = null
-        transparent = code.transparent
-        handler = system.programs.link(code.source, code.files, "$vertex with $geometry with $fragment")
-        source = code.source
-        loaded = true
+        take(code, link(code))
     }
 
     override fun unload() {
@@ -150,13 +162,14 @@ class OpenGlNativeShader(
         this.handler = -1
     }
 
-    /** Only a changed code is another program: most packs have no shaders, and linking all of them again stops the frame */
+    /** Only a changed code is another program: most packs have no shaders, and linking all of them again stops the frame. One that does not link leaves the program in use, to draw with until the packs are recovered */
     override fun reload() {
         val code = code()
-        prepared = if (loaded && code.source == source) null else code
-        if (prepared == null) return
-        unload()
-        load()
+        prepared = null
+        if (loaded && code.source == source) return
+        val program = link(code)
+        if (loaded) unload()
+        take(code, program)
     }
 
     /** The program to draw with in improved transparency [stage] (1 to 3, 0 outside of the pass), compiled on first use */

@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactor
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import java.util.concurrent.ConcurrentHashMap
 
 /** Registration of code-built entity models as skeletal models. */
@@ -47,10 +48,10 @@ object EntityModels {
         loader.skeletal.register(name, SkeletalModelBuilder.build(model))
     }
 
-    /** Adds [models] to the loaded ones, such as those a resource reload finds; on the render thread. */
-    fun add(loader: ModelLoader, models: Map<ResourceLocation, BlockEntityModel>) {
+    /** Adds [models] to the loaded ones, such as those a resource reload finds. */
+    fun add(loader: ModelLoader, models: Map<ResourceLocation, BlockEntityModel>, frames: ReloadFrames = ReloadFrames(), reload: ModelLoader.Reload = loader.Reload()) {
         definitions += models
-        loader.skeletal.add(models.mapValues { SkeletalModelBuilder.build(it.value) })
+        loader.skeletal.add(models.mapValues { SkeletalModelBuilder.build(it.value) }, frames, reload)
     }
 
     /** Registers [model] retextured to textures/entity/[texture].png and returns its name. */

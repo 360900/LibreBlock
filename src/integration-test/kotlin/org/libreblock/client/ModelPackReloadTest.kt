@@ -40,6 +40,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.WorldView
 import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
@@ -62,10 +63,17 @@ import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.post.PostEffectManager
+import org.libreblock.gui.rendering.prepareReload
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
+import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.system.base.shader.NativeShader
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.dummy.shader.DummyShaderManagement
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -88,7 +96,9 @@ import java.util.TreeSet
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
@@ -105,8 +115,10 @@ class ModelPackReloadTest {
     /** Installs its default state, then throws while [failures] is positive. */
     private class StagedBlock : TestBlock(libreblock("staged")), ModelChooser {
         val failures = AtomicInteger()
+        var baking: () -> Unit = {}
 
         override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
+            baking()
             ModelChooser.fallback(model, this, context)
             if (failures.getAndDecrement() > 0) throw IllegalStateException("staged bake failure")
         }
@@ -517,6 +529,169 @@ class ModelPackReloadTest {
             assertNull(scene.context.session)
             client.enterPlay(scene.session)
             scene.assertStack(true)
+        }
+    }
+
+    /** Waits until the render loop ended [count] more frames; false if it does not */
+    private fun frames(context: RenderContext, count: Int): Boolean {
+        repeat(count) {
+            val frame = CountDownLatch(1)
+            context.afterFrame += { frame.countDown() }
+            if (!frame.await(5, TimeUnit.SECONDS)) return false
+        }
+        return true
+    }
+
+    fun `frames go on while a pack reload bakes and draw nothing but its overlay`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            var drawn = false
+            var applying = false
+            scene.staged.baking = {
+                drawn = frames(scene.context, 3)
+                applying = scene.context.applyingReload
+            }
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            assertTrue(drawn, "the bake held up the render thread")
+            assertTrue(applying)
+            assertFalse(scene.context.applyingReload)
+            scene.staged.baking = {}
+            scene.assertStack(true)
+        }
+    }
+
+    fun `leaving the world while a pack reload bakes ends both`() = run { client, _, toasts ->
+        client.play(base) { scene ->
+            val left = CountDownLatch(1)
+            scene.staged.baking = {
+                scene.staged.baking = {}
+                Thread { client.leavePlay(); left.countDown() }.start()
+                Thread.sleep(200)
+            }
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            assertTrue(left.await(30, TimeUnit.SECONDS))
+            assertNull(scene.context.session)
+            assertFalse(scene.context.models.item.models.loaded)
+            assertFalse(scene.context.applyingReload)
+            assertNull(scene.context.textures.atlases)
+            assertEquals(toasts, emptyList<String>())
+        }
+        client.play(changed) { it.assertStack(true) }
+    }
+
+    /** The models are unloaded some steps before the session is gone. */
+    fun `a reload that starts while the world is being left is one for the menus`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            val leaving = CountDownLatch(1)
+            val go = CountDownLatch(1)
+            // the shaders go after the models and before the session
+            val shader = object : Shader(object : NativeShader by DummyNativeShader(scene.context) {
+                override fun unload() {
+                    leaving.countDown()
+                    go.await(30, TimeUnit.SECONDS)
+                }
+            }) {}
+            scene.context.system.shader += shader
+            val shaders = Rendering::class.java.getDeclaredField("playShaders").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            shaders.set(client.rendering, shaders.get(client.rendering) as Set<Shader> + shader)
+            val left = Thread { client.leavePlay() }.apply { start() }
+            try {
+                assertTrue(leaving.await(30, TimeUnit.SECONDS))
+                assertSame(scene.context.session, scene.session)
+                val frames = ReloadFrames { action -> assertTrue(client.rendering.runOnRenderThread(action)) }
+                val reload = FutureTask { scene.context.prepareReload(frames = frames) }
+                Thread(reload).start()
+                try {
+                    reload.get(500, TimeUnit.MILLISECONDS)
+                } catch (_: TimeoutException) {
+                }
+                go.countDown()
+                left.join()
+                reload.get(30, TimeUnit.SECONDS).use {
+                    it.prepare()
+                    it.apply()
+                }
+            } finally {
+                go.countDown()
+            }
+            assertNull(scene.context.session)
+            assertFalse(scene.context.models.item.models.loaded)
+            assertFalse(scene.context.applyingReload)
+        }
+    }
+
+    /** Whatever a frame in between loads takes its sprite from the published atlases. */
+    fun `textures and the published atlases change in the same frame`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            val textures = scene.context.textures
+            var frames = 0
+            var mixed = 0
+            fun check() {
+                val texture = textures.static[minecraft("block/top")]!!
+                if (texture.uploaded && scene.context.session != null) {
+                    if (scene.context.applyingReload) frames++
+                    if ((texture.loader as SpriteTextureLoader).sprite(scene.context, textures.atlases) !== texture.sprite) mixed++
+                }
+                scene.context.afterFrame += ::check
+            }
+            scene.context.afterFrame += ::check
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            assertTrue(frames > 0)
+            assertEquals(mixed, 0)
+            scene.assertStack(true)
+        }
+    }
+
+    /** Linking the shaders of a pack can take a driver seconds. */
+    fun `a pack reload draws frames while the workers compile its shaders`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            val shaders = scene.context.system.shader as DummyShaderManagement
+            val started = HashSet<NativeShader>()
+            var asked = 0
+            val drawn = HashSet<Long>()
+            shaders.onRecompile = { started += it }
+            shaders.onCompiling = {
+                assertTrue(scene.context.applyingReload)
+                drawn += scene.context.renderStats.totalFrames
+                ++asked < 5
+            }
+            try {
+                PackService.reloads.reload()
+            } finally {
+                shaders.onRecompile = null
+                shaders.onCompiling = null
+            }
+            assertTrue(started.isNotEmpty())
+            assertTrue(drawn.size >= 5)
+            scene.assertStack(false)
+        }
+    }
+
+    fun `a reload asked for while one applies follows it`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            lateinit var second: Thread
+            scene.staged.baking = {
+                scene.staged.baking = {}
+                PackService.repository.select(base)
+                second = Thread { PackService.reloads.reload() }.apply { start() }
+                frames(scene.context, 2)
+            }
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            second.join()
+            scene.assertStack(false)
+        }
+    }
+
+    fun `a pack reload that fails while baking draws the world again`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            scene.staged.failures.set(1)
+            PackService.reloads.reload()
+            assertTrue(frames(scene.context, 1))
+            assertFalse(scene.context.applyingReload)
         }
     }
 

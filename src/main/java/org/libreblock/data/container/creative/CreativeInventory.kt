@@ -13,17 +13,33 @@
 
 package org.libreblock.data.container.creative
 
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeIcons
 import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
 
 /** The creative inventory state of a session: content cache, search index and slot sync (ui/creative-inventory). */
 class CreativeInventory(val player: LocalPlayerEntity) {
+    private class Ahead(val parameters: CreativeParameters) {
+        val build = FutureTask { CreativeContents(parameters) }
+
+        fun matches(parameters: CreativeParameters) = this.parameters.tags === parameters.tags && parameters.matches(this.parameters)
+    }
+
+    /** The contents the next [update] needs, built in the background */
+    @Volatile
+    private var ahead: Ahead? = null
+
+    @Volatile
     var contents: CreativeContents? = null
         private set
     val search = CreativeSearch()
@@ -45,11 +61,42 @@ class CreativeInventory(val player: LocalPlayerEntity) {
     fun update(operatorItemsTab: Boolean): Boolean {
         val parameters = parameters(operatorItemsTab)
         if (parameters.matches(contents?.parameters)) return false
-        val contents = CreativeContents(parameters)
+        val contents = build(parameters)
         this.contents = contents
+        ahead = null
         contents.error?.let { player.session.world.failLookup(it) }
         search.rebuildLater(contents[CreativeTabs.SEARCH].items, player.session)
         return true
+    }
+
+    private fun build(parameters: CreativeParameters): CreativeContents {
+        val build = ahead?.takeIf { it.matches(parameters) }?.build ?: return CreativeContents(parameters)
+        build.run() // no worker took it yet
+        try {
+            return build.get()
+        } catch (error: ExecutionException) {
+            throw error.cause ?: error
+        }
+    }
+
+    /** Builds the tabs and draws their first icons before the screen opens for the first time: that takes longer than a frame. */
+    fun prepare(operatorItemsTab: Boolean) {
+        if (!infiniteMaterials) return
+        val parameters = parameters(operatorItemsTab)
+        if (parameters.matches(contents?.parameters) || ahead?.matches(parameters) == true) return
+        val ahead = Ahead(parameters)
+        this.ahead = ahead
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+            ahead.build.run()
+            if (this.ahead !== ahead) return@ThreadPoolRunnable
+            val contents = try { ahead.build.get() } catch (_: ExecutionException) { return@ThreadPoolRunnable } // the screen reports it
+            CreativeIcons.prepare(player.session, contents)
+        }
+    }
+
+    fun tick() {
+        sync.tick()
+        if (player.session.world.loaded) prepare(player.session.profiles.controls.interaction.operatorItemsTab)
     }
 
     /** Rule 43: hotbar h in row h; an empty hotbar shows the placeholder at entry 9h + h. */

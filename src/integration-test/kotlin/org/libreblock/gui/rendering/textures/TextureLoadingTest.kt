@@ -35,18 +35,23 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.RenderLoader.reloadTextures
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
+import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
+import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResult
 import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
@@ -198,6 +203,27 @@ class TextureLoadingTest {
         assertNotNull(lamp.animation)
         assertEquals(lamp.size, Vec2i(16, 16))
         assertEquals(context.textures.static.animator.size, 1)
+    }
+
+    /** Only the render thread may look at the layers, it changes them without a lock. */
+    fun `a rebuild takes its textures in a frame`() {
+        val context = context(false)
+        val static = context.textures.static
+        var loads = 0
+        val late = Texture(object : TextureLoader {
+            override fun load(context: RenderContext) = TextureLoaderResult(RGBA8Buffer(Vec2i(16, 16))).also { loads++ }
+        }, 0)
+        context.upload()
+        val frames = ReloadFrames { action ->
+            if (loads == 0) {
+                static.push(late)
+                context.upload()
+                assertEquals(loads, 1)
+            }
+            action()
+        }
+        assertNotNull(static.prepareRebuild(0, frames = frames))
+        assertEquals(loads, 2)
     }
 
     fun `atlas maximum side is limited by the single allocation size`() {

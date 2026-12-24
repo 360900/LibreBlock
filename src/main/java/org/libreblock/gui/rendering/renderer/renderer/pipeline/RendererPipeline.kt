@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.renderer.renderer.pipeline
 
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
@@ -74,12 +75,23 @@ class RendererPipeline(private val renderer: RendererManager) : Drawable {
 
 
     override fun draw() {
+        if (renderer.context.applyingReload) return drawReload()
         renderer.context.profiler("world") { world.draw() }
         renderer.context.profiler("pre") { drawPre() }
         renderer.context.profiler("other") { drawOther() }
 
         renderer.context.profiler("framebuffer") { framebuffer.draw() }
         renderer.context.profiler("post") { drawPost() }
+    }
+
+    /** The overlay alone: what the others draw is being replaced */
+    private fun drawReload() {
+        renderer.context.profiler("other") {
+            val gui = renderer[GUIRenderer] ?: return@profiler
+            system.set(gui)
+            gui.draw()
+        }
+        renderer.context.profiler("framebuffer") { framebuffer.drawGui() }
     }
 
     operator fun plusAssign(renderer: Renderer) {

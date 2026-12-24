@@ -113,7 +113,7 @@ class SessionTicker(private val session: PlaySession) {
             session.debugSubscriber.tick()
             if (!timer.paused && (session.connection as? NetworkConnection)?.state != ProtocolStates.CONFIGURATION) session.deferred.tick() // the reconfiguration screen ticks it then
         }
-        tasks += Runnable { session.player.items.creative.sync.tick() }
+        tasks += Runnable { session.player.items.creative.tick() }
         tasks += Runnable {
             val runtime = Runtime.getRuntime()
             val rendering = Rendering.current

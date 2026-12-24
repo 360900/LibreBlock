@@ -250,7 +250,71 @@ class OpenGlArrayGrowthTest {
         assertDrawn()
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a reload loads its textures without changing the drawn ones, then changes all at once`(direct: Boolean) = scene(direct) {
+        add(300)
+        val colors = textures.map { (it.loader as Pixels).rgb }
+        for (texture in textures) (texture.loader as Pixels).rgb = 0x123456
+        val rebuild = assertNotNull(static.prepareRebuild(1))
+        for ((texture, color) in textures zip colors) {
+            val data = texture.renderData as OpenGlTextureData
+            for (level in 0..2) assertEquals(color, layer(data.array, data.index, level))
+        }
+        assertEquals(2, static.mipmaps)
+
+        val uploads = static.apply(rebuild, setOf(textures[7]))
+        assertEquals(1, static.mipmaps)
+        assertDrawn(listOf(textures[7])) // the overlay is drawn before the others follow
+        assertTrue(uploads.isNotEmpty())
+        for (upload in uploads) upload()
+        assertDrawn()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `uploads left from a reload spare the layers that others got since`(direct: Boolean) = scene(direct) {
+        add(300)
+        val uploads = static.apply(static.prepareRebuild(1)!!)
+        val left = textures.subList(20, 200).toSet()
+        static.remove(left)
+        textures.removeAll(left)
+        add(100)
+        for (upload in uploads) upload()
+        assertDrawn()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a texture that came while a reload loaded is reloaded too`(direct: Boolean) = scene(direct) {
+        add(20)
+        val rebuild = static.prepareRebuild(1)!!
+        add(20)
+        add(3, 64)
+        for (upload in static.apply(rebuild)) upload()
+        assertDrawn()
+    }
+
     /** The missing texture has its layer, and [textures] are drawn as it */
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a reload whose uploads follow later keeps what fits on a full GPU`(direct: Boolean) = scene(direct) {
+        add(300)
+        add(100, 64)
+        storage.limit = 40
+        val rebuild = static.prepareRebuild(1)!!
+        val uploads = static.apply(rebuild, setOf(textures[0]))
+        for (upload in uploads) upload()
+        val (kept, refused) = textures.partition { it.uploaded }
+        assertDrawn(kept)
+        assertTrue(refused.isNotEmpty())
+        assertMissing(refused)
+
+        storage.limit = Int.MAX_VALUE
+        for (upload in static.apply(static.prepareRebuild(1)!!)) upload()
+        assertDrawn()
+    }
+
     private fun Scene.assertMissing(textures: List<Texture>) {
         val missing = context.textures.debugTexture
         assertTrue(missing.uploaded)

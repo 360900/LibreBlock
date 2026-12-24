@@ -84,6 +84,9 @@ class AudioPlayer(
     @Volatile
     private var loaded: AssetsManager? = null
 
+    /** Held for a whole reload, by the thread that does it only: the later one wins */
+    private val reload = Any()
+
     /** Whether a reload from [refresh] is queued or runs; guarded by [engine]. */
     private var reloading = false
 
@@ -151,8 +154,8 @@ class AudioPlayer(
         latch.dec()
     }
 
-    private fun define(assets: SessionAssetsManager) {
-        definitions.load(assets)
+    private fun define(assets: SessionAssetsManager, loaded: SoundManager = SoundManager().apply { load(assets) }) {
+        definitions.replace(loaded)
         preReload = assets.preReload
         vanillaSounds = assets.vanillaSounds
     }
@@ -245,11 +248,20 @@ class AudioPlayer(
     /** [trying] gets the assets before they are loaded. */
     private fun reload(trying: (AssetsManager) -> Unit) {
         if (!initialized || !running) return
-        synchronized(engine) {
+        synchronized(reload) {
             val assets = this.assets
             trying(assets)
-            engine.restart { define(assets) }
-            loaded = assets
+            // takes a while, the render thread must not wait for it
+            val definitions = try {
+                SoundManager().apply { load(assets) }
+            } catch (error: Throwable) {
+                if (assets !== this.assets) return // unloaded meanwhile; [refresh] loads the new ones
+                throw error
+            }
+            synchronized(engine) {
+                engine.restart { define(assets, definitions) }
+                loaded = assets
+            }
         }
         backend.preload(definitions.preload())
     }

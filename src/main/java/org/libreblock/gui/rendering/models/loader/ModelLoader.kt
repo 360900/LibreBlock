@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.entities.model.code.SyncedEntityModels
 import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -42,6 +43,10 @@ class ModelLoader(
     val skeletal = SkeletalLoader(this)
     val synced = SyncedEntityModels(this)
     private var cleanupPending = false
+    private val lock = Any()
+    /** Rises with every [unload] */
+    @Volatile
+    private var loads = 0
 
     /** The equipment layer uses of this session's entity models, which a resource reload gives the models of new assets. */
     val equipment: MutableSet<MountEquipment.Use> = ConcurrentHashMap.newKeySet()
@@ -102,20 +107,36 @@ class ModelLoader(
         skeletal.upload()
     }
 
-    /** Rebakes block, item and item frame models from the current assets, after their textures were rebuilt. */
-    fun reload() {
-        christmas = DateUtil.christmas
+    /** The models of the attached session for a reload; what it does for another one is left out. Its [run] and [unload] exclude each other. */
+    inner class Reload(private val loads: Int = this@ModelLoader.loads) {
+        val active get() = loads == this@ModelLoader.loads
+
+        /** Runs [action] unless the session was detached */
+        fun run(action: () -> Unit): Boolean = synchronized(lock) { active.also { if (it) action() } }
+    }
+
+    /** Rebakes block, item and item frame models from the current assets, after their textures were rebuilt; only the textures new to this stack need the render thread. */
+    fun reload(frames: ReloadFrames, reload: Reload = Reload()) {
         try {
-            loadDefinitions(null)
-            ItemFrameRenderer.register(this)
+            frames.work("model load") {
+                reload.run {
+                    christmas = DateUtil.christmas
+                    cleanupPending = true
+                    loadDefinitions(null)
+                    ItemFrameRenderer.register(this)
+                }
+            }
             // Baked faces store atlas UVs, so textures new to this stack need their layers first.
-            context.textures.static.load(null)
-            context.textures.static.upload(null)
-            block.bake(null)
-            item.bake(null)
-            ModelTextureProblems.log(block.problems() + item.problems)
+            context.textures.static.placeLate(frames)
+            frames.work("model bake") {
+                reload.run {
+                    block.bake(null)
+                    item.bake(null)
+                    ModelTextureProblems.log(block.problems() + item.problems)
+                }
+            }
         } finally {
-            cleanupRegistry()
+            reload.run { cleanupRegistry(); cleanupPending = false }
         }
     }
 
@@ -131,7 +152,8 @@ class ModelLoader(
         cleanupPending = false
     }
 
-    fun unload() {
+    fun unload() = synchronized(lock) {
+        loads++
         // A cancelled or failed attach can skip the final upload step. Cached block models
         // still hold this session's textures, even after their array layers are released.
         if (cleanupPending) cleanup()

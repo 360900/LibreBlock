@@ -41,6 +41,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.reload.ReloadFrames
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
@@ -194,9 +196,34 @@ class GUIRenderer(
         if (atlasAssets !== context.environment.assets) reloadAtlas(prepared)
     }
 
-    fun reloadAtlas(prepared: AtlasManager? = null) {
+    /** What the reload overlay is drawn with: its layers are filled in the frame that changes them, the others follow */
+    fun overlayTextures(): Set<Texture> = listOfNotNull(context.textures.debugTextureOrNull, context.textures.whiteTexture.texture, ScreenSprites[this, ScreenSprites.LIBREBLOCK_ICON]?.texture).toSet()
+
+    /** [reloadAtlas] in the steps of a reload, prepared off the render thread */
+    fun reloadAtlas(frames: ReloadFrames, valid: () -> Boolean) {
+        val prepared = frames.work("GUI atlas") { prepareAtlas(context.environment.assets) }
+        var uploads = emptyList<() -> Unit>()
+        frames.gl("GUI atlas") {
+            if (!valid()) return@gl
+            replaceAtlas(prepared)
+            atlas.load()
+            context.textures.static.load(null)
+            context.textures.static.place(null)
+            uploads = context.textures.static.uploads(overlayTextures())
+            atlasAssets = context.environment.assets
+            resolutionUpdate = true
+        }
+        frames.flush()
+        frames.gl("texture upload", uploads)
+    }
+
+    private fun replaceAtlas(prepared: AtlasManager?) {
         atlas.unload()
         this.atlas = prepared?.takeIf { it.assets === context.environment.assets } ?: AtlasManager(context).also { register(it); gui.loadBaseAtlases(it) }
+    }
+
+    fun reloadAtlas(prepared: AtlasManager? = null) {
+        replaceAtlas(prepared)
         loadAtlas()
         resolutionUpdate = true
     }
@@ -390,6 +417,10 @@ class GUIRenderer(
         if (phase != previous) {
             if (!pointerShown) gui.clearHover() else if (previous != null) hover()
         }
+        if (context.applyingReload) {
+            overlay?.element?.prepareAsync()
+            return
+        }
         hud?.drawAsync(levelHidden)
         gui.drawAsync()
         preedit.drawAsync()
@@ -405,6 +436,7 @@ class GUIRenderer(
     }
 
     override fun draw() {
+        if (context.applyingReload) return drawOverlay()
         if (overlayPhase != ReloadOverlay.Phases.COVERED) {
             hud?.draw()
             context.renderer[TitleBackgroundRenderer]?.takeUnless { it.skip }?.draw()
@@ -419,11 +451,7 @@ class GUIRenderer(
             dragged.draw()
             if (overlayPhase != null) hud?.drawDeferredCaptions()
         }
-        overlay?.element?.let {
-            it.postPrepare()
-            setup()
-            it.mesh?.draw()
-        }
+        drawOverlay()
         hud?.drawSaving()
         if (context.gameLoaded) {
             hud?.drawToasts()
@@ -439,6 +467,13 @@ class GUIRenderer(
             this.resolutionUpdate = false
         }
         updateCursor()
+    }
+
+    private fun drawOverlay() {
+        val element = overlay?.element ?: return
+        element.postPrepare()
+        setup()
+        element.mesh?.draw()
     }
 
     override fun unload() {

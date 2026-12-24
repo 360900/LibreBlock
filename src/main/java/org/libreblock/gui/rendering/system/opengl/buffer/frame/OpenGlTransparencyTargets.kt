@@ -52,6 +52,8 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     private val cullShader = system.shader.create(libreblock("transparency/cull")) { FullScreenShader(it) }
     private val compositeShader = system.shader.create(libreblock("transparency/composite")) { FullScreenShader(it) }
     private val cloudShader = system.shader.create(libreblock("transparency/clouds")) { FullScreenShader(it) }
+    private val shaders = listOf(blitShader, cullShader, compositeShader, cloudShader)
+    private var stale = true
     private var vao = -1
     private var size = Vec2i.EMPTY
     private var depth = -1
@@ -72,7 +74,35 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     override var stage = 0
         private set
 
-    private class FullScreenShader(native: NativeShader) : Shader(native)
+    init {
+        cloudShader.native.optionalUniforms = true
+    }
+
+    private class FullScreenShader(native: NativeShader) : Shader(native) {
+        override val separate get() = true
+    }
+
+    /** The full-screen shaders the next [ready] loads or reloads */
+    fun changedShaders(): List<NativeShader> = if (stale) shaders.map { it.native } else emptyList()
+
+    /** A pack can break any of the full-screen shaders */
+    override fun ready(): Boolean {
+        if (system.shader.stagesFailed) return false
+        if (!stale) return true
+        for (shader in shaders) { // also those behind a broken one, else the next try compiles them again
+            try {
+                if (shader.native.loaded) shader.reload() else shader.load()
+            } catch (error: Exception) {
+                system.shader.failStages(shader.native, error)
+            }
+        }
+        stale = system.shader.stagesFailed
+        return !stale
+    }
+
+    override fun reload() {
+        stale = true
+    }
 
     /** A texture of the target size; arrays are made on their own [unit], so no texture array of uTextures is unbound */
     private fun create(target: Int, internal: Int, layers: Int, unit: Int = 0, format: Int = GL_RGBA): Int {
@@ -114,11 +144,6 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     private fun prepare(framebuffer: Framebuffer) {
         if (vao < 0) {
             vao = gl { glGenVertexArrays() }
-            blitShader.load()
-            cullShader.load()
-            compositeShader.load()
-            cloudShader.native.optionalUniforms = true
-            cloudShader.load()
         }
         val attachment = framebuffer.depth as OpenGlDepthAttachment
         val depth = attachment.id
@@ -179,8 +204,13 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     fun uniforms(program: OpenGlNativeShader) = program.transparency(depthTerms, boundsUnit, binsUnit)
 
     private fun drawFullScreen(shader: Shader, uniforms: NativeShader.() -> Unit) {
-        shader.use()
-        shader.native.uniforms()
+        try {
+            shader.use()
+            shader.native.uniforms()
+        } catch (error: Exception) { // it links, but not with these uniforms
+            if (!system.shader.stagesFailed) system.shader.failStages(shader.native, error)
+            return
+        }
         system.polygonMode = PolygonModes.FILL
         gl { glBindVertexArray(vao) }
         system.boundVao = vao
@@ -279,6 +309,8 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
         size = Vec2i.EMPTY
     }
 
+    override fun free() = delete()
+
     override fun unload() {
         system.shader.cancelStages()
         if (system.transparency === this) leave()
@@ -287,11 +319,8 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
             gl { glDeleteVertexArrays(vao) }
             if (system.boundVao == vao) system.boundVao = -1
             vao = -1
-            blitShader.unload()
-            cullShader.unload()
-            compositeShader.unload()
-            cloudShader.unload()
         }
+        for (shader in shaders) if (shader.native.loaded) shader.unload()
         system.textureUnits.release(boundsUnit)
         system.textureUnits.release(binsUnit)
         system.textureUnits.release(cloudUnit)

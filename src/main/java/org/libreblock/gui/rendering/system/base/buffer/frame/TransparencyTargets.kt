@@ -24,6 +24,15 @@ interface TransparencyTargets {
     /** The geometry stage being drawn: 1 depth bounds, 2 transmittance, 3 accumulate, 0 outside of them */
     val stage: Int
 
+    /** Loads what the full-screen draws need; false when that fails, then nothing else may be called this frame */
+    fun ready() = true
+
+    /** The shaders were reloaded: the full-screen ones follow with the next [ready] */
+    fun reload() = Unit
+
+    /** Frees the full-size textures, which the next draw makes again */
+    fun free() = Unit
+
     /** Clears the cloud target sized to [framebuffer] to transparent and its own depth to 0 and binds it (rendering/sky rule 39b) */
     fun clouds(framebuffer: Framebuffer)
 

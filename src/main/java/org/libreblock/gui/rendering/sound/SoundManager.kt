@@ -27,7 +27,9 @@ import java.util.*
 
 /** The merged sounds.json definitions (sound/engine section 1). */
 class SoundManager {
-    val sounds: MutableMap<ResourceLocation, SoundType> = mutableMapOf()
+    @Volatile
+    var sounds: MutableMap<ResourceLocation, SoundType> = mutableMapOf()
+        private set
 
     operator fun get(sound: ResourceLocation) = sounds[sound]
 
@@ -36,19 +38,14 @@ class SoundManager {
     fun subtitle(sound: ResourceLocation) = sounds[sound]?.subtitle
 
     /** Rebuilds the definitions from [assets]; the previous ones stay if that throws. */
-    fun load(assets: AssetsManager) {
-        val previous = sounds.toMap()
-        try {
-            rebuild(assets)
-        } catch (error: Throwable) {
-            sounds.clear()
-            sounds += previous
-            throw error
-        }
+    fun load(assets: AssetsManager) = replace(SoundManager().apply { read(assets) })
+
+    /** Takes the definitions of [other], which is not used any more */
+    fun replace(other: SoundManager) {
+        sounds = other.sounds
     }
 
-    private fun rebuild(assets: AssetsManager) {
-        sounds.clear()
+    private fun read(assets: AssetsManager) {
         val namespaces = TreeSet(assets.namespaces).apply { add(Namespaces.DEFAULT) }
         for (namespace in namespaces) {
             val files = assets.getAllOrNull(ResourceLocation(namespace, "sounds.json")) ?: continue

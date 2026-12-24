@@ -191,6 +191,10 @@ class RenderContext(
     var reloadDone = true
         private set
 
+    /** While a resource reload changes textures and models over several frames, only its overlay is drawn; set and cleared on the render thread between two frames. */
+    @Volatile
+    var applyingReload = false
+
     /** Whether the loop step is advancing game time (false while recovering from an out-of-memory error). */
     @Volatile
     var advancingGameTime = true

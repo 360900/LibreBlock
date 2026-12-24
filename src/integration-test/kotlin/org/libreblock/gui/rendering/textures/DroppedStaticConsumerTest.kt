@@ -43,6 +43,7 @@ import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.Si
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SpyglassOverlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.WaterOverlay
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.models.block.state.baked.TestBlockModels
 import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
@@ -348,6 +349,8 @@ class DroppedStaticConsumerTest {
         val session = context.requireSession()
         session.world.initialize(1) { DummyBiomeSource(null) }
         val stone = session.registries.block[minecraft("stone")]!!.states.default
+        val model = stone.model
+        stone.model = TestBlockModels.TEST1 // the registries have models only after another test loaded some
         session.world[BlockPosition(0, 0, 0)] = stone
         session.world.breaking.update(1, BlockPosition(0, 0, 0), 0, 0L)
         val stage0 = minecraft("textures/block/destroy_stage_0.png")
@@ -376,6 +379,7 @@ class DroppedStaticConsumerTest {
             assertTrue(countDraws(context) { draw() } > 0)
         } finally {
             renderer.unload()
+            stone.model = model
         }
     }
 }

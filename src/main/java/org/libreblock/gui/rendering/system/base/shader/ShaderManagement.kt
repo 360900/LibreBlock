@@ -41,7 +41,7 @@ interface ShaderManagement : Iterable<Shader> {
 
     fun reload() {
         for (shader in this) {
-            shader.reload()
+            if (!shader.separate) shader.reload()
         }
     }
 
@@ -60,6 +60,9 @@ interface ShaderManagement : Iterable<Shader> {
     /** Starts compiling [shader], which is [prepared][NativeShader.prepare], without waiting for the driver */
     fun compile(shader: NativeShader) = Unit
 
+    /** [compile]s the changed code of [shader], for a reload that does not wait for the driver; an unchanged one keeps its program */
+    fun recompile(shader: NativeShader) = Unit
+
     /** Whether the driver still works on shaders of [compile]; loading them now would wait for it */
     val compiling: Boolean get() = false
 
@@ -69,8 +72,11 @@ interface ShaderManagement : Iterable<Shader> {
     /** Compiles the variants the loaded shaders need for the stages of [targets], a part of them in every frame's [prepare]; true once they are loaded */
     fun prepareStages(targets: TransparencyTargets) = true
 
-    /** Whether a shader has no variant for a stage because it does not compile; no stage is drawn until the shaders reload */
+    /** Whether a shader has no variant for a stage because it does not compile; no stage is drawn until the shaders reload or [cancelStages] */
     val stagesFailed: Boolean get() = false
+
+    /** Forgets what [prepareStages] did not finish or could not, the next one tries again */
+    fun cancelStages() = Unit
 
     /** The work of one frame: while [warm], gets the next remembered shader ready */
     fun prepare(warm: Boolean) = Unit

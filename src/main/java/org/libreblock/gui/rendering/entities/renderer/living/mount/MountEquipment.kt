@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import java.util.concurrent.ConcurrentHashMap
 
@@ -102,15 +103,15 @@ object MountEquipment {
         overrides.clear()
     }
 
-    /** Adds the layer models of the reloaded assets that [loader] does not have yet; on the render thread, once the textures are reloaded. */
-    fun addReloaded(loader: ModelLoader) {
+    /** Adds the layer models of the reloaded assets that [loader] does not have yet, once the textures are reloaded. */
+    fun addReloaded(loader: ModelLoader, frames: ReloadFrames = ReloadFrames(), reload: ModelLoader.Reload = loader.Reload()) {
         val models = LinkedHashMap<ResourceLocation, BlockEntityModel>()
         for (layers in loaded.values) for (use in loader.equipment) for (layer in layers[use.type].orEmpty()) {
             val name = name(use.model, use.type, layer.texture)
             if (name in models || loader.skeletal[name] != null) continue
             models[name] = use.mesh.retexture(texture(use.type, layer.texture))
         }
-        EntityModels.add(loader, models)
+        EntityModels.add(loader, models, frames, reload)
     }
 
     fun parse(json: Map<*, *>): Map<String, List<Layer>> {

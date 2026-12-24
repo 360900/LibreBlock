@@ -21,6 +21,7 @@ import org.libreblock.data.container.creative.CreativeTestUtil.stack
 import org.libreblock.data.container.creative.CreativeTestUtil.sync
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
@@ -35,6 +36,8 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 /** ui/creative-inventory: building contents (rules 5 to 12), tab contents (13 to 23) and generated stacks (24 to 30). */
 @Test(groups = ["creative"])
@@ -43,6 +46,8 @@ class CreativeContentsTest {
     private val operator by lazy { CreativeTestUtil.contents(hasPermissions = true) }
 
     private fun ids(tab: CreativeTabs, contents: CreativeContents = this.contents) = contents[tab].items.map { it.id }
+
+    private fun CreativeInventory.ahead(): Any? = CreativeInventory::class.java.getDeclaredField("ahead").apply { isAccessible = true }.get(this)
 
     private fun ItemStack.component(name: String) = components[minecraft(name)]
 
@@ -89,6 +94,36 @@ class CreativeContentsTest {
         assertTrue(creative.update(true))
         assertEquals(ids(CreativeTabs.OP_BLOCKS, creative.contents!!).take(2), listOf("command_block", "chain_command_block"))
         assertTrue(creative.contents!!.isShown(CreativeTabs.OP_BLOCKS))
+    }
+
+    fun `the tabs are built before the screen opens`() {
+        val session = CreativeTestUtil.session()
+        val creative = session.player.items.creative
+        creative.prepare(false)
+        val ahead = creative.ahead()!!
+        val contents = (ahead::class.java.getDeclaredField("build").apply { isAccessible = true }.get(ahead) as FutureTask<*>).get(30, TimeUnit.SECONDS)
+        assertNull(creative.contents)
+        assertTrue(creative.update(false))
+        assertTrue(creative.contents === contents)
+    }
+
+    fun `tabs built ahead with other tags or permissions are not used`() {
+        val session = CreativeTestUtil.session()
+        val creative = session.player.items.creative
+        creative.prepare(false)
+        session.tags = CreativeTestUtil.tags()
+        creative.update(false)
+        assertTrue(creative.contents!!.parameters.tags === session.tags)
+        creative.prepare(false)
+        assertTrue(creative.update(true))
+        assertTrue(creative.contents!!.isShown(CreativeTabs.OP_BLOCKS))
+    }
+
+    fun `nothing is built ahead in survival`() {
+        val session = CreativeTestUtil.session()
+        session.player.abilities = Abilities()
+        session.player.items.creative.prepare(false)
+        assertNull(session.player.items.creative.ahead())
     }
 
     fun `the option is sampled when the screen is constructed`() {

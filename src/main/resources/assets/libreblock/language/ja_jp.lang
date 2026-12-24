@@ -1,1 +1,3 @@
 libreblock:multiplayerWarning.message=他の人が運営するサーバーへの参加は自己責任です。信頼できるサーバーでのみプレイし、個人情報は明かさないでください。これらのサーバーは私たちが運営・監視しているものではありません。
+libreblock:improved_transparency.failed.title=透明度の改善は無効です
+libreblock:improved_transparency.failed.message=リソースパックがシェーダーを動作しない形に変更しています。設定をオフにしてからオンに戻すと、もう一度試します。

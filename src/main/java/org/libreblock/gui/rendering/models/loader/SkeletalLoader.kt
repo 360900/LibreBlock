@@ -19,6 +19,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.mesh.SkeletalMesh
 import org.libreblock.gui.rendering.skeletal.mesh.SkeletalMeshBuilder
@@ -72,17 +73,18 @@ class SkeletalLoader(private val loader: ModelLoader) {
     /** One upload per baked model, to spread them over frames */
     fun uploads(): List<() -> Unit> = baked.values.map { { it.load() } }
 
-    /** Loads, bakes and uploads [models] after the load of the session, with the textures they need; on the render thread. */
-    fun add(models: Map<ResourceLocation, SkeletalModel>) {
+    /** Loads, bakes and uploads [models] after the load of the session, with the textures they need. */
+    fun add(models: Map<ResourceLocation, SkeletalModel>, frames: ReloadFrames = ReloadFrames(), reload: ModelLoader.Reload = loader.Reload()) {
         if (models.isEmpty()) return
         val context = loader.context
-        for (model in models.values) model.load(context, emptySet())
+        frames.work("equipment models") { reload.run { for (model in models.values) model.load(context, emptySet()) } }
         // Baked faces store the UVs of their texture's layer.
-        context.textures.static.load(null)
-        context.textures.static.upload(null)
-        for ((name, model) in models) {
-            val previous = baked.put(name, model.bake(emptyMap(), SkeletalMesh.buildMesh(context)).apply { load() })
-            previous?.unload()
+        context.textures.static.placeLate(frames)
+        for ((name, model) in models) frames.gl("equipment models") {
+            reload.run {
+                val previous = baked.put(name, model.bake(emptyMap(), SkeletalMesh.buildMesh(context)).apply { load() })
+                previous?.unload()
+            }
         }
     }
 

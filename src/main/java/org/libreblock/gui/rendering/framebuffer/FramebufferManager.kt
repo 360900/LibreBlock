@@ -184,6 +184,16 @@ class FramebufferManager(
         world.endFrame()
     }
 
+    /** The GUI alone; the world target was not drawn this frame, so no effect or thumbnail may take it */
+    fun drawGui() {
+        post.clear()
+        context.system.framebuffer = main
+        context.system.polygonMode = PolygonModes.FILL
+        gui.composite()
+        blurred = false
+        overWorld = null
+    }
+
     private fun drawOverWorld() {
         val draw = overWorld ?: return
         overWorld = null

@@ -170,3 +170,5 @@ libreblock:menu.no_account=Sesión no iniciada
 
 libreblock:menu.options.language.title=Ajustes de Idioma
 libreblock:menu.options.done=Hecho
+libreblock:improved_transparency.failed.title=La transparencia mejorada está desactivada
+libreblock:improved_transparency.failed.message=Un paquete de recursos cambia sus shaders de forma que no funcionan. Desactiva y activa la opción para intentarlo de nuevo.

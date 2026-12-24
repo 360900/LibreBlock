@@ -24,6 +24,7 @@ import de.bixilon.kutil.latch.AbstractLatch.Companion.child
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.animator.SpriteAnimator
@@ -40,6 +41,8 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 abstract class StaticTextureArray(
     val context: RenderContext,
@@ -304,8 +307,14 @@ abstract class StaticTextureArray(
     /** [upload], but the pixels of the pending textures are left to [uploads]: they only get their layers, which is enough for their uv transforms */
     open fun place(latch: AbstractLatch?) = upload(latch)
 
-    /** The pixel uploads [place] left, in slices for the render thread, in order */
-    open fun uploads(): List<() -> Unit> = emptyList()
+    /** The pixel uploads [place] left, in slices for the render thread, in order; those of [first] run now */
+    open fun uploads(first: Set<Texture> = emptySet()): List<() -> Unit> = emptyList()
+
+    /** Loads the textures registered since and gives them their layers; their pixels follow in later frames */
+    fun placeLate(frames: ReloadFrames) {
+        frames.work("texture load") { load(null) }
+        frames.gl("texture upload", frames.now("texture upload") { place(null); uploads() })
+    }
 
     fun textureCount(): Int = named.size + other.size + pending.size
 
@@ -356,7 +365,7 @@ abstract class StaticTextureArray(
         lock.locked { pending += textures }
     }
 
-    /** Uploads [slots] again, the arrays rebuilt with the current [mipmaps] */
+    /** Rebuilds the arrays of [slots] with the current [mipmaps]; the pixels may be left to [uploads] */
     protected abstract fun reupload(slots: List<TextureArrayLayout.Slot>)
 
     protected fun levels(array: TextureArrayLayout.LayeredArray) = if (array.levels > 0) array.levels else mipmaps
@@ -370,53 +379,80 @@ abstract class StaticTextureArray(
     /** The mipmap levels of the arrays for [requested] levels: no more than the blocks atlas of [atlases] has. */
     fun levels(requested: Int, atlases: TextureAtlasRegistry?) = minOf(requested, atlases?.get(TextureAtlasType.BLOCKS)?.mipLevel ?: requested)
 
+    /** The textures of a resource reload, loaded but not used yet */
+    class Rebuild internal constructor(internal val levels: Int, internal val atlases: TextureAtlasRegistry?, internal val loaded: Map<Texture, Texture.Snapshot>)
+
+    /** Every uploaded or waiting texture; a declared one loads later anyway */
+    private fun reloadable(): Set<Texture> = lock.locked { uploaded().toSet() + pending.filter { it.state != TextureStates.DECLARED } }
+
     /**
-     * A resource reload: every uploaded or waiting texture is loaded again, from [atlases] (the current ones by default) and with the [levels] of [mipmaps], and placed into a layer of the resolution it now needs; one too large for any array is dropped.
-     * Unless [reload], nothing happens while the arrays already have those levels.
+     * Loads every uploaded or waiting texture again, from [atlases] (the current ones by default) and with the [levels] of [mipmaps]; on the workers, the textures stay as they are until [apply].
+     * Unless [reload], null while the arrays already have those levels. Only the render thread, through [frames], looks at the layers: it changes them without a lock.
      */
-    fun rebuild(mipmaps: Int, atlases: TextureAtlasRegistry? = context.textures.atlases, reload: Boolean = true) {
-        if (state != TextureArrayStates.UPLOADED) return
+    fun prepareRebuild(mipmaps: Int, atlases: TextureAtlasRegistry? = context.textures.atlases, reload: Boolean = true, frames: ReloadFrames = ReloadFrames()): Rebuild? {
+        if (state != TextureArrayStates.UPLOADED) return null
         val levels = levels(mipmaps, atlases)
-        if (!reload && levels == this.mipmaps) return
-        val previousMipmaps = this.mipmaps
-        this.mipmaps = levels
-        atlases?.let(::forgetEarly)
-        val uploaded = uploaded().toSet()
-        val textures = uploaded + lock.locked { pending.filter { it.state != TextureStates.DECLARED } }
-        val snapshots = IdentityHashMap<Texture, Texture.Snapshot>(textures.size)
-        for (texture in textures) snapshots[texture] = texture.snapshot()
-        // Until the new layers are uploaded, a step would write frames that do not match the layer.
-        animator.remove(textures)
+        if (!reload && levels == this.mipmaps) return null
+        val textures = frames.now("texture placement") { reloadable() }
+        return frames.work("texture load") { read(textures, levels, atlases) }
+    }
+
+    private fun read(textures: Set<Texture>, levels: Int, atlases: TextureAtlasRegistry?): Rebuild {
+        val loaded = ConcurrentHashMap<Texture, Texture.Snapshot>()
+        val failure = AtomicReference<Throwable>()
         val latch = SimpleLatch(0)
-        var failure: Throwable? = null
         for (texture in textures) {
             val strict = texture.state == TextureStates.LOADED
             latch.inc()
             DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) {
                 try {
-                    texture.prepare(context, strict, atlases)
+                    loaded[texture] = texture.read(context, strict, atlases, levels)
                 } catch (error: Throwable) {
-                    synchronized(textures) { if (failure == null) failure = error }
+                    failure.compareAndSet(null, error)
                 } finally {
                     latch.dec()
                 }
             }
         }
         latch.await()
-        val error = failure
-        if (error != null) {
-            for (texture in textures) texture.restore(snapshots.getValue(texture))
-            this.mipmaps = previousMipmaps
-            for (texture in textures) if (texture.uploaded) texture.animation?.let(animator::add)
+        failure.get()?.let { throw it }
+        return Rebuild(levels, atlases, loaded)
+    }
+
+    /**
+     * Changes every texture to what [rebuild] loaded and places it into a layer of the resolution it now needs; one too large for any array is dropped. On the render thread.
+     * Only the pixels of [first] are there then, those of the others are left to the returned uploads.
+     */
+    fun apply(rebuild: Rebuild, first: Set<Texture> = emptySet()): List<() -> Unit> {
+        val previous = mipmaps
+        mipmaps = rebuild.levels // the workers load with these from now on
+        val reloadable = reloadable()
+        val loaded = IdentityHashMap<Texture, Texture.Snapshot>(reloadable.size)
+        try {
+            // some came after the others were loaded
+            for (texture in reloadable) loaded[texture] = rebuild.loaded[texture] ?: texture.read(context, texture.state == TextureStates.LOADED, rebuild.atlases, rebuild.levels)
+        } catch (error: Throwable) {
+            mipmaps = previous
             throw error
         }
-        val (fits, oversized) = uploaded.filter { it.state == TextureStates.LOADED }.partition { TextureArrayLayout.resolution(it.size, maxResolution) > 0 }
+        // Until the new layers are placed, a step would write frames that do not match the layer.
+        animator.remove(reloadable)
+        for ((texture, snapshot) in loaded) texture.restore(snapshot)
+        rebuild.atlases?.let(::forgetEarly)
+        val (fits, oversized) = uploaded().filter { it.state == TextureStates.LOADED }.partition { TextureArrayLayout.resolution(it.size, maxResolution) > 0 }
         unload(oversized)
         lock.locked { pending += oversized }
         layout.refit(fits.associateWith { it.size }, maxLayers)
         reupload(fits.map { layout[it]!! })
-        upload(null)
-        for (texture in textures) if (texture.uploaded) texture.animation?.let(animator::add)
+        place(null)
+        for (texture in reloadable) if (texture.uploaded && layout[texture] != null) texture.animation?.let(animator::add)
+        return uploads(first)
+    }
+
+    /** [prepareRebuild] and [apply] at once, on the render thread */
+    fun rebuild(mipmaps: Int, atlases: TextureAtlasRegistry? = context.textures.atlases, reload: Boolean = true) {
+        val rebuild = prepareRebuild(mipmaps, atlases, reload) ?: return
+        for (upload in apply(rebuild)) upload()
     }
 
     private companion object {

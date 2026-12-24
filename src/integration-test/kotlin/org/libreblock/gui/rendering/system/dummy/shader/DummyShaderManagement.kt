@@ -77,6 +77,16 @@ class DummyShaderManagement(val system: DummyRenderSystem) : ShaderManagement {
 
     override var stagesFailed = false
 
+    override fun cancelStages() {
+        stagesFailed = false
+    }
+
+    var onRecompile: ((NativeShader) -> Unit)? = null
+
+    override fun recompile(shader: NativeShader) {
+        onRecompile?.invoke(shader)
+    }
+
     var onRemember: (() -> Unit)? = null
 
     override fun remember(shaders: Collection<Shader>) {

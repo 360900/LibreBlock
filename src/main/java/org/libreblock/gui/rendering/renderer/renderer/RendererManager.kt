@@ -220,6 +220,7 @@ class RendererManager(
     }
 
     private fun prepare() {
+        if (context.applyingReload) return prepare(listOfNotNull(get(GUIRenderer)))
         prepare(list.filter { it in base })
         context.updateLevelLighting()
         context.extractFirstPerson()
@@ -231,6 +232,7 @@ class RendererManager(
         context.profiler("glyphs") { context.textures.font.flush() }
         context.debugShortcuts?.profilingExtract()
         context.profiler("draw") { pipeline.draw() }
+        if (context.applyingReload) return
         for (renderer in list) context.profiler(names(renderer).frame) { renderer.postFrameDraw() }
     }
 

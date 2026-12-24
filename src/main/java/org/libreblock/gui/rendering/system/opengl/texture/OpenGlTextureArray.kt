@@ -300,6 +300,9 @@ class OpenGlTextureArray(
         if (array in handles) bind(array)
     }
 
+    /** Whether [texture] still has the layer its upload was planned for: other frames can have come since, which unload textures and give their layers away */
+    private fun placed(texture: Texture, array: LayeredArray, layer: Int) = layout[texture]?.let { it.array === array && it.layer == layer } == true
+
     /** [images] were put together earlier: the frame of an animated texture can have changed since */
     private fun fill(texture: Texture, array: LayeredArray, images: List<TextureBuffer>) {
         val current = if (texture.animation == null) images else images(texture, array)
@@ -336,10 +339,12 @@ class OpenGlTextureArray(
         }
     }
 
-    override fun uploads(): List<() -> Unit> {
+    override fun uploads(first: Set<Texture>): List<() -> Unit> {
         val slots = unfilled.mapNotNull { (_, texture) -> layout[texture] }
         unfilled.clear()
-        return uploads(slots)
+        val (now, later) = slots.partition { it.texture in first }
+        for (upload in uploads(now)) upload()
+        return uploads(later)
     }
 
     /** The pixels are put together on other threads ahead of the upload, [AHEAD_BYTES] of them at once; a single texture needs no copy and uploads its images */
@@ -359,11 +364,12 @@ class OpenGlTextureArray(
         val single = batch.textures.singleOrNull()
         if (single != null) {
             val images = images(single, batch.array)
-            return { fill(single, batch.array, images) }
+            return { if (placed(single, batch.array, batch.layer)) fill(single, batch.array, images) }
         }
         val pixels = batch.pixels { images(it, batch.array) }
         return {
-            if (pixels != null) fill(batch, pixels) else for (texture in batch.textures) fill(texture, batch.array, images(texture, batch.array))
+            val placed = batch.textures.filterIndexed { index, texture -> placed(texture, batch.array, batch.layer + index) }
+            if (pixels != null && placed.size == batch.textures.size) fill(batch, pixels) else for (texture in placed) fill(texture, batch.array, images(texture, batch.array))
         }
     }
 
@@ -386,9 +392,11 @@ class OpenGlTextureArray(
             levels -= array
             if (same) previous[array] = layers
         }
+        placing = true
         try {
             uploadSlots(slots)
         } finally {
+            placing = false
             previous.clear()
         }
     }

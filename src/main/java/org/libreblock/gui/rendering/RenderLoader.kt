@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.map.GpuMapTextureBackend
 import org.libreblock.gui.rendering.map.WorldMapDrawer
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
@@ -140,13 +141,6 @@ object RenderLoader {
         textures.atlases = atlases
     }
 
-    /** Reloads every registered texture; [atlases] are the ones built for this reload, without publishing them yet. */
-    fun RenderContext.reloadRegisteredTextures(atlases: TextureAtlasRegistry? = null) {
-        textures.static.rebuild(profile.textures.mipmaps, atlases ?: textures.atlases)
-        textures.reload()
-        fontRevision++
-    }
-
     /** The texture step of a resource reload: the atlases and the static texture arrays are built again with the current mipmap levels, texture filtering and anisotropy (rendering/textures rules 2 and 21). */
     fun RenderContext.reloadTextures() {
         if (textures.atlases != null) textures.atlases = buildAtlases()
@@ -234,13 +228,13 @@ object RenderLoader {
         return atlas
     }
 
-    /** Runs [steps] through [gl], as many in one frame as fit into [FRAME_BUDGET] */
+    /** Runs [steps] through [gl], as many in one frame as fit into [ReloadFrames.FRAME_BUDGET] */
     private fun RenderContext.spread(steps: Sequence<Pair<String, () -> Unit>>, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
         val left = steps.iterator()
         var done = false
         while (!done) gl {
             val start = System.nanoTime()
-            while (System.nanoTime() - start < FRAME_BUDGET) {
+            while (System.nanoTime() - start < ReloadFrames.FRAME_BUDGET) {
                 if (!left.hasNext()) {
                     done = true
                     break
@@ -270,8 +264,6 @@ object RenderLoader {
         var compiling = true
         while (compiling) gl { compiling = system.shader.compiling }
     }
-
-    private const val FRAME_BUDGET = 16_000_000L
 
     /** Makes the prepared session the drawn one, on the render thread */
     fun RenderContext.commitPlay(atlas: AtlasManager? = null) {

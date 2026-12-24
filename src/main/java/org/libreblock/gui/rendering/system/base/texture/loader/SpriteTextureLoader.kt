@@ -23,10 +23,10 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 /** Sprite [id] of [atlas] in the current atlases, or always [bound]; a null [atlas] looks up a model texture. */
 data class SpriteTextureLoader(val atlas: TextureAtlasType?, val id: ResourceLocation, private val bound: AtlasSprite? = null) : TextureLoader {
 
-    fun sprite(context: RenderContext, atlases: TextureAtlasRegistry?): AtlasSprite {
+    fun sprite(context: RenderContext, atlases: TextureAtlasRegistry?, levels: Int = context.textures.static.mipmaps): AtlasSprite {
         if (bound != null) return bound
         val sprite = if (atlas == null) atlases?.model(id) ?: atlases?.missing else atlases?.get(atlas)?.get(id)
-        return sprite ?: MissingTexture.sprite(context.textures.static.mipmaps)
+        return sprite ?: MissingTexture.sprite(levels)
     }
 
     override fun load(context: RenderContext) = load(context, context.textures.atlases)

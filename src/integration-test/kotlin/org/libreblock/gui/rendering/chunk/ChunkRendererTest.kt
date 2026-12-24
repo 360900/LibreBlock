@@ -425,6 +425,53 @@ class ChunkRendererTest {
         }
     }
 
+    /** The option stays on, so switching it off and on has to be a new try */
+    fun `a broken shader frees the targets and the option tries again`() {
+        val renderer = create()
+        val context = renderer.context
+        val hud = context.environment.profiles.gui.hud
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate().apply {
+            this::world.forceSet(WorldFramebuffer::class.java.allocate().apply { polygonMode = PolygonModes.FILL })
+        })
+        context::thread.forceSet(Thread.currentThread())
+        val gl = OpenGlRenderSystem(context, log = false)
+        var freed = 0
+        var stage = 0
+        context::system.forceSet(object : RenderSystem by context.system {
+            override fun createTransparencyTargets(): TransparencyTargets = object : TransparencyTargets by gl.createTransparencyTargets() {
+                override val stage get() = stage
+                override fun free() {
+                    freed++
+                }
+            }
+        })
+        val shaders = context.system.shader as DummyShaderManagement
+        try {
+            hud.oit = true
+            assertTrue(context.transparency.active)
+            assertEquals(freed, 0)
+
+            stage = 2
+            shaders.stagesFailed = true
+            assertFalse(context.transparency.active)
+            assertEquals(freed, 0, "they are drawn to")
+            stage = 0
+            assertFalse(context.transparency.active)
+            assertEquals(freed, 1)
+            assertTrue(shaders.stagesFailed)
+
+            hud.oit = false
+            assertFalse(context.transparency.active)
+            assertFalse(shaders.stagesFailed)
+            hud.oit = true
+            assertTrue(context.transparency.active)
+        } finally {
+            shaders.stagesFailed = false
+            hud.oit = false
+            context.transparency.unload()
+        }
+    }
+
     /** The water mask's extra unit leaves the partial OIT capacity fallback and later enable intact. */
     fun `water mask unit shares capacity with the partial OIT fallback`() {
         val renderer = create()

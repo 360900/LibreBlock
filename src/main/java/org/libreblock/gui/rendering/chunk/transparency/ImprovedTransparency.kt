@@ -14,9 +14,12 @@
 package org.libreblock.gui.rendering.chunk.transparency
 
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.camera.CameraDefinition
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.PipelineElement
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
@@ -40,6 +43,7 @@ class ImprovedTransparency(private val context: RenderContext) {
     val waterMask = WaterMask(context)
     private var targets: TransparencyTargets? = null
     private var unavailable = false
+    private var failed = false
     @Volatile
     private var ready = false
 
@@ -52,13 +56,39 @@ class ImprovedTransparency(private val context: RenderContext) {
             if (!enabled) {
                 unavailable = false // Retry a failed allocation on the next enable, not every frame.
                 ready = false
+                if (Thread.currentThread() === context.thread) stop()
                 return false
             }
             val targets = targets() ?: return false
             if (!ready && Thread.currentThread() === context.thread) ready = context.system.shader.prepareStages(targets)
-            if (context.system.shader.stagesFailed) ready = false
+            if (context.system.shader.stagesFailed) {
+                ready = false
+                if (Thread.currentThread() === context.thread) fail()
+            }
             return ready
         }
+
+    /** Off: the memory is free, and shaders that did not compile are tried again once it is on */
+    private fun stop() {
+        failed = false
+        if (context.system.shader.stagesFailed) context.system.shader.cancelStages()
+        free()
+    }
+
+    /** The packs broke a shader of the pass: the option stays on, so the player is told, once */
+    private fun fail() {
+        free()
+        if (failed) return
+        failed = true
+        context.queue += {
+            val language = IntegratedLanguage.LANGUAGE
+            context.renderer[GUIRenderer]?.systemToast(language.forceTranslate(FAILED_TITLE), language.forceTranslate(FAILED_MESSAGE), long = true)
+        }
+    }
+
+    private fun free() {
+        targets?.takeIf { it.stage == 0 }?.free()
+    }
 
     /** The targets if the pass is on, to start its shaders ahead of [prepare] */
     fun allocate() = if (enabled) targets() else null
@@ -69,6 +99,8 @@ class ImprovedTransparency(private val context: RenderContext) {
     /** The shaders were reloaded: the changed ones have no variants */
     fun reload() {
         ready = false
+        failed = false
+        targets?.reload()
     }
 
     private fun targets(): TransparencyTargets? {
@@ -86,6 +118,10 @@ class ImprovedTransparency(private val context: RenderContext) {
     /** Clears the cloud target and draws the clouds into it with [draw] (rendering/sky rule 39b) */
     fun clouds(draw: () -> Unit) {
         val targets = targets() ?: return
+        if (!targets.ready()) {
+            ready = false
+            return draw() // the rest of the frame is drawn without the pass
+        }
         val framebuffer = context.framebuffer.world.framebuffer
         targets.clouds(framebuffer)
         draw()
@@ -105,7 +141,7 @@ class ImprovedTransparency(private val context: RenderContext) {
 
     /** Draws the cloud target as a layer of the current stage (rule 101) */
     fun drawClouds() {
-        targets?.drawClouds()
+        targets?.takeIf { it.stage != 0 }?.drawClouds()
     }
 
     private fun inPass(element: PipelineElement) = element.layer.transparency.inPass(true) && element.layer.oitPhase < OitPhase.SEE_THROUGH
@@ -120,6 +156,10 @@ class ImprovedTransparency(private val context: RenderContext) {
         val targets = targets() ?: return
         val drawn = elements.filter { inPass(it) && !it.skipped() }
         if (drawn.isEmpty()) return
+        if (!targets.ready()) {
+            ready = false
+            return stage(drawn)
+        }
         val framebuffer = context.framebuffer.world.framebuffer
         targets.bounds(framebuffer, depthTerms(CameraDefinition.NEAR_PLANE, context.camera.matrix.far, context.system.zeroToOneDepth))
         stage(drawn)
@@ -141,10 +181,13 @@ class ImprovedTransparency(private val context: RenderContext) {
         targets?.unload()
         targets = null
         unavailable = false
+        failed = false
         ready = false
     }
 
     companion object {
+        private val FAILED_TITLE = libreblock("improved_transparency.failed.title")
+        private val FAILED_MESSAGE = libreblock("improved_transparency.failed.message")
         const val STAGES = 3
         const val BINS_COUNT = 8
 

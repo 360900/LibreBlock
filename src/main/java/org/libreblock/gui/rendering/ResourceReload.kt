@@ -21,8 +21,6 @@ import org.libreblock.client.resourcepack.ReloadPipeline
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.gui.rendering.RenderLoader.applyAtlases
-import org.libreblock.gui.rendering.RenderLoader.reloadRegisteredTextures
-import org.libreblock.gui.rendering.RenderLoader.reloadShaders
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -33,25 +31,45 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.SplashTexts
 import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.gui.rendering.reload.ReloadFrames
+import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.atomic.AtomicReference
 
-/** The ordered resource reload: every step prepares off the render thread, then applies in order on it. */
+/** The ordered resource reload: every step prepares off the render thread, then applies in order, on it or through [frames] in between its frames. */
 class ResourceReload internal constructor(
     private val context: RenderContext,
     private val pipeline: ReloadPipeline,
     private val steps: List<ReloadPipeline.Step>,
+    private val frames: ReloadFrames,
     private val release: () -> Unit,
 ) : AutoCloseable {
     fun prepare(prepared: () -> Unit = {}) = pipeline.prepare(steps, prepared)
 
     fun apply(run: (() -> Unit) -> Unit = { it() }) {
-        pipeline.apply(steps, run)
+        try {
+            frames.gl("start") { if (frames.spread) context.applyingReload = true }
+            pipeline.apply(steps, run)
+            frames.gl("finish") { finish() }
+            frames.flush()
+        } catch (error: Throwable) {
+            context.queue += { context.applyingReload = false } // a recovery reload follows
+            throw error
+        }
+        Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Applied the resource reload; ${frames.summary()}" }
+    }
+
+    /** From this frame on everything is drawn with the new resources */
+    private fun finish() {
         context.renderer[ChunkRenderer]?.sections?.requestReset()
+        context.applyingReload = false
     }
 
     override fun close() {
@@ -80,8 +98,12 @@ private fun applyLanguages(client: Client?, clientLoad: ScreenText.ClientLoad, s
     }
 }
 
-fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): ResourceReload {
+fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, frames: ReloadFrames = ReloadFrames()): ResourceReload {
     val context = this
+    val static = textures.static
+    // the session can be detached between two frames, but not within one: what is left of the reload is for the menus then
+    val (attached, models) = frames.now("start") { Pair(context.session, context.models.Reload()) }
+    val inSession = { attached != null && models.active }
     val assets = environment.assets
     val profiles = environment.profiles
     val client = rendering.client
@@ -113,64 +135,105 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): Res
             } else null
             Pair(sessionLoad, ScreenText.prepareClient(assets, clientCode, previousClientLanguage))
         }) { (sessionLoad, clientLoad) ->
-            ScreenText.invalidate()
-            applyLanguages(client, clientLoad, session, sessionLoad)
-            if (session != null && session.world.loaded) session.player.items.creative.search.reload(session)
+            frames.gl("languages") {
+                ScreenText.invalidate()
+                applyLanguages(client, clientLoad, session, sessionLoad)
+            }
+            frames.work("creative search") { if (session != null && session.world.loaded) session.player.items.creative.search.reload(session) }
         },
-        pipeline.step({ Unit }) { context.reloadRegisteredTextures(preparedAtlases.get()) },
+        pipeline.step({ Unit }) {
+            val atlases = preparedAtlases.get() ?: context.textures.atlases
+            val rebuild = static.prepareRebuild(textureProfile.mipmaps, atlases, frames = frames)
+            var uploads = emptyList<() -> Unit>()
+            frames.gl("texture placement") {
+                // first, so that whatever loads from now on takes the same sprites
+                if (attached == null || inSession()) preparedAtlases.get()?.let { context.applyAtlases(it) }
+                rebuild?.let { uploads = static.apply(it, context.renderer[GUIRenderer]?.overlayTextures() ?: emptySet()) }
+            }
+            frames.flush()
+            frames.gl("texture upload", uploads)
+            frames.gl("dynamic textures") { context.textures.dynamic.reload() }
+            frames.gl("dynamic textures") { context.textures.maps.reload(); context.fontRevision++ }
+        },
         pipeline.step({ for (shader in shaders) ignoreAll { shader.native.prepare() } }) { // reloading reports the error
-            context.reloadShaders()
-            context.framebuffer.post.reload()
+            var loaded = emptyList<Shader>()
+            frames.gl("shaders") {
+                context.system.shader.cancel()
+                loaded = context.system.shader.toList()
+            }
+            frames.flush()
+            // the session's are unloaded with it
+            for (shader in loaded) if (!shader.separate) frames.gl("shader start") { if (shader in context.system.shader) context.system.shader.recompile(shader.native) }
+            frames.await("shader wait") { !context.system.shader.compiling }
+            for (shader in loaded) if (!shader.separate) frames.gl("shaders") { if (shader in context.system.shader) shader.reload() }
+            frames.gl("shaders") {
+                context.transparency.reload()
+                context.framebuffer.post.reload()
+            }
+            if (inSession()) {
+                frames.gl("shader start") { ignoreAll { context.framebuffer.post.start() } }
+                frames.await("shader wait") { !context.system.shader.compiling }
+                for (step in context.framebuffer.post.steps()) frames.gl("post effects") { if (inSession()) ignoreAll { step() } } // the first use reports the error
+            }
         },
-        pipeline.step({ Unit }) { context.rendering.audioPlayer?.reload() },
+        pipeline.step({ Unit }) { frames.work("audio") { context.rendering.audioPlayer?.reload() } },
         pipeline.step({
             TextureAtlasRegistry.build(assets, atlasMipmaps, atlasFiltering, atlasAnisotropy, maxAtlasSide).also { preparedAtlases.set(it) }
         }) { atlases ->
-            context.applyAtlases(atlases)
-            if (context.session != null) {
-                context.textures.static.registerEarly(atlases)
-                context.textures.static.uploadLate()
+            if (inSession()) {
+                static.registerEarly(atlases)
+                static.placeLate(frames)
             }
-            context.renderer[GUIRenderer]?.reloadAtlas()
+            context.renderer[GUIRenderer]?.reloadAtlas(frames) { attached == null || inSession() }
         },
         pipeline.step({
             val prepared = fonts ?: if (context.font.interrupted) context.prepareFonts(assets, null) else context.prepareFonts(assets) // no key: an interrupted option change is built again
             preparedFonts.set(prepared)
             prepared
-        }) { context.reloadFonts(it) },
-        pipeline.step({ context.tints.grass.read(assets) }) { context.tints.grass.pixels = it },
-        pipeline.step({ context.tints.foliage.read(assets) }) { context.tints.foliage.pixels = it },
+        }) { frames.gl("fonts") { context.reloadFonts(it) } },
+        pipeline.step({ context.tints.grass.read(assets) }) { frames.gl("tints") { context.tints.grass.pixels = it } },
+        pipeline.step({ context.tints.foliage.read(assets) }) { frames.gl("tints") { context.tints.foliage.pixels = it } },
         pipeline.step({ context.tints.dryFoliage.read(assets) }) {
-            context.tints.dryFoliage.pixels = it
-            context.session?.world?.biomes?.clearTints()
+            frames.gl("tints") {
+                context.tints.dryFoliage.pixels = it
+                context.session?.world?.biomes?.clearTints()
+            }
         },
-        pipeline.step({ Unit }) { if (context.session != null) context.models.reload() },
+        pipeline.step({ Unit }) { if (inSession()) context.models.reload(frames, models) },
         pipeline.step({ MountEquipment.prepareReload(assets) }) {
-            MountEquipment.applyReload(it)
-            if (context.session != null) MountEquipment.addReloaded(context.models)
-            EquipmentAssetLayers.reload()
+            frames.work("equipment") { MountEquipment.applyReload(it) }
+            if (inSession()) MountEquipment.addReloaded(context.models, frames, models)
+            frames.gl("equipment") { EquipmentAssetLayers.reload() }
         },
-        pipeline.step({ Unit }) { context.renderer[EntitiesRenderer]?.trims?.reload() },
-        pipeline.step({ Unit }) { context.renderer[EntitiesRenderer]?.reload() },
+        pipeline.step({ Unit }) { frames.gl("renderers") { context.renderer[EntitiesRenderer]?.trims?.reload() } },
+        pipeline.step({ Unit }) { frames.gl("renderers") { context.renderer[EntitiesRenderer]?.reload() } },
         pipeline.step({ Unit }) {
-            BlockEntityRenderSystem.unload(context)
-            if (context.session != null) ignoreAll { BlockEntityRenderSystem.of(context) } // improved transparency compiles its shaders with the others
-            context.transparency.reload()
+            val created = frames.now("renderers") {
+                BlockEntityRenderSystem.unload(context)
+                context.transparency.reload()
+                if (inSession()) ignoreAll { BlockEntityRenderSystem.of(context) }
+                context.system.shader.takeUnloaded()
+            }
+            frames.work("shader code") { for (shader in created) ignoreAll { shader.prepare() } } // loading reports the error
+            for (shader in created) frames.gl("shader start") { if (inSession()) context.system.shader.compile(shader) }
+            frames.await("shader wait") { !context.system.shader.compiling }
+            frames.gl("renderers") { if (inSession()) ignoreAll { BlockEntityRenderSystem.of(context).load() } }
+            frames.await("shader wait") { !inSession() || context.transparency.prepare() }
         },
-        pipeline.step({ Unit }) { context.renderer[ParticleRenderer]?.removeAll() },
-        pipeline.step({ Unit }) { context.framebuffer.post.retryFailed() },
-        pipeline.step({ Unit }) { context.renderer[SkyRenderer]?.reload() },
-        pipeline.step({ Unit }) { context.renderer[CloudRenderer]?.reload() },
+        pipeline.step({ Unit }) { frames.gl("renderers") { context.renderer[ParticleRenderer]?.removeAll() } },
+        pipeline.step({ Unit }) { frames.gl("renderers") { context.framebuffer.post.retryFailed() } },
+        pipeline.step({ Unit }) { frames.gl("renderers") { context.renderer[SkyRenderer]?.reload() } },
+        pipeline.step({ Unit }) { frames.gl("renderers") { context.renderer[CloudRenderer]?.reload() } },
         // The GPU warning list format and entries are not specified; this step stays empty.
         pipeline.step({ Unit }) { Unit },
         pipeline.step({ PeriodicNotifications.load(assets) }) { rules ->
-            client?.notifications?.reload(PeriodicNotifications.list(rules))
+            frames.gl("texts") { client?.notifications?.reload(PeriodicNotifications.list(rules)) }
         },
-        pipeline.step({ SplashTexts.prepare(assets, locale) }) { SplashTexts.apply(assets, locale, it) },
+        pipeline.step({ SplashTexts.prepare(assets, locale) }) { frames.gl("texts") { SplashTexts.apply(assets, locale, it) } },
         // Waypoint styles invalidate themselves through the assets pack revision.
         pipeline.step({ Unit }) { Unit },
     )
-    return ResourceReload(context, pipeline, steps) {
+    return ResourceReload(context, pipeline, steps, frames) {
         preparedFonts.get()?.close()
     }
 }

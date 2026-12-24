@@ -243,7 +243,7 @@ class RenderLoop(
             gpuQueryActive = null
             gpuCpuNanos = renderNanos
         }
-        pace(limit)
+        if (paced(limit, context.applyingReload)) limiter.limit(limit)
 
         if (RenderingOptions.glErrors) for (error in context.system.getErrors()) {
             context.session?.util?.sendDebugMessage(error.message)
@@ -322,6 +322,9 @@ class RenderLoop(
 
     companion object {
 
+        /** Whether a frame waits for its time (ui/options-video, with the overshoot-tracking limiter of other/client-lifecycle-telemetry); while a reload is [applying] every frame does a part of it, which the few of a minimised or idle window would drag out */
+        fun paced(limit: Int, applying: Boolean) = limit < OptionsSpec.UNLIMITED_FPS && !(applying && limit <= OptionsSpec.IDLE_FPS)
+
         /** Whether [error] reaching the main loop starts the recovery: only the first out-of-memory error does. */
         fun recovers(error: Throwable, recovering: Boolean) = error is OutOfMemoryError && !recovering
 
@@ -347,11 +350,6 @@ class RenderLoop(
         }
     }
 
-
-    /** Frame pacer of ui/options-video, waiting with the overshoot-tracking limiter of other/client-lifecycle-telemetry. */
-    private fun pace(limit: Int) {
-        if (limit < OptionsSpec.UNLIMITED_FPS) limiter.limit(limit)
-    }
 
     fun startLoop() {
         Log.log(LogMessageType.RENDERING) { "Starting loop" }

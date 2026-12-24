@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.ResourceReload
 import org.libreblock.gui.rendering.prepareReload
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
 import java.util.concurrent.atomic.AtomicBoolean
@@ -100,15 +101,25 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         gui { if (active) it.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD) }
     }
 
+    /** The client is gone or its render loop stopped */
+    private class Stopped : Exception(null, null, false, false)
+
+    /** Applies on this thread while the render thread draws the overlay, and hands that what needs the graphics card. */
     private fun onReload() {
         if (!active) return
-        val reload = client.context.prepareReload()
+        val frames = ReloadFrames { action ->
+            if (!client.rendering.runOnRenderThread { if (active) action() else throw Stopped() }) throw Stopped()
+        }
+        val reload = try {
+            client.context.prepareReload(frames = frames)
+        } catch (_: Stopped) {
+            return
+        }
         try {
             reload.prepare(PackService.reloads.steps::prepared)
-            if (!client.rendering.runOnRenderThread {
-                if (!active) return@runOnRenderThread
-                reload.apply(PackService.reloads.steps::step)
-            }) return
+            reload.apply(PackService.reloads.steps::step)
+        } catch (_: Stopped) {
+            return
         } finally {
             reload.close()
         }

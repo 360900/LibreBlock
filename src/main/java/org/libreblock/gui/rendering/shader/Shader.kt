@@ -20,6 +20,9 @@ import org.libreblock.gui.rendering.system.base.shader.NativeShader
 abstract class Shader(override val native: NativeShader) : AbstractShader {
     private val uniforms: MutableMap<String, ShaderUniform> = mutableMapOf()
 
+    /** Whether its owner reloads it, and goes on without it when it does not compile */
+    open val separate get() = false
+
     fun unload() {
         if (this is TextureShader) {
             native.context.textures.unuse(this)

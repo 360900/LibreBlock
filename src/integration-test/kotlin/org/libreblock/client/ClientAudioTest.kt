@@ -15,10 +15,12 @@ package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.sounds.DefaultSounds
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.SoundCategories
@@ -28,6 +30,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.data.world.audio.PendingAudio
+import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
@@ -51,12 +54,17 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.FileNotFoundException
+import java.io.InputStream
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -172,6 +180,54 @@ class ClientAudioTest {
         }
     }
 
+    /** Reading the definitions of large packs takes a while, in which the render thread ticks the sounds. */
+    fun `ticks and sounds go on while a reload reads the definitions`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        val reading = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            val player = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+                definitions.add("minecraft", mapOf(CLICK to sound("random/click"))) { true }
+            }
+            audio = player
+            client.environment.assets += object : AssetsManager {
+                override val loaded = true
+                override fun get(path: ResourceLocation) = throw FileNotFoundException("$path")
+                override fun getOrNull(path: ResourceLocation) = null
+                override fun getAll(path: ResourceLocation, list: MutableList<InputStream>) {
+                    if (path.path != "sounds.json") return
+                    reading.countDown()
+                    go.await(30, TimeUnit.SECONDS)
+                }
+                override fun load(latch: AbstractLatch?) = Unit
+                override fun unload() = Unit
+                override fun getAssetsManager(path: ResourceLocation) = null
+            }
+            val reload = FutureTask { player.reload() }
+            Thread(reload, "Reload").apply { isDaemon = true }.start()
+            assertTrue(reading.await(30, TimeUnit.SECONDS))
+            val tick = FutureTask { player.tick(); player.play2D(minecraft(CLICK), 1.0f, 1.0f) }
+            Thread(tick, "Tick").apply { isDaemon = true }.start()
+            tick.get(5, TimeUnit.SECONDS)
+            assertTrue(minecraft(CLICK) in backend.played)
+            assertEquals(backend.restarts.get(), 0)
+            go.countDown()
+            reload.get(30, TimeUnit.SECONDS)
+            assertEquals(backend.restarts.get(), 1)
+        } finally {
+            go.countDown()
+            client.stop()
+            audio?.exit()
+        }
+    }
+
     /** What the integrated assets before the first resource reload lack is not missing yet. */
     fun `missing sounds are only reported from the first resource reload on`() {
         LibreBlockSIT.setup()
@@ -228,6 +284,47 @@ class ClientAudioTest {
             assertEquals(backend.live.filter { it == minecraft(ZOMBIE) || it == minecraft(COW) }, listOf(minecraft(ZOMBIE), minecraft(COW)))
         } finally {
             client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    /** Leaving a world unloads its assets while the definitions may still be read from them. */
+    fun `a reload whose assets are gone does not fail`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            val player = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+            }
+            audio = player
+            val context = client.rendering.context
+            var leave = {}
+            context.environment.assets += object : AssetsManager {
+                override val loaded = true
+                override val namespaces: Set<String> get() {
+                    leave()
+                    throw IllegalStateException("unloaded")
+                }
+                override fun get(path: ResourceLocation) = throw FileNotFoundException("$path")
+                override fun getOrNull(path: ResourceLocation) = null
+                override fun load(latch: AbstractLatch?) = Unit
+                override fun unload() = Unit
+                override fun getAssetsManager(path: ResourceLocation) = null
+            }
+            val menus = context.environment.copy(assets = ClientAssets.createIntegrated(client.profiles).assets)
+            assertThrows(IllegalStateException::class.java) { player.reload() }
+            leave = { context.environment = menus }
+            player.reload()
+            assertEquals(backend.restarts.get(), 0)
+            player.reload()
+            assertEquals(backend.restarts.get(), 1)
+        } finally {
             client.stop()
             audio?.exit()
         }

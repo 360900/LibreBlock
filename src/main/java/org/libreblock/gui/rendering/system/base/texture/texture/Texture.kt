@@ -73,7 +73,11 @@ class Texture(
     override val shaderId get() = renderData.shaderTextureId
 
     /** The mipmap levels the texture has whatever the video option, 0 when it follows the option */
-    val ownLevels: Int get() = if (loader is FileTextureLoader && loader.file == WORLD_BORDER) MipmapGenerator.level(size.x, size.y, 4) else 0
+    val ownLevels: Int get() = if (border) ownLevels(size) else 0
+
+    private val border get() = loader is FileTextureLoader && loader.file == WORLD_BORDER
+
+    private fun ownLevels(size: Vec2i) = MipmapGenerator.level(size.x, size.y, 4)
 
     /** Whether the texture holds a layer of its array, so [shaderId] and the uv transforms can be used */
     val uploaded: Boolean
@@ -102,8 +106,6 @@ class Texture(
         val visible: VisibleTexels?,
     )
 
-    fun snapshot() = Snapshot(state, _size, sprite, atlas, animation, sampler, transparency, data, visible)
-
     fun restore(snapshot: Snapshot) {
         state = snapshot.state
         _size = snapshot.size
@@ -116,47 +118,34 @@ class Texture(
         visible = snapshot.visible
     }
 
+    /** A reload can publish other atlases and mipmap levels while a worker reads the old ones */
+    private fun readCurrent(context: RenderContext): Snapshot {
+        if (loader !is SpriteTextureLoader) return read(context, false, null)
+        val textures = context.textures
+        while (true) {
+            val atlases = textures.atlases
+            val levels = textures.static.mipmaps
+            val snapshot = read(context, false, atlases, levels)
+            if (atlases === textures.atlases && levels == textures.static.mipmaps) return snapshot
+        }
+    }
+
     /** Loads the texture again, from the current atlases and with the array's current mipmap levels; registering the animation is up to the caller. */
     @Synchronized
-    fun prepare(context: RenderContext, strict: Boolean = false) {
-        prepare(context, strict, null, current = true)
-    }
+    fun prepare(context: RenderContext) = restore(readCurrent(context))
 
-    /** Loads the texture again from [atlases] instead of the current ones; registering the animation is up to the caller. */
-    @Synchronized
-    fun prepare(context: RenderContext, strict: Boolean, atlases: TextureAtlasRegistry?) {
-        prepare(context, strict, atlases, current = false)
-    }
-
-    private fun prepare(context: RenderContext, strict: Boolean, explicit: TextureAtlasRegistry?, current: Boolean) {
-        val previous = snapshot()
-        try {
-            state = TextureStates.DECLARED
-            animation = null
-            visible = null
-            val (sprite, atlas) = when (val loader = loader) {
-                is SpriteTextureLoader -> {
-                    val atlases = if (current) context.textures.atlases else explicit
-                    val resolved = loader.sprite(context, atlases)
-                    resolved to (loader.atlas ?: atlases?.spriteAtlas(resolved.id))
-                }
-                else -> null to null
-            }
-            this.sprite = sprite
-            this.atlas = atlas
-            if (sprite != null) {
-                sampler = if (atlas == TextureAtlasType.GUI) TextureSampler.GUI else TextureSampler.SPRITE
-                load(context, sprite)
-            } else {
-                val result = tryRead(context, strict)
-                if (loader is FileTextureLoader) sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
-                load(context, result?.buffer ?: MissingTexture.createImage())
-            }
-            state = TextureStates.LOADED
-        } catch (error: Throwable) {
-            restore(previous)
-            throw error
+    /** What the texture loads from [atlases] with [levels] mipmap levels (the current ones by default), for [restore]; on any thread, the texture itself stays as it is */
+    fun read(context: RenderContext, strict: Boolean, atlases: TextureAtlasRegistry?, levels: Int? = null): Snapshot {
+        val loader = loader
+        if (loader is SpriteTextureLoader) {
+            val levels = levels ?: context.textures.static.mipmaps
+            val sprite = loader.sprite(context, atlases, levels)
+            val atlas = loader.atlas ?: atlases?.spriteAtlas(sprite.id)
+            return read(sprite, atlas, levels)
         }
+        val result = tryRead(context, strict)
+        val sampler = if (loader is FileTextureLoader) result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE else sampler
+        return read(result?.buffer ?: MissingTexture.createImage(), sampler)
     }
 
     /** Leaves the texture without layer, data or animation until it is prepared again; its animation has to be removed from the animator first. */
@@ -169,35 +158,33 @@ class Texture(
         data = TextureData.NULL
     }
 
-    private fun load(context: RenderContext, sprite: AtlasSprite) {
-        this._size = Vec2i(sprite.width, sprite.height)
-        this.transparency = sprite.transparency.toLegacy()
-        val levels = if (sprite.mipChain.size == 1) 0 else context.textures.static.mipmaps
+    private fun read(sprite: AtlasSprite, atlas: TextureAtlasType?, mipmaps: Int): Snapshot {
+        val size = Vec2i(sprite.width, sprite.height)
+        val levels = if (sprite.mipChain.size == 1) 0 else mipmaps
+        val data: TextureData
+        val animation: TextureAnimation?
         if (sprite.animation == null) {
-            this.data = LevelTextureData(if (levels == 0) sprite.mipChain else SpriteLevels.fit(sprite.mipChain, levels))
-            return
+            data = LevelTextureData(if (levels == 0) sprite.mipChain else SpriteLevels.fit(sprite.mipChain, levels))
+            animation = null
+        } else {
+            val frames = SpriteLevels.sizes(size, if (levels == 0) sprite.mipChain.size - 1 else levels).map<Vec2i, TextureBuffer> { RGBA8Buffer(it) }.toTypedArray()
+            data = LevelTextureData(frames)
+            animation = TextureAnimation(this, sprite, frames)
         }
-        val frames = SpriteLevels.sizes(Vec2i(sprite.width, sprite.height), if (levels == 0) sprite.mipChain.size - 1 else levels).map<Vec2i, TextureBuffer> { RGBA8Buffer(it) }.toTypedArray()
-        this.data = LevelTextureData(frames)
-        this.animation = TextureAnimation(this, sprite, frames)
+        return Snapshot(TextureStates.LOADED, size, sprite, atlas, animation, if (atlas == TextureAtlasType.GUI) TextureSampler.GUI else TextureSampler.SPRITE, sprite.transparency.toLegacy(), data, null)
     }
 
     /** Standalone textures (rules 52 to 55) and code generated ones. */
-    private fun load(context: RenderContext, buffer: TextureBuffer) {
-        this._size = buffer.size
-        this.transparency = SpriteTransparency.classifyWholeSheet(buffer).toLegacy()
-        if (loader !is FileTextureLoader) {
-            this.data = createData(mipmaps, buffer)
-            return
-        }
-        this.visible = VisibleTexels.of(buffer)
+    private fun read(buffer: TextureBuffer, sampler: TextureSampler): Snapshot {
+        val transparency = SpriteTransparency.classifyWholeSheet(buffer).toLegacy()
+        if (loader !is FileTextureLoader) return Snapshot(TextureStates.LOADED, buffer.size, null, null, null, sampler, transparency, createData(mipmaps, buffer), null)
         val image = buffer as RGBA8Buffer
-        val chain: Array<out TextureBuffer> = if (loader.file == WORLD_BORDER) {
-            MipmapGenerator.generate(loader.file, image, ownLevels, MipmapStrategy.AUTO)
+        val chain: Array<out TextureBuffer> = if (border) {
+            MipmapGenerator.generate(loader.file, image, ownLevels(buffer.size), MipmapStrategy.AUTO)
         } else {
             arrayOf(image)
         }
-        this.data = LevelTextureData(chain)
+        return Snapshot(TextureStates.LOADED, buffer.size, null, null, null, sampler, transparency, LevelTextureData(chain), VisibleTexels.of(buffer))
     }
 
     private fun tryRead(context: RenderContext, strict: Boolean): TextureLoaderResult? {

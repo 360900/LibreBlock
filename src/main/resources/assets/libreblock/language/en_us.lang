@@ -713,3 +713,5 @@ libreblock:advancements.toast.goal=Goal Reached!
 libreblock:advancements.toast.challenge=Challenge Complete!
 libreblock:recipe.toast.title=New Recipe(s) Unlocked!
 libreblock:recipe.toast.description=Check your recipe book
+libreblock:improved_transparency.failed.title=Improved transparency is off
+libreblock:improved_transparency.failed.message=A resource pack changes its shaders in a way that does not work. Turn the option off and on to try again.

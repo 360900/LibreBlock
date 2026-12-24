@@ -60,8 +60,13 @@ class JoinTimings(private val start: Long = System.nanoTime()) {
     }
 
     fun summary(now: Long = System.nanoTime()): String {
+        return "Join: first world frame after ${ms(now - start)} ms (${synchronized(marks) { marks.joinToString() }}), $frames frames, longest ${ms(longest)} ms, over ${ms(SLOW)} ms (start+length): ${slow.joinToString(" ")}; ${steps()}"
+    }
+
+    /** The time of every step by thread */
+    fun steps(): String {
         val (thread, others) = synchronized(render) { format(render) to format(other) }
-        return "Join: first world frame after ${ms(now - start)} ms (${synchronized(marks) { marks.joinToString() }}), $frames frames, longest ${ms(longest)} ms, over ${ms(SLOW)} ms (start+length): ${slow.joinToString(" ")}; render thread: $thread; other threads: $others"
+        return "render thread: $thread; other threads: $others"
     }
 
     private fun format(steps: Map<String, Long>) = steps.entries.joinToString { "${it.key} ${ms(it.value)}" } + " (total ${ms(steps.values.sum())})"
