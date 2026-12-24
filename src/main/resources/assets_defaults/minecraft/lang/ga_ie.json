@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Leathanach %1$s as %2$s",
   "narration.selection.usage": "Úsáid na heochracha saighead chun roghnú",
   "narration.slider.usage.focused": "Úsáid na heochracha saighead chun an luach a athrú",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ní féidir an luach seo a athrú leis an méarchlár",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Brúigh Enter le húsáid",
   "narration.slider.usage.hovered": "Cliceáil agus tarraing chun an luach a athrú",
   "narration.slot.empty": "Sliotán folamh",
   "narration.slot.name.body": "Sliotán coirp",

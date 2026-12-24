@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "𐌻𐌰𐌿𐍆𐍃 %1$s 𐌿𐍃 %2$s",
   "narration.selection.usage": "𐌱𐍂𐌿𐌺𐌴𐌹 𐌸𐍉𐍃 𐌰𐍂𐍈𐌰𐌶𐌽𐌰𐌺𐌴𐌹𐍃 𐌳𐌿 𐌲𐌰𐍅𐌰𐌻𐌾𐌰𐌽.",
   "narration.slider.usage.focused": "𐌱𐍂𐌿𐌺𐌴𐌹 𐌸𐍉𐍃 𐌰𐍂𐍈𐌰𐌶𐌽𐌰𐌺𐌴𐌹𐍃 𐌳𐌿 𐌹𐌽𐌼𐌰𐌹𐌳𐌾𐌰𐌽 𐌸𐍉 𐍅𐌰𐌹𐍂𐌸.",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "𐌸𐍉 𐍅𐌰𐌹𐍂𐌸 𐌽𐌹 𐌼𐌰𐌲 𐌼𐌹𐌸 𐌺𐌴𐌹𐌱𐌰𐌿𐍂𐌳𐌰𐌹 𐌹𐌽𐌼𐌰𐌹𐌳𐌾𐌰𐌽.",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "𐌸𐍂𐌰𐌹𐌷 𐌹𐌽𐌽𐌰𐌻𐌴𐌹𐌸 𐌳𐌿 𐌱𐍂𐌿𐌺𐌾𐌰𐌽.",
   "narration.slider.usage.hovered": "𐌺𐌻𐌹𐌺𐌴𐌹 𐌾𐌰𐌷 𐍄𐌹𐌿𐌷 𐌳𐌿 𐌹𐌽𐌼𐌰𐌹𐌳𐌾𐌰𐌽 𐌸𐍉 𐍅𐌰𐌹𐍂𐌸.",
   "narration.slot.empty": "𐌻𐌰𐌿𐍃 𐍃𐌻𐍉𐍄𐍃",
   "narration.slot.name.body": "𐍃𐌻𐍉𐍄𐍃 𐌻𐌴𐌹𐌺𐌹𐍃",

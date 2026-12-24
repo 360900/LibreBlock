@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%1$s / %2$s ページ",
   "narration.selection.usage": "矢印キーで選択します",
   "narration.slider.usage.focused": "矢印キーで値を変更します",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "この値はキーボードで変更できません",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Enter キーで値の変更を開始",
   "narration.slider.usage.hovered": "クリックしてドラッグすると値を変更できます",
   "narration.slot.empty": "空のスロット",
   "narration.slot.name.body": "胴体スロット",

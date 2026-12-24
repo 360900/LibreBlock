@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%2$s இல் பக்கம் %1$s",
   "narration.selection.usage": "தேர்ந்தெடுக்க அம்பு விசைகளைப் பயன்படுத்தவும்",
   "narration.slider.usage.focused": "மதிப்பை மாற்ற அம்பு விசைகளைப் பயன்படுத்தவும்",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "இந்த மதிப்பை விசைப்பலகையால் மாற்ற முடியாது",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "பயன்படுத்த Enter அழுத்தவும்",
   "narration.slider.usage.hovered": "மதிப்பை மாற்ற கிளிக் செய்து இழுக்கவும்",
   "narration.slot.empty": "காலி இடம்",
   "narration.slot.name.body": "உடல் இடம்",

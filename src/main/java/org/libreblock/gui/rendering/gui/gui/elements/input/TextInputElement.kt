@@ -67,6 +67,9 @@ open class TextInputElement(
     protected val textElement = MarkTextElement(guiRenderer, "", background = null, parent = this, properties = properties.copy(wordWrap = false))
     /** The visible slice of a scrolling box; already cut to the box's width, which may be past the window's. */
     private val viewElement = TextElement(guiRenderer, "", background = null, properties = properties.copy(wordWrap = false)).apply { keepsSize = true }
+    /** The part of the slice from the cursor on, a piece of its own at [restX]. */
+    private val restElement = TextElement(guiRenderer, "", background = null, properties = properties.copy(wordWrap = false)).apply { keepsSize = true }
+    private var restX: Float? = null
     private val glyphs = GlyphWidths { guiRenderer.context.font.glyph(textElement.properties.font ?: guiRenderer.context.font.default, it).advance }
     private var view: FieldView? = null
     private var viewWidth = -1
@@ -143,6 +146,7 @@ open class TextInputElement(
         val view = view
         if (view == null) textElement.render(offset, consumer, options) else {
             viewElement.render(offset, consumer, options)
+            restX?.let { restElement.render(offset + Vec2f(it, 0.0f), consumer, options) }
             renderSuggestion(offset, consumer, options)
             view.selection?.let { SelectionHighlight.render(context.textures.whiteTexture, offset + Vec2f(it.first, -1), Vec2f(it.last - it.first, 11), consumer, options) }
         }
@@ -318,13 +322,24 @@ open class TextInputElement(
         val text = value
         val view = EditText.view(text, viewStart, _pointer, anchor, width, maxLength, glyphs)
         this.view = view
-        if (viewElement.properties != textElement.properties) viewElement.properties = textElement.properties
-        viewElement._chatComponent = slice(textElement.chatComponent, view.start, view.end)
-        viewElement.forceSilentApply()
+        val split = if (view.cursorOnScreen) _pointer.coerceIn(view.start, view.end) else view.end
+        show(viewElement, view.start, split)
+        val restX = if (split < view.end) screenX(split).toFloat() else null
+        this.restX = restX
         _size = viewElement.size
+        if (restX != null) {
+            show(restElement, split, view.end)
+            _size = Vec2f(restX + restElement.size.x, maxOf(viewElement.size.y, restElement.size.y))
+        }
         backgroundElement.size = prefMaxSize
         cursorOffset = Vec2f(if (view.cursorOnScreen && !appendMode) screenX(_pointer) else view.cursorX, 0)
         cacheUpToDate = false
+    }
+
+    private fun show(element: TextElement, start: Int, end: Int) {
+        if (element.properties != textElement.properties) element.properties = textElement.properties
+        element._chatComponent = slice(textElement.chatComponent, start, end)
+        element.forceSilentApply()
     }
 
     private fun slice(text: ChatComponent, start: Int, end: Int): ChatComponent {

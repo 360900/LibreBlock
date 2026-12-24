@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Lehekülg %1$s / %2$s",
   "narration.selection.usage": "Valimiseks kasuta nooleklahve",
   "narration.slider.usage.focused": "Väärtuse muutmiseks kasuta nooleklahve",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Seda väärtust ei saa klaviatuuriga muuta",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Väärtuse muutmiseks vajuta Enter",
   "narration.slider.usage.hovered": "Väärtuse muutmiseks klõpsa ja lohista",
   "narration.slot.empty": "Tühi pesa",
   "narration.slot.name.body": "Keha pesa",

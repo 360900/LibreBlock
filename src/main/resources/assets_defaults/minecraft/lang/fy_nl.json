@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Side %1$s fan %2$s",
   "narration.selection.usage": "Brûk de pylketsjes om te kiezen",
   "narration.slider.usage.focused": "Brûk de pylketsjes om de wearde te feroarjen",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Dizze wearde kin net mei it toetseboerd feroare wurde",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Druk op Enter om te brûken",
   "narration.slider.usage.hovered": "Klik en sleep om de wearde te feroarjen",
   "narration.slot.empty": "Leech fak",
   "narration.slot.name.body": "Lichemfak",

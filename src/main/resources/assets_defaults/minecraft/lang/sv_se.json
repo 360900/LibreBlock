@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Sida %1$s av %2$s",
   "narration.selection.usage": "Använd piltangenterna för att välja",
   "narration.slider.usage.focused": "Använd piltangenterna för att ändra värdet",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Det här värdet kan inte ändras med tangentbordet",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Tryck på Enter för att justera värdet",
   "narration.slider.usage.hovered": "Klicka och dra för att ändra värdet",
   "narration.slot.empty": "Tom plats",
   "narration.slot.name.body": "Kroppsplats",

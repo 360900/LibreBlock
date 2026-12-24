@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pagina %1$s di %2$s",
   "narration.selection.usage": "Usa i tasti freccia per scegliere",
   "narration.slider.usage.focused": "Usa i tasti freccia per cambiare il valore",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Questo valore non può essere cambiato con la tastiera",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Premi Invio per regolare questo valore",
   "narration.slider.usage.hovered": "Fai clic e trascina per cambiare il valore",
   "narration.slot.empty": "Slot vuoto",
   "narration.slot.name.body": "Slot corpo",

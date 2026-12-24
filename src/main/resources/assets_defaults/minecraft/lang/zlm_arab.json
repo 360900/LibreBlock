@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "هلامن %1$s درڤد %2$s",
   "narration.selection.usage": "ݢوناکن کونچي انق ڤانه اونتوق مميليه",
   "narration.slider.usage.focused": "ݢوناکن کونچي انق ڤانه اونتوق منوکر نيلاي",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "نيلاي اين تيدق بوليه دوبه دڠن ڤاڤن ککونچي",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "تکن Enter اونتوق ݢونا",
   "narration.slider.usage.hovered": "کليک دان سيريت اونتوق منوکر نيلاي",
   "narration.slot.empty": "سلوت کوسوڠ",
   "narration.slot.name.body": "سلوت بادن",

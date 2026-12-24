@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Página %1$s ta %2$s",
   "narration.selection.usage": "Xabaʼ li teclas flecha sventa xatʼuj.",
   "narration.slider.usage.focused": "Xabaʼ li teclas flecha sventa xajel li valor e.",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Mu xuʼ xjel li valor liʼ e ta teclado.",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Xpʼij Enter sventa xapas abtel",
   "narration.slider.usage.hovered": "Click xchiʼuk xanav ta mouse sventa xajel li valor e.",
   "narration.slot.empty": "Slot vacío",
   "narration.slot.name.body": "Slot ta kuerpo",

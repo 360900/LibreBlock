@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Page %1$s sur %2$s",
   "narration.selection.usage": "Utilisez les flèches pour choisir",
   "narration.slider.usage.focused": "Utilisez les flèches pour changer la valeur",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Cette valeur ne peut pas être changée au clavier",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Appuyez sur Entrée pour régler ce curseur",
   "narration.slider.usage.hovered": "Cliquez et glissez pour changer la valeur",
   "narration.slot.empty": "Emplacement vide",
   "narration.slot.name.body": "Emplacement du corps",

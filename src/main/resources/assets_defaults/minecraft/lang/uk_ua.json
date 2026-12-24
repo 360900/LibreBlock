@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Сторінка %1$s з %2$s",
   "narration.selection.usage": "Вибирайте стрілками",
   "narration.slider.usage.focused": "Змінюйте значення стрілками",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Це значення не можна змінити з клавіатури",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Натисніть Enter, щоб почати змінювати значення",
   "narration.slider.usage.hovered": "Клацніть і перетягніть, щоб змінити значення",
   "narration.slot.empty": "Порожній слот",
   "narration.slot.name.body": "Слот для тіла",

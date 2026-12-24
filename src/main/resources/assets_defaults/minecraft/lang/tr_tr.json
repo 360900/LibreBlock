@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Sayfa %1$s / %2$s",
   "narration.selection.usage": "Seçmek için ok tuşlarını kullan",
   "narration.slider.usage.focused": "Değeri değiştirmek için ok tuşlarını kullan",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Bu değer klavyeyle değiştirilemez",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Değeri değiştirmek için Enter'a bas",
   "narration.slider.usage.hovered": "Değeri değiştirmek için tıklayıp sürükle",
   "narration.slot.empty": "Boş yuva",
   "narration.slot.name.body": "Gövde yuvası",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Síða %1$s av %2$s",
   "narration.selection.usage": "Nýt pílamarðirnar at velja",
   "narration.slider.usage.focused": "Nýt pílamarðirnar at broyta virðið",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Hetta virðið kann ikki broytast við knappaborðinum",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Trýst á Enter at brúka",
   "narration.slider.usage.hovered": "Klikkja og drag at broyta virðið",
   "narration.slot.empty": "Tómt pláss",
   "narration.slot.name.body": "Kroppspláss",

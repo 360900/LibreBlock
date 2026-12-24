@@ -259,6 +259,13 @@ class ControlsScreensTest {
             assertEquals(zoom.change.textElement.chatComponent.message, KeyDisplayNames.of(context, InputKey.parse("key.keyboard.c")))
             assertTrue(zoom.reset.disabled)
             assertNull(binds.tooltip(zoom))
+            // the narrator only knows the game's keys
+            val collector = NarrationCollector()
+            for (button in listOf(zoom.change, zoom.reset)) {
+                collector.update(NarrationTriggers.KEYBOARD, { key, data -> "$key ${data.joinToString()}" }) { button.narrate(it, true) }
+                val narrated = collector.collect(true)
+                assertTrue("Zoom" in narrated && "key.zoom" !in narrated, narrated)
+            }
             scrollTo(binds, zoom)
             click(context, gui, binds, zoom.change)
             assertSame(binds.selected, zoom)

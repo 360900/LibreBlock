@@ -49,7 +49,9 @@ import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -77,6 +79,7 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 
 @Test(groups = ["rendering"])
 class GuiManagerStackTest {
@@ -900,6 +903,31 @@ class GuiManagerStackTest {
         while (context.renderStats.totalFrames < start + frames) {
             check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
             Thread.sleep(20)
+        }
+    }
+
+    /** Capturing the pointer in between warps it, and that movement would count as mouse input and drop the keyboard focus. */
+    fun `a screen replacing another one keeps the pointer released`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+            val modes = ArrayList<CursorModes>()
+            runOnRenderThread(client.context) {
+                val window = client.context.window as DummyWindow
+                window.onCursorMode = { modes += it }
+                gui.open(TitleScreen)
+                gui.open(OptionsMenu)
+                gui.pop()
+                window.onCursorMode = {}
+            }
+            assertEquals(modes, emptyList<CursorModes>())
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is TitleScreen)
+            assertNotNull(client.context.input.handler.handler)
+        } finally {
+            client.stop()
         }
     }
 }

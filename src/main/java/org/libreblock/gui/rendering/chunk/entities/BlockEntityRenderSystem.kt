@@ -79,6 +79,7 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
         text.load()
         line.load()
         loaded = true
+        context.cameraOrNull?.matrix?.updateShaders()
     }
 
     /** Whether the local player is using a spyglass, in any view. */

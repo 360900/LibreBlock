@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Strona %1$s z %2$s",
   "narration.selection.usage": "Użyj klawiszy strzałek, aby wybrać",
   "narration.slider.usage.focused": "Użyj klawiszy strzałek, aby zmienić wartość",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Tej wartości nie można zmienić za pomocą klawiatury",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Naciśnij Enter, aby zacząć zmieniać wartość",
   "narration.slider.usage.hovered": "Kliknij i przeciągnij, aby zmienić wartość",
   "narration.slot.empty": "Puste gniazdo",
   "narration.slot.name.body": "Slot ciała",

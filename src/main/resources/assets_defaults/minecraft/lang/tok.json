@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "lipu %1$s tan %2$s",
   "narration.selection.usage": "o kepeken nena palisa la o wile",
   "narration.slider.usage.focused": "o kepeken nena palisa la o ante e nanpa",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "nena sitelen li ken ala ante e nanpa ni.",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "o luka e Enter la ni li ken",
   "narration.slider.usage.hovered": "o luka, o tawa la nanpa li ante",
   "narration.slot.empty": "lupa ala",
   "narration.slot.name.body": "lupa sijelo",

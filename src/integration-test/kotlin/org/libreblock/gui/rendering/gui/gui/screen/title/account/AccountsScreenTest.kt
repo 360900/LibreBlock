@@ -19,11 +19,14 @@ import org.libreblock.client.Client
 import org.libreblock.client.account.AccountService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
@@ -162,6 +165,42 @@ class AccountsScreenTest {
         while (context.renderStats.totalFrames < start + frames) {
             check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
             Thread.sleep(20)
+        }
+    }
+
+    fun `accounts are reached, narrated and selected by keyboard`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val profiles = createProfiles()
+        AccountService.addOffline(profiles.account, "First")
+        AccountService.addOffline(profiles.account, "Second")
+        val client = Client(profiles)
+        try {
+            client.start(audio = false, assets = false)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            val narrated = ArrayList<String>()
+            runOnRenderThread(client.context) {
+                renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+                gui.push(AccountsScreen)
+                val screen = (gui.elementOrder.first() as LayoutedGUIElement<*>).layout as AccountsScreen
+                fun narrate() {
+                    val collector = NarrationCollector()
+                    val focused = screen.narratables().singleOrNull { it.focused } ?: return
+                    collector.update(NarrationTriggers.KEYBOARD, { key, data -> data.joinToString("").ifEmpty { key } }) { focused.narrate(it) }
+                    narrated += collector.collect(true)
+                }
+                narrate()
+                gui.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+                narrate()
+                gui.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+            }
+            assertEquals(narrated.size, 2)
+            assertTrue("First" in narrated[0], narrated[0])
+            assertTrue("Second" in narrated[1], narrated[1])
+            assertEquals(profiles.account.selected?.username, "Second")
+        } finally {
+            client.stop()
         }
     }
 }

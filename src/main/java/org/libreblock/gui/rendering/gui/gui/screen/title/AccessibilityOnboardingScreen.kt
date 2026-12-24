@@ -85,6 +85,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     }
 
     override val animated get() = true
+    override val narrationTitle get() = tr("accessibility.onboarding.screen.title").plain
 
     override fun syncNarrator() {
         narratorButton.textElement.text = narratorLabel()

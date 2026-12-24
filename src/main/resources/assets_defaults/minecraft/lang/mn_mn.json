@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Хуудас %1$s / %2$s",
   "narration.selection.usage": "Сонгохын тулд сумны товчнуудыг ашиглана уу",
   "narration.slider.usage.focused": "Утгыг өөрчлөхийн тулд сумны товчнуудыг ашиглана уу",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Энэ утгыг гарнаас өөрчилж болохгүй",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ашиглахын тулд Enter дарна уу",
   "narration.slider.usage.hovered": "Утгыг өөрчлөхийн тулд дарж чирнэ үү",
   "narration.slot.empty": "Хоосон нүд",
   "narration.slot.name.body": "Биеийн нүд",

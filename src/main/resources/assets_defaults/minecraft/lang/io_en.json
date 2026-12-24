@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pagino %1$s ek %2$s",
   "narration.selection.usage": "Uzez la flecho-klavi por selektar",
   "narration.slider.usage.focused": "Uzez la flecho-klavi por chanjar la valoro",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ica valoro ne povas chanjesar per la klavaro",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Premez Enter por uzar",
   "narration.slider.usage.hovered": "Klikez e trenez por chanjar la valoro",
   "narration.slot.empty": "Vakua loko",
   "narration.slot.name.body": "Korpo-loko",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%2$s페이지 중 %1$s페이지",
   "narration.selection.usage": "화살표 키로 선택",
   "narration.slider.usage.focused": "화살표 키로 값 변경",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "이 값은 키보드로 변경할 수 없습니다",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Enter를 눌러 값 변경 시작",
   "narration.slider.usage.hovered": "클릭하고 드래그하여 값 변경",
   "narration.slot.empty": "빈 슬롯",
   "narration.slot.name.body": "몸 슬롯",

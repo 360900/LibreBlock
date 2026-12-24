@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "पेज %1$s / %2$s",
   "narration.selection.usage": "चुनने के लिए तीर कुंजियाँ उपयोग करें",
   "narration.slider.usage.focused": "मान बदलने के लिए तीर कुंजियाँ उपयोग करें",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "यह मान कीबोर्ड से नहीं बदला जा सकता",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "मान बदलने के लिए Enter दबाएँ",
   "narration.slider.usage.hovered": "मान बदलने के लिए क्लिक करके खींचें",
   "narration.slot.empty": "खाली स्लॉट",
   "narration.slot.name.body": "शरीर स्लॉट",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%1$s. oldal / %2$s",
   "narration.selection.usage": "A nyílbillentyűkkel választhatsz",
   "narration.slider.usage.focused": "A nyílbillentyűkkel változtathatod az értéket",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ezt az értéket nem lehet a billentyűzettel módosítani",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Nyomd meg az Entert az érték módosításához",
   "narration.slider.usage.hovered": "Kattints és húzd az érték módosításához",
   "narration.slot.empty": "Üres hely",
   "narration.slot.name.body": "Testhely",

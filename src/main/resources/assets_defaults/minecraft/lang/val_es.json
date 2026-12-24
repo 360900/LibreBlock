@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pàgina %1$s de %2$s",
   "narration.selection.usage": "Usa les fletxes per a triar",
   "narration.slider.usage.focused": "Usa les fletxes per a canviar el valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Este valor no es pot canviar amb el teclat",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Prem Intro per a ajustar este valor",
   "narration.slider.usage.hovered": "Fes clic i arrossega per a canviar el valor",
   "narration.slot.empty": "Ranura buida",
   "narration.slot.name.body": "Ranura del cos",

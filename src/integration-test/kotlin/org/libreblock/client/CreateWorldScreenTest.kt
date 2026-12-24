@@ -920,4 +920,14 @@ class CreateWorldScreenTest {
         val intBox = intRow.element as TextBoxElement
         assertTrue(narrate { intBox.narrate(it, false) }.contains("\n" + ScreenText.tr(context, "editGamerule.default", GameRules.format(intRow.rule.default)).message))
     }
+
+    fun `the screen and the name box have narrated names`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        assertEquals(screen.narrationTitle, screen.trText("selectWorld.create"))
+        val collector = NarrationCollector()
+        collector.update(NarrationTriggers.KEYBOARD, { key, data -> screen.trText(key, *data) }) { screen.name.narrate(it, true) }
+        val text = collector.collect(true)
+        assertTrue(screen.trText("selectWorld.enterName") in text, text)
+        assertTrue(screen.name.value in text, text)
+    }
 }

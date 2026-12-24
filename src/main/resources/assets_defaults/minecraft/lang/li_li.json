@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pazjena %1$s van %2$s",
   "narration.selection.usage": "Gebroek de pieltoetse om te keze",
   "narration.slider.usage.focused": "Gebroek de pieltoetse om de waerde te verangere",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Deze waerde kint neet mit 't toetsenbord waere verangerd",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Drök op Enter om te gebroeke",
   "narration.slider.usage.hovered": "Klik en sleep om de waerde te verangere",
   "narration.slot.empty": "Leeg vak",
   "narration.slot.name.body": "Liefsvak",

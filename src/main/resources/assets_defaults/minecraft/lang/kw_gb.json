@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Folen %1$s a %2$s",
   "narration.selection.usage": "Devnydhyewgh an alhwedhow strelyek dhe dhewis",
   "narration.slider.usage.focused": "Devnydhyewgh an alhwedhow strelyek dhe janjya an gwerth",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ny yll an gwerth ma bos chanjyes gans an klaviatour",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Gwaskewgh Enter dhe dhevnydh",
   "narration.slider.usage.hovered": "Klyckyewgh ha tenna dhe janjya an gwerth",
   "narration.slot.empty": "Le gwag",
   "narration.slot.name.body": "Le korf",

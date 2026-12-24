@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Strana %1$s od %2$s",
   "narration.selection.usage": "Koristi strelice za izbor",
   "narration.slider.usage.focused": "Koristi strelice za promenu vrednosti",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ova vrednost ne može da se promeni tastaturom",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pritisni Enter za promenu vrednosti",
   "narration.slider.usage.hovered": "Klikni i prevuci za promenu vrednosti",
   "narration.slot.empty": "Prazan slot",
   "narration.slot.name.body": "Slot za telo",

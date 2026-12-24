@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Kaca %1$s saka %2$s",
   "narration.selection.usage": "Gunakake tombol panah kanggo milih",
   "narration.slider.usage.focused": "Gunakake tombol panah kanggo ngganti nilai",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Nilai iki ora bisa diganti nganggo keyboard",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pencet Enter kanggo nggunakake",
   "narration.slider.usage.hovered": "Klik lan seret kanggo ngganti nilai",
   "narration.slot.empty": "Slot kosong",
   "narration.slot.name.body": "Slot awak",

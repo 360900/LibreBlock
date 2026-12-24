@@ -79,6 +79,7 @@ class CreateWorldScreen(
     var tab = Tab.GAME
         private set
     override val keepsState get() = true
+    override val narrationTitle get() = tr("selectWorld.create").plain
 
     val tabs = Tab.entries.map { add(TabButton(it)) }
 
@@ -108,6 +109,7 @@ class CreateWorldScreen(
     private var built = false
 
     init {
+        name.narrationTitle = { WidgetNarration.editBoxTitle(it, it.tr("selectWorld.enterName"), name.value) }
         seed.narrationTitle = { WorldNarration.seedBox(it, it.tr("selectWorld.enterSeed"), seed.value) }
         gameMode.cycle = { CycleNarration(tr("selectWorld.gameMode").plain, tr("selectWorld.gameMode.${state.shownMode}").plain, tr("selectWorld.gameMode.${state.nextMode().key}").plain) }
         difficulty.cycle = { CycleNarration(tr("options.difficulty").plain, tr("options.difficulty.${state.effectiveDifficulty}").plain, tr("options.difficulty.${state.nextDifficulty()}").plain) }

@@ -218,4 +218,11 @@ class LibreBlockDefaultsTest {
         assertEquals(emptyList<String>(), sheets.filter { it in game })
         for (sheet in sheets) assertNotNull(IntegratedAssets.DEFAULTS.getOrNull(ResourceLocation(Namespaces.MINECRAFT, "textures/${sheet.substringAfter(':')}")), sheet)
     }
+
+    /** An inactive slider takes Enter, so its hint names the key instead of refusing the keyboard. */
+    @Test
+    fun `the slider hint names the key that starts a change`() {
+        val english = IntegratedAssets.DEFAULTS.also { load() }[enUsPath].readJsonObject()["narration.slider.usage.focused.keyboard_cannot_change_value"].toString()
+        assertEquals(true, "Enter" in english, english)
+    }
 }

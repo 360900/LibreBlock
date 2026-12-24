@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Bladsy %1$s van %2$s",
   "narration.selection.usage": "Gebruik die pyltjies om te kies",
   "narration.slider.usage.focused": "Gebruik die pyltjies om die waarde te verander",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Hierdie waarde kan nie met die sleutelbord verander word nie",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Druk Enter om te gebruik",
   "narration.slider.usage.hovered": "Klik en sleep om die waarde te verander",
   "narration.slot.empty": "Leë gleuf",
   "narration.slot.name.body": "Liggaamgleuf",

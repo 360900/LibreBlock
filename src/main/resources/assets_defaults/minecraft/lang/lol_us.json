@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Page %1$s of %2$s",
   "narration.selection.usage": "Use da arrow keyz to choose",
   "narration.slider.usage.focused": "Use da arrow keyz to change da value",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Dis value can't be changd wif da keyboard",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Press Enter to use",
   "narration.slider.usage.hovered": "Click an drag to change da value",
   "narration.slot.empty": "Empty slot",
   "narration.slot.name.body": "Body slot",

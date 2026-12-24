@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Lehekülg %1$s/%2$s",
   "narration.selection.usage": "Vali noolõklahvidega",
   "narration.slider.usage.focused": "Muuda väärtust noolõklahvidega",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Taad väärtust ei saa klaviatuuriga muutaq",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Vajuta Enter, et pruukiq",
   "narration.slider.usage.hovered": "Klikiq ja tõmbaq, et väärtust muutaq",
   "narration.slot.empty": "Tühi pesä",
   "narration.slot.name.body": "Kihäpesä",

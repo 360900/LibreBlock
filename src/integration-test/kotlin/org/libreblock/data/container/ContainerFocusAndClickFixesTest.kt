@@ -35,6 +35,8 @@ import org.libreblock.data.entities.entities.animal.horse.Horse
 import org.libreblock.data.entities.entities.animal.horse.Llama
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.registries.registries.synced.KnownPackRepository
+import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.text.*
 import org.libreblock.data.text.events.click.ChangePageClickEvent
 import org.libreblock.data.text.events.click.ClickEvent
@@ -48,6 +50,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.*
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.PageButtonElement
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -921,4 +924,67 @@ class ContainerFocusAndClickFixesTest {
         assertEquals(ContainerTooltips.bundlePreviewHeight(preview, emptyList()), 2 * 24 + 13 + 8)
     }
 
+    /** Draws the tooltip of [focus] with the pointer at two places away from it and on it: a focused widget's tooltip stands at the widget. */
+    private fun ContainerScreen<*>.focusedTooltip(focus: Any, own: Pair<Int, Int>, draw: ContainerScreen<*>.(ContainerSprites.Canvas, Int, Int) -> Boolean = { canvas, x, y -> invoke(this, "drawExtraTooltip", canvas, x, y) as Boolean }) {
+        key(KeyCodes.KEY_TAB)
+        tabOrder.focus(focus)
+        fun chars(x: Int, y: Int): List<Pair<Float, Float>> {
+            val recording = RecordingGuiConsumer()
+            assertTrue(draw(ContainerSprites.Canvas(HudCanvas(guiRenderer, Vec2f.EMPTY, recording, null)), left + x, top + y), "$focus has no tooltip with the pointer at $x, $y")
+            return recording.chars.map { Pair(it.start.x, it.start.y) }
+        }
+        val away = chars(2, 2)
+        assertTrue(away.isNotEmpty())
+        assertEquals(chars(8, 150), away)
+        assertNotEquals(chars(own.first, own.second), away)
+    }
+
+    fun `a focused beacon button shows its tooltip at the button`() {
+        val s = createSession()
+        val menu = BeaconMenu(s, ContainerTestUtil.menuType("beacon"), null, 4).also { s.player.items.containers[4] = it }
+        menu.data[0] = 4
+        val screen = BeaconScreen(gui(s), menu).apply { onOpen() }
+        val button = screen.state.buttons().first()
+        screen.focusedTooltip(button.id, Pair(button.x + 4, button.y + 4))
+        screen.tabOrder.focus("another widget")
+        val canvas = ContainerSprites.Canvas(HudCanvas(screen.guiRenderer, Vec2f.EMPTY, RecordingGuiConsumer(), null))
+        assertEquals(invoke(screen, "drawExtraTooltip", canvas, screen.left + button.x + 4, screen.top + button.y + 4), false)
+    }
+
+    fun `a focused enchanting option shows its tooltip at the option`() {
+        val s = createSession()
+        val menu = EnchantmentMenu(s, ContainerTestUtil.menuType("enchantment"), null, 1).also { s.player.items.containers[1] = it }
+        menu.setData(0, 5)
+        menu.setData(4, 0)
+        menu.setData(7, 2)
+        EnchantmentScreen(gui(s), menu).apply { onOpen() }.focusedTooltip(EnchantmentScreen.OptionFocus(0), Pair(64, 18))
+    }
+
+    fun `a focused loom pattern shows its tooltip at the pattern`() {
+        val s = createSession()
+        val patterns = listOf("base", "flower").map { minecraft(it) to mapOf("asset_id" to "minecraft:$it", "translation_key" to "block.minecraft.banner.$it") }
+        SyncedRegistryCollector().apply { addEntries(LoomMenu.BANNER_PATTERN, patterns) }.finish(s.registries, TagManager(), KnownPackRepository.EMPTY, emptySet(), strict = false)
+        val menu = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4).also { s.player.items.containers[4] = it }
+        menu.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1))))))
+        menu.setItem(0, s.item("white_banner"))
+        menu.setItem(1, s.item("red_dye"))
+        LoomScreen(gui(s), menu).apply { onOpen() }.focusedTooltip(LoomScreen.PatternFocus(1), Pair(60 + 14 + 4, 13 + 4))
+    }
+
+    fun `a focused stonecutter recipe shows its tooltip at the recipe`() {
+        val s = createSession()
+        s.player.items.recipes.stonecutter = List(3) { RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(s.id("stone"))), ItemSlotDisplay(s.id("stone_slab"))) }
+        val menu = StonecutterMenu(s, ContainerTestUtil.menuType("stonecutter"), null, 5).also { s.player.items.containers[5] = it }
+        menu.setItem(0, s.item("stone"))
+        StonecutterScreen(gui(s), menu).apply { onOpen() }.focusedTooltip(StonecutterScreen.RecipeFocus(1), Pair(52 + 16 + 4, 15 + 4))
+    }
+
+    fun `the focused recipe book button shows its tooltip at the button`() {
+        val s = createSession()
+        val menu = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1).also { s.player.items.containers[1] = it; s.player.items.opened = it }
+        val screen = CraftingScreen(gui(s), menu).apply { onOpen() }
+        val panel = invoke(screen, "getRecipeBook") as RecipeBookPanel
+        val toggle = RecipeBookPanel::class.java.getDeclaredField("STOP_TOGGLE").apply { isAccessible = true }.get(null)
+        screen.focusedTooltip(toggle, Pair(panel.toggleX - screen.left + 4, panel.toggleY - screen.top + 4)) { canvas, x, y -> panel.drawTooltip(canvas, x, y) { _, _, _, _ -> } }
+    }
 }

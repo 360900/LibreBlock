@@ -2,7 +2,7 @@
 """Generate LibreBlock's own font sheets and definitions besides Galmuri7.
 
 The SGA and illageralt alphabets are drawn here. The accented and non-Latin
-European sheets rasterize GNU Unifont's 1 bpp strike (already in the repo) to
+European sheets fit GNU Unifont's 1 bpp strike (already in the repo) to
 the bitmap font grid and follow the Galmuri7 sheets in include/default. All of
 it belongs to the built-in assets: font definitions of every pack are joined, so
 the sheets need names that no sheet of the game has.
@@ -12,6 +12,7 @@ import json
 import struct
 import zipfile
 import zlib
+from itertools import combinations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -22,11 +23,12 @@ UNIFONT = DEFAULTS / "font/unifont.zip"
 ROW = 16
 CELL = 8
 NORMAL = (8, 7)
-ACCENTED = (15, 14)
+# three accent rows, seven for a capital, two below the baseline
+SMALL = (12, 10)
 INK = b"\xff\xff\xff\xff"
 
 # Latin Extended-B/Additional/C/D; unifont_latin.png only carries what Galmuri7 lacks.
-LATIN = ((0x00C0, 0x024F), (0x1E00, 0x1EFF), (0x2C60, 0x2C7F), (0xA720, 0xA7FF))
+LATIN = ((0x00C0, 0x024F), (0x1D77, 0x1D77), (0x1E00, 0x1EFF), (0x2132, 0x2132), (0x2141, 0x2144), (0x2C60, 0x2C7F), (0xA720, 0xA7FF))
 # Greek, Cyrillic, Cyrillic Supplement and Greek Extended.
 EUROPEAN = ((0x0370, 0x03FF), (0x0400, 0x052F), (0x1F00, 0x1FFF))
 
@@ -123,17 +125,46 @@ def text_points(rows):
     return left_aligned({(x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row) if pixel == "#"})
 
 
-def unifont_points(data, height):
+def difference(first, second):
+    return sum(a != b for a, b in zip(first, second))
+
+
+def drop_rows(rows, first, last, count):
+    """Rows without the count rows in first..last that the kept rows next to them stand in for best."""
+    best = None
+    for cut in combinations(range(first, last + 1), count):
+        kept = [y for y in range(len(rows)) if y not in cut]
+        cost = 0
+        for y in cut:
+            above = [k for k in kept if k < y][-1:]
+            below = [k for k in kept if k > y][:1]
+            replaced = min(difference(rows[y], rows[k]) for k in above + below)
+            # a row unlike both its neighbours is a stroke of its own
+            own = min(difference(rows[y], rows[k]) if 0 <= k < len(rows) else CELL + 1 for k in (y - 1, y + 1))
+            stroke = 0 < y < len(rows) - 1 and sum(rows[y]) > max(sum(rows[y - 1]), sum(rows[y + 1]))
+            cost += (replaced + own) * 4 + (64 if stroke else 0) + (1 if y + 1 in cut else 0)
+        if best is None or cost < best[0]:
+            best = (cost, kept)
+    return [rows[y] for y in best[1]]
+
+
+def unifont_points(data):
+    """The 8 by 16 strike on the SMALL grid: whole rows and columns leave, so strokes keep their one pixel."""
     raw = bytes.fromhex(data)
     if len(raw) != 16:
         return set()
-    return left_aligned({
-        (x, y)
-        for y in range(height)
-        for source_y in range(y * 16 // height, (y + 1) * 16 // height)
-        for x in range(8)
-        if raw[source_y] & (0x80 >> x)
-    })
+    grid = [[(row >> (7 - x)) & 1 for x in range(8)] for row in raw]
+    rows = drop_rows(grid[:4], 0, 3, 1) + drop_rows(grid[4:14], 2, 9, 3) + grid[14:]
+    columns = [column for column in zip(*rows)]
+    while columns and not any(columns[0]):
+        columns.pop(0)
+    while columns and not any(columns[-1]):
+        columns.pop()
+    if len(columns) > 5:
+        doubled = next((x for x in range(1, len(columns)) if columns[x] == columns[x - 1]), None)
+        if doubled is not None:
+            columns.pop(doubled)
+    return {(x, y) for x, column in enumerate(columns) for y, pixel in enumerate(column) if pixel}
 
 
 def write_sheet(path, chars, glyphs, height):
@@ -149,11 +180,10 @@ def write_sheet(path, chars, glyphs, height):
     write_png(path, ROW * CELL, len(chars) * height, pixels)
 
 
-def unifont_sheet(path, codes, size, data):
-    height, _ = size
-    glyphs = {chr(code): unifont_points(data[code], height) for code in codes}
+def unifont_sheet(path, codes, data):
+    glyphs = {chr(code): unifont_points(data[code]) for code in codes}
     rows = pad(["".join(map(chr, codes[index:index + ROW])) for index in range(0, len(codes), ROW)])
-    write_sheet(path, rows, glyphs, height)
+    write_sheet(path, rows, glyphs, SMALL[0])
     return rows
 
 
@@ -190,12 +220,12 @@ def main():
     runes = letters + pad(["0123456789"])
     write_sheet(DEFAULTS / "textures/font/sga.png", letters, {key: text_points(rows) for key, rows in SGA.items()}, NORMAL[0])
     write_sheet(DEFAULTS / "textures/font/runes.png", runes, {key: text_points(rows) for key, rows in ILLAGERALT.items()}, NORMAL[0])
-    accented = unifont_sheet(DEFAULTS / "textures/font/unifont_latin.png", latin, ACCENTED, data)
-    nonlatin = unifont_sheet(DEFAULTS / "textures/font/unifont_european.png", european, NORMAL, data)
+    accented = unifont_sheet(DEFAULTS / "textures/font/unifont_latin.png", latin, data)
+    nonlatin = unifont_sheet(DEFAULTS / "textures/font/unifont_european.png", european, data)
 
     write_json(DEFAULTS / "font/alt.json", {"providers": [bitmap("sga.png", NORMAL, letters), {"type": "reference", "id": "minecraft:include/space"}]})
     write_json(DEFAULTS / "font/illageralt.json", {"providers": [bitmap("runes.png", NORMAL, runes), {"type": "reference", "id": "minecraft:include/space"}]})
-    write_json(DEFAULTS / "font/include/default.json", {"providers": sheets + [bitmap("unifont_latin.png", ACCENTED, accented), bitmap("unifont_european.png", NORMAL, nonlatin)]})
+    write_json(DEFAULTS / "font/include/default.json", {"providers": sheets + [bitmap("unifont_latin.png", SMALL, accented), bitmap("unifont_european.png", SMALL, nonlatin)]})
     write_json(DEFAULTS / "font/uniform.json", {"providers": [{"type": "reference", "id": "minecraft:include/space"}, {"type": "reference", "id": "minecraft:include/unifont"}]})
 
     print(f"accented {len(latin)}, nonlatin {len(european)}")

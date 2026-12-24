@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pàgina %1$s de %2$s",
   "narration.selection.usage": "Dòpara łe frece par siegliere",
   "narration.slider.usage.focused": "Dòpara łe frece par canbiar el vałore",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Sto vałore no se pol canbiarlo co ła tastiera",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Struca Invio par doparar",
   "narration.slider.usage.hovered": "Clica e strascina par canbiar el vałore",
   "narration.slot.empty": "Slot vodo",
   "narration.slot.name.body": "Slot del corpo",

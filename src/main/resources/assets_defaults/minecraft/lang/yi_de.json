@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "בלאַט %1$s פֿון %2$s",
   "narration.selection.usage": "ניצט די פֿייַל־קנעפּלעך צו קלײַבן",
   "narration.slider.usage.focused": "ניצט די פֿייַל־קנעפּלעך צו ענדערן דעם ווערט",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "דער ווערט קען נישט ווערן געענדערט מיט דער קלאַוויאַטור",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "דריקט Enter צו ניצן",
   "narration.slider.usage.hovered": "קליקט און שלעפּט צו ענדערן דעם ווערט",
   "narration.slot.empty": "ליידיקער פּלאַץ",
   "narration.slot.name.body": "קערפּער־פּלאַץ",

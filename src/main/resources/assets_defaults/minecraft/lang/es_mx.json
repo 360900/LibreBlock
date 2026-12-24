@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Página %1$s de %2$s",
   "narration.selection.usage": "Usa las flechas para elegir",
   "narration.slider.usage.focused": "Usa las flechas para cambiar el valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Este valor no se puede cambiar con el teclado",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Presiona Enter para ajustar este valor",
   "narration.slider.usage.hovered": "Haz clic y arrastra para cambiar el valor",
   "narration.slot.empty": "Ranura vacía",
   "narration.slot.name.body": "Ranura del cuerpo",

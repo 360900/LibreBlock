@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Page %1$s sus %2$s",
   "narration.selection.usage": "Sers-té des flèches pou qhésir",
   "narration.slider.usage.focused": "Sers-té des flèches pou qhanjer la valeur",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Çhett valeur ne pout pouint étre qhanjée d'ot le clavier",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Appuye sus Entrée pou t'en servir",
   "narration.slider.usage.hovered": "Clique ét glisse pou qhanjer la valeur",
   "narration.slot.empty": "Emplacement vide",
   "narration.slot.name.body": "Emplacement dou corps",

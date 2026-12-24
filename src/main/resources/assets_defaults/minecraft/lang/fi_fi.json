@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Sivu %1$s / %2$s",
   "narration.selection.usage": "Valitse nuolinäppäimillä",
   "narration.slider.usage.focused": "Muuta arvoa nuolinäppäimillä",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Tätä arvoa ei voi muuttaa näppäimistöllä",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Paina Enter säätääksesi arvoa",
   "narration.slider.usage.hovered": "Muuta arvoa napsauttamalla ja vetämällä",
   "narration.slot.empty": "Tyhjä paikka",
   "narration.slot.name.body": "Runkopaikka",

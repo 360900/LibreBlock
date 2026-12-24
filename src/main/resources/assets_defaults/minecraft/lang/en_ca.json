@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Page %1$s of %2$s",
   "narration.selection.usage": "Use the arrow keys to choose",
   "narration.slider.usage.focused": "Use the arrow keys to change the value",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "This value can't be changed with the keyboard",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Press Enter to start adjusting this slider",
   "narration.slider.usage.hovered": "Click and drag to change the value",
   "narration.slot.empty": "Empty slot",
   "narration.slot.name.body": "Body slot",

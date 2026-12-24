@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Páxina %1$s de %2$s",
   "narration.selection.usage": "Usa les fleches pa escoyer",
   "narration.slider.usage.focused": "Usa les fleches pa camudar el valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Esti valor nun se pue camudar col tecláu",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pulsa Intro pa usalu",
   "narration.slider.usage.hovered": "Pulsa y arrastra pa camudar el valor",
   "narration.slot.empty": "Ranura vacida",
   "narration.slot.name.body": "Ranura del cuerpu",

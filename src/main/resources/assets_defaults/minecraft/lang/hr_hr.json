@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Stranica %1$s od %2$s",
   "narration.selection.usage": "Pomoću strelica odaberite",
   "narration.slider.usage.focused": "Pomoću strelica promijenite vrijednost",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ova se vrijednost ne može promijeniti tipkovnicom",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pritisnite Enter za promjenu vrijednosti",
   "narration.slider.usage.hovered": "Kliknite i povucite za promjenu vrijednosti",
   "narration.slot.empty": "Prazno mjesto",
   "narration.slot.name.body": "Mjesto za tijelo",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Tudalen %1$s o %2$s",
   "narration.selection.usage": "Defnyddiwch y bysellau saeth i ddewis",
   "narration.slider.usage.focused": "Defnyddiwch y bysellau saeth i newid y gwerth",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ni ellir newid y gwerth hwn â'r bysellfwrdd",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pwyswch Enter i ddefnyddio",
   "narration.slider.usage.hovered": "Cliciwch a llusgwch i newid y gwerth",
   "narration.slot.empty": "Slot gwag",
   "narration.slot.name.body": "Slot corff",

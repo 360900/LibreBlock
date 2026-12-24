@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
+import org.libreblock.gui.rendering.gui.elements.layout.TextRowElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -48,8 +49,8 @@ class ProfilesScreen(
     guiRenderer: GUIRenderer,
     private val managers: List<StorageProfileManager<*>> = ProfileManagers.toList(),
 ) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val managerList = ScrollListElement(guiRenderer, ProfileEntryElement.ROW_HEIGHT)
-    private val profileList = ScrollListElement(guiRenderer, ProfileEntryElement.ROW_HEIGHT)
+    private val managerList = ScrollListElement(guiRenderer, TextRowElement.ROW_HEIGHT)
+    private val profileList = ScrollListElement(guiRenderer, TextRowElement.ROW_HEIGHT)
 
     private val createButton = ButtonElement(guiRenderer, "profiles.profile.list.button.create".i18n()) { create() }
     private val deleteButton = ButtonElement(guiRenderer, "general.delete".i18n()) { delete() }
@@ -59,13 +60,13 @@ class ProfilesScreen(
 
     var manager: StorageProfileManager<*>? = null
         private set
-    var managerEntries: List<ProfileEntryElement> = emptyList()
+    var managerEntries: List<TextRowElement> = emptyList()
         private set
-    var profileEntries: List<ProfileEntryElement> = emptyList()
+    var profileEntries: List<TextRowElement> = emptyList()
         private set
 
-    private var managerSelection: ProfileEntryElement? = null
-    private var profileSelection: ProfileEntryElement? = null
+    private var managerSelection: TextRowElement? = null
+    private var profileSelection: TextRowElement? = null
 
     init {
         this += TextElement(guiRenderer, "profiles.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
@@ -76,15 +77,16 @@ class ProfilesScreen(
     }
 
     override fun onOpen() {
-        super.onOpen()
+        // before the first focus
         refreshManagers()
         refreshProfiles()
+        super.onOpen()
     }
 
     private fun refreshManagers() {
         val active = manager ?: managers.firstOrNull()
         managerEntries = managers.map { manager ->
-            ProfileEntryElement(guiRenderer, profileManagerName(manager), ::pickManager).also { it.value = manager }
+            TextRowElement(guiRenderer, profileManagerName(manager), manager, ::pickManager)
         }
         managerList.items = managerEntries
         val entry = managerEntries.firstOrNull { it.value === active } ?: managerEntries.firstOrNull()
@@ -104,7 +106,7 @@ class ProfilesScreen(
         }
         val primary = manager.selected
         profileEntries = ProfileService.profiles(manager).map { profile ->
-            ProfileEntryElement(guiRenderer, profileLabel(profile), ::pickProfile).also { it.value = profile }
+            TextRowElement(guiRenderer, profileLabel(profile), profile, ::pickProfile)
         }
         profileList.items = profileEntries
         val entry = profileEntries.firstOrNull { it.value === preferred } ?: profileEntries.firstOrNull { it.value === primary }
@@ -114,7 +116,7 @@ class ProfilesScreen(
         updateButtons()
     }
 
-    private fun pickManager(entry: ProfileEntryElement) {
+    private fun pickManager(entry: TextRowElement) {
         val manager = entry.value as? StorageProfileManager<*> ?: return
         this.manager = manager
         selectManager(entry)
@@ -123,19 +125,19 @@ class ProfilesScreen(
         refreshProfiles()
     }
 
-    private fun pickProfile(entry: ProfileEntryElement) {
+    private fun pickProfile(entry: TextRowElement) {
         selectProfile(entry)
         updateProfileLabels()
         updateButtons()
     }
 
-    private fun selectManager(entry: ProfileEntryElement?) {
+    private fun selectManager(entry: TextRowElement?) {
         managerSelection?.selected = false
         managerSelection = entry
         entry?.selected = true
     }
 
-    private fun selectProfile(entry: ProfileEntryElement?) {
+    private fun selectProfile(entry: TextRowElement?) {
         profileSelection?.selected = false
         profileSelection = entry
         entry?.selected = true

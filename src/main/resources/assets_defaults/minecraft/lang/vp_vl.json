@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Side %1$s av %2$s",
   "narration.selection.usage": "Bruk piltastene for å velge",
   "narration.slider.usage.focused": "Bruk piltastene for å endre verdien",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Denne verdien kan ikke endres med tastaturet",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Trykk Enter for å bruke",
   "narration.slider.usage.hovered": "Klikk og dra for å endre verdien",
   "narration.slot.empty": "Empti plass",
   "narration.slot.name.body": "Bodi-plass",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Página %1$s de %2$s",
   "narration.selection.usage": "Usa el maga tecla de flecha para escoge",
   "narration.slider.usage.focused": "Usa el maga tecla de flecha para cambia el valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Hindi puede cambia este valor con el teclado",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Presiona Enter para usa",
   "narration.slider.usage.hovered": "Clic y arrastra para cambia el valor",
   "narration.slot.empty": "Slot vacío",
   "narration.slot.name.body": "Slot del Cuerpo",

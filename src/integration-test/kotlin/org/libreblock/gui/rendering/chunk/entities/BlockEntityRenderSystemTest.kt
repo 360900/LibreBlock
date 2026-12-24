@@ -13,13 +13,19 @@
 
 package org.libreblock.gui.rendering.chunk.entities
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.MatrixHandler
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 import java.lang.ref.WeakReference
+import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 
 @Test(groups = ["block_entity_rendering"])
 class BlockEntityRenderSystemTest {
@@ -52,5 +58,17 @@ class BlockEntityRenderSystemTest {
         }
         assertNull(context.get())
         assertNull(system.get())
+    }
+
+    /** The matrices only go to the shaders when the camera moves, so shaders made by a reload drew off screen until it did. */
+    fun `shaders loaded under a resting camera get its matrix`() {
+        val context = context()
+        val matrix = MMat4f().apply { translateAssign(Vec3f(1.0f, 2.0f, 3.0f)) }
+        MatrixHandler::class.java.getDeclaredField("viewProjectionMatrix").apply { isAccessible = true }.set(context.camera.matrix, matrix._0)
+        val system = BlockEntityRenderSystem.of(context).apply { load() }
+        val shaders = context.system.shader.filterIsInstance<ViewProjectionShader>()
+        assertTrue(system.block in shaders)
+        for (shader in shaders) assertEquals(shader.viewProjectionMatrix, matrix.unsafe, shader.toString())
+        BlockEntityRenderSystem.unload(context)
     }
 }

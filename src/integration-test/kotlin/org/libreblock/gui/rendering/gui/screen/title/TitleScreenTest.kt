@@ -344,6 +344,7 @@ class TitleScreenTest {
         val buttons: List<Int> = indexes { it.y >= placement.first.y && it.y < placement.quit.y + TitleButtonElement.HEIGHT }
         val copyright: List<Int> = indexes { it.y >= height - 12 && it.x > width / 2 }
         val version: List<Int> = indexes { it.y >= height - 12 && it.x < width / 2 }
+        val account: List<Int> = indexes { it.x >= screen.accountOffset.x && it.y >= screen.accountOffset.y && it.x < screen.accountOffset.x + screen.accountLabel.size.x && it.y < screen.accountOffset.y + screen.accountLabel.size.y }
         val logo: List<Int> = indexes { it.y >= brand.text.y - brand.scale && it.y < brand.text.y + screen.titleLabel.size.y + brand.scale }
 
         private fun indexes(region: (Quad) -> Boolean): List<Int> = quads.indices.filter { region(quads[it]) }
@@ -377,6 +378,7 @@ class TitleScreenTest {
         assertFalse(half.logo.isEmpty())
         assertEquals(half.alphas(half.version), setOf(127 / 255.0f))
         assertEquals(half.alphas(half.logo), setOf(127 / 255.0f))
+        assertEquals(half.alphas(half.account), setOf(127 / 255.0f))
         assertEquals(half.alphas(half.copyright), setOf(128 / 255.0f))
 
         now = 52_000L

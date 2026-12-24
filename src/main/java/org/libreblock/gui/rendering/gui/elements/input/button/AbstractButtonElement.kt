@@ -99,7 +99,8 @@ abstract class AbstractButtonElement(
             forceApply()
         }
 
-    private var focused: Boolean = false
+    protected var focused: Boolean = false
+        private set
 
     override fun onFocusChange(focused: Boolean) {
         if (this.focused == focused) return

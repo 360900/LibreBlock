@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Страница %1$s от %2$s",
   "narration.selection.usage": "Използвай стрелките, за да избереш",
   "narration.slider.usage.focused": "Използвай стрелките, за да промениш стойността",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Тази стойност не може да се промени с клавиатурата",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Натисни Enter, за да променяш стойността",
   "narration.slider.usage.hovered": "Щракни и плъзни, за да промениш стойността",
   "narration.slot.empty": "Празен слот",
   "narration.slot.name.body": "Слот за тяло",

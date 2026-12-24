@@ -467,9 +467,9 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val button = state.buttonAt(mouseX - left, mouseY - top) ?: return false
+        val (button, cell) = tooltipTarget(state.buttonAt(mouseX - left, mouseY - top), state.buttons().firstOrNull { it.id == tabOrder.focused }, 22, 22) ?: return false
         val text = state.tooltip(button) ?: return false
-        ContainerTooltips.drawLines(canvas, listOf(text), mouseX, mouseY, titleLines = 0)
+        ContainerTooltips.drawLines(canvas, listOf(text), mouseX, mouseY, focusedCell = cell, titleLines = 0)
         return true
     }
 
@@ -597,9 +597,10 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val lines = optionAt(mouseX, mouseY)?.let { optionTooltip(container, it) } ?: return false
+        val (option, cell) = tooltipTarget(optionAt(mouseX, mouseY), (tabOrder.focused as? OptionFocus)?.index, 108, 19) ?: return false
+        val lines = optionTooltip(container, option)
         if (lines.isEmpty()) return false
-        ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
+        ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, focusedCell = cell, titleLines = 0)
         return true
     }
 
@@ -995,8 +996,9 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val line = patternAt(mouseX, mouseY)?.let { patternTooltip(container, it) } ?: return false
-        ContainerTooltips.drawLines(canvas, listOf(line), mouseX, mouseY)
+        val (pattern, cell) = tooltipTarget(patternAt(mouseX, mouseY), (tabOrder.focused as? PatternFocus)?.index, 14, 14) ?: return false
+        val line = patternTooltip(container, pattern) ?: return false
+        ContainerTooltips.drawLines(canvas, listOf(line), mouseX, mouseY, focusedCell = cell)
         return true
     }
 
@@ -1144,9 +1146,10 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val recipe = recipeAt(mouseX, mouseY)?.let { recipes.getOrNull(it) } ?: return false
+        val (index, cell) = tooltipTarget(recipeAt(mouseX, mouseY), (tabOrder.focused as? RecipeFocus)?.index, 16, 18) ?: return false
+        val recipe = recipes.getOrNull(index) ?: return false
         val stack = SlotDisplayResolver(session).first(recipe.result) ?: return false
-        ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+        ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, focusedCell = cell, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
         return true
     }
 

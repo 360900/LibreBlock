@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Trang %1$s trên %2$s",
   "narration.selection.usage": "Dùng các phím mũi tên để chọn",
   "narration.slider.usage.focused": "Dùng các phím mũi tên để đổi giá trị",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Không thể đổi giá trị này bằng bàn phím",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Nhấn Enter để bắt đầu đổi giá trị",
   "narration.slider.usage.hovered": "Nhấp và kéo để đổi giá trị",
   "narration.slot.empty": "Ô trống",
   "narration.slot.name.body": "Ô thân",

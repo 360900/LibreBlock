@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Ibe %1$s n'ime %2$s",
   "narration.selection.usage": "Jiri igodo àkụ họrọ",
   "narration.slider.usage.focused": "Jiri igodo àkụ gbanwee uru",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Enweghị ike iji keyboard gbanwee uru a",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pịa Enter iji jiri",
   "narration.slider.usage.hovered": "Pịa ma dọrọ iji gbanwee uru",
   "narration.slot.empty": "Oghere efu",
   "narration.slot.name.body": "Oghere ahụ",

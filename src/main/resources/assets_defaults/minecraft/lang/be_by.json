@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Старонка %1$s з %2$s",
   "narration.selection.usage": "Выкарыстоўвайце стрэлкі, каб выбраць",
   "narration.slider.usage.focused": "Выкарыстоўвайце стрэлкі, каб змяніць значэнне",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Гэтае значэнне нельга змяніць з дапамогай клавіятуры",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Націсніце Enter, каб пачаць змяняць значэнне",
   "narration.slider.usage.hovered": "Націсніце і перацягніце, каб змяніць значэнне",
   "narration.slot.empty": "Пусты слот",
   "narration.slot.name.body": "Слот корпуса",

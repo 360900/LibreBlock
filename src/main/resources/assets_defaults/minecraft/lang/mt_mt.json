@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Paġna %1$s minn %2$s",
   "narration.selection.usage": "Uża l-buttuni tal-vleġeġ biex tagħżel",
   "narration.slider.usage.focused": "Uża l-buttuni tal-vleġeġ biex tibdel il-valur",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Dan il-valur ma jistax jinbidel bit-tastiera",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Agħfas Enter biex tuża",
   "narration.slider.usage.hovered": "Ikklikkja u iġbed biex tibdel il-valur",
   "narration.slot.empty": "Slot vojt",
   "narration.slot.name.body": "Slot tal-ġisem",

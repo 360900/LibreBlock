@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pagjine %1$s di %2$s",
   "narration.selection.usage": "Dopre lis frizzis par sielzi",
   "narration.slider.usage.focused": "Dopre lis frizzis par cambiâ il valôr",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Chest valôr nol pues jessi cambiât cu la tastiere",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Frache Invio par doprâlu",
   "narration.slider.usage.hovered": "Clic e strissine par cambiâ il valôr",
   "narration.slot.empty": "Spazi vueit",
   "narration.slot.name.body": "Spazi dal cuarp",

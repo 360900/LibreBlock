@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Strana %1$s iz %2$s",
   "narration.selection.usage": "Koristajte strělky, da izbrati",
   "narration.slider.usage.focused": "Koristajte strělky, da změniti vrědnost",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Tu vrědnost ne možno změniti s klaviaturoju",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Naciskajte Enter, da aktivirati",
   "narration.slider.usage.hovered": "Kliknite i vlečite, da změniti vrědnost",
   "narration.slot.empty": "Prazdny slot",
   "narration.slot.name.body": "Slot těla",

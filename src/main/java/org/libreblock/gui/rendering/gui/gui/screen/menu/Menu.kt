@@ -13,6 +13,10 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu
 
+import org.libreblock.gui.narrator.NarrationPriorities
+import org.libreblock.gui.narrator.NarrationSelector
+import org.libreblock.gui.narrator.WidgetNarration
+import org.libreblock.gui.rendering.gui.elements.layout.WidgetRow
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
@@ -89,7 +93,7 @@ abstract class Menu(
         val placed = placeRows(size.x.toInt(), size.y.toInt()) != null
         var totalHeight = 0.0f
         for (row in rows) {
-            val width = (elementWidth - (row.size - 1) * columnMargin) / row.size
+            val width = elementWidth(row) ?: ((elementWidth - (row.size - 1) * columnMargin) / row.size)
             var height = 0.0f
             for (element in row) {
                 element.size = Vec2f(width, if (placed && element is AbstractButtonElement) ScreenSpec.BUTTON_HEIGHT.toFloat() else element.size.y)
@@ -104,6 +108,9 @@ abstract class Menu(
         super.forceSilentApply()
         cacheUpToDate = false
     }
+
+    /** The width of each element of [row]; null shares the preferred width in equal columns */
+    protected open fun elementWidth(row: List<Element>): Float? = null
 
     /** Adds a row; several elements share it in equal columns */
     fun add(vararg row: Element) {
@@ -248,9 +255,36 @@ abstract class Menu(
             val focusedRow = if (element === focused) rows.firstOrNull { it.rowSelected } else null
             listOf(NarratableRow.list(element, rows, focusedRow, rows.firstOrNull { it.rowHovered && !guiRenderer.widgetInput.inputType.isKeyboard }))
         }
+        element is ScrollListElement && element.items.isNotEmpty() && element.items.all { it is WidgetRow } -> listOf(widgetRows(element))
         element is ScrollListElement -> element.items.filterIsInstance<Narratable>().map { it.narratable() }
         element.canFocus -> listOf(NarratableEntry.widget(element, element === focused, element === activeElement && !guiRenderer.widgetInput.inputType.isKeyboard))
         else -> emptyList()
+    }
+
+    /** The row of [list] under the current pointer while the last input was the mouse, with the pointer's position in that row. */
+    private fun pointedRow(list: ScrollListElement): Pair<Element, Vec2f>? {
+        if (guiRenderer.widgetInput.inputType.isKeyboard) return null
+        val origin = position(list) ?: return null
+        return list.getAt(guiRenderer.currentMousePosition - layoutOffset - origin)
+    }
+
+    private val rowSelectors: MutableMap<ScrollListElement, NarrationSelector<Element>> = mutableMapOf()
+
+    /** A list of widget rows is one candidate: the hovered row's widget, or only the list position where no widget is under the pointer. */
+    private fun widgetRows(list: ScrollListElement): NarratableEntry {
+        val rows = list.items.map { it as WidgetRow }
+        val pointed = pointedRow(list)
+        val hoveredRow = pointed?.let { list.items.indexOf(it.first) }?.takeIf { it >= 0 }
+        val focusedWidget = list.focusedWidget
+        val focusedRow = focusedWidget?.let { widget -> rows.indexOfFirst { widget in it.widgets } }?.takeIf { it >= 0 }
+        return NarratableEntry(list, focusedRow != null, hoveredRow != null) { output ->
+            val index = WidgetNarration.narratedRow(output.trigger, hoveredRow, focusedRow) ?: return@NarratableEntry
+            val widgets = rows[index].widgets
+            val hoveredWidget = pointed?.takeIf { index == hoveredRow }?.let { rows[index].widgetAt(it.second) }
+            val pick = rowSelectors.getOrPut(list) { NarrationSelector() }.select(widgets, output.trigger) { NarrationPriorities.of(it === focusedWidget, it === hoveredWidget, output.trigger) }?.entry
+            val narration = pick?.let { NarratableEntry.widget(it, it === focusedWidget, it === hoveredWidget) }
+            WidgetNarration.widgetRow(output, narration?.narrate, widgets.indexOf(pick), widgets.size, index, rows.size)
+        }
     }
 
     fun focus(element: Element?) {

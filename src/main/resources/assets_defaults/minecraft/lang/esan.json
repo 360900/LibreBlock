@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Página %1$s de %2$s",
   "narration.selection.usage": "Usa lah flechah pa elegí",
   "narration.slider.usage.focused": "Usa lah flechah pa cambiá er balor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Êtte balor no se pue cambiá con er teclao",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pulsa Intro pa usarlo",
   "narration.slider.usage.hovered": "Arrahtra con er ratón pa cambiá er balor",
   "narration.slot.empty": "Ranura vacía",
   "narration.slot.name.body": "Ranura del cuerpo",

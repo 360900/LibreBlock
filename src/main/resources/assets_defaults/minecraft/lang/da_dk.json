@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Side %1$s af %2$s",
   "narration.selection.usage": "Brug piletasterne til at vælge",
   "narration.slider.usage.focused": "Brug piletasterne til at ændre værdien",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Denne værdi kan ikke ændres med tastaturet",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Tryk på Enter for at justere værdien",
   "narration.slider.usage.hovered": "Klik, og træk for at ændre værdien",
   "narration.slot.empty": "Tom plads",
   "narration.slot.name.body": "Kropsplads",

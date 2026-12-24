@@ -26,10 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
-import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 
 /** Confirmation screen (spec ui/chat statements 35 and 36, ui/screens statement 27): rows 8 apart, 16 extra above the buttons, message wrapped at GUI width - 50. */
 open class ChatConfirmScreen(
@@ -37,7 +34,7 @@ open class ChatConfirmScreen(
     title: ChatComponent,
     message: ChatComponent,
     warning: ChatComponent?,
-    buttonWidth: Float,
+    private val buttonWidth: Float,
     buttons: List<Pair<ChatComponent, () -> Unit>>,
 ) : Menu(guiRenderer, guiRenderer.scaledSize.x - MESSAGE_MARGIN, BUTTON_GAP, ROW_GAP) {
 
@@ -52,8 +49,11 @@ open class ChatConfirmScreen(
         add(messageElement)
         if (warning != null) add(TextElement(guiRenderer, warning, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, fallbackColor = WARNING_COLOR)))
         add(SpacerElement(guiRenderer, Vec2f(0.0f, BUTTON_SPACING - ROW_GAP)))
-        add(ButtonRow(guiRenderer, this.buttons, buttonWidth))
+        for (button in this.buttons) button.size = Vec2f(buttonWidth, BUTTON_HEIGHT)
+        add(*this.buttons.toTypedArray())
     }
+
+    override fun elementWidth(row: List<Element>) = if (row.firstOrNull() is ButtonElement) buttonWidth else null
 
     private fun TextElement.fit() {
         prefMaxSize = Vec2f(guiRenderer.scaledSize.x - MESSAGE_MARGIN, MAX_LINES * 9.0f)
@@ -65,44 +65,6 @@ open class ChatConfirmScreen(
     }
 
     fun show() = guiRenderer.gui.push(this)
-
-    private class ButtonRow(guiRenderer: GUIRenderer, private val buttons: List<ButtonElement>, private val width: Float) : Element(guiRenderer), AbstractLayout<Element> {
-        override var activeElement: Element? = null
-        override var activeDragElement: Element? = null
-        private val total = buttons.size * width + (buttons.size - 1) * BUTTON_GAP
-
-        init {
-            for (button in buttons) {
-                button.parent = this
-                button.size = Vec2f(width, BUTTON_HEIGHT)
-            }
-            _size = Vec2f(total, BUTTON_HEIGHT)
-        }
-
-        private val left get() = (size.x - total) / 2
-
-        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-            for ((index, button) in buttons.withIndex()) button.render(offset + Vec2f(left + index * (width + BUTTON_GAP), 0.0f), consumer, options)
-        }
-
-        override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-            val x = position.x - left
-            if (x < 0.0f || position.y < 0.0f || position.y >= BUTTON_HEIGHT) return null
-            val index = (x / (width + BUTTON_GAP)).toInt()
-            val local = x - index * (width + BUTTON_GAP)
-            if (local >= width) return null
-            return Pair(buttons.getOrNull(index) ?: return null, Vec2f(local, position.y))
-        }
-
-        override fun forceSilentApply() {
-            cacheUpToDate = false
-        }
-
-        override fun onChildChange(child: Element) {
-            cacheUpToDate = false
-            parent?.onChildChange(this)
-        }
-    }
 
     companion object {
         const val MESSAGE_MARGIN = 50.0f

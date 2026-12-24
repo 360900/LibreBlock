@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%2$s sahifadan %1$s",
   "narration.selection.usage": "Tanlash uchun strelka tugmalaridan foydalaning",
   "narration.slider.usage.focused": "Qiymatni o'zgartirish uchun strelka tugmalaridan foydalaning",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Bu qiymatni klaviatura bilan o'zgartirib bo'lmaydi",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ishlatish uchun Enter tugmasini bosing",
   "narration.slider.usage.hovered": "Qiymatni o'zgartirish uchun bosing va torting",
   "narration.slot.empty": "Bo'sh uya",
   "narration.slot.name.body": "Tana uyasi",

@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -39,6 +40,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import org.testng.Assert.assertSame
 
 /** Chat behind another screen, scroll resets and waking from the in-bed chat. */
 @Test(groups = ["rendering"])
@@ -199,6 +201,24 @@ class ChatScreenStateTest {
             profile.delay = 0.0
             assertEquals(shown, listOf("a", "b"))
             assertEquals(queue.released, 0L)
+        }
+    }
+
+    fun `the confirmation buttons are reached and pressed by keyboard`() = run {
+        fire {
+            val pressed = ArrayList<String>()
+            ChatElement.open(gui, "")
+            gui.widgetInput.setType(InputType.KEYBOARD_TAB)
+            val screen = ChatConfirmScreen(gui, TextComponent("Title"), TextComponent("Message"), null, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf("Open", "Copy", "Cancel").map { TextComponent(it) to { pressed += it; Unit } })
+            screen.show()
+            assertEquals(screen.narratables().map { it.element }, screen.buttons)
+            assertSame(screen.narratables().single { it.focused }.element, screen.buttons[0])
+            screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
+            screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+            assertEquals(pressed, listOf("Copy"))
+            assertTrue(screen.buttons.all { it.size == Vec2f(ChatConfirmScreen.LINK_BUTTON_WIDTH, ChatConfirmScreen.BUTTON_HEIGHT) })
+            val lefts = screen.buttons.map { screen.position(it)!!.x }
+            assertEquals(lefts.zipWithNext { a, b -> b - a }, List(2) { ChatConfirmScreen.LINK_BUTTON_WIDTH + ChatConfirmScreen.BUTTON_GAP })
         }
     }
 }

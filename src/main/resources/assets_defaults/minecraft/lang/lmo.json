@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pagina %1$s de %2$s",
   "narration.selection.usage": "Dopera i tasc de frecia per scernì",
   "narration.slider.usage.focused": "Dopera i tasc de frecia per cambià el valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Chest valor el se pò minga cambià con la tastiera",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Batt Enter per doperal",
   "narration.slider.usage.hovered": "Clica e struscia per cambià el valor",
   "narration.slot.empty": "Slot voeuid",
   "narration.slot.name.body": "Slot del corp",

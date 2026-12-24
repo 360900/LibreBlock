@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "ಪುಟ %2$s ರಲ್ಲಿ %1$s",
   "narration.selection.usage": "ಆಯ್ಕೆಮಾಡಲು ಬಾಣದ ಕೀಗಳನ್ನು ಬಳಸಿ",
   "narration.slider.usage.focused": "ಮೌಲ್ಯ ಬದಲಿಸಲು ಬಾಣದ ಕೀಗಳನ್ನು ಬಳಸಿ",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "ಈ ಮೌಲ್ಯವನ್ನು ಕೀಬೋರ್ಡ್‌ನಿಂದ ಬದಲಿಸಲಾಗದು",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "ಬಳಸಲು Enter ಒತ್ತಿ",
   "narration.slider.usage.hovered": "ಮೌಲ್ಯ ಬದಲಿಸಲು ಕ್ಲಿಕ್ ಮಾಡಿ ಎಳೆಯಿರಿ",
   "narration.slot.empty": "ಖಾಲಿ ಸ್ಲಾಟ್",
   "narration.slot.name.body": "ಮೈ ಸ್ಲಾಟ್",

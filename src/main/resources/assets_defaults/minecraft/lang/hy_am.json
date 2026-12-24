@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Էջ %1$s %2$s-ից",
   "narration.selection.usage": "Ընտրելու համար օգտագործեք սլաքների ստեղները",
   "narration.slider.usage.focused": "Արժեքը փոխելու համար օգտագործեք սլաքների ստեղները",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Այս արժեքը հնարավոր չէ փոխել ստեղնաշարով",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Օգտագործելու համար սեղմեք Enter",
   "narration.slider.usage.hovered": "Արժեքը փոխելու համար սեղմեք և քաշեք",
   "narration.slot.empty": "Դատարկ սլոթ",
   "narration.slot.name.body": "Մարմնի սլոթ",

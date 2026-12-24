@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "หน้า %1$s จาก %2$s",
   "narration.selection.usage": "ใช้ปุ่มลูกศรเพื่อเลือก",
   "narration.slider.usage.focused": "ใช้ปุ่มลูกศรเพื่อเปลี่ยนค่า",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "ค่านี้เปลี่ยนด้วยแป้นพิมพ์ไม่ได้",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "กด Enter เพื่อเริ่มปรับค่า",
   "narration.slider.usage.hovered": "คลิกแล้วลากเพื่อเปลี่ยนค่า",
   "narration.slot.empty": "ช่องว่าง",
   "narration.slot.name.body": "ช่องลำตัว",

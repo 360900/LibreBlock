@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%2$s беттің %1$s-беті",
   "narration.selection.usage": "Таңдау үшін бағыттауыш пернелерді қолданыңыз",
   "narration.slider.usage.focused": "Мәнді өзгерту үшін бағыттауыш пернелерді қолданыңыз",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Бұл мәнді пернетақтамен өзгерту мүмкін емес",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Қолдану үшін Enter басыңыз",
   "narration.slider.usage.hovered": "Мәнді өзгерту үшін басып сүйреңіз",
   "narration.slot.empty": "Бос ұя",
   "narration.slot.name.body": "Дене ұясы",

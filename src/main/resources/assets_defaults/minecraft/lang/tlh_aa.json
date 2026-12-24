@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "'ay' %1$s / %2$s",
   "narration.selection.usage": "wIvmeH naQjej per yIlo'.",
   "narration.slider.usage.focused": "mI' choHmeH naQjej per yIlo'.",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "mI'vam keyboard lo'taHvIS choHlaHbe'.",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "lo'meH Enter yI'uy.",
   "narration.slider.usage.hovered": "mI' choHmeH yI'uy 'ej yIvIHmoH.",
   "narration.slot.empty": "Daq chIm",
   "narration.slot.name.body": "porgh Daq",

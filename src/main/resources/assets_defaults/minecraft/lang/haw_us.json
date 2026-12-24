@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "ʻAoʻao %1$s o %2$s",
   "narration.selection.usage": "E hoʻohana i nā kī pua e koho ai",
   "narration.slider.usage.focused": "E hoʻohana i nā kī pua e hoʻololi ai i ka waiwai",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "ʻAʻole hiki ke hoʻololi i kēia waiwai me ka papa kī",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "E kaomi iā Enter e hoʻohana ai",
   "narration.slider.usage.hovered": "E kaomi a kauō e hoʻololi ai i ka waiwai",
   "narration.slot.empty": "Kahua nele",
   "narration.slot.name.body": "Kahua kino",

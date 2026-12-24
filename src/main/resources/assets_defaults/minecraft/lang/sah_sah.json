@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%2$s-ттан %1$s сирэй",
   "narration.selection.usage": "Талыырга стрелкалары туттун",
   "narration.slider.usage.focused": "Кымыты уларытарга стрелкалары туттун",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Бу кымыты клавиатуранан уларытар сатаммат",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Туттуоххун инниттэн Enter баттаа",
   "narration.slider.usage.hovered": "Кымыты уларытарга баттаан тарт",
   "narration.slot.empty": "Кураанах миэстэ",
   "narration.slot.name.body": "Эт миэстэтэ",

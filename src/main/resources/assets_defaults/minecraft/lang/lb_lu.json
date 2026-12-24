@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Säit %1$s vu %2$s",
   "narration.selection.usage": "Benotz d'Pfeiltasten fir ze wielen",
   "narration.slider.usage.focused": "Benotz d'Pfeiltasten fir de Wäert z'änneren",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Dëse Wäert kann net mat der Tastatur geännert ginn",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Dréck Enter fir ze benotzen",
   "narration.slider.usage.hovered": "Klick a zéi fir de Wäert z'änneren",
   "narration.slot.empty": "Leere Slot",
   "narration.slot.name.body": "Kierper-Slot",

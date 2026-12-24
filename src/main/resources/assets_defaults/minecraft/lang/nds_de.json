@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Siet %1$s vun %2$s",
   "narration.selection.usage": "Mit de Pieltasten utsöken",
   "narration.slider.usage.focused": "Mit de Pieltasten den Weert ännern",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Dissen Weert kannst du nich mit de Tastatur ännern",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Enter bruken",
   "narration.slider.usage.hovered": "Klick un treck, üm den Weert to ännern",
   "narration.slot.empty": "Leeg Slot",
   "narration.slot.name.body": "Liev-Slot",

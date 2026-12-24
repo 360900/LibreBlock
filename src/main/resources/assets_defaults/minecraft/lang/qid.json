@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Halaman %1$s dari %2$s",
   "narration.selection.usage": "Goenakan tombol panah oentoek memilih",
   "narration.slider.usage.focused": "Goenakan tombol panah oentoek mengoebah nilai",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Nilai ini tidak dapat dioebah dengan papan ketik",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Tekan Enter oentoek memakai",
   "narration.slider.usage.hovered": "Klik dan geser oentoek mengoebah nilai",
   "narration.slot.empty": "Slot kosong",
   "narration.slot.name.body": "Slot badan",

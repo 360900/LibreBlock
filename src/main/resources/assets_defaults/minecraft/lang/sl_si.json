@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Stran %1$s od %2$s",
   "narration.selection.usage": "Za izbiro uporabi smerne tipke",
   "narration.slider.usage.focused": "Za spremembo vrednosti uporabi smerne tipke",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Te vrednosti ni mogoče spremeniti s tipkovnico",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pritisni Enter za spreminjanje vrednosti",
   "narration.slider.usage.hovered": "Za spremembo vrednosti klikni in povleci",
   "narration.slot.empty": "Prazna reža",
   "narration.slot.name.body": "Reža za telo",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pagina %1$s van %2$s",
   "narration.selection.usage": "Gebruik de pijltjestoetsen om te kiezen",
   "narration.slider.usage.focused": "Gebruik de pijltjestoetsen om de waarde te wijzigen",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Deze waarde kan nie met 't toetsenbord gewijzigd worden",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Druk op Enter om te gebruiken",
   "narration.slider.usage.hovered": "Klik en sleep om de waarde te wijzigen",
   "narration.slot.empty": "Leeg vakje",
   "narration.slot.name.body": "Lichaamsvak",

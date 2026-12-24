@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "עמוד %1$s מתוך %2$s",
   "narration.selection.usage": "השתמש במקשי החצים כדי לבחור",
   "narration.slider.usage.focused": "השתמש במקשי החצים כדי לשנות את הערך",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "לא ניתן לשנות את הערך הזה במקלדת",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "לחץ Enter כדי לשנות את הערך",
   "narration.slider.usage.hovered": "לחץ וגרור כדי לשנות את הערך",
   "narration.slot.empty": "משבצת ריקה",
   "narration.slot.name.body": "משבצת גוף",

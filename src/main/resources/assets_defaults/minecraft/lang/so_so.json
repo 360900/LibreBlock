@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Bogga %1$s ee %2$s",
   "narration.selection.usage": "Isticmaal fallaarta si aad u doorato",
   "narration.slider.usage.focused": "Isticmaal fallaarta si aad u beddesho qiimaha",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Qiimahan lama beddeli karo kiiboodhka",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Riix Enter si aad u isticmaasho",
   "narration.slider.usage.hovered": "Guji oo jiid si aad u beddesho qiimaha",
   "narration.slot.empty": "Boos madhan",
   "narration.slot.name.body": "Booska jirka",

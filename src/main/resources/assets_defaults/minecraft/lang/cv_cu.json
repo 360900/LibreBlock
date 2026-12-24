@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%2$s-ран %1$s страница",
   "narration.selection.usage": "Суйлама стрелка кнопкисене усӑ курӑр",
   "narration.slider.usage.focused": "Виҫине улӑштарма стрелка кнопкисене усӑ курӑр",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ку виҫине клавиатурӑпа улӑштарма май ҫук",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Усӑ курма Enter пусӑр",
   "narration.slider.usage.hovered": "Виҫине улӑштарма пусӑр та туртӑр",
   "narration.slot.empty": "Пушӑ слот",
   "narration.slot.name.body": "Кӗлетке слотчӗ",

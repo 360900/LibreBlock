@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%2$s ичинен %1$s-бет",
   "narration.selection.usage": "Тандоо үчүн багыттоо баскычтарын колдонуңуз",
   "narration.slider.usage.focused": "Маанини өзгөртүү үчүн багыттоо баскычтарын колдонуңуз",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Бул маанини клавиатура менен өзгөртүү мүмкүн эмес",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Колдонуу үчүн Enter басыңыз",
   "narration.slider.usage.hovered": "Маанини өзгөртүү үчүн басып, сүйрөңүз",
   "narration.slot.empty": "Бош уяча",
   "narration.slot.name.body": "Дене уячасы",

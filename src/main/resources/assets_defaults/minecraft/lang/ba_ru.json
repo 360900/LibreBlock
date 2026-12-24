@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%1$s-се бит (бөтәһе %2$s)",
   "narration.selection.usage": "Һайлау өсөн уҡ төймәләрен ҡулланығыҙ",
   "narration.slider.usage.focused": "Ҡиммәтте үҙгәртеү өсөн уҡ төймәләрен ҡулланығыҙ",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Был ҡиммәтте клавиатура менән үҙгәртеп булмай",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ҡулланыу өсөн Enter баҫығыҙ",
   "narration.slider.usage.hovered": "Ҡиммәтте үҙгәртеү өсөн баҫып тартығыҙ",
   "narration.slot.empty": "Буш оя",
   "narration.slot.name.body": "Кәүҙә ояһы",

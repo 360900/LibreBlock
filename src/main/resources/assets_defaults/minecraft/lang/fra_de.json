@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Seitn %1$s vo %2$s",
   "narration.selection.usage": "Mit de Pfeiltastn auswähln",
   "narration.slider.usage.focused": "Mit de Pfeiltastn den Wert ändern",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Den Wert kannsch mit de Tastatur ned ändern",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Enter drücka zum Nutzn",
   "narration.slider.usage.hovered": "Klicka und zieh, um den Wert zu ändern",
   "narration.slot.empty": "Leerer Slot",
   "narration.slot.name.body": "Körper-Slot",

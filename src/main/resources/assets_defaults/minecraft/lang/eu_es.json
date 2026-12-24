@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%1$s / %2$s orrialdea",
   "narration.selection.usage": "Erabili gezi-teklak aukeratzeko",
   "narration.slider.usage.focused": "Erabili gezi-teklak balioa aldatzeko",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Balio hau ezin da teklatuarekin aldatu",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Sakatu Sartu erabiltzeko",
   "narration.slider.usage.hovered": "Egin klik eta arrastatu balioa aldatzeko",
   "narration.slot.empty": "Tarte hutsa",
   "narration.slot.name.body": "Gorputz-tartea",

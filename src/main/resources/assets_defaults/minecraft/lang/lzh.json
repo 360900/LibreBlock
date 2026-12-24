@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "第 %1$s 頁，共 %2$s 頁",
   "narration.selection.usage": "以方向鍵擇",
   "narration.slider.usage.focused": "以方向鍵改其值",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "此值不可以鍵盤改",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "按 Enter 用之",
   "narration.slider.usage.hovered": "點擊拖曳以改其值",
   "narration.slot.empty": "空位",
   "narration.slot.name.body": "身體之位",

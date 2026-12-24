@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%1$s. lpp. no %2$s",
   "narration.selection.usage": "Izmantojiet bultiņu taustiņus, lai izvēlētos",
   "narration.slider.usage.focused": "Izmantojiet bultiņu taustiņus, lai mainītu vērtību",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Šo vērtību nevar mainīt ar tastatūru",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Nospiediet Enter, lai mainītu vērtību",
   "narration.slider.usage.hovered": "Noklikšķiniet un velciet, lai mainītu vērtību",
   "narration.slot.empty": "Tukša ligzda",
   "narration.slot.name.body": "Ķermeņa ligzda",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Səhifə %1$s / %2$s",
   "narration.selection.usage": "Seçmək üçün ox düymələrindən istifadə edin",
   "narration.slider.usage.focused": "Dəyəri dəyişmək üçün ox düymələrindən istifadə edin",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Bu dəyər klaviatura ilə dəyişdirilə bilməz",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "İstifadə etmək üçün Enter basın",
   "narration.slider.usage.hovered": "Dəyəri dəyişmək üçün klikləyin və sürükləyin",
   "narration.slot.empty": "Boş yuva",
   "narration.slot.name.body": "Bədən yuvası",

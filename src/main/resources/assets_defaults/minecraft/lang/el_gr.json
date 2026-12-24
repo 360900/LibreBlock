@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Σελίδα %1$s από %2$s",
   "narration.selection.usage": "Χρησιμοποιήστε τα βέλη για επιλογή",
   "narration.slider.usage.focused": "Χρησιμοποιήστε τα βέλη για αλλαγή της τιμής",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Αυτή η τιμή δεν μπορεί να αλλάξει με το πληκτρολόγιο",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Πατήστε Enter για αλλαγή της τιμής",
   "narration.slider.usage.hovered": "Κάντε κλικ και σύρετε για αλλαγή της τιμής",
   "narration.slot.empty": "Άδεια υποδοχή",
   "narration.slot.name.body": "Υποδοχή σώματος",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Ojú-ìwé %1$s nínú %2$s",
   "narration.selection.usage": "Lo àwọn kọ́kọ́rọ́ ọfà láti yàn",
   "narration.slider.usage.focused": "Lo àwọn kọ́kọ́rọ́ ọfà láti yí iye padà",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "A kò lè yí iye yìí padà pẹ̀lú kíbọ́ọ̀dù",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Tẹ Enter láti lò ó",
   "narration.slider.usage.hovered": "Tẹ ẹ kí o sì fà á láti yí iye padà",
   "narration.slot.empty": "Ààyè òfo",
   "narration.slot.name.body": "Ààyè ara",

@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "الصفحة %1$s من %2$s",
   "narration.selection.usage": "استخدم مفاتيح الأسهم للاختيار",
   "narration.slider.usage.focused": "استخدم مفاتيح الأسهم لتغيير القيمة",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "لا يمكن تغيير هذه القيمة بلوحة المفاتيح",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "اضغط Enter لبدء تغيير القيمة",
   "narration.slider.usage.hovered": "انقر واسحب لتغيير القيمة",
   "narration.slot.empty": "خانة فارغة",
   "narration.slot.name.body": "خانة الجسم",

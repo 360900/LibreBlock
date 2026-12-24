@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Halaman %1$s dari %2$s",
   "narration.selection.usage": "Gunakan tombol panah untuk memilih",
   "narration.slider.usage.focused": "Gunakan tombol panah untuk mengubah nilai",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Nilai ini tidak bisa diubah dengan keyboard",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Tekan Enter untuk mulai mengubah nilai",
   "narration.slider.usage.hovered": "Klik dan seret untuk mengubah nilai",
   "narration.slot.empty": "Slot kosong",
   "narration.slot.name.body": "Slot tubuh",

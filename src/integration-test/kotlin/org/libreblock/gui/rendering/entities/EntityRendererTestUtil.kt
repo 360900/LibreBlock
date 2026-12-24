@@ -63,6 +63,7 @@ object EntityRendererTestUtil {
         session::scoreboard.forceSet(ScoreboardManager(session))
         session::tabList.forceSet(TabList())
         val context = RenderContext::class.java.allocate()
+        context::thread.forceSet(Thread.currentThread())
         context::events.forceSet(EventMaster())
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(context.system.createTextureManager())

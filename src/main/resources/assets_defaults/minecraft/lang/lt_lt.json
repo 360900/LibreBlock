@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Puslapis %1$s iš %2$s",
   "narration.selection.usage": "Rinkitės rodyklių klavišais",
   "narration.slider.usage.focused": "Keiskite reikšmę rodyklių klavišais",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Šios reikšmės klaviatūra pakeisti negalima",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Norėdami keisti reikšmę spauskite Enter",
   "narration.slider.usage.hovered": "Keiskite reikšmę spustelėję ir vilkdami",
   "narration.slot.empty": "Tuščias lizdas",
   "narration.slot.name.body": "Kūno lizdas",

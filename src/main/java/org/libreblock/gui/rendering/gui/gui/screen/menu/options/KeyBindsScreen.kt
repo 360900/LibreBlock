@@ -26,7 +26,6 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.narrator.NarratableEntry
-import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationSelector
 import org.libreblock.gui.narrator.RowNarration
 import org.libreblock.gui.narrator.WidgetNarration
@@ -92,10 +91,10 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
             is Row.Key -> {
                 add(row.change)
                 add(row.reset)
-                val action = { output: NarrationOutput -> output.tr(row.entry.id) }
-                row.change.narrationTitle = { RowNarration.keyBind(it, action(it), row.change.textElement.chatComponent.plain.takeUnless { InputKey.parse(key(row.entry.id)) == InputKey.UNKNOWN }, false, false) }
+                val action = { tr(row.entry.id).plain }
+                row.change.narrationTitle = { RowNarration.keyBind(it, action(), row.change.textElement.chatComponent.plain.takeUnless { InputKey.parse(key(row.entry.id)) == InputKey.UNKNOWN }, false, false) }
                 row.change.tooltipNarration = { tooltip(row)?.plain }
-                row.reset.narrationTitle = { it.tr("narrator.controls.reset", action(it)) }
+                row.reset.narrationTitle = { it.tr("narrator.controls.reset", action()) }
             }
         }
         refresh()

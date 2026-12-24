@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Paĝo %1$s el %2$s",
   "narration.selection.usage": "Uzu la sagoklavojn por elekti",
   "narration.slider.usage.focused": "Uzu la sagoklavojn por ŝanĝi la valoron",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ĉi tiu valoro ne povas esti ŝanĝita per la klavaro",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Premu Enter por ŝanĝi la valoron",
   "narration.slider.usage.hovered": "Alklaku kaj trenu por ŝanĝi la valoron",
   "narration.slot.empty": "Malplena fako",
   "narration.slot.name.body": "Korpa fako",

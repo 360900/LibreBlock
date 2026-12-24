@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "lo papri %1$s lo %2$s",
   "narration.selection.usage": "ko pilno lo danti klavi lo nu cuxna",
   "narration.slider.usage.focused": "ko pilno lo danti klavi lo nu galfi lo se merli",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "lo ti se merli cu na ka'e galfi fi lo lerfu tutci",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "ko pencu la .enter. lo nu pilno",
   "narration.slider.usage.hovered": "ko pencu gi'e kavbu lo nu galfi lo se merli",
   "narration.slot.empty": "lo kunti stuzi",
   "narration.slot.name.body": "lo xadni stuzi",

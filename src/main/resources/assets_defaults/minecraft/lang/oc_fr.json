@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pagina %1$s sus %2$s",
   "narration.selection.usage": "Utilizatz las flèchas per causir",
   "narration.slider.usage.focused": "Utilizatz las flèchas per cambiar la valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Aquesta valor pòt pas èsser cambiada amb lo clavièr",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Quichatz Entrada per utilizar",
   "narration.slider.usage.hovered": "Clicatz e tiratz per cambiar la valor",
   "narration.slot.empty": "Emplaçament vide",
   "narration.slot.name.body": "Emplaçament del còs",

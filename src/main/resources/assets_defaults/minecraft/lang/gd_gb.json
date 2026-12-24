@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Duilleag %1$s à %2$s",
   "narration.selection.usage": "Cleachd na h-iuchraichean saighead airson taghadh",
   "narration.slider.usage.focused": "Cleachd na h-iuchraichean saighead airson an luach atharrachadh",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Chan urrainnear an luach seo atharrachadh leis a' mheur-chlàr",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Brùth Enter airson cleachdadh",
   "narration.slider.usage.hovered": "Cliog agus slaod airson an luach atharrachadh",
   "narration.slot.empty": "Slot falamh",
   "narration.slot.name.body": "Slot a' chuirp",

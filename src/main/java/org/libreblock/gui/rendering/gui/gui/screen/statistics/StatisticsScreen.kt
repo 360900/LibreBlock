@@ -523,6 +523,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         if (index == tab || !active(index)) return
         WidgetSound.playClick(guiRenderer)
         tab = index
+        if (focus == Focus.LIST) focus = Focus.NONE // the focused row left with its list
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes) = key(key, type).also { if (type != KeyChangeTypes.RELEASE) updateTooltip() }

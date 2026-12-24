@@ -18,6 +18,12 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.dummy.DummyCodePointRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -362,5 +368,32 @@ class TextInputSelectionTest {
         assertEquals(box.mark, Pair(0, 5))
         assertTrue(WidgetKeys.fromKeyCode(KeyCodes.KEY_Q, WidgetKeys.MOD_CTRL, layoutKey = renderer.context.window.layoutKey(KeyCodes.KEY_Q)).isSelectAll)
         assertFalse(WidgetKeys.fromKeyCode(KeyCodes.KEY_A, WidgetKeys.MOD_CTRL, layoutKey = renderer.context.window.layoutKey(KeyCodes.KEY_A)).isSelectAll)
+    }
+
+    /** The text before the cursor and the text after it are two pieces, each ordered on its own, so the cursor stands between the letters it separates. */
+    fun `right to left text is drawn in two pieces around the cursor`() {
+        val renderer = caretRenderer()
+        val letters = "\u05D0\u05D1\u05D2"
+        val glyphs = letters.mapIndexed { index, char -> char.code to DummyCodePointRenderer(advance = 6.0f, height = index + 3.0f) }.toMap()
+        renderer.context.font = FontManager(object : FontType {
+            override fun get(codePoint: Int): CodePointRenderer? = glyphs[codePoint] ?: CaretFontType[codePoint]
+        })
+        renderer.context.font.language = {
+            object : Translator {
+                override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = null
+            }
+        }
+        val field = Field(renderer, Parent(renderer))
+        field.value = letters
+        /** The drawn letters from left to right. */
+        fun drawn() = RecordingGuiConsumer().also { field.forceRender(Vec2f.EMPTY, it, null) }.chars.filter { it.end.y - it.start.y >= 3.0f }.distinctBy { it.start.x.toInt() / 6 }.sortedBy { it.start.x }.map { letters[(it.end.y - it.start.y).toInt() - 3] }.joinToString("")
+        assertEquals(drawn(), letters.reversed())
+        field._pointer = 1
+        field.forceSilentApply()
+        assertEquals(field.cursorX, 6.0f)
+        assertEquals(drawn(), "\u05D0\u05D2\u05D1")
+        field._pointer = 2
+        field.forceSilentApply()
+        assertEquals(drawn(), "\u05D1\u05D0\u05D2")
     }
 }

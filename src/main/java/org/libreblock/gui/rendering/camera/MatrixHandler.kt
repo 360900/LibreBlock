@@ -48,6 +48,7 @@ class MatrixHandler(
     val shaking = CameraShaking(camera, profile)
 
     private var matrixPosition = Vec3f.EMPTY
+    private var shaderPosition = Vec3f.EMPTY
 
     /** The camera position relative to the world offset */
     val position get() = matrixPosition
@@ -164,7 +165,8 @@ class MatrixHandler(
             viewProjectionMatrix = viewProjectionMatrix,
         ))
 
-        updateShaders(useMatrixPosition)
+        shaderPosition = useMatrixPosition
+        updateShaders()
         invalid = false
     }
 
@@ -179,13 +181,14 @@ class MatrixHandler(
         this.up = up
     }
 
-    private fun updateShaders(cameraPosition: Vec3f) {
+    /** Gives every shader the current view; called on its changes and for shaders loaded in between. */
+    fun updateShaders() {
         for (shader in context.system.shader) {
             if (shader is ViewProjectionShader) {
                 shader.viewProjectionMatrix = viewProjectionMatrix
             }
             if (shader is CameraPositionShader) {
-                shader.cameraPosition = cameraPosition
+                shader.cameraPosition = shaderPosition
             }
         }
     }

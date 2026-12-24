@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "ໜ້າ %1$s ຈາກ %2$s",
   "narration.selection.usage": "ໃຊ້ປຸ່ມລູກສອນເພື່ອເລືອກ",
   "narration.slider.usage.focused": "ໃຊ້ປຸ່ມລູກສອນເພື່ອປ່ຽນຄ່າ",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "ຄ່ານີ້ບໍ່ສາມາດປ່ຽນດ້ວຍແປ້ນພິມໄດ້",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "ກົດ Enter ເພື່ອໃຊ້",
   "narration.slider.usage.hovered": "ຄລິກ ແລະ ລາກເພື່ອປ່ຽນຄ່າ",
   "narration.slot.empty": "ຊ່ອງຫວ່າງເປົ່າ",
   "narration.slot.name.body": "ຊ່ອງລຳໂຕ",

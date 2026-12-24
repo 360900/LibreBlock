@@ -979,6 +979,9 @@ class WorldOptionsScreensTest {
         pause = top() as PauseMenu
         players = pause.buttons.filterIsInstance<IconButtonElement>().single { it.sprite == "pause_menu/other_players" }
         assertFalse(players.disabled)
+        val narration = Recorder()
+        fire { players.narrate(narration, true) }
+        assertEquals(narration.parts.first(), "TITLE gui.narrate.button(menu.other_players)")
         assertTrue(SingleplayerSessions.multiplayer(session))
         assertTrue(ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), true))
     }

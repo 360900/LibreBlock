@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "%2$s битнең %1$s",
   "narration.selection.usage": "Сайлау өчен ук төймәләрен кулланыгыз",
   "narration.slider.usage.focused": "Кыйммәтне үзгәртер өчен ук төймәләренә басыгыз",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Бу кыйммәтне клавиатура белән үзгәртеп булмый",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Куллану өчен Enter басыгыз",
   "narration.slider.usage.hovered": "Кыйммәтне үзгәртү өчен басып тартыгыз",
   "narration.slot.empty": "Буш урын",
   "narration.slot.name.body": "Гәүдә урыны",

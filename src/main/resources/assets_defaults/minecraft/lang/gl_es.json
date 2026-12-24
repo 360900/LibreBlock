@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Páxina %1$s de %2$s",
   "narration.selection.usage": "Usa as frechas para escoller",
   "narration.slider.usage.focused": "Usa as frechas para cambiar o valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Este valor non se pode cambiar co teclado",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Preme Intro para axustar este valor",
   "narration.slider.usage.hovered": "Fai clic e arrastra para cambiar o valor",
   "narration.slot.empty": "Oco baleiro",
   "narration.slot.name.body": "Oco do corpo",

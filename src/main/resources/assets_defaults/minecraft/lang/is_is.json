@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Síða %1$s af %2$s",
   "narration.selection.usage": "Notaðu örvatakka til að velja",
   "narration.slider.usage.focused": "Notaðu örvatakka til að breyta gildinu",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ekki er hægt að breyta þessu gildi með lyklaborðinu",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ýttu á Enter til að breyta gildinu",
   "narration.slider.usage.hovered": "Smelltu og dragðu til að breyta gildinu",
   "narration.slot.empty": "Tómt hólf",
   "narration.slot.name.body": "Líkamshólf",

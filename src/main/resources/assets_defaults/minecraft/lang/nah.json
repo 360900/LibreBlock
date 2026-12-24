@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Amoxixtli %1$s ipan %2$s",
   "narration.selection.usage": "Xictequipano in mitl tlahtlapoalmeh ic ticpehpenaz.",
   "narration.slider.usage.focused": "Xictequipano in mitl tlahtlapoalmeh ic ticpatlaz in tlapohualli.",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ahmo huel mopatiz in tlapohualli ica in teclado.",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Xipachoca Enter ic tictequipanoz.",
   "narration.slider.usage.hovered": "Xipachoca ihuan xicuica ic ticpatlaz in tlapohualli.",
   "narration.slot.empty": "Cauhtli tlatlalilocan",
   "narration.slot.name.body": "Tlacayo tlatlalilocan",

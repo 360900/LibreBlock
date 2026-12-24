@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pagina %1$s din %2$s",
   "narration.selection.usage": "Folosește tastele-săgeți pentru a alege",
   "narration.slider.usage.focused": "Folosește tastele-săgeți pentru a schimba valoarea",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Această valoare nu poate fi schimbată de la tastatură",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Apasă Enter pentru a modifica valoarea",
   "narration.slider.usage.hovered": "Clic și trage pentru a schimba valoarea",
   "narration.slot.empty": "Slot gol",
   "narration.slot.name.body": "Slot corp",

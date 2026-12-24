@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Página %1$s de %2$s",
   "narration.selection.usage": "Usa las flechas para eskojer",
   "narration.slider.usage.focused": "Usa las flechas para kambiar el valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Este valor no se puede kambiar kon el teklado",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pulsa Enter para usar",
   "narration.slider.usage.hovered": "Klik i arrastra para kambiar el valor",
   "narration.slot.empty": "Espasio basyo",
   "narration.slot.name.body": "Espasio del kuerpo",

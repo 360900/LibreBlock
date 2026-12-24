@@ -614,6 +614,15 @@ abstract class ContainerScreen<C : Container>(
         }
     }
 
+    /** The widget whose tooltip shows: the focused one under keyboard input, with its [width] by [height] rectangle unless the pointer is on it, else the [hovered] one. None if the focus is on a slot or another widget. */
+    protected fun <T : Any> tooltipTarget(hovered: T?, focused: T?, width: Int, height: Int): Pair<T, IntArray?>? {
+        val focus = tabOrder.focused
+        if (!keyboardInput || focus == null || focused == hovered) return hovered?.let { Pair(it, null) }
+        if (focused == null) return null
+        val (x, y) = widgetPosition(focus) ?: return hovered?.let { Pair(it, null) }
+        return Pair(focused, intArrayOf(x, y, x + width, y + height))
+    }
+
     protected open fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean = false
     protected open fun extraSlotTooltipLines(slot: MenuSlot, stack: ItemStack): List<ChatComponent> = emptyList()
     protected open fun creativeTooltip(slot: MenuSlot?): Boolean = false

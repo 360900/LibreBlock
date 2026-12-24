@@ -25,10 +25,12 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
+import org.libreblock.gui.rendering.gui.elements.layout.WidgetRow
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.SkinHeadElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -61,8 +63,8 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
     }
 
     override fun onOpen() {
+        refresh() // before the first focus
         super.onOpen()
-        refresh()
     }
 
     override fun tick() {
@@ -103,11 +105,13 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
 
     private inner class AccountEntry(
         val account: Account,
-    ) : AbstractButtonElement(guiRenderer, account.username, false) {
+    ) : AbstractButtonElement(guiRenderer, account.username, false), WidgetRow {
         private val atlas = guiRenderer.atlas[ButtonElement.ATLAS]
         override val disabledAtlas: AtlasElement? = atlas?.get("disabled")
         override val normalAtlas: AtlasElement? = atlas?.get("normal")
         override val hoveredAtlas: AtlasElement? = atlas?.get("hovered")
+        override val widgets: List<Element> get() = listOf(this)
+        override val rowKey: Any get() = account
         private var head: SkinHeadElement? = null
         private var text: String? = null
 
@@ -132,6 +136,8 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
             updateText()
         }
 
+        override fun widgetAt(position: Vec2f) = this
+
         override fun submit() {
             AccountService.select(profile, account)
             for (entry in entries) entry.updateText()
@@ -141,7 +147,7 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
             val texture = when {
                 disabled -> disabledAtlas
-                hovered -> hoveredAtlas
+                guiRenderer.widgetInput.isHighlighted(hovered, focused) -> hoveredAtlas
                 else -> normalAtlas
             } ?: guiRenderer.context.textures.whiteTexture
             val size = size

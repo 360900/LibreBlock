@@ -44,7 +44,13 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
             if (!fullscreenFails) field = value
         }
     override var swapInterval: Int = 1
+    /** Called with the mode of every cursor mode change. */
+    var onCursorMode: (CursorModes) -> Unit = {}
     override var cursorMode: CursorModes = CursorModes.NORMAL
+        set(value) {
+            onCursorMode(value)
+            field = value
+        }
     override var cursorShape: CursorShapes = CursorShapes.ARROW
     override var title: String = ""
     override var monitor: Long = 0L

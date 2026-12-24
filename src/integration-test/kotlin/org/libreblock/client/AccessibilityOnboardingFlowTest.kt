@@ -76,6 +76,7 @@ class AccessibilityOnboardingFlowTest {
             client.context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) } }
             val screen = gui.gui.screens.single() as AccessibilityOnboardingScreen
             assertTrue(Panorama.stopped)
+            assertEquals(screen.narrationTitle, "Accessibility Setup")
 
             client.context.rendering.runOnRenderThread { gui.gui.push(MusicSettingsMenu(gui)) }
             client.context.rendering.runOnRenderThread { gui.gui.pop() }

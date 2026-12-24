@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pahina %1$s ng %2$s",
   "narration.selection.usage": "Gamitin ang mga arrow key para pumili",
   "narration.slider.usage.focused": "Gamitin ang mga arrow key para baguhin ang halaga",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Hindi mababago ang halagang ito gamit ang keyboard",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pindutin ang Enter para gamitin",
   "narration.slider.usage.hovered": "I-click at i-drag para baguhin ang halaga",
   "narration.slot.empty": "Walang laman na slot",
   "narration.slot.name.body": "Slot ng katawan",

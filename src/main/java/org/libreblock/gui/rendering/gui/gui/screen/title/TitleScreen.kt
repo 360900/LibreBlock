@@ -340,7 +340,6 @@ class TitleScreen(
         val copyrightAlpha = TitleSpec.alphaCeil(opacity) / 255.0f
         for (entry in placed) entry.alpha = when (entry.element) {
             copyright -> copyrightAlpha
-            accountLabel -> 1.0f
             else -> alpha
         }
         super.forceRender(offset, consumer, options)

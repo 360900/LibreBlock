@@ -287,9 +287,17 @@ class RecipeBookPanel(
 
     fun ghostStackFor(slot: MenuSlot): ItemStack? = element.ghostStack(slot.index)
 
+    /** The rectangle of [stop] while it is focused under keyboard input and the pointer is not on it: its tooltip stands there. */
+    private fun focusedCell(stop: Any?, mouseX: Int, mouseY: Int): IntArray? {
+        if (stop == null || !screen.keyboardInput || screen.tabOrder.focused !== stop) return null
+        val cell = bounds(stop) ?: return null
+        if (mouseX in cell.x until cell.x + cell.width && mouseY in cell.y until cell.y + cell.height) return null
+        return intArrayOf(cell.x, cell.y, cell.x + cell.width, cell.y + cell.height)
+    }
+
     fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, drawItem: (ContainerSprites.Canvas, ItemStack, Int, Int) -> Unit): Boolean {
         if (toggleShown && (toggleHovered(mouseX, mouseY) || (screen.keyboardInput && screen.tabOrder.focused === STOP_TOGGLE))) {
-            ContainerTooltips.drawLines(canvas, listOf(session.language.tr(TOGGLE_TOOLTIP)), mouseX, mouseY, titleLines = 0)
+            ContainerTooltips.drawLines(canvas, listOf(session.language.tr(TOGGLE_TOOLTIP)), mouseX, mouseY, focusedCell = focusedCell(STOP_TOGGLE, mouseX, mouseY), titleLines = 0)
             return true
         }
         if (!visible) return false
@@ -303,11 +311,12 @@ class RecipeBookPanel(
             val position = gridPosition
             val collection = widget.buttons.getOrNull(position) ?: return false
             val card = element.card(collection, widget.buttonAt(mouseX, mouseY) == position) ?: return false
-            ContainerTooltips.drawItemTooltip(canvas, session, card.first, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips, trailingLines = card.second) { s, x, y -> drawItem(canvas, s, x, y) }
+            ContainerTooltips.drawItemTooltip(canvas, session, card.first, mouseX, mouseY, focusedCell = focusedCell(STOP_GRID, mouseX, mouseY), advanced = ContainerGUIManager.advancedTooltips, trailingLines = card.second) { s, x, y -> drawItem(canvas, s, x, y) }
             return true
         }
-        val lines = element.tooltip(mouseX, mouseY, focus()) ?: return false
-        ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
+        val focused = element.tooltip(Int.MIN_VALUE, Int.MIN_VALUE, focus())
+        val lines = focused ?: element.tooltip(mouseX, mouseY) ?: return false
+        ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, focusedCell = if (focused == null) null else focusedCell(screen.tabOrder.focused, mouseX, mouseY), titleLines = 0)
         return true
     }
 

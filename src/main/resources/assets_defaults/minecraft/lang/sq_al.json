@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Faqja %1$s nga %2$s",
   "narration.selection.usage": "Përdor shigjetat për të zgjedhur",
   "narration.slider.usage.focused": "Përdor shigjetat për të ndryshuar vlerën",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Kjo vlerë nuk mund të ndryshohet me tastierë",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Shtyp Enter për ta përdorur",
   "narration.slider.usage.hovered": "Kliko dhe tërhiq për të ndryshuar vlerën",
   "narration.slot.empty": "Vend bosh",
   "narration.slot.name.body": "Vend për trupin",

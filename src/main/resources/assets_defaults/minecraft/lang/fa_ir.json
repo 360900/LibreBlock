@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "صفحه %1$s از %2$s",
   "narration.selection.usage": "برای انتخاب از کلیدهای جهت استفاده کنید",
   "narration.slider.usage.focused": "برای تغییر مقدار از کلیدهای جهت استفاده کنید",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "این مقدار با صفحه‌کلید قابل تغییر نیست",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "برای تغییر مقدار Enter را بزنید",
   "narration.slider.usage.hovered": "برای تغییر مقدار کلیک کنید و بکشید",
   "narration.slot.empty": "جایگاه خالی",
   "narration.slot.name.body": "جایگاه بدن",

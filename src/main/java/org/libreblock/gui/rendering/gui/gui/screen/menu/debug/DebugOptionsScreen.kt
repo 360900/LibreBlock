@@ -20,11 +20,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.narrator.CycleNarration
-import org.libreblock.gui.narrator.NarratableEntry
-import org.libreblock.gui.narrator.NarrationPriorities
-import org.libreblock.gui.narrator.NarrationSelector
 import org.libreblock.gui.narrator.RowNarration
-import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -57,7 +53,6 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
     private val search: TextBoxElement
     private val list = ScrollListElement(guiRenderer, ROW_HEIGHT)
     private val scaleSlider: SliderElement
-    private val rowSelector = NarrationSelector<Element>()
     /** Debug actions run with this screen open (F3 combinations) can change the entries; listened to while it is open. */
     private val onDebugActions: () -> Unit = { rebuild() }
 
@@ -110,35 +105,6 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
     override fun onClose() {
         super.onClose()
         guiRenderer.context.input.removeDebugActionsListener(onDebugActions)
-    }
-
-    /** The row under the current pointer while the last input was the mouse, with the pointer's position in that row. */
-    private fun pointedRow(): Pair<EntryRow, Vec2f>? {
-        if (guiRenderer.widgetInput.inputType.isKeyboard) return null
-        val origin = position(list) ?: return null
-        val (row, local) = list.getAt(guiRenderer.currentMousePosition - layoutOffset - origin) ?: return null
-        return Pair(row as? EntryRow ?: return null, local)
-    }
-
-    /** The entry list is one widget-row list candidate: the hovered row's widget, or only the list position where no widget is under the pointer. */
-    override fun narratables(element: Element): List<NarratableEntry> {
-        if (element !== list) return super.narratables(element)
-        if (list.items.isEmpty()) return emptyList()
-        val pointed = pointedRow()
-        val hoveredRow = pointed?.let { list.items.indexOf(it.first) }?.takeIf { it >= 0 }
-        val focusedWidget = list.focusedWidget
-        val focusedRow = focusedWidget?.let { widget -> list.items.indexOfFirst { it is EntryRow && widget in it.widgets } }?.takeIf { it >= 0 }
-        return listOf(NarratableEntry(list, focusedRow != null, hoveredRow != null) { output ->
-            val index = WidgetNarration.narratedRow(output.trigger, hoveredRow, focusedRow) ?: return@NarratableEntry
-            val row = list.items.getOrNull(index) as? EntryRow ?: return@NarratableEntry
-            val hoveredWidget = pointed?.takeIf { list.items.indexOf(it.first) == index }?.let { (r, local) -> r.widgetAt(local) }
-            val widgets = row.widgets
-            val pick = rowSelector.select(widgets, output.trigger) { NarrationPriorities.of(it === focusedWidget, it === hoveredWidget, output.trigger) }?.entry
-            val narration = pick?.let { NarratableEntry.widget(it, it === focusedWidget, it === hoveredWidget) }
-            WidgetNarration.widgetRow(
-                output, narration?.narrate, widgets.indexOf(pick), widgets.size, index, list.items.size,
-            )
-        })
     }
 
     private fun rebuild() {

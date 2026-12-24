@@ -21,6 +21,7 @@ import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
@@ -147,5 +148,36 @@ class Galmuri7FontTest {
         })
         assertEquals((font.default[' '.code] as EmptyCodeRenderer).advance, 7.0f)
         assertEquals((font.default['A'.code] as EmptyCodeRenderer).advance, 9.0f)
+    }
+
+    /** The rows of ink of [char] above the baseline and below it. */
+    @Suppress("UNCHECKED_CAST")
+    private fun ink(char: Char): Pair<Int, Int> {
+        val providers = IntegratedAssets.DEFAULTS["font/include/default.json".toResourceLocation()].readJsonObject()["providers"] as List<Map<String, Any>>
+        for (provider in providers) {
+            val chars = provider["chars"] as List<String>
+            val row = chars.indexOfFirst { char in it }.takeIf { it >= 0 } ?: continue
+            val image = ImageIO.read(IntegratedAssets.DEFAULTS["textures/${(provider["file"] as String).removePrefix("minecraft:")}".toResourceLocation()])
+            val height = provider["height"].toString().toInt()
+            val column = chars[row].indexOf(char)
+            val width = image.width / chars[row].length
+            val rows = (0 until height).filter { y -> (0 until width).any { x -> image.getRGB(column * width + x, row * height + y) ushr 24 != 0 } }
+            val ascent = provider["ascent"].toString().toInt()
+            return Pair(ascent - rows.first(), rows.last() + 1 - ascent)
+        }
+        throw AssertionError("no glyph for $char")
+    }
+
+    fun `greek and cyrillic letters are as tall as latin ones`() {
+        load()
+        assertEquals(ink('H'), Pair(7, 0))
+        for (char in "\u0391\u0397\u03A9\u0410\u0416\u041D\u042E") assertEquals(ink(char), Pair(7, 0), char.toString())
+        assertEquals(ink('x'), Pair(5, 0))
+        for (char in "\u03B1\u03C9\u0430\u0436\u043D\u044E") assertEquals(ink(char).first, 5, char.toString())
+    }
+
+    fun `turned latin letters fit the line`() {
+        load()
+        for (char in "\uA781\u2142\u2132\u1D77") assertTrue(ink(char).let { it.first <= 8 && it.second <= 2 }, "$char ${ink(char)}")
     }
 }

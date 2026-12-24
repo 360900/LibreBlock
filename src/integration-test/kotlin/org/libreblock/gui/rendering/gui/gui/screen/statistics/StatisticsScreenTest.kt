@@ -553,4 +553,19 @@ class StatisticsScreenTest {
         renderer.updateCursor()
         assertEquals(renderer.context.window.cursorShape, CursorShapes.NOT_ALLOWED)
     }
+
+    /** The next tab's list had no focused row, so its first row was taken as focused without being shown so. */
+    fun `selecting a tab from the list drops the list focus`() {
+        val (renderer, screen) = create()
+        screen.receive()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        val input = InputManager::class.java.allocate()
+        InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.set(input, KeyCodes.set().apply { add(KeyCodes.KEY_LEFT_CONTROL) })
+        renderer.context::input.forceSet(input)
+        screen.clickTab(2)
+        screen.clickRow()
+        assertEquals(screen.focus(), Pair(false, true))
+        screen.onKey(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+        assertEquals(screen.focus(), Pair(false, false))
+    }
 }

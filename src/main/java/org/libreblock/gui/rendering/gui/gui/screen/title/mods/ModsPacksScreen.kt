@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
+import org.libreblock.gui.rendering.gui.elements.layout.TextRowElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.PackSelectionScreen
@@ -36,17 +37,18 @@ class ModsPacksScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WI
     private val modsTab = ButtonElement(guiRenderer, "» " + translated(libreblock("mods_packs.tab.mods")) + " «") {}
     private val packsTab = ButtonElement(guiRenderer, translated(libreblock("mods_packs.tab.packs"))) { open(guiRenderer, Section.PACKS) }
 
-    private val modsList = ScrollListElement(guiRenderer, ModsPacksEntryElement.ROW_HEIGHT)
+    private val modsList = ScrollListElement(guiRenderer, TextRowElement.ROW_HEIGHT)
     val modInfo = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
 
     private val doneButton = ButtonElement(guiRenderer, "gui.done".i18n()) { done() }
 
     var mods: List<LibreBlockMod> = emptyList()
         private set
-    var modEntries: List<ModsPacksEntryElement> = emptyList()
+    var modEntries: List<TextRowElement> = emptyList()
         private set
 
     private var selectedMod: LibreBlockMod? = null
+    override val narrationTitle get() = translated(libreblock("menu.mods_packs"))
 
     init {
         modInfo.prefMaxSize = Vec2f(PREFERRED_WIDTH, -1.0f)
@@ -57,15 +59,15 @@ class ModsPacksScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WI
     }
 
     override fun onOpen() {
+        rebuildMods() // before the first focus
         super.onOpen()
-        rebuildMods()
     }
 
     private fun rebuildMods() {
         mods = ModService.installed()
         selectedMod = null
         val entries = mods.map { mod ->
-            ModsPacksEntryElement(guiRenderer, modEntryText(mod), ::selectMod).also { it.value = mod }
+            TextRowElement(guiRenderer, modEntryText(mod), mod, ::selectMod)
         }
         modEntries = entries
         modsList.items = entries
@@ -77,9 +79,9 @@ class ModsPacksScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WI
         return "${manifest.name} (${manifest.version})"
     }
 
-    private fun selectMod(entry: ModsPacksEntryElement) {
+    private fun selectMod(entry: TextRowElement) {
         for (current in modsList.items) {
-            (current as? ModsPacksEntryElement)?.selected = current === entry
+            (current as? TextRowElement)?.selected = current === entry
         }
         selectedMod = entry.value as? LibreBlockMod
         updateModInfo()

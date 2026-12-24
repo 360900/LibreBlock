@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Fennë %1$s %2$sello",
   "narration.selection.usage": "Á carë i pilindi ciliën.",
   "narration.slider.usage.focused": "Á carë i pilindi vistien i nótë.",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Sina nótë lá polë vista keyboard-nen.",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Á carë Enter yúlien",
   "narration.slider.usage.hovered": "Palpë ar tucë vistien i nótë.",
   "narration.slot.empty": "Nómë cumna",
   "narration.slot.name.body": "Hröa nómë",

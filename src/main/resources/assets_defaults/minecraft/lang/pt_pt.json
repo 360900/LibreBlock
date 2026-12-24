@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Página %1$s de %2$s",
   "narration.selection.usage": "Usa as teclas de seta para escolher",
   "narration.slider.usage.focused": "Usa as teclas de seta para alterar o valor",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Este valor não pode ser alterado com o teclado",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Prime Enter para ajustar este valor",
   "narration.slider.usage.hovered": "Clica e arrasta para alterar o valor",
   "narration.slot.empty": "Espaço vazio",
   "narration.slot.name.body": "Espaço do corpo",

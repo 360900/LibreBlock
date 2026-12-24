@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Pajenn %1$s war %2$s",
   "narration.selection.usage": "Implijit an alc'hwezoù bir evit choaz",
   "narration.slider.usage.focused": "Implijit an alc'hwezoù bir evit cheñch an dalvoudenn",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Ne c'hell ket an dalvoudenn-mañ bezañ cheñchet gant ar c'hlavier",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Pouezit war Enter evit implijout",
   "narration.slider.usage.hovered": "Klikit ha riklit evit cheñch an dalvoudenn",
   "narration.slot.empty": "Logell c'houllo",
   "narration.slot.name.body": "Logell ar c'horf",

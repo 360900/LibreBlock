@@ -6462,7 +6462,7 @@
   "narration.recipe_book.current_page": "Siidu %1$s / %2$s",
   "narration.selection.usage": "Geavat njuollaboaluid vai válljet",
   "narration.slider.usage.focused": "Geavat njuollaboaluid vai rievdat árvvu",
-  "narration.slider.usage.focused.keyboard_cannot_change_value": "Dán árvvu ii sáhte rievdat boalustangain",
+  "narration.slider.usage.focused.keyboard_cannot_change_value": "Deaddil Enter vai geavahat",
   "narration.slider.usage.hovered": "Deaddil ja gease vai rievdat árvvu",
   "narration.slot.empty": "Guoros sadji",
   "narration.slot.name.body": "Rumašsadji",
