@@ -88,6 +88,7 @@ import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHan
 import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.load.ClientLoad
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.channel.DefaultChannelHandlers
 import org.libreblock.protocol.network.session.play.channel.SessionChannelHandler
 import org.libreblock.protocol.network.session.play.settings.ClientSettingsManager
@@ -263,6 +264,7 @@ class PlaySession(
             cleanupErrors()
             state = PlaySessionStates.ERROR
             errored = true
+            unselect()
         }
         RegistriesFixer.register(this)
         DefaultChannelHandlers.register(this)
@@ -292,9 +294,7 @@ class PlaySession(
                 releaseAssets()
                 state = PlaySessionStates.DISCONNECTED
                 ACTIVE_CONNECTIONS -= this
-                if (CLI.session === this) {
-                    CLI.session = null
-                }
+                unselect()
             }
         }
         if (connection is NetworkConnection) {
@@ -325,11 +325,15 @@ class PlaySession(
             }
             Log.log(LogMessageType.CHAT_IN, level = if (it.message.type.position == ChatTextPositions.HOTBAR) LogLevels.VERBOSE else LogLevels.INFO, prefix = ChatComponent.of(additionalPrefix)) { it.message.text }
         }
-        if (CLI.session == null) {
+        if (CLI.session == null && !closed && !state.disconnected) {
             CLI.session = this
         }
     }
 
+    /** However the session ended, also before its connection was open: the shell would keep all of it and never select a later one. */
+    private fun unselect() {
+        if (CLI.session === this) CLI.session = null
+    }
 
     private fun rejectLongUsername(): Boolean {
         if (account.username.length <= StartC2SP.MAX_NAME_LENGTH) return false
@@ -479,6 +483,7 @@ class PlaySession(
         debugSamples.disconnect()
         connection.disconnect()
         state = PlaySessionStates.DISCONNECTED
+        unselect()
     }
 
     companion object {

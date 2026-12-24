@@ -62,6 +62,7 @@ open class ArrayObserver<V>(
 
     open operator fun plusAssign(observer: ObserverReference<(ArrayChange<V>) -> Unit>) {
         lock.lock()
+        this.observers.removeIf { it.reference.invalid } // a value that never changes would keep them
         this.observers += observer
         lock.unlock()
     }

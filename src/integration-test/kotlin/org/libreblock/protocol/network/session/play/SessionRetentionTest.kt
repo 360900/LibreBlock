@@ -16,12 +16,20 @@ package org.libreblock.protocol.network.session.play
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEditor
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEntity
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.modding.event.events.session.play.PlaySessionCreateEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.modding.event.master.GlobalEventMaster
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
+import org.libreblock.terminal.cli.CLI
 import org.libreblock.test.IT
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 import java.lang.ref.WeakReference
+import java.net.ConnectException
 
 /** Global state (the task scheduler, open editors) must not keep a session that nothing else uses. */
 @Test(groups = ["network"], singleThreaded = true)
@@ -55,5 +63,41 @@ class SessionRetentionTest {
 
     fun `a session whose command block editor was not closed is collected`() {
         collected(editing())
+    }
+
+    private fun connecting() = createSession().let { PlaySession(NetworkConnection(ServerAddress("h"), false), it.account, it.version, it.profiles) }
+
+    /** Ends a session the shell selected before its connection was open; the shell takes the next one. */
+    private fun ended(end: (PlaySession) -> Unit) {
+        val previous = CLI.session
+        CLI.session = null
+        try {
+            val session = connecting()
+            assertSame(CLI.session, session)
+            end(session)
+            assertNull(CLI.session)
+            val next = connecting()
+            assertSame(CLI.session, next)
+            next.terminate()
+        } finally {
+            CLI.session = previous
+        }
+    }
+
+    fun `the shell lets go of a session cancelled before it connected`() = ended { it.terminate() }
+
+    fun `the shell lets go of a session that could not connect`() = ended { it.error = ConnectException("refused") }
+
+    fun `the shell does not select a session that ended while it was made`() {
+        val previous = CLI.session
+        CLI.session = null
+        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { it.session.terminate() }
+        try {
+            connecting()
+            assertNull(CLI.session)
+        } finally {
+            GlobalEventMaster.unregister(listener)
+            CLI.session = previous
+        }
     }
 }

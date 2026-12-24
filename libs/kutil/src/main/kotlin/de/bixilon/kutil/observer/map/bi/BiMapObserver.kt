@@ -71,6 +71,7 @@ open class BiMapObserver<K, V>(value: AbstractMutableBiMap<K, V>) : ReadWritePro
     }
 
     open operator fun plusAssign(observer: ObserverReference<(MapChange<K, V>) -> Unit>) = lock.locked {
+        this.observers.removeIf { it.reference.invalid } // a value that never changes would keep them
         this.observers += observer
     }
 

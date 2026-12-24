@@ -69,6 +69,7 @@ open class ListObserver<V>(
     }
 
     open operator fun plusAssign(observer: ObserverReference<(ListChange<V>) -> Unit>) = lock.locked {
+        this.observers.removeIf { it.reference.invalid } // a value that never changes would keep them
         this.observers += observer
     }
 

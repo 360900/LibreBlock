@@ -640,10 +640,12 @@ application {
 tasks.startScripts {
     val findJava = file("packaging/find-java.sh")
     val gc = file("packaging/gc.sh")
+    val malloc = file("packaging/malloc.sh")
     val call = "JAVACMD=\$(find_java $JAVA_VERSION \${JAVA_HOME:+\"\$JAVA_HOME/bin/java\"} \"\$APP_HOME/runtime/bin/java\" \"\$(command -v java || true)\" /usr/lib/jvm/*/bin/java /usr/lib64/jvm/*/bin/java /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java) || exit 1\n"
     val gcCall = "DEFAULT_JVM_OPTS=\"\$DEFAULT_JVM_OPTS \$(gc_option \"\$(memory_kib)\" \"\$JAVA_OPTS \$LIBREBLOCK_OPTS\")\"\n"
-    inputs.files(findJava, gc)
-    inputs.property("call", call + gcCall)
+    val mallocCall = "malloc_limits\n"
+    inputs.files(findJava, gc, malloc)
+    inputs.property("call", call + gcCall + mallocCall)
     doLast {
         val start = "# Determine the Java command to use to start the JVM."
         val end = "# Increase the maximum file descriptors if we can."
@@ -653,7 +655,7 @@ tasks.startScripts {
         val to = text.indexOf(end)
         val options = text.indexOf(collect)
         require(from >= 0 && to > from && options > to) { "No place for the Java check in the start script" }
-        unixScript.writeText(text.substring(0, from) + "$start\n" + findJava.readText() + call + "\n" + text.substring(to, options) + gc.readText() + gcCall + "\n" + text.substring(options))
+        unixScript.writeText(text.substring(0, from) + "$start\n" + findJava.readText() + call + "\n" + text.substring(to, options) + gc.readText() + gcCall + malloc.readText() + mallocCall + "\n" + text.substring(options))
     }
 }
 
