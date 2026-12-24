@@ -63,6 +63,7 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
@@ -92,6 +93,7 @@ import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -118,12 +120,13 @@ class SpecialItemRenderingTest {
             minecraft("items/head.json") to """{"model":{"type":"minecraft:special","base":"minecraft:item/apple","model":{"type":"minecraft:head","kind":"skeleton","texture":"minecraft:skeleton/skeleton"}}}""".toByteArray(),
             minecraft("items/player_head.json") to """{"model":{"type":"minecraft:special","base":"minecraft:item/apple","model":{"type":"minecraft:player_head"}}}""".toByteArray(),
             minecraft("items/bell.json") to """{"model":{"type":"minecraft:special","base":"minecraft:item/apple","model":{"type":"minecraft:bell"}}}""".toByteArray(),
+            minecraft("items/empty.json") to """{"model":{"type":"minecraft:empty"}}""".toByteArray(),
             skeleton to white,
             steve to white,
             bell to white,
         ), mutableMapOf())
         val models = context.models.item.models
-        models.load(context.requireSession().assets, listOf(minecraft("head"), minecraft("player_head"), minecraft("bell")))
+        models.load(context.requireSession().assets, listOf(minecraft("head"), minecraft("player_head"), minecraft("bell"), minecraft("empty")))
         context.textures.static.create(steve)
         context.textures.static.create(bell)
         context.upload()
@@ -177,6 +180,20 @@ class SpecialItemRenderingTest {
         val waiting = resolve()
         skin.state = DynamicTextureState.LOADED
         assertNotEquals(resolve().identity, waiting.identity)
+    }
+
+    fun `an item with an empty model has no mesh`() {
+        val entities = create()
+        val feature = ItemFeature(entities.create(ItemFrame), stack("bell"), DisplayPositions.GROUND)
+        fun mesh(): Any? {
+            feature.update(Duration.ZERO)
+            return MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(feature)
+        }
+        assertNotNull(mesh())
+        feature.stack = stack("empty")
+        assertNull(mesh())
+        feature.stack = stack("bell")
+        assertNotNull(mesh())
     }
 
     fun `special item models cull by their render type`() {

@@ -162,6 +162,7 @@ open class ItemFeature(
     }
 
     private fun createResolvedMesh(stack: ItemStack, state: ItemRenderState) {
+        if (state.empty) return // an empty model draws nothing
         val context = renderer.renderer.context
         val mesh = BlockMeshBuilder(context, emission = true)
         resolved = true

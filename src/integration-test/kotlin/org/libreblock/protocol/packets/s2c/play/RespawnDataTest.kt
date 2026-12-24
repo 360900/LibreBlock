@@ -61,6 +61,7 @@ import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 import java.util.*
 
@@ -118,6 +119,11 @@ class RespawnDataTest {
         session.old()
         session.respawn(3)
         assertEquals(session.player.health, 7.0)
+    }
+
+    fun `an unknown dimension type is named`() {
+        val error = expectThrows(IllegalArgumentException::class.java) { read(session(), "63 $overworld 00 00 00 00 00 3F 00", ::RespawnS2CP) }
+        assertEquals(error.message, "Unknown dimension type 99!")
     }
 
     fun `every respawn keeps the recipes of the connection`() {

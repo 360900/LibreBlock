@@ -32,7 +32,8 @@ class SpawnInfo(
 )
 
 fun PlayInByteBuffer.readSpawnInfo(): SpawnInfo {
-    val dimension = readRegistryItem(session.registries.dimension).properties
+    val dimensionId = readVarInt()
+    val dimension = session.registries.dimension.getOrNull(dimensionId)?.properties ?: throw IllegalArgumentException("Unknown dimension type $dimensionId!")
     val dimensionName = readResourceLocation()
     val gamemode = Gamemodes.VALUES.getOrNull(readVarInt()) ?: Gamemodes.SURVIVAL
     val previousGamemode = readOptionalVarInt()?.let { Gamemodes.VALUES.getOrNull(it) ?: Gamemodes.SURVIVAL }
