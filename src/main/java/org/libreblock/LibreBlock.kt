@@ -67,6 +67,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.system.DesktopAPI
+import org.libreblock.util.system.SoftHeapLimit
 import org.libreblock.util.system.SystemUtil
 import kotlin.system.exitProcess
 
@@ -192,6 +193,7 @@ object LibreBlock {
     private fun _main(args: Array<String>) {
         val start = now()
         initLog()
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { SoftHeapLimit.start() }
 
         preBoot(args)
         PackService.builtInRoots = listOfNotNull(PackSources.ownRoot())
