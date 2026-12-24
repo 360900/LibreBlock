@@ -18,6 +18,7 @@ import de.bixilon.kutil.collections.map.bi.SynchronizedBiMap
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.ItemCooldowns
+import org.libreblock.data.container.ClientContainer
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.creative.CreativeInventory
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -49,6 +50,10 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
     var serverChanges = 0
         private set
 
+    /** Grows when the server closes whatever screen is open, before the menus change. */
+    var screenCloses by observed(0)
+        private set
+
     /** The open menu and the [serverChanges] it belongs to. */
     fun current(): Pair<Container?, Int> = synchronized(this) { Pair(opened, serverChanges) }
 
@@ -72,10 +77,22 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
     fun closeFromServer(id: Int) {
         synchronized(this) {
             serverChanges++
+            screenCloses++
             val opened = opened
             val named = containers[id]
             if (named !== opened) named?.close(force = true)
             opened?.close(force = true)
+        }
+    }
+
+    /** A respawn: an open menu other than the player inventory sends its close packet and takes the open screen with it. */
+    fun closeForRespawn() {
+        synchronized(this) {
+            val opened = opened ?: return
+            if (opened is ClientContainer) return opened.close(force = true)
+            serverChanges++
+            screenCloses++
+            opened.close()
         }
     }
 

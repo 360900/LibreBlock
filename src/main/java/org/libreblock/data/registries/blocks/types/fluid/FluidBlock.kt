@@ -41,8 +41,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 
 abstract class FluidBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FluidHolder, OutlinedBlock, LightedBlock, CustomModel, TintedBlock {
-    override val modelName: ResourceLocation? get() = null
-
     override var tintProvider: TintProvider? = null
 
     override fun initTint(manager: TintManager) {

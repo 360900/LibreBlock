@@ -185,7 +185,7 @@ class SliderElement(
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        if (model.dragging) model.drag(position.x.toDouble())
+        if (model.dragging) drag(position)
         return true
     }
 
@@ -216,8 +216,12 @@ class SliderElement(
 
     override fun onMouseMoveOutside(position: Vec2f): Boolean {
         if (!model.dragging) return false
-        model.drag(position.x.toDouble())
+        drag(position)
         return true
+    }
+
+    private fun drag(position: Vec2f) {
+        if (guiRenderer.pointerDrags) model.drag(position.x.toDouble()) else if (guiRenderer.widgetInput.releaseMissed) model.drop()
     }
 
     companion object {

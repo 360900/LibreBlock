@@ -18,6 +18,7 @@ import org.libreblock.gui.rendering.gui.widgets.FocusDirection
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.WidgetContainer
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
+import org.libreblock.gui.rendering.title.ReloadOverlay
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
@@ -133,7 +134,9 @@ abstract class ContainerScreen<C : Container>(
     protected var stale = false
         private set
     private var initialized = false
-    private var overlays: MutableList<() -> Unit>? = null
+    private var hidden = false
+    /** Another screen replaces this one without closing its menu. */
+    var keepsMenu = false
     private var portrait: EntityPortrait? = null
 
     override var canPop = false
@@ -192,13 +195,21 @@ abstract class ContainerScreen<C : Container>(
             updateLayout()
             rebuildTabOrder()
             if (keyboardInput) openFocus(tabOrder, true)
+        } else if (hidden) {
+            onReturn()
         }
+        hidden = false
         cacheUpToDate = false
     }
 
-    /** Another screen opened over this one: a recipe book search box capturing text input loses focus. */
+    /** The screen over this one closed: it is laid out again. */
+    protected open fun onReturn() = onResize()
+
+    /** Another screen opened over this one: the menu stays open but runs its closing step, a recipe book search box capturing text input loses focus. */
     override fun onHide() {
         super.onHide()
+        hidden = true
+        if (!stale) container.onClose()
         leaveRecipeBookScreen()
         val book = recipeBook ?: return
         if (!book.searchFocused) return
@@ -222,7 +233,7 @@ abstract class ContainerScreen<C : Container>(
             ContainerClicks.deselectBundle(container, lastHoveredBundle)
             lastHoveredBundle = -1
         }
-        if (!stale) container.close()
+        if (!stale) if (keepsMenu) container.onClose() else container.close()
         portrait?.unload()
         portrait = null
         tooltipLayer.unload()
@@ -246,7 +257,7 @@ abstract class ContainerScreen<C : Container>(
 
     override fun forceSilentApply() {
         super.forceSilentApply()
-        if (initialized) onResize()
+        if (initialized && !hidden) onResize()
         cacheUpToDate = false
     }
 
@@ -291,40 +302,30 @@ abstract class ContainerScreen<C : Container>(
             return
         }
 
-        // 1. Active effects beside player/creative inventory (drawn before everything else)
-        effect?.let { drawPlan(canvas, it.first) }
-
-        // 2. Container background and screen widgets
         drawBackground(canvas, mx, my)
-        book?.drawToggle(canvas, mx, my, tabOrder.focused)
 
-        // 4. Slots in section order, each section in menu index order; decorations after all items
+        // The title covers the background and the widgets, the inventory label and the slots cover the title
+        effect?.let { drawPlan(canvas, it.first) }
+        book?.drawToggle(canvas, mx, my, tabOrder.focused)
+        drawWidgets(canvas, mx, my)
+        drawLabels(canvas)
+
+        // Slots in section order, each section in menu index order, each finished before the next
         val bySection = container.slots.groupBy { it.section }
-        val overlays = ArrayList<() -> Unit>()
-        this.overlays = overlays
         for (section in SlotSection.entries) {
             for (slot in bySection[section] ?: continue) {
                 if (!slot.active) continue
                 drawSlot(canvas, slot, slotHighlight(slot, slot === hoveredSlot, slot === focusedSlot))
             }
         }
-        this.overlays = null
-        for (overlay in overlays) overlay()
-
-        // 5. Ghost recipe slots (after all real slots)
         book?.drawGhost(canvas, left, top)
-
-        // 6. Labels (0xFF404040, no shadow)
-        drawLabels(canvas)
-
-        // 7. Foreground overlays (buttons, scrollbars, animations)
         drawForeground(canvas, mx, my)
         if (book != null && book.visible) book.draw(canvas, mx, my)
 
-        // 8. Carried item (above screen contents, below tooltip)
         drawCarried(canvas, mx, my)
+        drawOverCarried(canvas)
 
-        // 9. Tooltip, in its own layer above the composition popup
+        // Tooltip, in its own layer above the composition popup
         recordTooltip(mx, my, effectTooltip)
     }
 
@@ -381,7 +382,14 @@ abstract class ContainerScreen<C : Container>(
         return EntityPortrait(entities, entity).also { this.portrait = it }
     }
 
+    /** The widgets of the screen, below the title. */
+    protected open fun drawWidgets(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) = Unit
+
+    /** What the screen draws after its slots. */
     protected open fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) = Unit
+
+    /** What the screen draws over everything but the tooltip, the carried stack included. */
+    protected open fun drawOverCarried(canvas: ContainerSprites.Canvas) = Unit
 
     protected open val labels: Labels get() = Labels(titleX, titleY, centerTitle, drawTitle, inventoryLabelX, inventoryLabelY, drawInventoryLabel)
 
@@ -470,23 +478,13 @@ abstract class ContainerScreen<C : Container>(
         drawPlan(canvas, slotPlan(slot, left, top, highlight, input.preview(slot), container.floating, imageWidth))
     }
 
-    /** Draws a plan in order; steps after an item wait until every slot item is drawn (see [overlay]). */
+    /** Draws a plan in order. */
     protected fun drawPlan(canvas: ContainerSprites.Canvas, plan: List<Draw>) {
-        var afterItem = false
-        for (op in plan) when {
-            op is Draw.Item -> {
-                drawItem(canvas, op.stack, op.x, op.y, op.count, op.countColor, op.decorations, op.holderless, seed = op.seed)
-                afterItem = true
-            }
-            op is Draw.Effect -> canvas.hud.effectIcon(op.effect, op.x, op.y)
-            afterItem || op is Draw.Count -> overlay { canvas.draw(op) }
+        for (op in plan) when (op) {
+            is Draw.Item -> drawItem(canvas, op.stack, op.x, op.y, op.count, op.countColor, op.decorations, op.holderless, seed = op.seed)
+            is Draw.Effect -> canvas.hud.effectIcon(op.effect, op.x, op.y)
             else -> canvas.draw(op)
         }
-    }
-
-    /** Runs [draw] after every slot item while slots are drawn, else at once: item quads would otherwise cover earlier text. */
-    protected fun overlay(draw: () -> Unit) {
-        overlays?.add(draw) ?: draw()
     }
 
     protected fun drawItem(
@@ -511,14 +509,12 @@ abstract class ContainerScreen<C : Container>(
             stack.item.getModel(session)?.render(guiRenderer, pos, hud.consumer, hud.options, size, stack, context.tints.getItemTint(stack))
         }
         if (!decorations) return
-        overlay {
-            drawDurabilityBar(hud, stack, x, y)
-            HudSpec.cooldownOverlay(y, session.player.items.cooldown.fraction(stack, session.world.environment.partial))?.let { (top, bottom) -> hud.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
-            val count = countOverride ?: stack.count
-            if (count != 1) {
-                val label = TextComponent(count)
-                hud.text(label, x + 17 - hud.width(label), y + 9, countColor, shadow = true)
-            }
+        drawDurabilityBar(hud, stack, x, y)
+        HudSpec.cooldownOverlay(y, session.player.items.cooldown.fraction(stack, session.world.environment.partial))?.let { (top, bottom) -> hud.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
+        val count = countOverride ?: stack.count
+        if (count != 1) {
+            val label = TextComponent(count)
+            hud.text(label, x + 17 - hud.width(label), y + 9, countColor, shadow = true)
         }
     }
 
@@ -667,10 +663,22 @@ abstract class ContainerScreen<C : Container>(
         mouseY = absolute.y.toDouble()
         guiRenderer.widgetInput.onMouseMove(mouseX, mouseY)
         val narrowBook = refreshHover()
-        if (!narrowBook) input.drag(hoveredSlot)
-        for (box in editBoxes) box.drag(mouseX)
-        recipeBook?.element?.searchBox?.drag(mouseX)
+        if (guiRenderer.pointerDrags) {
+            if (!narrowBook) input.drag(hoveredSlot)
+            for (box in editBoxes) box.drag(mouseX)
+            recipeBook?.element?.searchBox?.drag(mouseX)
+        }
         onScreenMouseMove(mouseX, mouseY)
+        cacheUpToDate = false
+        return true
+    }
+
+    /** The screen shows again without a pointer while the reload overlay fades out; under a covering one keys still act on the hovered slot. */
+    override fun onMouseLeave(): Boolean {
+        if (guiRenderer.overlayPhase != ReloadOverlay.Phases.FADE_OUT) return super.onMouseLeave()
+        mouseX = NO_POINTER
+        mouseY = NO_POINTER
+        refreshHover()
         cacheUpToDate = false
         return true
     }
@@ -1008,6 +1016,8 @@ abstract class ContainerScreen<C : Container>(
         const val LABEL_COLOR = 0xFF404040.toInt()
         const val PREVIEW_FILL = 0x80FFFFFF.toInt()
         const val CAPPED_COUNT = 0xFFFFFF55.toInt()
+
+        private const val NO_POINTER = -10000.0
 
         /** Whether a slot draws its highlight sprites: keyboard focus, or mouse hover when the slot allows it. */
         fun slotHighlight(slot: MenuSlot, hovered: Boolean, focused: Boolean) = focused || (hovered && slot.hoverHighlight)

@@ -53,6 +53,12 @@ object DialogScreens {
             val element = (if (screen is LayoutedElement) gui.find(screen) else screen as? GUIElement) ?: return
             if (element.canPop) gui.pop(element) else gui.rearrange { it.remove(element) }
         }
+
+        override fun replace(screen: Any, next: Any) {
+            val index = screens.indexOf(screen)
+            val element = gui.layout(next as LayoutedElement)
+            gui.rearrange { it[index] = element }
+        }
     }
 
     private fun stack(guiRenderer: GUIRenderer) = Stack(guiRenderer.gui)

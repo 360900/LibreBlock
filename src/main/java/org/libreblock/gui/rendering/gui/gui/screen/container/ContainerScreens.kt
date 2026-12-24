@@ -90,6 +90,9 @@ class CrafterScreen(gui: GUIRenderer, container: CrafterMenu) : ContainerScreen<
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         canvas.background("crafter", left, top, 0, 0, imageWidth, imageHeight)
+    }
+
+    override fun drawOverCarried(canvas: ContainerSprites.Canvas) {
         val sprite = if (container.powered) "container/crafter/powered_redstone" else "container/crafter/unpowered_redstone"
         canvas.sprite(sprite, screenWidth() / 2 + 9, screenHeight() / 2 - 48, 16, 16)
     }

@@ -22,6 +22,7 @@ import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.modding.event.events.OpenBlockEditorEvent
 import org.libreblock.modding.event.events.OpenBookEvent
 import org.libreblock.modding.event.events.OpenSignEditorEvent
@@ -32,7 +33,7 @@ import org.libreblock.modding.event.listener.CallbackEventListener.Companion.lis
 object EditScreens {
 
     private fun GUIRenderer.open(screen: () -> EditScreen?) {
-        context.queue += { screen()?.let { gui.push(it) } }
+        context.queue += { screen()?.let { ContainerGUIManager.replace(this, it) } }
     }
 
     fun register(guiRenderer: GUIRenderer) {

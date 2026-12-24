@@ -79,6 +79,10 @@ class PlayerInventory(
         }
     }
 
+    override fun onClose() {
+        slots[0].stack = null
+    }
+
     override val inventory get() = this
     override val playerStart get() = MAIN_SLOTS_START
 

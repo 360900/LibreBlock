@@ -379,9 +379,14 @@ class SelectWorldScreen(
 
         private fun drag(y: Float) {
             val last = grab ?: return
+            if (guiRenderer.widgetInput.releaseMissed) {
+                grab = null
+                return bar.release()
+            }
+            grab = y
+            if (!guiRenderer.pointerDrags) return
             val bar = syncBar()
             bar.drag(y.toDouble(), (y - last).toDouble())
-            grab = y
             model.scroll = bar.amount
             changed()
         }

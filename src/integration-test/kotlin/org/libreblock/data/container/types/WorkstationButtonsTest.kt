@@ -192,11 +192,11 @@ class WorkstationButtonsTest {
     fun `only the focused button is highlighted with the keyboard and only the hovered one with the mouse`() {
         val session = createSession()
         val gui = gui(session)
-        assertHighlight(gui, MerchantScreen(gui, session.merchant()).apply { onOpen() }, "drawForeground", MerchantScreen.TradeFocus(0), Pair(5, 18), Pair(5, 38))
+        assertHighlight(gui, MerchantScreen(gui, session.merchant()).apply { onOpen() }, "drawWidgets", MerchantScreen.TradeFocus(0), Pair(5, 18), Pair(5, 38))
 
         val beacon = BeaconScreen(gui, session.beacon()).apply { onOpen() }
         val (speed, haste) = listOf("speed", "haste").map { id -> beacon.state.buttons().first { it.id == id }.let { Pair(it.x, it.y) } }
-        assertHighlight(gui, beacon, "drawForeground", "speed", speed, haste)
+        assertHighlight(gui, beacon, "drawWidgets", "speed", speed, haste)
 
         val enchantment = session.open(EnchantmentMenu(session, ContainerTestUtil.menuType("enchantment"), null, 9))
         for (option in 0 until 3) enchantment.data[option] = 1

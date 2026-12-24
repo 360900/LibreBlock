@@ -402,7 +402,8 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
     private fun dragScroll(y: Float) {
         val last = grab ?: return
-        grab = y
+        grab = if (guiRenderer.widgetInput.releaseMissed) null else y
+        if (!guiRenderer.pointerDrags) return
         val max = layout.maxScroll
         scroll = when {
             y < layout.contentY -> 0.0

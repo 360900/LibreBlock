@@ -265,7 +265,7 @@ class LocalPlayerEntity(
         val oldInput = physics.sender.inputFlags; val oldSprinting = isSprinting
         val oldId = id.takeIf { it >= 0 } ?: session.world.entities.getId(old); val oldUuid = session.world.entities.getUUID(old) ?: uuid
         val inWorld = old in session.world.entities.entities
-        old.items.opened?.close(force = true); old.items.creative.unload(); old.sounds.removed = true; session.world.entities.remove(old)
+        old.items.closeForRespawn(); old.items.creative.unload(); old.sounds.removed = true; session.world.entities.remove(old)
 
         val entry = additional
         val nextProfile = PlayerAdditional(profile.name, ping = 0, displayName = entry.displayName, properties = entry.properties, scoreboard = session.scoreboard)

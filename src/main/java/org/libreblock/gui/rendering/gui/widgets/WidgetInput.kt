@@ -189,6 +189,10 @@ class WidgetInputTracker(
     var mouseY: Double = 0.0
         private set
 
+    /** A mouse button was released under the reload overlay: the screen missed it, and motion drags nothing until the next press. */
+    var releaseMissed = false
+        private set
+
     private var lastClickMs: Long = Long.MIN_VALUE
     /** Weak: a closed screen can hold a whole world */
     private var lastClickScreen = WeakReference<Any>(null)
@@ -223,6 +227,16 @@ class WidgetInputTracker(
     }
 
     fun onMouseButton() = setType(InputType.MOUSE)
+
+    /** A mouse button changed under the reload overlay, which the screen does not see. */
+    fun onHiddenButton(pressed: Boolean, screenOpen: Boolean) {
+        releaseMissed = !pressed
+        if (screenOpen) onMouseButton()
+    }
+
+    fun onButtonPressed() {
+        releaseMissed = false
+    }
 
     fun onMouseWheel() = setType(InputType.MOUSE)
 

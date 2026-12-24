@@ -156,6 +156,13 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) 
         focused = keyboard && editable
     }
 
+    /** Built again after another screen covered it: the field is empty until the player types or slot 0 changes, and the menu takes the empty name. */
+    fun clear(keyboard: Boolean) {
+        set("")
+        menu.rename("")
+        focused = keyboard && editable
+    }
+
     enum class Press { NONE, SLOT, FIELD }
 
     companion object {
@@ -199,6 +206,12 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
         ContainerScreen.openFocus(tabOrder, keyboardInput)
     }
 
+    override fun onReturn() {
+        super.onResize()
+        field.clear(keyboardInput)
+        ContainerScreen.openFocus(tabOrder, keyboardInput)
+    }
+
     private fun checkSlot0() {
         val was = field.focused
         field.poll(keyboardInput)
@@ -210,15 +223,19 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         checkSlot0()
         canvas.background("anvil", left, top, 0, 0, imageWidth, imageHeight)
-        val sprite = if (field.editable) "container/anvil/text_field" else "container/anvil/text_field_disabled"
-        canvas.sprite(sprite, left + 59, top + 20, 110, 16)
         if ((container.slots[0].stack != null || container.slots[1].stack != null) && container.slots[2].stack == null) {
             canvas.sprite("container/anvil/error", left + 99, top + 45, 28, 21)
         }
+        val sprite = if (field.editable) "container/anvil/text_field" else "container/anvil/text_field_disabled"
+        canvas.sprite(sprite, left + 59, top + 20, 110, 16)
     }
 
-    override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+    override fun drawWidgets(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         field.box.draw(canvas.hud, left + 62, top + 24, if (field.editable) HudCanvas.WHITE else 0xFFA0A0A0.toInt())
+    }
+
+    override fun drawLabels(canvas: ContainerSprites.Canvas) {
+        super.drawLabels(canvas)
         drawPlan(canvas, costPlan(container, left, top, imageWidth) { canvas.hud.width(it) })
     }
 
@@ -442,7 +459,7 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
         drawPlan(canvas, headings(session.language.tr("block.minecraft.beacon.primary"), session.language.tr("block.minecraft.beacon.secondary"), left, top) { canvas.hud.width(it) })
     }
 
-    override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+    override fun drawWidgets(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         val hovered = state.buttonAt(mouseX - left, mouseY - top)?.id
         for (button in state.buttons()) {
             drawPlan(canvas, button.plan(left, top, highlighted(button.id, button.id == hovered)))
@@ -774,8 +791,8 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         canvas.background("smithing", left, top, 0, 0, imageWidth, imageHeight)
-        drawPlan(canvas, backgroundPlan(session.ticker.timer.unfrozen()))
         if (container.error) canvas.sprite("container/smithing/error", left + 65, top + 46, 28, 21)
+        drawPlan(canvas, backgroundPlan(session.ticker.timer.unfrozen()))
         drawStand(canvas)
     }
 
@@ -1013,7 +1030,7 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
 
     override fun onScreenMouseMove(x: Double, y: Double) {
         if (!draggingBar) return
-        scroll.amount = ContainerFormulas.LOOM.drag(scrollAmount, y - lastDragY, y, top + 13, contentHeight)
+        if (guiRenderer.pointerDrags) scroll.amount = ContainerFormulas.LOOM.drag(scrollAmount, y - lastDragY, y, top + 13, contentHeight)
         lastDragY = y
     }
 
@@ -1162,7 +1179,7 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
 
     override fun onScreenMouseMove(x: Double, y: Double) {
         if (!draggingBar) return
-        scroll.amount = ContainerFormulas.STONECUTTER.drag(scrollAmount, y - lastDragY, y, top + 15, contentHeight)
+        if (guiRenderer.pointerDrags) scroll.amount = ContainerFormulas.STONECUTTER.drag(scrollAmount, y - lastDragY, y, top + 15, contentHeight)
         lastDragY = y
     }
 
@@ -1282,10 +1299,6 @@ class CartographyScreen(gui: GUIRenderer, container: CartographyMenu) : Containe
 
 /** merchant: trade scroll list, discounts, out-of-stock, xp bar and repeat key (Animated widgets, Merchant). */
 class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScreen<MerchantMenu>(gui, container, 276, 166) {
-    override val drawTitle get() = false
-    override val inventoryLabelX get() = 107
-    override val inventoryLabelY get() = 72
-
     var scrollAmount = 0.0
         private set
     private var draggingBar = false
@@ -1309,24 +1322,19 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         syncScroll()
         canvas.background("villager", left, top, 0, 0, imageWidth, imageHeight, sheetWidth = 512, sheetHeight = 256)
-        drawPlan(canvas, barPlan(container, left, top))
         val selected = container.offers.getOrNull(container.selected)
         if (selected != null && MerchantMenu.outOfStock(selected)) {
             canvas.sprite("container/villager/out_of_stock", left + 182, top + 35, 28, 21)
         }
-        canvas.draw(scrollerPlan(container, scrollAmount, left, top))
     }
 
     override fun drawLabels(canvas: ContainerSprites.Canvas) {
-        super.drawLabels(canvas)
-        val hud = canvas.hud
-        val title = title(container)
-        hud.text(title, left + 187 - hud.width(title) / 2, top + 6, LABEL_COLOR, shadow = false)
-        val trades = session.language.tr("merchant.trades")
-        hud.text(trades, left + 53 - hud.width(trades) / 2, top + 6, LABEL_COLOR, shadow = false)
+        drawPlan(canvas, labelPlan(title(container), session.language.tr("container.inventory"), session.language.tr("merchant.trades"), left, top) { canvas.hud.width(it) })
     }
 
-    override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+    override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) = drawPlan(canvas, barPlan(container, left, top))
+
+    override fun drawWidgets(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         val list = canvas.clipped(left + 5, top + 18, 88, 139)
         for ((i, offer) in container.offers.withIndex()) {
             val bx = left + 5
@@ -1335,6 +1343,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
             val hovered = mouseX in bx until (bx + 88) && mouseY in by until (by + 20) && mouseY in (top + 18) until (top + 157)
             drawPlan(list, buttonPlan(offer, bx, by, highlighted(TradeFocus(i), hovered)))
         }
+        canvas.draw(scrollerPlan(container, scrollAmount, left, top))
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
@@ -1389,7 +1398,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
 
     override fun onScreenMouseMove(x: Double, y: Double) {
         if (!draggingBar) return
-        scrollAmount = ContainerFormulas.MERCHANT.drag(scrollAmount, y - lastDragY, y, top + 18, contentHeight)
+        if (guiRenderer.pointerDrags) scrollAmount = ContainerFormulas.MERCHANT.drag(scrollAmount, y - lastDragY, y, top + 18, contentHeight)
         lastDragY = y
     }
 
@@ -1443,6 +1452,13 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
             if (menu.level !in 1..5 || !menu.showProgress) return base
             return language.tr("merchant.title", base, language.tr("merchant.level.${menu.level}"))
         }
+
+        /** The title centred on x 187, the inventory label at (107, 72) and the trades heading centred on x 53. */
+        fun labelPlan(title: ChatComponent, inventory: ChatComponent, trades: ChatComponent, left: Int, top: Int, measure: (ChatComponent) -> Int) = listOf(
+            Draw.Text(title, left + 187 - measure(title) / 2, top + 6, LABEL_COLOR, false),
+            Draw.Text(inventory, left + 107, top + 72, LABEL_COLOR, false),
+            Draw.Text(trades, left + 53 - measure(trades) / 2, top + 6, LABEL_COLOR, false),
+        )
 
         /** The Tab stops (Keyboard Tab order): the trade list (rank 3, its first button drawn at the [scroll] amount), then the slot groups. */
         fun tabStops(order: TabOrder, menu: MerchantMenu, scroll: () -> Double = { 0.0 }) {

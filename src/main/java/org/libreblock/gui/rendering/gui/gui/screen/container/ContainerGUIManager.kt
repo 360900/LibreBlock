@@ -24,10 +24,12 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.types.PlayerInventory
+import org.libreblock.data.entities.entities.player.local.PlayerItemManager
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
+import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
@@ -91,6 +93,7 @@ object ContainerGUIManager {
         val session = renderer.context.session ?: return
         val container = if (opened is CreativeMenu) opened.playerInventory else opened
         val wantCreative = container is PlayerInventory && creative(session)
+        val shown = ArrayList<LayoutedGUIElement<*>>()
         for (element in renderer.gui.elementOrder.toList()) {
             if (element !is LayoutedGUIElement<*>) continue
             val screen = element.element
@@ -102,18 +105,49 @@ object ContainerGUIManager {
                 else -> continue
             }
             if (sameMenu) return
-            screen.canPop = true
-            renderer.gui.pop(element)
+            shown += element
         }
-        if (container == null) return
+        fun close() {
+            for (element in shown) {
+                element.element.canPop = true
+                renderer.gui.pop(element)
+            }
+        }
+        if (container == null) return close()
 
         val screen = ContainerGUIFactories.build(renderer, container)
         if (screen == null) {
+            close()
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "No screen for menu $container" }
             return
         }
         if (session.player.items.serverChanges != chosenAt) return
-        renderer.gui.push(screen)
+        if (container !is PlayerInventory) return renderer.gui.open(screen)
+        val index = shown.firstOrNull()?.let { renderer.gui.elementOrder.indexOf(it) } ?: 0
+        close()
+        renderer.gui.insert(index, screen)
+    }
+
+    /** Opens [screen] in place of every open screen; the menu of a replaced container screen stays open, without a close packet. */
+    fun replace(renderer: GUIRenderer, screen: LayoutedElement) {
+        keepMenus(renderer)
+        renderer.gui.open(screen)
+    }
+
+    /** The menus of the open container screens stay open, without a close packet, when another screen takes their place. */
+    fun keepMenus(renderer: GUIRenderer) {
+        for (open in renderer.gui.screens) if (open is ContainerScreen<*>) open.keepsMenu = true
+    }
+
+    /** Closes whatever screen is open for the server, unless it belongs to a menu the server opened after [changes]. */
+    private fun closeScreens(renderer: GUIRenderer, items: PlayerItemManager, changes: Int) {
+        val screens = renderer.gui.screens
+        if (screens.isEmpty()) return
+        val containers = screens.mapNotNull { (it as? ContainerScreen<*>)?.container ?: (it as? LecternScreen)?.container }
+        if (items.serverChanges != changes && items.opened in containers) return
+        for (container in containers) container.close(force = true)
+        renderer.gui.clear()
+        renderer.gui.openNoScreen()
     }
 
     fun loadAtlases(atlas: AtlasManager) {
@@ -126,6 +160,11 @@ object ContainerGUIManager {
         val session = guiRenderer.context.requireSession()
         fun observePlayer() {
             val player = session.player
+            val items = player.items
+            items::screenCloses.observe(this) {
+                val changes = items.serverChanges
+                queue += { closeScreens(guiRenderer, items, changes) }
+            }
             player.items::opened.observe(this, true) { queue += { setContainer(guiRenderer) } }
             player::localGamemode.observe(this) { if (session.player.items.opened.let { it is PlayerInventory || it is CreativeMenu }) queue += { setContainer(guiRenderer) } }
         }

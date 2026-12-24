@@ -518,6 +518,8 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
             val y = screenY(position)
             val dy = y - lastY
             lastY = y
+            if (guiRenderer.widgetInput.releaseMissed) statusArea.release()
+            if (!guiRenderer.pointerDrags) return true
             if (!statusArea.drag(y, dy)) return false
             this@TestInstanceScreen.cacheUpToDate = false
             return true

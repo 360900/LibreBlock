@@ -333,7 +333,7 @@ class InputManagerTest {
         assertEquals(window.cursorMode, CursorModes.DISABLED)
     }
 
-    fun `a held mouse button releases while the loading overlay is up`() {
+    fun `a binding held by a mouse button released under the loading overlay stays down until its next release`() {
         val input = create()
         var down = false
         input.bindings.register(InputTestUtil.dummy, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.MOUSE_BUTTON_LEFT))) { down = it }
@@ -341,8 +341,13 @@ class InputManagerTest {
         assertTrue(down)
         input.stubOverlay(true)
         input.simulate(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
-        assertFalse(down)
+        assertTrue(down)
         assertFalse(input.isKeyDown(KeyCodes.MOUSE_BUTTON_LEFT))
+        input.stubOverlay(false)
+        assertTrue(down)
+        input.simulate(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
+        assertFalse(down)
     }
 
     /** With a screen open, the F3 combinations run on the keys the screen does not take; other bindings see no press. */

@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.ElementStates
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Death
@@ -136,6 +137,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
             if (cause != null) element.layout.cause = cause
             if (element.state != ElementStates.OPENED && guiRenderer.gui.elementOrder.none { it === element }) {
                 if (cause == null) element.layout.cause = null
+                ContainerGUIManager.keepMenus(guiRenderer)
                 guiRenderer.gui.open(this, cause == null)
             }
         }

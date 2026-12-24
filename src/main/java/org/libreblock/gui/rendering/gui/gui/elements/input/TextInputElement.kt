@@ -518,6 +518,7 @@ open class TextInputElement(
             dragging = false
             return false
         }
+        if (!guiRenderer.pointerDrags) return true
         moveTo(indexAt(position), true)
         forceApply()
         return true

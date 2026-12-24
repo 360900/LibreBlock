@@ -200,7 +200,7 @@ open class GUIMeshElement<T : Element>(
         check(state != ElementStates.OPENED) { "Element already active!" }
         state = ElementStates.OPENED
         element.onOpen()
-        onMouseMove(guiRenderer.currentMousePosition)
+        if (guiRenderer.pointerShown) onMouseMove(guiRenderer.currentMousePosition)
     }
 
     override fun onHide() {

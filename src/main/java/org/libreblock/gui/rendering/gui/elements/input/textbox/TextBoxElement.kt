@@ -218,7 +218,7 @@ open class TextBoxElement(
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         if (dragging && guiRenderer.isKeyDown(KeyCodes.MOUSE_BUTTON_LEFT)) {
-            model.onDrag(position.x.toDouble())
+            if (guiRenderer.pointerDrags) model.onDrag(position.x.toDouble())
             cacheUpToDate = false
         } else {
             dragging = false

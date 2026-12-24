@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.credits
 
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.config.key.KeyCodes
@@ -141,7 +142,10 @@ class CreditsRollScreen(
     override fun onEscape() = finish()
 
     private fun finish() {
-        if (poem) guiRenderer.gui.clear() else guiRenderer.gui.pop()
+        if (!poem) return guiRenderer.gui.pop()
+        guiRenderer.gui.clear()
+        context.input.bindings.releaseToggles()
+        context.session?.connection?.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
@@ -159,9 +163,6 @@ class CreditsRollScreen(
         super.onClose()
         context.session?.world?.environment?.suppressEndFlashAudio = false
         music(false)
-        if (!poem) return
-        context.input.bindings.releaseToggles()
-        context.session?.connection?.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -185,7 +186,10 @@ class CreditsRollScreen(
         private val CREDITS = libreblock("texts/credits.json")
         private val POST_CREDITS = libreblock("texts/postcredits.txt")
 
-        fun open(guiRenderer: GUIRenderer, poem: Boolean) = guiRenderer.gui.push(CreditsRollScreen(guiRenderer, poem))
+        fun open(guiRenderer: GUIRenderer, poem: Boolean) {
+            val screen = CreditsRollScreen(guiRenderer, poem)
+            if (poem) ContainerGUIManager.replace(guiRenderer, screen) else guiRenderer.gui.push(screen)
+        }
 
         fun register(guiRenderer: GUIRenderer) {
             guiRenderer.context.events.listen<WinGameEvent> { guiRenderer.context.queue += { open(guiRenderer, poem = true) } }

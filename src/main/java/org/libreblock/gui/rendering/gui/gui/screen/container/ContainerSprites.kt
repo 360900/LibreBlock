@@ -212,7 +212,7 @@ object ContainerSprites {
                     val offset = hud.offset
                     hud.consumer.addQuad(offset.x + op.x * scale, offset.y + op.y * scale, offset.x + (op.x + op.width) * scale, offset.y + (op.y + op.height) * scale, texture, op.u0, op.v0, op.u1, op.v1, HudCanvas.argb(op.color), hud.options)
                 }
-                is Draw.Text -> hud.text(op.text, op.x, op.y, op.color, op.shadow)
+                is Draw.Text -> hud.text(op.text, op.x, op.y, op.color, op.shadow, wrap = false)
                 is Draw.Count -> {
                     val label = TextComponent(op.count)
                     hud.text(label, op.x + 17 - hud.width(label), op.y + 9, op.color, shadow = true)

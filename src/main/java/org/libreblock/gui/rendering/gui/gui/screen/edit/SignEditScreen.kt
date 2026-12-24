@@ -55,7 +55,7 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
     }
     private val boxes = arrayOfNulls<Widget>(SignBlockEntity.LINES)
     private var done: Widget? = null
-    private var sent = false
+    private var hidden = false
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
         val lineHeight = EditScreenSpec.signLineHeight(hanging)
@@ -123,13 +123,21 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
     override fun onHide() {
         super.onHide()
         focus(null)
-        guiRenderer.context.queue += { close() }
+        hidden = true
+        send()
+    }
+
+    override fun onOpen() {
+        hidden = false
+        super.onOpen()
     }
 
     override fun onClose() {
         super.onClose()
-        if (sent) return
-        sent = true
+        if (!hidden) send()
+    }
+
+    private fun send() {
         session.connection.send(SignTextC2SP(position, side, Array<ChatComponent>(SignBlockEntity.LINES) { TextComponent(lines[it].value) }))
     }
 

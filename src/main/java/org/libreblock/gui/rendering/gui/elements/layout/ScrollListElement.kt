@@ -277,9 +277,15 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
     }
 
     private fun drag(y: Float) {
-        val bar = syncBar()
-        bar.drag(y.toDouble(), (y - grab!!).toDouble())
+        if (guiRenderer.widgetInput.releaseMissed) {
+            grab = null
+            return bar.release()
+        }
+        val last = grab!!
         grab = y
+        if (!guiRenderer.pointerDrags) return
+        val bar = syncBar()
+        bar.drag(y.toDouble(), (y - last).toDouble())
         scroll = bar.amount
     }
 

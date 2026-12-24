@@ -154,6 +154,14 @@ class GUIManager(
         element?.onMouseLeave()
     }
 
+    /** Hovers what the open screen has below the resting pointer. */
+    fun hover() {
+        orderLock.acquire()
+        val top = elementOrder.firstOrNull()
+        orderLock.release()
+        (top as? LayoutedGUIElement<*>)?.hover()
+    }
+
     fun unloadPlay() {
         dropPreservedChat()
         context.narrator.clear()
@@ -418,6 +426,7 @@ class GUIManager(
 
     /** Hovers what a newly shown screen has below the resting mouse, which is no mouse movement to the narrator. */
     private fun placeMouse() {
+        if (!guiRenderer.pointerShown) return
         runForEach { it.onMouseMove(guiRenderer.currentMousePosition) }
     }
 

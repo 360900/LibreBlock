@@ -263,12 +263,36 @@ class GUIRenderer(
 
     override fun onMouseMove(position: Vec2f): Boolean {
         pointer = position
-        if (overlay != null) return true
         val scaledPosition = position.scale()
         currentMousePosition = scaledPosition
         widgetInput.onMouseMove(scaledPosition.x.toDouble(), scaledPosition.y.toDouble())
         updateCursorVisibility()
+        if (overlay != null) {
+            if (overlayPhase == ReloadOverlay.Phases.FADE_IN) hover()
+            return true
+        }
         return popper.onMouseMove(scaledPosition) || dragged.onMouseMove(scaledPosition) || gui.onMouseMove(scaledPosition)
+    }
+
+    /** No screen shows the pointer while the reload overlay covers it or fades out. */
+    val pointerShown get() = overlayPhase == null || overlayPhase == ReloadOverlay.Phases.FADE_IN
+
+    /** The pointer is placed without having moved: screens hover what is below it and drag nothing. */
+    var placingPointer = false
+        private set
+
+    /** Whether pointer motion drags what a button holds. */
+    val pointerDrags get() = !placingPointer && !widgetInput.releaseMissed
+
+    /** Hovers what is below the resting pointer. */
+    fun hover() {
+        if (!pointerShown) return
+        placingPointer = true
+        try {
+            if (!popper.onMouseMove(currentMousePosition)) gui.hover()
+        } finally {
+            placingPointer = false
+        }
     }
 
     override fun onCharPress(char: Int): Boolean {
@@ -278,9 +302,14 @@ class GUIRenderer(
 
     /** Keys still reach the screen under the reload overlay; mouse buttons, pointer moves and typed text do not (ui/controls). */
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
-        if (overlay != null && MouseButtons[code] != null) return true
+        if (overlay != null && MouseButtons[code] != null) {
+            widgetInput.onHiddenButton(change != KeyChangeTypes.RELEASE, true)
+            updateCursorVisibility()
+            return true
+        }
         if (MouseButtons[code] != null) {
             widgetInput.onMouseButton()
+            if (change == KeyChangeTypes.PRESS) widgetInput.onButtonPressed()
         } else if (gui.elementOrder.isNotEmpty()) {
             widgetInput.onKeyEvent(WidgetKeys.fromKeyCode(code, repeat = change == KeyChangeTypes.REPEAT), true, gui.capturesTextInput)
         }
@@ -294,15 +323,14 @@ class GUIRenderer(
     }
 
     override fun onScroll(scrollOffset: Vec2f): Boolean {
-        if (overlay != null) return true
         widgetInput.onMouseWheel()
         updateCursorVisibility()
+        if (overlay != null) return true
         return popper.onScroll(scrollOffset) || dragged.onScroll(scrollOffset) || gui.onScroll(scrollOffset)
     }
 
     /** Dropped files go to the current screen only; names that are no path are reported afterwards (spec ui/pack-selection statement 28). */
     fun onFileDrop(paths: List<Path>, rejected: Int = 0) {
-        if (overlay != null) return
         ((gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? FileDropTarget)?.onFileDrop(paths)
         if (rejected > 0) systemToast(ScreenText.tr(context, "gui.fileDropFailure.title"), ScreenText.tr(context, "gui.fileDropFailure.detail", rejected))
     }
@@ -338,8 +366,11 @@ class GUIRenderer(
             overlay = null
         }
         val phase = overlay?.phase()
-        if (phase == ReloadOverlay.Phases.COVERED && overlayPhase != ReloadOverlay.Phases.COVERED) gui.clearHover()
+        val previous = overlayPhase
         overlayPhase = phase
+        if (phase != previous) {
+            if (!pointerShown) gui.clearHover() else if (previous != null) hover()
+        }
         hud?.drawAsync(levelLoading)
         gui.drawAsync()
         preedit.drawAsync()

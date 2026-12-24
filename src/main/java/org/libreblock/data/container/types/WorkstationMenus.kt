@@ -194,6 +194,10 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
         }
     }
 
+    override fun onClose() {
+        slots[1].stack = null
+    }
+
     override fun clickButton(button: Int): Boolean {
         if (selected == button) return false
         if (button !in recipes().indices) return false
@@ -251,6 +255,10 @@ class CartographyMenu(session: PlaySession, type: ContainerType, title: ChatComp
     /** Statement 8: a result with an empty map or addition slot is emptied. */
     private fun clearResult() {
         if (items[2] != null && (items[0] == null || items[1] == null)) items[2] = null
+    }
+
+    override fun onClose() {
+        items[2] = null
     }
 
     /** Statement 9.2: one item of the map slot and one of the addition slot, for every operation. */

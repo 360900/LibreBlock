@@ -279,7 +279,11 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         val previous = mouse
         mouse = position
-        if (pressed.isNotEmpty()) state.drag(MouseButtons.LEFT in pressed, (position.x - previous.x).toDouble(), (position.y - previous.y).toDouble())
+        if (guiRenderer.widgetInput.releaseMissed && pressed.isNotEmpty()) {
+            pressed.clear()
+            state.release()
+        }
+        if (pressed.isNotEmpty() && guiRenderer.pointerDrags) state.drag(MouseButtons.LEFT in pressed, (position.x - previous.x).toDouble(), (position.y - previous.y).toDouble())
         updateHover(position, absolute)
         return super<AbstractLayout>.onMouseMove(position, absolute)
     }

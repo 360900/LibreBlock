@@ -140,6 +140,11 @@ open class SliderModel(
 
     fun drag(mouseX: Double) = setValue(valueAt(mouseX))
 
+    /** Ends the drag whose release was missed. */
+    fun drop() {
+        dragging = false
+    }
+
     open fun release() {
         dragging = false
         playClick()

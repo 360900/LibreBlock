@@ -113,7 +113,9 @@ abstract class Container(
     }
 
     internal open fun onOpen() = Unit
-    protected open fun onClose() = Unit
+
+    /** The menu's own step when its screen is closed, replaced or covered; the menu itself may stay open. */
+    open fun onClose() = Unit
 
     /** Closes from the client: the close packet, then the player inventory menu (closing rule 1); [force] closes without a packet. */
     fun close(force: Boolean = false) {

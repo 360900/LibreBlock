@@ -279,7 +279,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         for (list in arrayOf(model.available, model.selected)) {
             if (list.dragging && !guiRenderer.isKeyDown(KeyCodes.MOUSE_BUTTON_LEFT)) list.dragging = false
-            list.drag(position.y.toDouble(), (position.y - lastY).toDouble())
+            if (guiRenderer.pointerDrags) list.drag(position.y.toDouble(), (position.y - lastY).toDouble())
         }
         lastY = position.y
         changed()

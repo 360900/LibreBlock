@@ -645,7 +645,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         val previous = mouse
         move(position, absolute)
-        if (previous != null) lists?.get(tab)?.drag(position.y, position.y - previous.y)
+        if (guiRenderer.widgetInput.releaseMissed) lists?.get(tab)?.dragging = false
+        if (previous != null && guiRenderer.pointerDrags) lists?.get(tab)?.drag(position.y, position.y - previous.y)
         updateTooltip()
         return super<AbstractLayout>.onMouseMove(position, absolute)
     }

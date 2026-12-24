@@ -57,7 +57,9 @@ class ListScrollBar(private val guiRenderer: GUIRenderer, private val area: () -
         val dy = position.y - pointer.y
         pointer = position
         guiRenderer.requestCursor(this) { (grabbed ?: area())?.cursor(pointer.x.toDouble(), pointer.y.toDouble()) }
+        if (guiRenderer.widgetInput.releaseMissed) release()
         val bar = grabbed ?: return false
+        if (!guiRenderer.pointerDrags) return true
         bar.drag(position.y.toDouble(), dy.toDouble())
         scroll(bar.amount)
         return true

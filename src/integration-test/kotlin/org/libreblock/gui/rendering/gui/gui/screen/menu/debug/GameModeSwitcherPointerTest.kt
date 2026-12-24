@@ -140,7 +140,6 @@ class GameModeSwitcherPointerTest {
         point(0.0f, 0.0f)
         open()
         assertNotEquals(switcher.selected, Gamemodes.ADVENTURE)
-        val pointer = gui.currentMousePosition
         onRenderThread { gui.showReload(true, { false }) }
         awaitFrames(2)
         assertEquals(gui.overlayPhase, ReloadOverlay.Phases.FADE_IN)
@@ -148,7 +147,7 @@ class GameModeSwitcherPointerTest {
         awaitFrames(3)
         assertEquals(gui.overlayPhase, ReloadOverlay.Phases.FADE_IN)
         assertEquals(switcher.selected, Gamemodes.ADVENTURE)
-        assertEquals(gui.currentMousePosition, pointer)
+        assertEquals(gui.currentMousePosition, with(gui) { Vec2f(720.0f, 320.0f).scale() })
         onRenderThread { gui.hideReload() }
     }
 
@@ -159,7 +158,6 @@ class GameModeSwitcherPointerTest {
         val default = switcher.selected
         assertNotEquals(default, Gamemodes.SPECTATOR)
         assertEquals(drawn, Frame(default, slot(default)))
-        val pointer = gui.currentMousePosition
         val done = AtomicBoolean(false)
         onRenderThread { gui.showReload(false, { done.get() }) }
         awaitFrames(2)
@@ -188,7 +186,7 @@ class GameModeSwitcherPointerTest {
         val shown = synchronized(frames) { frames.filterIndexed { index, frame -> index == 0 || frames[index - 1] != frame } }
         assertEquals(shown, listOf(Frame(default, slot(default)), Frame(default, emptyList()), Frame(default, slot(default))))
         assertEquals(switcher.selected, default)
-        assertEquals(gui.currentMousePosition, pointer)
+        assertEquals(gui.currentMousePosition, Vec2f(360.0f, 160.0f))
 
         now = overlay.state.fadeOutStart + 2000L
         awaitFrames(2)

@@ -403,7 +403,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         val tabs = visibleTabs()
-        for (tab in tabs) if (tab != container.tab) drawTab(canvas, tab, false)
+        for (tab in tabs.sortedByDescending { it.top }) if (tab != container.tab) drawTab(canvas, tab, false)
 
         val bg = when (container.tab.type) {
             CreativeTabs.Types.SEARCH -> "creative_inventory/tab_item_search"
@@ -411,12 +411,12 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             else -> "creative_inventory/tab_items"
         }
         canvas.background(bg, left, top, 0, 0, imageWidth, imageHeight)
-        modelRect(container.tab)?.let { drawEntity(canvas, session.player, it[0], it[1], it[2], it[3], 20.0f, 0.0625f, mouseX, mouseY) }
-
-        if (container.tab in tabs) drawTab(canvas, container.tab, true)
-
         drawPlan(canvas, scrollbarPlan(container, left, top))
+        if (container.tab in tabs) drawTab(canvas, container.tab, true)
+        modelRect(container.tab)?.let { drawEntity(canvas, session.player, it[0], it[1], it[2], it[3], 20.0f, 0.0625f, mouseX, mouseY) }
+    }
 
+    override fun drawWidgets(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         if (container.tab == CreativeTabs.SEARCH) {
             search.draw(canvas.hud, left + 82, top + 6, HudCanvas.WHITE)
         }
@@ -536,7 +536,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     }
 
     override fun onScreenMouseMove(x: Double, y: Double) {
-        if (!draggingScrollbar) return
+        if (!draggingScrollbar || !guiRenderer.pointerDrags) return
         container.scroll = ContainerFormulas.creativeDrag(y, top)
         container.refreshGrid()
     }

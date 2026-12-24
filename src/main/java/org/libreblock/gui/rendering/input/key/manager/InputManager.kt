@@ -167,6 +167,7 @@ class InputManager(
         if (context.window.focused && (delta.x != 0.0f || delta.y != 0.0f)) input()
         if (overlayShown) {
             if (context.session != null) cameraInput.move(delta)
+            if (handler.handler != null) context.renderer[GUIRenderer]?.onMouseMove(position)
             return
         }
         if (handler.onMouse(position)) return
@@ -197,7 +198,7 @@ class InputManager(
 
     private fun route(code: KeyCodes, change: KeyChangeTypes) {
         input()
-        if (overlayShown && change == KeyChangeTypes.PRESS && MouseButtons[code] != null) return
+        if (overlayShown && MouseButtons[code] != null) return hiddenButton(code, change)
         lastKeyCode = code
         val handler = this.handler.handler
         if (handler == null && MouseButtons[code] != null) widgetInput()?.onMouseButton()
@@ -254,6 +255,12 @@ class InputManager(
         this.handler.checkSkip(code, handler)
     }
 
+    /** A mouse button under an overlay reaches neither the screen nor a binding, so a button that held a binding keeps holding it. */
+    private fun hiddenButton(code: KeyCodes, change: KeyChangeTypes) {
+        if (change == KeyChangeTypes.RELEASE) pressed -= code else pressed += code
+        widgetInput()?.onHiddenButton(change != KeyChangeTypes.RELEASE, handler.handler != null)
+    }
+
     private fun navigateProfiler(code: KeyCodes) {
         if (context.session == null || isDebugModifierDown()) return
         context.renderer[GUIRenderer]?.hud?.get(DebugChartsElement)?.layout?.navigate(code)
@@ -285,7 +292,10 @@ class InputManager(
 
     private fun scroll(scrollOffset: Vec2f) {
         input()
-        if (overlayShown) return
+        if (overlayShown) {
+            widgetInput()?.onMouseWheel()
+            return
+        }
         val mouse = context.environment.profiles.controls.mouse
         if (handler.handler == null) widgetInput()?.onMouseWheel()
         handler.onScroll(Vec2f(ScrollInput.scale(scrollOffset.x.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat(), ScrollInput.scale(scrollOffset.y.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat()))

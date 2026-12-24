@@ -28,6 +28,12 @@ object DialogNavigation {
         fun push(screen: S)
         fun insert(index: Int, screen: S)
         fun remove(screen: S)
+
+        /** Puts [next] in the place of [screen]; the screen below does not come up in between. */
+        fun replace(screen: S, next: S) {
+            insert(screens.indexOf(screen) + 1, next)
+            remove(screen)
+        }
     }
 
     fun target(afterAction: DialogAfterAction) = when (afterAction) {
@@ -44,10 +50,7 @@ object DialogNavigation {
                 stack.insert(1, dialog)
             }
 
-            Kind.DIALOG, Kind.WAITING -> {
-                stack.remove(top)
-                stack.push(dialog)
-            }
+            Kind.DIALOG, Kind.WAITING -> stack.replace(top, dialog)
 
             else -> stack.push(dialog)
         }
@@ -70,16 +73,17 @@ object DialogNavigation {
         when (target) {
             Target.CURRENT -> Unit
             Target.PREVIOUS -> stack.remove(dialog)
-            Target.WAITING -> {
-                stack.remove(dialog)
-                stack.push(waiting())
-            }
+            Target.WAITING -> stack.replace(dialog, waiting())
         }
     }
 
     /** Opens [next] from an action of [dialog]: every after action keeps the original previous screen. */
     fun <S> replace(stack: Stack<S>, dialog: S, next: S) {
-        if (dialog in stack.screens) switch(stack, dialog, Target.PREVIOUS) { dialog }
+        if (dialog !in stack.screens) return open(stack, next)
+        switch(stack, dialog, Target.CURRENT) { dialog }
+        val previous = stack.screens.getOrNull(1)
+        if (previous == null || stack.kind(previous) == Kind.OTHER) return stack.replace(dialog, next)
+        stack.remove(dialog)
         open(stack, next)
     }
 

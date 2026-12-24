@@ -71,7 +71,13 @@ open class LayoutedGUIElement<T : LayoutedElement>(
 
     /** The content moved under a still pointer; a held button places it on its release. */
     fun placeMouse() {
-        if (!held && state == ElementStates.OPENED) onMouseMove(guiRenderer.currentMousePosition)
+        if (!held && guiRenderer.pointerShown && state == ElementStates.OPENED) onMouseMove(guiRenderer.currentMousePosition)
+    }
+
+    /** The reload overlay shows the pointer again: hovers what is below it, whatever is held continues from there. */
+    fun hover() {
+        if (guiRenderer.widgetInput.releaseMissed) held = false
+        if (state == ElementStates.OPENED) onMouseMove(guiRenderer.currentMousePosition)
     }
 
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
