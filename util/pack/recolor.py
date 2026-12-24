@@ -66,7 +66,7 @@ TINTED = re.compile(
     r"block/(grass_block_top\d*|grass_block_side_overlay|grass\d*|short_grass|tall_grass_\w+|fern\d*|large_fern_\w+|bush\d*"
     r"|(oak|spruce|birch|jungle|acacia|dark_oak|mangrove)_leaves\d*|betterleaves/better_leaves_(oak|spruce|birch|jungle|acacia|dark_oak|mangrove)"
     r"|vine|lily_pad|leaf_litter|(attached_)?(melon|pumpkin)_stem|water_\w+|redstone_dust_(dot|line\d))"
-    r"|item/(leather_(boots|leggings|chestplate|helmet|horse_armor)|potion_overlay|tipped_arrow_head|firework_star_overlay|wolf_armor_overlay|leaf_litter)"
+    r"|item/(leather_(boots|leggings|chestplate|helmet|horse_armor)|potion_overlay|tipped_arrow_head|firework_star_overlay|wolf_armor_overlay)"
     r"|entity/equipment/\w+/leather|entity/equipment/wolf_body/armadillo_scute_overlay|models/armor/leather_layer_\d"
     r"|entity/(banner/(?!banner_base)\w+|beacon/\w+|experience/\w+|fish/tropical_\w+|cat/cat_collar\w*|wolf/wolf_collar\w*|sheep/sheep_(wool|fur)\w*)"
     r"|particle/(effect|generic|spell|big_smoke|sga|spark|glitter)_\w+"

@@ -383,6 +383,43 @@ class GeneratePackTest(unittest.TestCase):
             if name.startswith("models/") and name.endswith(".json"):
                 self.assertFalse([element for element in json.loads(data).get("elements", ()) if "shade" in element], name)
 
+    def upstream(self, name, model):
+        with archive({pack.PREFIX + name: json.dumps(model)}) as pp, archive({}) as fid:
+            return json.loads(pack.merge({}, pp, fid, set(), set())[name][0])
+
+    def test_the_other_side_of_a_flat_element_has_a_texture(self):
+        """The underside of a stem's leaves shows the same leaf at the same place."""
+        missing = {"uv": [0, 0, 2, 2], "texture": "#missing"}
+        for sides, other, rotation, uv in (
+            ("up", "down", 0, [0, 16, 3, 12]), ("up", "down", 90, [3, 12, 0, 16]), ("up", "down", 180, [0, 16, 3, 12]), ("up", "down", 270, [3, 12, 0, 16]),
+            ("north", "south", 0, [3, 12, 0, 16]), ("north", "south", 90, [0, 16, 3, 12]),
+        ):
+            flat = {"from": [4, -1, 6], "to": [8, -1, 9]} if sides == "up" else {"from": [4, 0, 6], "to": [8, 4, 6]}
+            face = {"uv": [0, 12, 3, 16], "texture": "#1", "tintindex": 0, "rotation": rotation}
+            model = {"textures": {"1": "block/stem_leaf"}, "elements": [{**flat, "faces": {"east": missing, sides: face, other: {**missing, "rotation": 180}}}]}
+            faces = self.upstream("models/block/melon_stem_stage1.json", model)["elements"][0]["faces"]
+            self.assertEqual(faces, {sides: face, other: {**face, "uv": uv}}, (sides, rotation))
+
+    def test_a_face_without_a_texture_fails(self):
+        model = {"elements": [{"from": [0, 0, 0], "to": [1, 1, 1], "faces": {"up": {"texture": "#missing"}}}]}
+        with self.assertRaisesRegex(ValueError, "#missing: models/block/x.json"):
+            pack.check_textures({"models/block/x.json": (json.dumps(model).encode(), "own")}, set())
+
+    def test_sound_events_name_files_that_exist(self):
+        events = {
+            "random.door_open": {"category": "block", "sounds": ["random/door_open", {"name": "random/gone", "volume": 0.5}]},
+            "entity.endermite.death": {"sounds": ["mob/endermite/death1"]},
+            "random.alias": {"sounds": [{"name": "random.door_open", "type": "event"}]},
+        }
+        files = {"sounds.json": (json.dumps(events).encode(), "pp"), "sounds/random/door_open.ogg": (b"", "pp")}
+        pack.drop_missing_sounds(files)
+        data, origin = files["sounds.json"]
+        self.assertEqual(json.loads(data), {"random.door_open": {"category": "block", "sounds": ["random/door_open"]}, "random.alias": events["random.alias"]})
+        self.assertEqual(origin, "derived")
+        kept = dict(files)
+        pack.drop_missing_sounds(files)
+        self.assertEqual(files, kept)
+
     def test_models_take_textures_that_exist(self):
         """Old names, copies of a plain picture and the wood of a frame with a map."""
         models = {

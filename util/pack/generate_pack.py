@@ -164,6 +164,10 @@ MODEL_PARENTS = {
     "block/unshaded_cube_all": ("block/unshaded_cube", {"all"}),
 }
 
+# What an editor writes for a face without a texture.
+MISSING = "#missing"
+FLAT_SIDES = (("east", "west"), ("up", "down"), ("north", "south"))
+
 
 def summary(source):
     return PIXEL_PERFECTION if source == "pp" else PIXEL_PERFECTION_FIDELITY
@@ -263,6 +267,34 @@ def sprite(texture):
     return (texture["sprite"] if isinstance(texture, dict) else texture).removeprefix("minecraft:")
 
 
+def back_face(face, vertical):
+    """The face on the other side of a flat element that shows the same picture at the same place."""
+    face = dict(face)
+    if "uv" in face:
+        u0, v0, u1, v1 = face["uv"]
+        turned = face.get("rotation", 0) % 180 != 0
+        face["uv"] = [u0, v1, u1, v0] if turned == vertical else [u1, v0, u0, v1]
+    return face
+
+
+def fill_missing(element):
+    """Give the empty side of a flat element the picture of the other one and leave out every other empty face; true if the element changed."""
+    faces = element.get("faces", {})
+    empty = [side for side, face in faces.items() if face.get("texture") == MISSING]
+    if not empty:
+        return False
+    flat = [axis for axis in range(3) if element["from"][axis] == element["to"][axis]]
+    for side in empty:
+        pair = next(pair for pair in FLAT_SIDES if side in pair)
+        other = faces.get(pair[1 - pair.index(side)], {})
+        if flat == [FLAT_SIDES.index(pair)] and other.get("texture", MISSING) != MISSING:
+            faces[side] = back_face(other, side not in ("up", "down"))
+    for side in empty:
+        if faces[side]["texture"] == MISSING:
+            del faces[side]
+    return True
+
+
 def upstream_model(name, model):
     """Bring a model to the current format and to texture names that exist; true if it changed."""
     changed = False
@@ -271,10 +303,7 @@ def upstream_model(name, model):
             changed = True
             if element.pop("shade") is False:
                 element.setdefault("shade_direction_override", "up")
-        faces = element.get("faces", {})
-        for side in [side for side, face in faces.items() if face["texture"] == "#missing"]:
-            changed = True
-            del faces[side]
+        changed |= fill_missing(element)
     textures = model.get("textures", {})
     parent, inputs = MODEL_PARENTS.get(model.get("parent", "").removeprefix("minecraft:"), (None, set()))
     if parent and model.get("elements") and not inputs & textures.keys():
@@ -338,10 +367,26 @@ def restore_alternates(files, legacy, fidelity):
             files[path] = (fidelity.read(PREFIX + path), "fidelity")
 
 
+def drop_missing_sounds(files):
+    """Take the sounds without a file, and the events left without a sound, out of sounds.json."""
+    if "sounds.json" not in files:
+        return
+    old = json.loads(files["sounds.json"][0])
+    events = {}
+    for name, event in old.items():
+        named = [(sound, {"name": sound} if isinstance(sound, str) else sound) for sound in event.get("sounds", ())]
+        sounds = [sound for sound, entry in named if entry.get("type") == "event" or f"sounds/{entry['name'].removeprefix('minecraft:')}.ogg" in files]
+        if sounds or not named:
+            events[name] = {**event, "sounds": sounds} if named else event
+    if events != old:
+        files["sounds.json"] = (derive.json_bytes(events), "derived")
+
+
 def collect(pixel_perfection, fidelity):
     """All files of the pack before the colors are matched."""
     files = merge(own_files(), pixel_perfection, fidelity, read_list(EXCLUDE), read_list(FIDELITY), derive.derive(pixel_perfection, fidelity))
     restore_alternates(files, pixel_perfection, fidelity)
+    drop_missing_sounds(files)
     return files
 
 
@@ -356,13 +401,16 @@ def client_textures(root=CLIENT_ASSETS):
 
 
 def check_textures(files, client=None):
-    """Every texture a model names has to be in the pack or in the client's own assets."""
+    """Every texture a model names has to be in the pack or in the client's own assets, and every face has to name one."""
     known = client_textures() if client is None else client
     missing = {}
     for name, (data, _) in files.items():
         if not name.startswith("models/") or not name.endswith(".json"):
             continue
-        for texture in map(sprite, json.loads(data).get("textures", {}).values()):
+        model = json.loads(data)
+        if any(face.get("texture") == MISSING for element in model.get("elements", ()) for face in element.get("faces", {}).values()):
+            missing.setdefault(MISSING, set()).add(name)
+        for texture in map(sprite, model.get("textures", {}).values()):
             if not texture.startswith("#") and texture not in known and f"textures/{texture}.png" not in files:
                 missing.setdefault(texture, set()).add(name)
     if missing:

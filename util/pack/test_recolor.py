@@ -99,6 +99,13 @@ class RecolorTest(unittest.TestCase):
             for data in out.values():
                 self.assertTrue(all(r == g == b for r, g, b, _ in pixels(data)))
 
+    def test_the_leaf_litter_item_keeps_its_color(self):
+        """Only the block gets the color of the biome."""
+        target = [0.494, 0.037, 0.054, 0.096, 0.018]
+        out, _ = run({"item/leaf_litter": png(DIRT), "block/leaf_litter": png(DIRT)}, {"item/leaf_litter": target, "block/leaf_litter": [0.6, 0, 0, 0.05, 0]})
+        self.assertLess(abs(stats(out["item/leaf_litter"]).ab - complex(*target[1:3])), 0.01)
+        self.assertTrue(all(r == g == b for r, g, b, _ in pixels(out["block/leaf_litter"])))
+
     def test_highlights_are_not_clipped(self):
         out, _ = run({"block/x": png(((100, 100, 100), (180, 180, 180), (220, 220, 220), (235, 235, 235)))}, {"block/x": [0.93, 0, 0, 0.2, 0]})
         light = [color[0] for color in pixels(out["block/x"])]
