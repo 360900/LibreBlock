@@ -31,9 +31,11 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.BeaconScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
+import org.libreblock.gui.rendering.gui.gui.screen.container.CraftingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.EnchantmentScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.LoomScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.MerchantScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.RecipeBookPanel
 import org.libreblock.gui.rendering.gui.gui.screen.container.StonecutterScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -42,6 +44,8 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.TooltipPlacement
 import org.libreblock.gui.rendering.system.base.texture.loader.file.FileTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -56,7 +60,12 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.EmptySlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
+import org.libreblock.protocol.protocol.buffers.play.ShapelessRecipeDisplay
+import org.libreblock.recipes.book.RecipeBookCategories
+import org.libreblock.recipes.book.RecipeBookEntry
+import org.libreblock.recipes.book.RecipeBookTypes
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
@@ -65,13 +74,16 @@ import java.lang.reflect.Proxy
 /** The buttons of the beacon, enchanting, merchant, loom and stonecutter screens: click sound and highlight, and the texture of the enchanting book. */
 @Test(groups = ["container"])
 class WorkstationButtonsTest {
-    /** The left edges, relative to the image, of the quads drawn with a highlighted sprite, and the top edges. */
+    /** The left edges, relative to the image, of the quads drawn with a highlighted sprite, and the top edges; the same for tooltip backgrounds. */
     private class Sink : GuiVertexConsumer {
+        val tooltips = mutableListOf<Pair<Int, Int>>()
         val highlighted = linkedSetOf<Pair<Int, Int>>()
         val shapes = linkedSetOf<ShaderTexture>()
 
         private fun add(x: Float, y: Float, texture: ShaderTexture) {
-            if ((texture as? Texture)?.sprite?.id?.path?.endsWith("_highlighted") == true) highlighted += Pair(x.toInt(), y.toInt())
+            val sprite = (texture as? Texture)?.sprite?.id?.path ?: return
+            if (sprite.endsWith("_highlighted")) highlighted += Pair(x.toInt(), y.toInt())
+            if (sprite.endsWith("tooltip/background")) tooltips += Pair(x.toInt(), y.toInt())
         }
 
         override fun ensureSize(primitives: Int) = Unit
@@ -163,7 +175,7 @@ class WorkstationButtonsTest {
     private fun gui(session: PlaySession) = GuiRenderTestUtil.create(session).apply {
         context::queue.forceSet(Queue(runner = Runnable::run))
         context.profile = session.profiles.rendering
-        val sprites = listOf("widget/button", "container/beacon/button", "container/enchanting_table/enchantment_slot", "container/loom/pattern", "container/stonecutter/recipe").flatMap { listOf(it, "${it}_highlighted") }
+        val sprites = listOf("widget/button", "container/beacon/button", "container/enchanting_table/enchantment_slot", "container/loom/pattern", "container/stonecutter/recipe").flatMap { listOf(it, "${it}_highlighted") } + "tooltip/background"
         context.textures.atlases = TextureAtlasRegistry.build(TextureTestUtil.Pack(sprites.associate { minecraft("textures/gui/sprites/$it.png") to png(8, 8, 0xFFFF0000.toInt()) }), 0, TextureFiltering.NONE, 2, 16384)
     }
 
@@ -215,5 +227,98 @@ class WorkstationButtonsTest {
         session.player.items.recipes.stonecutter = List(2) { RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(stoneId)), ItemSlotDisplay(stoneId)) }
         val stonecutter = session.open(StonecutterMenu(session, ContainerTestUtil.menuType("stonecutter"), null, 5)).apply { setItem(0, session.stack("stone")) }
         assertHighlight(gui, StonecutterScreen(gui, stonecutter).apply { onOpen() }, "drawBackground", StonecutterScreen.RecipeFocus(0), Pair(52, 15), Pair(68, 15))
+    }
+
+    /** The top-left of the one tooltip's text with the mouse at ([x], [y]), or null. */
+    private fun tooltip(gui: GUIRenderer, screen: ContainerScreen<*>, x: Int, y: Int): Pair<Int, Int>? {
+        val method = ContainerScreen::class.java.getDeclaredMethod("drawTooltip", ContainerSprites.Canvas::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, List::class.java).apply { isAccessible = true }
+        fun draw() = Sink().also { method.invoke(screen, ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, it, null)), x, y, null) }
+        draw()
+        gui.context.queue.work()
+        return draw().tooltips.singleOrNull()?.let { Pair(it.first + 12, it.second + 12) }
+    }
+
+    /**
+     * After keyboard input below the [focused] button, wherever the mouse is, and nothing while [elsewhere] has the focus or none has; after mouse input at
+     * the mouse on the [hovered] one, a [plain] tooltip in the menu placement.
+     */
+    private fun assertTooltips(gui: GUIRenderer, screen: ContainerScreen<*>, focus: Any, focused: Rect, hovered: Rect, plain: Boolean = true, elsewhere: Any = "another widget") {
+        val mouse = Pair(hovered.x + 5, hovered.y + 5)
+        val size = gui.scaledSize
+        fun atMouse(widget: Rect) = TooltipPlacement.hover(widget.x + 5, widget.y + 5, 0, 8, size.x.toInt(), size.y.toInt(), widget.takeIf { plain })
+        val below = Pair(focused.x + 3, focused.bottom + 4)
+        tooltip(gui, screen, mouse.first, mouse.second)
+        gui.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.tabOrder.focus(focus)
+        assertEquals(tooltip(gui, screen, 0, 0), below, "focused")
+        assertEquals(tooltip(gui, screen, mouse.first, mouse.second), below, "focused, the mouse on another button")
+        assertEquals(tooltip(gui, screen, focused.x + 5, focused.y + 5), below, "focused, the mouse on it")
+        screen.tabOrder.focus(elsewhere)
+        assertNull(tooltip(gui, screen, mouse.first, mouse.second), "another widget focused")
+        screen.tabOrder.clearFocus()
+        assertNull(tooltip(gui, screen, mouse.first, mouse.second), "nothing focused")
+        screen.tabOrder.focus(focus)
+        gui.widgetInput.setType(InputType.MOUSE)
+        assertNull(tooltip(gui, screen, 0, 0))
+        assertEquals(tooltip(gui, screen, mouse.first, mouse.second), atMouse(hovered), "hovered")
+        assertEquals(tooltip(gui, screen, focused.x + 5, focused.y + 5), atMouse(focused), "hovered and focused")
+    }
+
+    private fun ContainerScreen<*>.rect(x: Int, y: Int, width: Int, height: Int) = Rect(left + x, top + y, width, height)
+
+    fun `beacon button tooltips`() {
+        val session = createSession()
+        val gui = gui(session)
+        val screen = BeaconScreen(gui, session.beacon()).apply { onOpen() }
+        val (speed, haste) = listOf("speed", "haste").map { id -> screen.state.buttons().first { it.id == id }.let { screen.rect(it.x, it.y, 22, 22) } }
+        assertTooltips(gui, screen, "speed", speed, haste)
+    }
+
+    fun `stonecutter recipe tooltips`() {
+        val session = createSession()
+        val gui = gui(session)
+        val stone = session.registries.item.getId(session.registries.item[minecraft("stone")]!!)
+        session.player.items.recipes.stonecutter = List(2) { RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(stone)), ItemSlotDisplay(stone)) }
+        val menu = session.open(StonecutterMenu(session, ContainerTestUtil.menuType("stonecutter"), null, 5)).apply { setItem(0, session.stack("stone")) }
+        val screen = StonecutterScreen(gui, menu).apply { onOpen() }
+        assertTooltips(gui, screen, StonecutterScreen.RecipeFocus(0), screen.rect(52, 15, 16, 18), screen.rect(68, 15, 16, 18), plain = false)
+    }
+
+    fun `recipe book button tooltips`() {
+        val session = createSession()
+        val gui = gui(session)
+        session.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val stone = ItemSlotDisplay(session.registries.item.getId(session.registries.item[minecraft("stone")]!!))
+        val display = ShapelessRecipeDisplay(emptyList(), stone, EmptySlotDisplay)
+        session.player.recipeBook.add((1..2).map { Pair(RecipeBookEntry(it, display, null, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS, emptyList()), 0) }, true)
+        val screen = CraftingScreen(gui, session.open(CraftingMenu(session, ContainerTestUtil.menuType("crafting"), null, 1))).apply { onOpen() }
+        val panel = ContainerScreen::class.java.getDeclaredMethod("getRecipeBook").apply { isAccessible = true }.invoke(screen) as RecipeBookPanel
+        val widget = panel.widget
+        val toggle = Rect(panel.toggleX, panel.toggleY, 20, 18)
+        val filter = Rect(widget.panelX + 110, widget.panelY + 12, 26, 16)
+        val buttons = List(2) { Rect(widget.buttonX(it), widget.buttonY(it), 25, 25) }
+
+        gui.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.tabOrder.clearFocus()
+        val stops = generateSequence { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS); screen.tabOrder.focused }.take(12).distinct().associateBy { panel.bounds(it) }
+        gui.widgetInput.setType(InputType.MOUSE)
+        assertTooltips(gui, screen, stops.getValue(toggle), toggle, filter)
+        assertTooltips(gui, screen, stops.getValue(filter), filter, toggle)
+        assertTooltips(gui, screen, stops.getValue(buttons[0]), buttons[0], buttons[1], plain = false)
+    }
+
+    fun `the focused slot's tooltip replaces the hovered slot's`() {
+        val session = createSession()
+        val gui = gui(session)
+        val menu = session.beacon()
+        val slots = menu.slots.takeLast(2)
+        for (slot in slots) menu.setItem(slot.index, session.stack("stone"))
+        val screen = BeaconScreen(gui, menu).apply { onOpen() }
+        val (focused, hovered) = slots.map { screen.rect(it.x - 1, it.y - 1, 18, 18) }
+        screen.onMouseMove(Vec2f(hovered.x + 5, hovered.y + 5), Vec2f(hovered.x + 5, hovered.y + 5))
+        gui.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.tabOrder.focus(slots[0])
+        val size = gui.scaledSize
+        assertEquals(tooltip(gui, screen, hovered.x + 5, hovered.y + 5), TooltipPlacement.keyboard(0, 8, size.x.toInt(), size.y.toInt(), focused))
     }
 }

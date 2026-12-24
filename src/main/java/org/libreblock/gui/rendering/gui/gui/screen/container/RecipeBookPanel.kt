@@ -287,37 +287,46 @@ class RecipeBookPanel(
 
     fun ghostStackFor(slot: MenuSlot): ItemStack? = element.ghostStack(slot.index)
 
-    /** The rectangle of [stop] while it is focused under keyboard input and the pointer is not on it: its tooltip stands there. */
-    private fun focusedCell(stop: Any?, mouseX: Int, mouseY: Int): IntArray? {
-        if (stop == null || !screen.keyboardInput || screen.tabOrder.focused !== stop) return null
-        val cell = bounds(stop) ?: return null
-        if (mouseX in cell.x until cell.x + cell.width && mouseY in cell.y until cell.y + cell.height) return null
-        return intArrayOf(cell.x, cell.y, cell.x + cell.width, cell.y + cell.height)
+    fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, drawItem: (ContainerSprites.Canvas, ItemStack, Int, Int) -> Unit): Boolean {
+        val keyboard = screen.keyboardInput
+        val id = if (keyboard) screen.tabOrder.focused else HOVER_STOPS.firstOrNull { hovered(it, mouseX, mouseY) }
+        if (id === STOP_TOGGLE) {
+            if (!toggleShown) return false
+            ContainerTooltips.drawButton(canvas, listOf(session.language.tr(TOGGLE_TOOLTIP)), mouseX, mouseY, bounds(id)!!, keyboard)
+            return true
+        }
+        if (!visible || overlayOpen) return false
+        if (id === STOP_GRID) {
+            val position = if (keyboard) gridPosition else widget.buttonAt(mouseX, mouseY)
+            val (stack, more) = element.card(widget.buttons.getOrNull(position) ?: return false, !keyboard) ?: return false
+            val cell = if (keyboard) ContainerTooltips.cell(Rect(widget.buttonX(position), widget.buttonY(position), RecipeBookLayout.BUTTON, RecipeBookLayout.BUTTON)) else null
+            ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, cell, advanced = ContainerGUIManager.advancedTooltips, trailingLines = more) { s, x, y -> drawItem(canvas, s, x, y) }
+            return true
+        }
+        if (id === STOP_TABS) {
+            val tab = if (keyboard) widget.tabs.indexOf(widget.type.tabs.getOrNull(widget.selected)) else element.tabAt(mouseX, mouseY)
+            if (tab < 0) return false
+            val bounds = Rect(RecipeBookLayout.tabX(widget.panelX), RecipeBookLayout.tabY(widget.panelY, tab), 35, 27)
+            ContainerTooltips.drawButton(canvas, listOf(element.tabTooltip(tab)), mouseX, mouseY, bounds, keyboard)
+            return true
+        }
+        val key = when (id) {
+            STOP_FILTER -> RecipeBookWidget.filterTooltip(widget.type, widget.filterButton)
+            STOP_PREV -> "gui.recipebook.previous_page"
+            STOP_NEXT -> "gui.recipebook.next_page"
+            else -> return false
+        }
+        ContainerTooltips.drawButton(canvas, listOf(session.language.tr(key)), mouseX, mouseY, bounds(id)!!, keyboard)
+        return true
     }
 
-    fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, drawItem: (ContainerSprites.Canvas, ItemStack, Int, Int) -> Unit): Boolean {
-        if (toggleShown && (toggleHovered(mouseX, mouseY) || (screen.keyboardInput && screen.tabOrder.focused === STOP_TOGGLE))) {
-            ContainerTooltips.drawLines(canvas, listOf(session.language.tr(TOGGLE_TOOLTIP)), mouseX, mouseY, focusedCell = focusedCell(STOP_TOGGLE, mouseX, mouseY), titleLines = 0)
-            return true
-        }
-        if (!visible) return false
-        val keyboard = screen.keyboardInput
-        if (!keyboard) {
-            element.card(mouseX, mouseY)?.let { (stack, more) ->
-                ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips, trailingLines = more) { s, x, y -> drawItem(canvas, s, x, y) }
-                return true
-            }
-        } else if (screen.tabOrder.focused === STOP_GRID) {
-            val position = gridPosition
-            val collection = widget.buttons.getOrNull(position) ?: return false
-            val card = element.card(collection, widget.buttonAt(mouseX, mouseY) == position) ?: return false
-            ContainerTooltips.drawItemTooltip(canvas, session, card.first, mouseX, mouseY, focusedCell = focusedCell(STOP_GRID, mouseX, mouseY), advanced = ContainerGUIManager.advancedTooltips, trailingLines = card.second) { s, x, y -> drawItem(canvas, s, x, y) }
-            return true
-        }
-        val focused = element.tooltip(Int.MIN_VALUE, Int.MIN_VALUE, focus())
-        val lines = focused ?: element.tooltip(mouseX, mouseY) ?: return false
-        ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, focusedCell = if (focused == null) null else focusedCell(screen.tabOrder.focused, mouseX, mouseY), titleLines = 0)
-        return true
+    private fun hovered(id: Any, x: Int, y: Int) = when (id) {
+        STOP_TOGGLE -> toggleHovered(x, y)
+        STOP_TABS -> element.tabAt(x, y) >= 0
+        STOP_FILTER -> element.filterHovered(x, y)
+        STOP_PREV, STOP_NEXT -> element.pageHovered(id === STOP_NEXT, x, y)
+        STOP_GRID -> widget.buttonAt(x, y) >= 0
+        else -> false
     }
 
     fun cursor(x: Int, y: Int): CursorShapes? {
@@ -429,6 +438,7 @@ class RecipeBookPanel(
         private val STOP_PREV = Any()
         private val STOP_NEXT = Any()
         private val STOP_TOGGLE = Any()
+        private val HOVER_STOPS = listOf(STOP_TOGGLE, STOP_TABS, STOP_FILTER, STOP_PREV, STOP_NEXT, STOP_GRID)
         private val BUTTONS = listOf(MouseButtons.LEFT, MouseButtons.RIGHT, MouseButtons.MIDDLE)
         const val TOGGLE_TOOLTIP = "gui.recipebook.tooltip"
         val BUTTON_CLICK = minecraft("ui.button.click")

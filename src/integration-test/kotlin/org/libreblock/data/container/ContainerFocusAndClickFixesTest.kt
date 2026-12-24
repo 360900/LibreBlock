@@ -523,7 +523,7 @@ class ContainerFocusAndClickFixesTest {
         assertEquals(menu.slots[0].stack?.count, 5)
     }
 
-    fun `a focused trade shows its tooltip unless the mouse hovers that trade`() {
+    fun `a focused trade shows its tooltip until the mouse is used`() {
         val s = createSession()
         val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6).also { s.player.items.containers[6] = it }
         menu.update(List(2) { Trade(s.item("emerald"), s.item("bread"), null, true, 0, 12, 1, 0, 0.0f, 0) }, 1, 0, true, false)
@@ -535,7 +535,11 @@ class ContainerFocusAndClickFixesTest {
         fun shown(x: Int, y: Int) = invoke(screen, "drawExtraTooltip", canvas, screen.left + x, screen.top + y) as Boolean
         assertTrue(shown(30, 43))
         assertTrue(shown(30, 63))
+        assertTrue(shown(30, 23))
+        gui.widgetInput.setType(InputType.MOUSE)
         assertFalse(shown(30, 23))
+        assertFalse(shown(30, 63))
+        assertTrue(shown(8, 23))
     }
 
     fun `recipe book keyboard, Tab leaves the search box, cycle runs on game ticks, overlay takes focus and keyboard clicks clear the ghost`() {
@@ -924,7 +928,7 @@ class ContainerFocusAndClickFixesTest {
         assertEquals(ContainerTooltips.bundlePreviewHeight(preview, emptyList()), 2 * 24 + 13 + 8)
     }
 
-    /** Draws the tooltip of [focus] with the pointer at two places away from it and on it: a focused widget's tooltip stands at the widget. */
+    /** Draws the tooltip of [focus] with the pointer at two places away from it and on it: after keyboard input nothing is hovered and a focused widget's tooltip stands at the widget, after mouse input it stands at the pointer. */
     private fun ContainerScreen<*>.focusedTooltip(focus: Any, own: Pair<Int, Int>, draw: ContainerScreen<*>.(ContainerSprites.Canvas, Int, Int) -> Boolean = { canvas, x, y -> invoke(this, "drawExtraTooltip", canvas, x, y) as Boolean }) {
         key(KeyCodes.KEY_TAB)
         tabOrder.focus(focus)
@@ -936,7 +940,10 @@ class ContainerFocusAndClickFixesTest {
         val away = chars(2, 2)
         assertTrue(away.isNotEmpty())
         assertEquals(chars(8, 150), away)
+        assertEquals(chars(own.first, own.second), away)
+        guiRenderer.widgetInput.setType(InputType.MOUSE)
         assertNotEquals(chars(own.first, own.second), away)
+        guiRenderer.widgetInput.setType(InputType.KEYBOARD_TAB)
     }
 
     fun `a focused beacon button shows its tooltip at the button`() {

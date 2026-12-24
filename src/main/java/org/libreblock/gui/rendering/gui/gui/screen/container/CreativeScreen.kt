@@ -487,8 +487,8 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     override fun extraSlotTooltipLines(slot: MenuSlot, stack: ItemStack): List<ChatComponent> = tooltipExtras(container, slot, stack)
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val tab = tabAt(mouseX.toDouble(), mouseY.toDouble()) ?: return false
-        ContainerTooltips.drawLines(canvas, listOf(CreativeTooltip.translate(session, tab.translationKey)), mouseX, mouseY, titleLines = 0)
+        val tab = tooltipButton(tabOrder.focused as? CreativeTabs, tabAt(mouseX.toDouble(), mouseY.toDouble())) ?: return false
+        ContainerTooltips.drawButton(canvas, listOf(CreativeTooltip.translate(session, tab.translationKey)), mouseX, mouseY, bounds(tab, 26, 32), keyboardInput)
         return true
     }
 

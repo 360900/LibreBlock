@@ -567,63 +567,42 @@ abstract class ContainerScreen<C : Container>(
     protected open fun widgetPosition(focused: Any): Pair<Int, Int>? = recipeBook?.position(focused)
 
     protected open fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) {
-        val book = recipeBook
-        if (book != null && book.drawTooltip(canvas, mouseX, mouseY, ::drawItem)) return
-
-        val slot = tooltipSlot(hoveredSlot, focusedSlot)
-        val focusedCell = if (hoveredSlot == null && focusedSlot != null) {
-            intArrayOf(left + focusedSlot!!.x - 1, top + focusedSlot!!.y - 1, left + focusedSlot!!.x + 17, top + focusedSlot!!.y + 17)
-        } else null
-
-        if (effectTooltip != null && focusedCell == null) {
-            ContainerTooltips.drawLines(canvas, effectTooltip, mouseX, mouseY, titleLines = 0)
-            return
-        }
-
+        if (drawSlotTooltip(canvas, focusedSlot, mouseX, mouseY)) return
+        if (recipeBook?.drawTooltip(canvas, mouseX, mouseY, ::drawItem) == true) return
         if (drawExtraTooltip(canvas, mouseX, mouseY)) return
-
-        if (slot != null) {
-            val stack = slot.stack
-            if (stack != null) {
-                val showWithCarried = ContainerTooltips.bundlePreview(session, stack) != null
-                if (container.floating == null || showWithCarried) {
-                    val extra = extraSlotTooltipLines(slot, stack)
-                    val selected = container.bundleSelection[slot.index] ?: -1
-                    ContainerTooltips.drawItemTooltip(
-                        canvas, session, stack, mouseX, mouseY, focusedCell, selected,
-                        advanced = ContainerGUIManager.advancedTooltips,
-                        creative = creativeTooltip(slot),
-                        extraLines = extra,
-                    ) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
-                    return
-                }
-            } else {
-                val ghost = book?.ghostStackFor(slot)
-                if (ghost != null) {
-                    ContainerTooltips.drawItemTooltip(canvas, session, ghost, mouseX, mouseY, focusedCell, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
-                    return
-                }
-                val emptyTip = emptySlotTooltip(slot)
-                if (emptyTip != null) {
-                    ContainerTooltips.drawLines(canvas, emptyTip, mouseX, mouseY, focusedCell)
-                    return
-                }
-            }
-        }
-
-        if (effectTooltip != null) {
-            ContainerTooltips.drawLines(canvas, effectTooltip, mouseX, mouseY, titleLines = 0)
-        }
+        if (effectTooltip != null) return ContainerTooltips.drawLines(canvas, effectTooltip, mouseX, mouseY, titleLines = 0)
+        drawSlotTooltip(canvas, hoveredSlot, mouseX, mouseY)
     }
 
-    /** The widget whose tooltip shows: the focused one under keyboard input, with its [width] by [height] rectangle unless the pointer is on it, else the [hovered] one. None if the focus is on a slot or another widget. */
-    protected fun <T : Any> tooltipTarget(hovered: T?, focused: T?, width: Int, height: Int): Pair<T, IntArray?>? {
-        val focus = tabOrder.focused
-        if (!keyboardInput || focus == null || focused == hovered) return hovered?.let { Pair(it, null) }
-        if (focused == null) return null
-        val (x, y) = widgetPosition(focus) ?: return hovered?.let { Pair(it, null) }
-        return Pair(focused, intArrayOf(x, y, x + width, y + height))
+    /** The tooltip of [slot]: at the mouse while hovered, else at its cell; false when it has none. */
+    private fun drawSlotTooltip(canvas: ContainerSprites.Canvas, slot: MenuSlot?, mouseX: Int, mouseY: Int): Boolean {
+        if (slot == null || !slot.active) return false
+        val focusedCell = if (slot === hoveredSlot) null else intArrayOf(left + slot.x - 1, top + slot.y - 1, left + slot.x + 17, top + slot.y + 17)
+        val stack = slot.stack
+        if (stack != null) {
+            if (container.floating != null && ContainerTooltips.bundlePreview(session, stack) == null) return false
+            ContainerTooltips.drawItemTooltip(
+                canvas, session, stack, mouseX, mouseY, focusedCell, container.bundleSelection[slot.index] ?: -1,
+                advanced = ContainerGUIManager.advancedTooltips,
+                creative = creativeTooltip(slot),
+                extraLines = extraSlotTooltipLines(slot, stack),
+            ) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+            return true
+        }
+        val ghost = recipeBook?.ghostStackFor(slot)
+        if (ghost != null) {
+            ContainerTooltips.drawItemTooltip(canvas, session, ghost, mouseX, mouseY, focusedCell, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+            return true
+        }
+        ContainerTooltips.drawLines(canvas, emptySlotTooltip(slot) ?: return false, mouseX, mouseY, focusedCell)
+        return true
     }
+
+    /** The rectangle of the button that takes focus as [focus]. */
+    protected fun bounds(focus: Any, width: Int, height: Int): Rect = widgetPosition(focus)!!.let { (x, y) -> Rect(x, y, width, height) }
+
+    /** The button whose tooltip shows: the one with focus after keyboard input, when nothing counts as hovered, else the one under the mouse. */
+    protected fun <T : Any> tooltipButton(focused: T?, hovered: T?): T? = if (keyboardInput) focused else hovered
 
     protected open fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean = false
     protected open fun extraSlotTooltipLines(slot: MenuSlot, stack: ItemStack): List<ChatComponent> = emptyList()
@@ -1062,9 +1041,6 @@ abstract class ContainerScreen<C : Container>(
             val sy = top + slot.y - 1
             slot.active && x >= sx && x < sx + 18 && y >= sy && y < sy + 18
         }
-
-        /** The slot whose tooltip is shown: the hovered one, else the focused one; an inactive slot has none. */
-        fun tooltipSlot(hovered: MenuSlot?, focused: MenuSlot?): MenuSlot? = (hovered ?: focused)?.takeIf { it.active }
 
         /** The focus on opening: the first stop when the last input was the keyboard. */
         fun openFocus(order: TabOrder, keyboard: Boolean): Any? = if (keyboard) order.focusFirst() else null

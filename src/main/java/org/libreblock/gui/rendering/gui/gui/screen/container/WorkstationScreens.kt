@@ -22,6 +22,7 @@ import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.widgets.Composition
+import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionKeys
@@ -467,9 +468,10 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val (button, cell) = tooltipTarget(state.buttonAt(mouseX - left, mouseY - top), state.buttons().firstOrNull { it.id == tabOrder.focused }, 22, 22) ?: return false
+        val focused = tabOrder.focused?.let { id -> state.buttons().firstOrNull { it.visible && it.id == id } }
+        val button = tooltipButton(focused, state.buttonAt(mouseX - left, mouseY - top)) ?: return false
         val text = state.tooltip(button) ?: return false
-        ContainerTooltips.drawLines(canvas, listOf(text), mouseX, mouseY, focusedCell = cell, titleLines = 0)
+        ContainerTooltips.drawButton(canvas, listOf(text), mouseX, mouseY, Rect(left + button.x, top + button.y, 22, 22), keyboardInput)
         return true
     }
 
@@ -597,10 +599,10 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val (option, cell) = tooltipTarget(optionAt(mouseX, mouseY), (tabOrder.focused as? OptionFocus)?.index, 108, 19) ?: return false
+        val option = tooltipButton((tabOrder.focused as? OptionFocus)?.index, optionAt(mouseX, mouseY)) ?: return false
         val lines = optionTooltip(container, option)
         if (lines.isEmpty()) return false
-        ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, focusedCell = cell, titleLines = 0)
+        ContainerTooltips.drawButton(canvas, lines, mouseX, mouseY, bounds(OptionFocus(option), 108, 19), keyboardInput)
         return true
     }
 
@@ -996,9 +998,9 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val (pattern, cell) = tooltipTarget(patternAt(mouseX, mouseY), (tabOrder.focused as? PatternFocus)?.index, 14, 14) ?: return false
+        val pattern = tooltipButton((tabOrder.focused as? PatternFocus)?.index, patternAt(mouseX, mouseY)) ?: return false
         val line = patternTooltip(container, pattern) ?: return false
-        ContainerTooltips.drawLines(canvas, listOf(line), mouseX, mouseY, focusedCell = cell)
+        ContainerTooltips.drawButton(canvas, listOf(line), mouseX, mouseY, bounds(PatternFocus(pattern), 14, 14), keyboardInput)
         return true
     }
 
@@ -1146,10 +1148,10 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        val (index, cell) = tooltipTarget(recipeAt(mouseX, mouseY), (tabOrder.focused as? RecipeFocus)?.index, 16, 18) ?: return false
-        val recipe = recipes.getOrNull(index) ?: return false
-        val stack = SlotDisplayResolver(session).first(recipe.result) ?: return false
-        ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, focusedCell = cell, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+        val index = tooltipButton((tabOrder.focused as? RecipeFocus)?.index, recipeAt(mouseX, mouseY)) ?: return false
+        val stack = recipes.getOrNull(index)?.let { SlotDisplayResolver(session).first(it.result) } ?: return false
+        val cell = if (keyboardInput) ContainerTooltips.cell(bounds(RecipeFocus(index), 16, 18)) else null
+        ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, cell, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
         return true
     }
 
@@ -1353,20 +1355,20 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
         val selected = container.offers.getOrNull(container.selected)
         val rx = mouseX - left
         val ry = mouseY - top
+        val focused = (tabOrder.focused as? TradeFocus)?.takeIf { keyboardInput }
+        if (focused != null) container.offers.getOrNull(focused.index)?.let { offer ->
+            ContainerTooltips.drawLines(canvas, listOf(focusedTradeNarration(session, offer)), mouseX, mouseY, ContainerTooltips.cell(bounds(focused, 88, 20)), titleLines = 0)
+            return true
+        }
         if (selected != null && MerchantMenu.outOfStock(selected) && container.canRestock && rx in 185..208 && ry in 34..56) {
             ContainerTooltips.drawLines(canvas, listOf(session.language.tr("merchant.deprecated")), mouseX, mouseY, titleLines = 0)
             return true
         }
-        tradeTooltip(container, scrollAmount, rx, ry)?.let { stack ->
+        if (!keyboardInput) tradeTooltip(container, scrollAmount, rx, ry)?.let { stack ->
             ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips, split = false) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
             return true
         }
-        val focused = (tabOrder.focused as? TradeFocus)?.takeIf { keyboardInput && it.index != hoveredTrade(container, scrollAmount, rx, ry) } ?: return false
-        val offer = container.offers.getOrNull(focused.index) ?: return false
-        val bx = left + 5
-        val by = top + buttonY(focused.index, scrollAmount)
-        ContainerTooltips.drawLines(canvas, listOf(focusedTradeNarration(session, offer)), mouseX, mouseY, focusedCell = intArrayOf(bx, by, bx + 88, by + 20), titleLines = 0)
-        return true
+        return false
     }
 
     /** The trade list: each button titled by its trade text, without "button". */

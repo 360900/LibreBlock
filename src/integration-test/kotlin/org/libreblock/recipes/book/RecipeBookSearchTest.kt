@@ -19,13 +19,13 @@ import org.libreblock.data.container.types.CraftingMenu
 import org.libreblock.data.language.lang.GameLanguage
 import org.libreblock.data.language.manager.Language
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.protocol.protocol.buffers.play.EmptySlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.ShapelessRecipeDisplay
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -84,8 +84,8 @@ class RecipeBookSearchTest {
         val gui = GuiRenderTestUtil.create(Vec2f(427, 240))
         gui.context.session = s
         val element = RecipeBookElement(gui, widget, largeResult = false)
-        val lines = element.tooltip(widget.buttonX(0) + 5, widget.buttonY(0) + 5)
-        assertNotNull(lines)
-        assertTrue(lines!!.any { it.message.contains("Attack Damage") }, lines.joinToString("\n") { it.message })
+        val (stack, more) = element.card(widget.buttons[0], hovered = true)!!
+        val lines = RecipeBookCanvas.lines(stack, s) + more
+        assertTrue(lines.any { it.message.contains("Attack Damage") }, lines.joinToString("\n") { it.message })
     }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.recipes.book
 
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
@@ -27,6 +28,7 @@ import org.testng.annotations.Test
 @Test(groups = ["recipe_book"])
 class RecipeBookPotionTooltipTest {
     private val session by lazy {
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
         IntegratedLanguage.load("en_us")
         createSession().apply { language = LanguageUtil.loadBuiltin(assets) }
     }

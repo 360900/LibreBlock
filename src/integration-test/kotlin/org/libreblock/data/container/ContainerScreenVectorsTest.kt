@@ -129,8 +129,6 @@ class ContainerScreenVectorsTest {
         assertEquals(backward, listOf(llama.slots[29], llama.slots[2], llama.slots[1], llama.slots[29]))
         assertNull(ContainerScreen.slotUnder(llama.slots, 0, 0, 8.0, 18.0))
         assertSame(ContainerScreen.slotUnder(llama.slots, 0, 0, 8.0, 36.0), llama.slots[1])
-        assertNull(ContainerScreen.tooltipSlot(llama.slots[0], null))
-        assertNull(ContainerScreen.tooltipSlot(null, llama.slots[0]))
 
         // Vector 641: tamed adult horse, both frames, saddle and horse armour icons
         val horse = HorseMenu(s, 2, 0, m.tame(Horse(s, m.horse, EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY)))

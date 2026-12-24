@@ -33,6 +33,9 @@ import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.TooltipLayout
+import org.libreblock.gui.rendering.gui.widgets.TooltipPlacement
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -311,12 +314,21 @@ object ContainerTooltips {
         mouseY: Int,
         focusedCell: IntArray? = null,
         titleLines: Int = if (lines.size > 1) 1 else 0,
+        button: Rect? = null,
     ) {
         if (lines.isEmpty()) return
         val head = lines.take(titleLines)
         val body = lines.drop(titleLines)
-        drawTooltip(canvas, head, body, titleLines, null, -1, null, Pair("tooltip/background", "tooltip/frame"), mouseX, mouseY, focusedCell, null)
+        drawTooltip(canvas, head, body, titleLines, null, -1, null, Pair("tooltip/background", "tooltip/frame"), mouseX, mouseY, focusedCell, null, button)
     }
+
+    /** The plain tooltip of a button at [bounds]: below or above it when the [keyboard] shows it, else the menu placement at the mouse. */
+    fun drawButton(canvas: ContainerSprites.Canvas, lines: List<ChatComponent>, mouseX: Int, mouseY: Int, bounds: Rect, keyboard: Boolean) {
+        val wrapped = lines.flatMap { line -> wrapText(line, TooltipLayout.WRAP) { canvas.hud.width(it) } }
+        drawLines(canvas, wrapped, mouseX, mouseY, if (keyboard) cell(bounds) else null, titleLines = 0, button = bounds)
+    }
+
+    fun cell(bounds: Rect) = intArrayOf(bounds.left, bounds.top, bounds.right, bounds.bottom)
 
     private fun drawTooltip(
         canvas: ContainerSprites.Canvas,
@@ -331,6 +343,7 @@ object ContainerTooltips {
         mouseY: Int,
         focusedCell: IntArray?,
         drawItem: ((ItemStack, Int, Int) -> Unit)?,
+        button: Rect? = null,
     ) {
         val hud = canvas.hud
         val measure = { c: ChatComponent -> hud.width(c) }
@@ -353,6 +366,8 @@ object ContainerTooltips {
         val (w, h) = ContainerFormulas.tooltipSize(widths, heights, k)
         val (x, y) = if (focusedCell != null) {
             ContainerFormulas.tooltipAtCell(focusedCell[0], focusedCell[1], focusedCell[2], focusedCell[3], w, h, hud.width, hud.height)
+        } else if (button != null) {
+            TooltipPlacement.menu(mouseX, mouseY, w, h, hud.width, hud.height, button)
         } else {
             ContainerFormulas.tooltipAtMouse(mouseX, mouseY, w, h, hud.width, hud.height)
         }

@@ -283,30 +283,8 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     /** The ghost stack shown in an empty [slot], for its tooltip. */
     fun ghostStack(slot: Int): ItemStack? = widget.ghostStack(slot)
 
-    /** Tooltip lines for the pointer over the book, or null. */
-    fun tooltip(mouseX: Int, mouseY: Int, focus: Focus = Focus()): List<ChatComponent>? {
-        val language = session.language
-        if (widget.overlay != null) return null
-        if (focus.tabs) return listOf(language.forceTranslate(type.tabs.getOrNull(widget.selected)?.let { minecraft(it.translationKey) } ?: TAB_ALL))
-        if (focus.filter) return listOf(language.forceTranslate(minecraft(RecipeBookWidget.filterTooltip(type, widget.filterButton))))
-        if (focus.prev && previousShown) return listOf(language.forceTranslate(minecraft("gui.recipebook.previous_page")))
-        if (focus.next && nextShown) return listOf(language.forceTranslate(minecraft("gui.recipebook.next_page")))
-        val tab = tabAt(mouseX, mouseY)
-        if (tab >= 0) return listOf(language.forceTranslate(widget.tabs[tab]?.let { minecraft(it.translationKey) } ?: TAB_ALL))
-        if (filterHovered(mouseX, mouseY)) return listOf(language.forceTranslate(minecraft(RecipeBookWidget.filterTooltip(type, widget.filterButton))))
-        if (pageHovered(false, mouseX, mouseY)) return listOf(language.forceTranslate(minecraft("gui.recipebook.previous_page")))
-        if (pageHovered(true, mouseX, mouseY)) return listOf(language.forceTranslate(minecraft("gui.recipebook.next_page")))
-        val (stack, more) = card(mouseX, mouseY) ?: return null
-        return RecipeBookCanvas.lines(stack, session) + more
-    }
-
-    /** The displayed stack of the button under (x, y) and its trailing lines, or null. */
-    fun card(x: Int, y: Int, hovered: Boolean = true): Pair<ItemStack, List<ChatComponent>>? {
-        if (widget.overlay != null) return null
-        val position = buttonAt(x, y)
-        if (position < 0) return null
-        return card(widget.buttons[position], hovered)
-    }
+    /** The name of the [shown] tab. */
+    fun tabTooltip(shown: Int): ChatComponent = session.language.forceTranslate(widget.tabs[shown]?.let { minecraft(it.translationKey) } ?: TAB_ALL)
 
     /** A button's tooltip: no tooltip while the displayed stack is empty; moreRecipes, or its keyboard form while only focused, with several entries. */
     fun card(collection: RecipeCollection, hovered: Boolean): Pair<ItemStack, List<ChatComponent>>? {
