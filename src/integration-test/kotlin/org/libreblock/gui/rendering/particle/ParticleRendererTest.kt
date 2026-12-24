@@ -33,6 +33,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.config.profile.profiles.particle.ParticleProfile
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertSame
@@ -150,6 +151,19 @@ class ParticleRendererTest {
         repeat(ParticleEngine.MAX_GROUP_SIZE + 1) { renderer += TestParticle(renderer.context.requireSession()) }
         renderer.tick()
         assertEquals(renderer.size, ParticleEngine.MAX_GROUP_SIZE)
+    }
+
+    fun `the most particles of the profile are kept`() {
+        val renderer = create()
+        val profile = ParticleRenderer::class.java.getDeclaredField("profile").apply { isAccessible = true }.get(renderer) as ParticleProfile
+        profile.maxAmount = 1
+        val a = TestParticle(renderer.context.requireSession())
+        val b = TestParticle(renderer.context.requireSession())
+        renderer += a; renderer += b
+        renderer.tick()
+        assertEquals(renderer.size, 1)
+        assertFalse(a.removed)
+        assertTrue(b.removed)
     }
 
     fun `disabled renderer drops and clears`() {

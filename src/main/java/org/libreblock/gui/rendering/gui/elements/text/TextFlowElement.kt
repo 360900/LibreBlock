@@ -41,6 +41,9 @@ open class TextFlowElement(
 
     private val background = ColorElement(guiRenderer, size, RenderConstants.TEXT_BACKGROUND_COLOR)
 
+    /** Whether the box is only as wide as its longest line, not as wide as it may be. */
+    var fit = false
+
     // Used for scrolling in GUI (not hud)
     var _active = false
         set(value) {
@@ -151,7 +154,7 @@ open class TextFlowElement(
 
 
         this.textSize = textSize
-        _size = Vec2f(maxSize.x, visibleLines.size * (properties.lineHeight + properties.lineSpacing))
+        _size = Vec2f(if (fit) textSize.x else maxSize.x, visibleLines.size * (properties.lineHeight + properties.lineSpacing))
         background.size = size
         this.visibleLines = visibleLines
         cacheUpToDate = false

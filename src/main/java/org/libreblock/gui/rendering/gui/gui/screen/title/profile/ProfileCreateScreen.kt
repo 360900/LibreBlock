@@ -47,6 +47,7 @@ class ProfileCreateScreen(
         this += TextElement(guiRenderer, "general.dialog.profile.create.description".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += TextElement(guiRenderer, translated("general.dialog.profile.create.type.label") + ": " + profileManagerName(manager), background = null)
         this += TextElement(guiRenderer, "general.dialog.profile.create.name.label".i18n(), background = null)
+        name.narrationName = { translated("general.dialog.profile.create.name.label") }
         this += name
         add(cancelButton, createButton)
     }

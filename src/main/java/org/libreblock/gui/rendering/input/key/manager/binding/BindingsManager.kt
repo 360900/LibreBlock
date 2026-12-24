@@ -421,10 +421,22 @@ class BindingsManager(
         }
     }
 
+    /** The binding of [name] in the profile: a copy of its [default] when it has none, with the key of the options file. */
+    private fun profileBinding(name: ResourceLocation, default: KeyBinding): KeyBinding {
+        val binding = profile.bindings.getOrPut(name) { KeyBinding(default) }
+        if (GameOptionsManager.syncKey(name, binding, profile)) profile.storage?.invalidate()
+        return binding
+    }
+
+    /** The profile took the values of another one: what is registered gets its bindings, which a new profile does not have yet. */
+    fun useProfile() {
+        for ((name, state) in bindings.toMap()) state.binding = runtimeBinding(name, profileBinding(name, state.default))
+        updateDebugModifier()
+    }
+
     /** [debugAction] tells whether a press with the debug modifier counts as a debug action. */
     fun register(name: ResourceLocation, default: KeyBinding, pressed: Boolean = false, debugAction: (() -> Boolean)? = null, callback: KeyBindingCallback) {
-        val keyBinding = profile.bindings.getOrPut(name) { default }
-        if (GameOptionsManager.syncKey(name, keyBinding, profile)) profile.storage?.invalidate()
+        val keyBinding = profileBinding(name, default)
         if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, default)
         val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), default, pressed) }
         callbackPair.callback += callback
@@ -437,7 +449,7 @@ class BindingsManager(
 
     fun registerCheck(vararg checks: Pair<ResourceLocation, KeyBinding>) {
         for ((name, binding) in checks) {
-            val keyBinding = profile.bindings.getOrPut(name) { binding }.also { if (GameOptionsManager.syncKey(name, it, profile)) profile.storage?.invalidate() }
+            val keyBinding = profileBinding(name, binding)
             if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, binding)
             bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), binding) }
         }

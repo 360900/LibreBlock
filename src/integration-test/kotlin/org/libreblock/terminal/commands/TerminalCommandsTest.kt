@@ -37,6 +37,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import org.libreblock.commands.nodes.RootNode
 import org.libreblock.commands.stack.CommandStack
+import org.libreblock.commands.stack.print.PrintTarget
 import org.libreblock.commands.stack.print.StringPrintTarget
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.abilities.Gamemodes
@@ -61,6 +62,25 @@ class TerminalCommandsTest {
         val print = StringPrintTarget()
         RootNode().addChild(command.node!!).execute(CommandReader(line), CommandStack(session, print))
         return print.toString()
+    }
+
+    fun `the descriptions of the help stand in one column`() {
+        val lines = mutableListOf<String>()
+        val print = object : PrintTarget {
+            override fun print(message: Any) {
+                lines += message.toString()
+            }
+        }
+        RootNode().addChild(HelpCommand.node).execute(CommandReader("help"), CommandStack(null, print))
+        val columns = lines.filter { it.startsWith("  ") }.map { line -> line.indexOf("- ") }
+        assertTrue(columns.size > 3)
+        assertEquals(columns.toSet().size, 1, "$columns")
+    }
+
+    fun `the help of a command is not followed by the overview`() {
+        val text = execute(HelpCommand, "help account")
+        assertTrue("Account help" in text)
+        assertTrue("LibreBlock help" !in text)
     }
 
     fun `reload without rendering`() {

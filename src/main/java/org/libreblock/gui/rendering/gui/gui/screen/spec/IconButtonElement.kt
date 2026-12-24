@@ -71,7 +71,7 @@ class IconButtonElement(
     companion object {
 
         /** Friends, the same on the title and pause screens; LibreBlock has no friends overlay, so it stays inactive. */
-        fun friends(guiRenderer: GUIRenderer) = IconButtonElement(guiRenderer, "friends/friends", ScreenSpec.Title.FRIENDS_ICON, ScreenSpec.Title.FRIENDS_ICON, disabled = true, tooltip = ScreenText.tr(guiRenderer.context, "gui.friends.open.tooltip")) {}
+        fun friends(guiRenderer: GUIRenderer) = IconButtonElement(guiRenderer, "friends/friends", ScreenSpec.Title.FRIENDS_ICON, ScreenSpec.Title.FRIENDS_ICON, disabled = true, tooltip = ScreenText.tr(guiRenderer.context, "gui.friends.unavailable")) {}
             .apply { narrationTitle = { it.tr("gui.friends.open.narration") } }
     }
 }

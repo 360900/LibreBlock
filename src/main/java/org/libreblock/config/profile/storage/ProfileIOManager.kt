@@ -16,6 +16,7 @@ package org.libreblock.config.profile.storage
 import com.fasterxml.jackson.databind.node.ObjectNode
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.lock.Lock
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.shutdown.ShutdownManager
@@ -36,7 +37,10 @@ import java.nio.file.NoSuchFileException
 import kotlin.time.Duration.Companion.milliseconds
 
 object ProfileIOManager {
+    /** Held while files are read and written and while two profiles change places: neither sees the other half done. */
     private val lock = Lock.lock()
+    /** Guards the sets below and is never held while anything else runs: an observer of a profile, on any thread and with any lock, may ask for a save. */
+    private val queue = Lock.lock()
     private val notify = SimpleLatch(0)
     private val save: MutableSet<FileStorage> = mutableSetOf()
     /** Saves that failed, tried again with the next one and at exit. */
@@ -52,32 +56,36 @@ object ProfileIOManager {
     }
 
     private fun observe() {
-        lock.lock()
         notify.count = 0
-        ignoreAll { delete() }
-        ignoreAll { save() }
-        ignoreAll { reload() }
-        ignoreAll { selected() }
-
-
-        lock.unlock()
+        work()
         while (notify.count == 0) {
             notify.awaitOrChange()
             sleep(50.milliseconds) // sometimes changes happen very quickly, we don't want to save 10 times while in change
         }
     }
 
+    private fun work() = exclusive {
+        ignoreAll { delete() }
+        ignoreAll { save() }
+        ignoreAll { reload() }
+        ignoreAll { selected() }
+    }
+
     private fun MutableSet<FileStorage>.work(worker: (Profile, FileStorage, StorageProfileManager<Profile>) -> Unit) {
-        if (isEmpty()) return
-        val iterator = iterator()
-        while (iterator.hasNext()) {
-            val storage = iterator.next()
-            iterator.remove()
+        for (storage in take()) {
+            if (this !== delete && storage.deleting) continue
             val profile = storage.profile ?: continue // deleted
             val manager = storage.manager.unsafeCast<StorageProfileManager<Profile>>()
             ignoreAll { worker.invoke(profile, storage, manager) }
         }
     }
+
+    private fun <T> MutableSet<T>.take(): List<T> = queue.locked { toList().also { clear() } }
+
+    private val FileStorage.deleting get() = queue.locked { this in delete }
+
+    /** Runs [action] while no profile is read, written or exchanged. */
+    fun <T> exclusive(action: () -> T): T = lock.locked { action() }
 
     private fun delete() {
         delete.work { profile, storage, manager ->
@@ -91,36 +99,38 @@ object ProfileIOManager {
     }
 
     private fun save() {
-        if (save.isEmpty()) return
-        val retry = failed.toList()
+        val retry = queue.locked {
+            if (save.isEmpty()) return
+            save += failed
+            failed.toList().also { failed.clear() }
+        }
         for (storage in retry) storage.invalid = true
-        save += retry
-        failed.clear()
-        for (storage in save.filter { it.unchecked != null }) recheck(storage)
+        for (storage in queue.locked { save.filter { it.unchecked != null } }) recheck(storage)
         save.work { profile, storage, manager ->
             try {
                 if (!storage.locked) storage.unchecked?.let { throw it }
                 manager.save(profile)
             } catch (error: Exception) {
                 storage.invalid = false // or no later change would be saved
-                failed += storage
+                val count = queue.locked {
+                    if (storage in delete) return@work
+                    failed += storage
+                    failed.size
+                }
                 val first = storage !in retry
                 Log.log(LogMessageType.PROFILES, if (first) LogLevels.WARN else LogLevels.VERBOSE) { "Can not save $storage: $error" }
-                if (first && failed.size == 1) SettingsNotices += SettingsNotices.notSaved(error)
+                if (first && count == 1) SettingsNotices += SettingsNotices.notSaved(error)
             }
         }
     }
 
     /** Writes what still waits, before the process ends. */
     fun flush() {
-        lock.lock()
-        try {
+        exclusive {
             ignoreAll { delete() }
-            save += failed
+            queue.locked { save += failed }
             ignoreAll { save() }
             ignoreAll { selected() }
-        } finally {
-            lock.unlock()
         }
     }
 
@@ -195,11 +205,7 @@ object ProfileIOManager {
     }
 
     private fun selected() {
-        if (selected.isEmpty()) return
-        val iterator = selected.iterator()
-        while (iterator.hasNext()) {
-            val manager = iterator.next()
-            iterator.remove()
+        for (manager in selected.take()) {
             ignoreAll { manager.saveSelected() }
         }
     }
@@ -207,33 +213,27 @@ object ProfileIOManager {
 
     fun save(storage: FileStorage) {
         if (!ProfileOptions.saving) return
-        lock.lock()
-        save += storage
-        lock.unlock()
+        queue.locked { save += storage }
         notify.countUp()
     }
 
     fun delete(storage: FileStorage) {
-        lock.lock()
-        save -= storage
-        failed -= storage
-        reload -= storage
-        delete += storage
-        lock.unlock()
+        queue.locked {
+            save -= storage
+            failed -= storage
+            reload -= storage
+            delete += storage
+        }
         notify.countUp()
     }
 
     fun reload(storage: FileStorage) {
-        lock.lock()
-        reload += storage
-        lock.unlock()
+        queue.locked { reload += storage }
         notify.countUp()
     }
 
     fun saveSelected(manager: StorageProfileManager<*>) {
-        lock.lock()
-        selected += manager
-        lock.unlock()
+        queue.locked { selected += manager }
         notify.countUp()
     }
 }

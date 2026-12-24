@@ -38,6 +38,7 @@ class InternalChatElement(guiRenderer: GUIRenderer) : AbstractChatElement(guiRen
     override val activeWhenHidden get() = true
 
     init {
+        messages.fit = true // it shares the screen with the chat, the crosshair and the action bar
         messages.prefMaxSize = Vec2f(chatProfile.width, chatProfile.height)
         chatProfile::width.observeRendering(this, context = context) { messages.prefMaxSize = Vec2f(it, messages.prefMaxSize.y) }
         chatProfile::height.observeRendering(this, context = context) { messages.prefMaxSize = Vec2f(messages.prefMaxSize.x, it) }
@@ -52,7 +53,7 @@ class InternalChatElement(guiRenderer: GUIRenderer) : AbstractChatElement(guiRen
 
     override fun forceSilentApply() {
         messages.silentApply()
-        _size = Vec2f(messages.prefMaxSize.x, messages.size.y + ChatElement.CHAT_INPUT_MARGIN * 2)
+        _size = Vec2f(messages.size.x + ChatElement.CHAT_INPUT_MARGIN * 2, messages.size.y + ChatElement.CHAT_INPUT_MARGIN * 2)
         cacheUpToDate = false
     }
 

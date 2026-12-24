@@ -77,7 +77,7 @@ abstract class ExecutableNode(
 
     override fun executeChild(child: CommandNode, reader: CommandReader, stack: CommandStack) {
         super.executeChild(child, reader, stack)
-        if (allowArguments) {
+        if (allowArguments && (child as? ExecutableNode)?.executor == null) { // the arguments belong to this command; a sub command has done its own work
             execute(stack)
         }
     }

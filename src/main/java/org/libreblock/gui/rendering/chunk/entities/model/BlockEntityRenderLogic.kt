@@ -25,6 +25,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
@@ -207,7 +208,12 @@ object BlockEntityRenderLogic {
     /** rendering/text statement 35: the eight outline copies in order, then the fill. */
     fun signPasses(text: SignText): List<SignPass> = text.outline?.let { color -> SIGN_OUTLINE_OFFSETS.map { SignPass(color, it.first, it.second, true) } }.orEmpty() + SignPass(text.color, 0, 0, false)
 
-    fun signLineX(width: Int) = -(width / 2)
+    /** The start of a line of [width] from the middle of the sign; [max] is the room for text on it. */
+    fun signLineX(width: Int, alignment: HorizontalAlignments = HorizontalAlignments.CENTER, max: Int = 0) = when (alignment) {
+        HorizontalAlignments.LEFT -> -(max / 2)
+        HorizontalAlignments.CENTER -> -(width / 2)
+        HorizontalAlignments.RIGHT -> max / 2 - width
+    }
 
     fun darkColor(argb: Int): Int {
         val alpha = (argb ushr 24) and 0xFF

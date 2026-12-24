@@ -494,6 +494,19 @@ class MultiplayerScreenTest {
         assertTrue(icon()!!.identifier.toString().startsWith("favicon:"))
     }
 
+    fun `no lan worlds are looked for while the profile says so`() {
+        val environment = environment()
+        environment.profiles.other.listenLAN = false
+        withRendering(environment) { guiRenderer, _ ->
+            val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+            guiRenderer.gui.push(screen)
+            val lan = MultiplayerScreen::class.java.getDeclaredField("lan").apply { isAccessible = true }.get(screen) as LANServerListener
+            assertNull(LANServerListener::class.java.getDeclaredField("thread").apply { isAccessible = true }.get(lan))
+            val entries = MultiplayerScreen::class.java.getDeclaredField("entries").apply { isAccessible = true }.get(screen) as List<*>
+            assertTrue(entries.none { it is LANHeaderElement })
+        }
+    }
+
     /** A newly found LAN world in view is announced once on the queued system channel. */
     fun `newly found lan worlds are narrated`() = withRendering(environment()) { guiRenderer, context ->
         val spoken = ArrayList<Pair<String, Boolean>>()

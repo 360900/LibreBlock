@@ -95,7 +95,7 @@ object AccountManageCommand : Command {
 
     private fun CommandStack.collect(): Collection<Account> {
         val accounts = AccountProfileManager.selected.entries.values
-        if (accounts.isEmpty()) throw CommandException("Not accounts available!")
+        if (accounts.isEmpty()) throw CommandException("No accounts available!")
         return this.get<AbstractTarget<Account>?>("filter")?.filter(accounts) ?: accounts
     }
 }

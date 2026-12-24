@@ -70,7 +70,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
             dynamic = BooleanArray(lines.size) { obfuscated(listOf(lines[it])) }
             objects = BooleanArray(lines.size) { TextLayout.pieces(lines[it]).any { piece -> piece is ObjectComponent } }
         }
-        val keys = lineKeys(listOf(front, back, outline, light, context.camera.offset.offset, entity.state, context.fontRevision), BooleanArray(lines.size) { dynamic[it] || (objects[it] && TextLayout.pending(lines[it], context.font)) })
+        val keys = lineKeys(listOf(front, back, outline, light, context.camera.offset.offset, entity.state, context.fontRevision, alignment), BooleanArray(lines.size) { dynamic[it] || (objects[it] && TextLayout.pending(lines[it], context.font)) })
         val outlines = ArrayList<Mesh>(lines.size)
         val texts = ArrayList<Mesh>(lines.size)
         for ((index, line) in lines.withIndex()) {
@@ -114,7 +114,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         if (lineWidth <= 0) return null
         val light = if (colors.fullBright) LightLevel.MAX.index else this.light.index
         val transform = transform(back)
-        val x = BlockEntityRenderLogic.signLineX(lineWidth).toFloat()
+        val x = BlockEntityRenderLogic.signLineX(lineWidth, alignment, maxWidth).toFloat()
         val y = BlockEntityRenderLogic.signLineY(index, hanging)
         val builder = ChunkMeshBuilder(context, 16)
         for (pass in passes) {
@@ -128,7 +128,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         return builder.bake()
     }
 
-    private fun side(text: SignBlockEntity.SignTextProperties, filtering: Boolean) = Triple(text.drawn(filtering) { firstPiece(it, if (hanging) 60 else 90, context.font) ?: EmptyComponent }, text.dye, text.glowing)
+    private val maxWidth get() = if (hanging) 60 else 90
+    private val alignment get() = context.environment.profiles.block.rendering.entities.sign.fontAlignment
+
+    private fun side(text: SignBlockEntity.SignTextProperties, filtering: Boolean) = Triple(text.drawn(filtering) { firstPiece(it, maxWidth, context.font) ?: EmptyComponent }, text.dye, text.glowing)
 
     private fun angle(): Float {
         val state = entity.state

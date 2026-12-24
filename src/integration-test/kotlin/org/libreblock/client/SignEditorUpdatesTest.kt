@@ -102,6 +102,17 @@ class SignEditorUpdatesTest {
         assertTrue(gui.gui.screens.isEmpty())
     }
 
+    fun `a line longer than the sign is typed when the limit is off`() = withEditor {
+        type("w".repeat(60))
+        val limited = screen.lines().first().length
+        assertTrue(limited < 60, "$limited")
+        run { gui.environment.profiles.gui.sign.limitLength = false }
+        type("w".repeat(60))
+        assertTrue(screen.lines().first().length > limited)
+    }
+
+    private fun SignEditScreen.lines() = (SignEditScreen::class.java.getDeclaredField("lines").apply { isAccessible = true }.get(this) as Array<*>).map { (it as EditTextInput).value }
+
     fun `every dialog in turn sends one update, one that replaces another none`() = withEditor {
         for (index in 0 until 3) {
             dialog("D$index")

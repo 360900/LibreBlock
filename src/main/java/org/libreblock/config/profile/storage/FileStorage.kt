@@ -23,9 +23,18 @@ class FileStorage(
     val manager: StorageProfileManager<*>,
     val path: File,
 ) : ProfileStorage {
+    @Volatile
     var profile: Profile? = null
 
-    var updating = false
+    @Volatile
+    private var updater: Thread? = null
+
+    /** Whether this thread puts in the values of another profile or of the file, which are not to be saved; changes that others make meanwhile are. */
+    var updating: Boolean
+        get() = updater === Thread.currentThread()
+        set(value) {
+            updater = if (value) Thread.currentThread() else null
+        }
     var invalid = false
 
     /** The file could not be read nor set aside: it is never written. */

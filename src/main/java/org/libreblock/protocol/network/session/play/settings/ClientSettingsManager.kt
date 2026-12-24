@@ -17,6 +17,8 @@ import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.client.Client
+import org.libreblock.config.profile.profiles.block.BlockProfile
+import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.SkinParts
@@ -32,7 +34,7 @@ class ClientSettingsManager(
     private val session: PlaySession,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private val profile = session.profiles.session
+    private val profile get() = session.profiles.session
     /** The code of the language the session was told to use. */
     @Volatile
     var language = profile.language ?: session.profiles.eros.general.language
@@ -56,16 +58,25 @@ class ClientSettingsManager(
     }
 
     init {
-        val blocks = session.profiles.block
-        blocks::viewDistance.observe(this) { session.world.view.viewDistance = it }
+        val profiles = session.profiles
+        profiles::block.observe(this) { observe(it); session.world.view.viewDistance = it.viewDistance; session.world.view.simulationDistance = it.simulationDistance }
+        observe(profiles.block)
         session.connection.nullCast<NetworkConnection>()?.let { connection ->
             connection::state.observe(this) { if (it == ProtocolStates.PLAY) reset() }
         }
 
-        blocks::simulationDistance.observe(this) { session.world.view.simulationDistance = it }
+        profiles::session.observe(this) { observe(it); sendLanguage() }
+        observe(profiles.session)
+        profiles.eros.general::language.observe(this) { sendLanguage() }
+    }
 
+    private fun observe(blocks: BlockProfile) {
+        blocks::viewDistance.observe(this) { if (session.profiles.block === blocks) session.world.view.viewDistance = it }
+        blocks::simulationDistance.observe(this) { if (session.profiles.block === blocks) session.world.view.simulationDistance = it }
+    }
+
+    private fun observe(profile: SessionProfile) {
         profile::language.observe(this) { sendLanguage() }
-        session.profiles.eros.general::language.observe(this) { sendLanguage() }
     }
 
     /** The profiles outlive the session and its observers last until it is collected: an ended session, whose assets are unloaded, ignores option changes */
@@ -79,7 +90,7 @@ class ClientSettingsManager(
             return
         }
         this.language = language
-        LanguageUtil.reload(language, session.assets) { code -> Client.active?.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
+        LanguageUtil.reload(language, session.assets) { code -> Client.active?.queueScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
     }
 
     fun information() = Information(

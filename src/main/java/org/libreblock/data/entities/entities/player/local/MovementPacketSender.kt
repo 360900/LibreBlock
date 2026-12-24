@@ -110,17 +110,22 @@ class MovementPacketSender(
         this.horizontalCollision = horizontalCollision
     }
 
+    /** Whether the position is kept from the server; teleports are still confirmed. */
+    @Suppress("USELESS_CAST")
+    private val silent get() = (session.profiles as SelectedProfiles?)?.rendering?.movement?.packetSending == false
+
     private fun sendAll() {
         sendSprinting(player.isSprinting)
 
         if (session.camera.entity == session.player) {
-            sendMovement(player.physics.position, player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision)
+            if (!silent) sendMovement(player.physics.position, player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision)
             @Suppress("USELESS_CAST")
             (session.profiles as SelectedProfiles?)?.controls?.let { physics.autoJump = it.autoJump }
         }
     }
 
     private fun sendVehicle(vehicle: Entity) {
+        if (silent) return sendSprinting(player.isSprinting)
         session.connection.send(RotationC2SP(player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision))
         if (vehicle == player || !vehicle.isLocallyAuthoritative) {
             return

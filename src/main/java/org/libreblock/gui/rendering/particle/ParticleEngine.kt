@@ -64,13 +64,14 @@ class ParticleEngine(val random: Random) {
         return random.nextFloat() < probability * probability
     }
 
-    fun tick() = lock.locked {
+    /** [limit]: the most particles of all groups together; those above it are dropped. */
+    fun tick(limit: Int = Int.MAX_VALUE) = lock.locked {
         tick(emitters)
         for (group in groups.values) tick(group)
         while (queue.isNotEmpty()) {
             val particle = queue.removeFirst()
             val group = groups[particle.group]!!
-            if (admit(group)) group += particle else particle.remove()
+            if (size < limit && admit(group)) group += particle else particle.remove()
         }
         pickups = groups[ParticleGroups.ITEM_PICKUP]!!.toList()
     }

@@ -18,5 +18,6 @@ import org.libreblock.config.profile.profiles.entity.EntityProfile
 
 class AnimalC(profile: EntityProfile) {
 
+    /** Draws each animal 0.9 to 1.1 times its size; only its model, nothing else about it changes. */
     var randomScale by BooleanDelegate(profile, true)
 }

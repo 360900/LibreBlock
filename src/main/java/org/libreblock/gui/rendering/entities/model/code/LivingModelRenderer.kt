@@ -18,6 +18,8 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.Animal
+import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -58,6 +60,16 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     /** Submits the models of this frame. */
     protected abstract fun submit(state: LivingRenderState, base: MMat4f)
 
+    /** The factor an animal is drawn with about its feet, besides its scale attribute and age. The riders of a happy ghast would hover or sink visibly. */
+    private fun size(): Float {
+        if (entity !is Animal || entity is HappyGhast || portrait != null || !renderer.profile.animal.randomScale) return 1.0f
+        if (animalSize.isNaN()) animalSize = AnimalSize.of(entity.uuid ?: return 1.0f)
+        return animalSize
+    }
+
+    /** Kept, as an entity loses its uuid some frames before it is no longer drawn. */
+    private var animalSize = Float.NaN
+
     /** Renderer-specific changes to the freshly extracted [state]. */
     protected open fun extract(state: LivingRenderState) = Unit
 
@@ -79,7 +91,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
         state.shaking = isShaking()
         state.ghost = state.invisible && isVisibleTo(session.player)
         val placement = state.placement(flip)
-        val base = MMat4f(matrix).apply { offset(state, this); this *= EntityRenderLogic.placement(placement, { rotations(it, placement) }, ::scale) }
+        val base = MMat4f(matrix).apply { size().let { if (it != 1.0f) scaleAssign(it) }; offset(state, this); this *= EntityRenderLogic.placement(placement, { rotations(it, placement) }, ::scale) }
         submit(state, base)
         opaque.commit()
         translucent.commit()

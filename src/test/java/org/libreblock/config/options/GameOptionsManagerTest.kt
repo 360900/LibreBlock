@@ -251,6 +251,31 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `a key changed by a profile reload wins over a rebound line`(@TempDir dir: Path) = withHome(dir) { file ->
+        Files.writeString(file, "version:5136\nkey_key.forward:key.keyboard.g\nkey_key.back:key.keyboard.h\n")
+        val controls = rebound(KeyCodes.KEY_G).also { GameOptionsManager.boot(it) }.controls
+        GameOptionsManager.reloaded(controls) { controls.bindings[FORWARD] = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_R)) }
+        assertFalse(GameOptionsManager.syncKey(FORWARD, controls.bindings[FORWARD]!!))
+        assertEquals(setOf(KeyCodes.KEY_R), controls.bindings[FORWARD]!!.action[KeyActions.CHANGE])
+        val lines = Files.readAllLines(file)
+        assertTrue("key_key.forward:key.keyboard.r" in lines)
+        assertTrue("key_key.back:key.keyboard.h" in lines)
+    }
+
+    @Test
+    fun `a key changed in the file of an unused profile is its key once it is used`(@TempDir dir: Path) = withControls(dir) { file ->
+        Files.writeString(file, "version:5136\nkey_key.forward:key.keyboard.w\n")
+        val first = stored("A", dir, KeyCodes.KEY_W)
+        val second = stored("B", dir, KeyCodes.KEY_G)
+        start(first)
+        second.controls.keys["key.forward"] = "key.keyboard.g"
+        GameOptionsManager.reloaded(second.controls) { second.controls.bindings[FORWARD] = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_R)) }
+        assertEquals("key.keyboard.w", GameOptionsManager.options.keys.getValue("key.forward").value)
+        GameOptionsManager.useKeys(second.controls)
+        assertEquals("key.keyboard.r", GameOptionsManager.options.keys.getValue("key.forward").value)
+    }
+
+    @Test
     fun `a float profile value reaches the option as its decimal`() {
         val options = attach("soundCategory_music:0.7")
         assertEquals(0.7f, profiles.audio.volume.music)

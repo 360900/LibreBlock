@@ -136,7 +136,7 @@ class ParticleRenderer(
 
     fun tick() {
         if (!session.state.ticking || !enabled || !context.state.active || !session.world.runsNormally) return
-        engine.tick()
+        engine.tick(profile.maxAmount)
     }
 
     override val camera: Vec3d? get() = context.cameraOrNull?.view?.view?.eyePosition
@@ -254,7 +254,8 @@ class ParticleRenderer(
     }
 
     companion object : RendererBuilder<ParticleRenderer> {
-        const val MAXIMUM_AMOUNT = 50000
+        /** What all groups together hold. */
+        const val MAXIMUM_AMOUNT = 4 * ParticleEngine.MAX_GROUP_SIZE
         private const val SLICE_PARTICLES = 2048
         val UP = Vec3f(0.0f, 1.0f, 0.0f)
         private val OPAQUE_LAYERS = listOf(ParticleMeshLayer.TERRAIN_OPAQUE, ParticleMeshLayer.ITEMS_OPAQUE, ParticleMeshLayer.PARTICLES_OPAQUE)

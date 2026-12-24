@@ -84,7 +84,8 @@ class ProfileServiceTest {
 
         ProfileService.select(manager, profile)
 
-        assertSame(profile, manager.selected)
+        assertEquals("Second", manager.selected.storage?.name)
+        assertSame(manager["Second"], manager.selected)
     }
 
     @Test

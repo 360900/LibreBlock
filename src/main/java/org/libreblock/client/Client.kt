@@ -1040,6 +1040,11 @@ class Client(
         rendering.runOnRenderThread { gui()?.let(open) }
     }
 
+    /** Opens a screen with one of the next frames; does not wait for it, as the render thread may wait for the caller. */
+    fun queueScreen(open: (GUIRenderer) -> Unit) {
+        context.queue += { gui()?.let(open) }
+    }
+
     /** Opens a screen and waits until one frame of it was drawn. */
     fun showScreen(open: (GUIRenderer) -> Unit) {
         openScreen(open)

@@ -41,6 +41,7 @@ class OfflineAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
         this += TextElement(guiRenderer, "main.account.add.offline.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
         this += TextElement(guiRenderer, "main.account.add.offline.description".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += TextElement(guiRenderer, "main.account.add.offline.username.label".i18n(), background = null)
+        username.narrationName = { IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("main.account.add.offline.username.label")).message }
         this += username
         add(cancel, add)
     }

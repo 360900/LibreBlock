@@ -16,12 +16,11 @@ package org.libreblock.client.profile
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileUtil.isValidName
-import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.profiles.Profile
+import org.libreblock.config.profile.profiles.controls.ControlsProfile
 import org.libreblock.config.profile.storage.StorageProfileManager
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 
 object ProfileService {
 
@@ -43,19 +42,15 @@ object ProfileService {
         return true
     }
 
-    fun select(manager: StorageProfileManager<*>, profile: Profile) {
-        manager.typed().selected = profile
-    }
-
-    /** Applies the selected profiles to the live client without recreating it */
-    fun apply(context: RenderContext) {
-        val profiles = SelectedProfiles()
-        val environment = context.rendering.environment
-        environment.profiles = profiles
-        if (context.environment !== environment) context.environment = context.environment.copy(profiles = profiles)
-        context.profile = profiles.rendering
-        GameOptionsManager.useKeys(profiles.controls)
-        IntegratedLanguage.load(profiles.eros.general.language)
+    /** Makes the settings of [profile] those of the running client with its key [bindings]; returns the profile that holds them now. */
+    fun select(manager: StorageProfileManager<*>, profile: Profile, bindings: BindingsManager? = null): Profile {
+        val selected = GameOptionsManager.holdSaves { manager.typed().select(profile) }
+        if (selected is ControlsProfile) {
+            GameOptionsManager.useKeys(selected)
+            bindings?.useProfile()
+        }
+        GameOptionsManager.save() // or the values of the previous profile win at the next start
+        return selected
     }
 
     @Suppress("UNCHECKED_CAST")

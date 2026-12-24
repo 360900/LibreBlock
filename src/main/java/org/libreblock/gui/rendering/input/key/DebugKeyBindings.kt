@@ -96,15 +96,13 @@ object DebugKeyBindings {
     }
 
     private fun BindingsManager.registerRendering(context: RenderContext) {
-        val session = context.session
-
         register(DEBUG_POLYGON, KeyBinding(
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4),
             KeyActions.STICKY to setOf(KeyCodes.KEY_P),
         )) {
             val world = context.framebuffer.world
             world.toggleWireframe()
-            session?.util?.sendDebugMessage("Polygon mode: ${world.polygonMode.format()}")
+            context.session?.util?.sendDebugMessage("Polygon mode: ${world.polygonMode.format()}")
         }
 
 
@@ -114,7 +112,7 @@ object DebugKeyBindings {
             ignoreConsumer = true,
         ), pressed = true) {
             val next = context.input.handler.toggleCursor()
-            session?.util?.sendDebugMessage("Cursor mode: ${next.format()}")
+            context.session?.util?.sendDebugMessage("Cursor mode: ${next.format()}")
         }
     }
 }

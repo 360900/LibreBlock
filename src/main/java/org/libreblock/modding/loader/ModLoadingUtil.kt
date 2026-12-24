@@ -44,9 +44,10 @@ object ModLoadingUtil {
     }
 
 
-    fun LibreBlockMod.validate() {
+    /** [phase]: the mods of the phase it is loaded in; those of finished phases count too. */
+    fun LibreBlockMod.validate(phase: ModList) {
         val manifest = manifest!!
-        val missingDependencies = manifest.packages?.getMissingDependencies(ModLoader.mods)
+        val missingDependencies = manifest.packages?.getMissingDependencies(phase)
         if (missingDependencies != null) {
             throw MissingDependencyError(this, missingDependencies)
         }

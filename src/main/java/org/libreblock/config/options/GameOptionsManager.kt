@@ -156,7 +156,7 @@ object GameOptionsManager : ObserverOwner {
 
     /**
      * The key lines belong to one controls profile. When [controls] is another one, they are kept in the old profile and those kept in [controls] take their place;
-     * a profile without kept lines puts in the keys rebound in it.
+     * a profile without kept lines puts in the keys rebound in it, and the default ones for the others.
      */
     fun useKeys(controls: ControlsProfile, options: GameOptions = this.options) {
         if (!enabled || options.fileReadFailed) return
@@ -171,7 +171,7 @@ object GameOptionsManager : ObserverOwner {
             if (owner.isNotEmpty()) ControlsProfileManager[owner]?.keys?.let { it.clear(); it += options.keyNames() }
             for ((id, option) in options.keys) {
                 val rebound = controls.bindings[OptionKeys.BINDINGS[id]]?.let { OptionKeys.name(it) }?.takeIf { it != option.initial }
-                options.setBinding(id, controls.keys[id] ?: rebound ?: continue)
+                options.setBinding(id, controls.keys[id] ?: rebound ?: if (owner.isEmpty()) continue else option.initial)
             }
             options.controlsProfile.set(name)
         }
@@ -352,6 +352,7 @@ object GameOptionsManager : ObserverOwner {
      * other reloads apply as any change does.
      */
     fun reloaded(profile: Profile, changes: () -> Unit) {
+        if (profile is ControlsProfile) return reloadedKeys(profile, changes)
         if (!carriesClientInformation(profile)) return changes()
         val before = clientInformation()
         heldBack.set(false)
@@ -359,6 +360,28 @@ object GameOptionsManager : ObserverOwner {
         val cycled = heldBack.get()
         heldBack.set(false)
         if (cycled || clientInformation() != before) save()
+    }
+
+    private fun keyNames(controls: ControlsProfile): Map<String, String> {
+        val names: MutableMap<String, String> = HashMap()
+        for ((id, name) in OptionKeys.BINDINGS) names[id] = OptionKeys.name(controls.bindings[name] ?: continue)
+        return names
+    }
+
+    /** The key lines follow the bindings that the reload changed, or the older line would win at the next start. */
+    private fun reloadedKeys(controls: ControlsProfile, changes: () -> Unit) {
+        val before = keyNames(controls)
+        changes()
+        if (!enabled) return
+        val changed = keyNames(controls).filter { (id, name) -> before[id] != name }
+        if (changed.isEmpty()) return
+        val owner = options.controlsProfile.value
+        if (owner.isNotEmpty() && controls.storage?.name != owner) {
+            for (id in changed.keys) controls.keys.remove(id) // the lines kept for it
+            return
+        }
+        holdSaves { for ((id, name) in changed) options.setBinding(id, name) }
+        options.save()
     }
 
     private fun carriesClientInformation(profile: Profile) = profile is BlockProfile || profile is GUIProfile || profile is SessionProfile || profile is ParticleProfile || profile is ErosProfile

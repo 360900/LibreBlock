@@ -25,7 +25,7 @@ class LibreBlockMod(
     val source: ModSource,
     val phase: LoadingPhase,
     val latch: AbstractLatch,
-) : Comparable<LibreBlockMod> {
+) {
     val classLoader = JarClassLoader()
     var manifest: ModManifest? = null
     var assetsManager: AssetsManager? = null
@@ -42,24 +42,13 @@ class LibreBlockMod(
         }
     }
 
-    override fun compareTo(other: LibreBlockMod): Int {
-        val manifest = manifest!!
-        val otherManifest = other.manifest!!
-
-        val depends: MutableSet<String> = mutableSetOf()
-        manifest.packages?.depends?.let { depends += it }
-        manifest.load?.after?.let { depends += it }
-
-        if (otherManifest.name in depends) {
-            return 1 // load before with higher priority than rest
-        }
-
-        manifest.load?.before?.let {
-            if (otherManifest.name in it) {
-                return -1 // after
-            }
-        }
-
-        return 0
+    /** Whether this mod wants [other] loaded first. */
+    fun loadsAfter(other: LibreBlockMod): Boolean {
+        val load = manifest!!.load
+        val packages = manifest!!.packages
+        val name = other.manifest!!.name
+        val provides = other.manifest!!.packages?.provides ?: emptySet()
+        if ((packages?.depends.orEmpty() + load?.after.orEmpty()).any { it == name || it in provides }) return true
+        return this.manifest!!.name in other.manifest!!.load?.before.orEmpty()
     }
 }

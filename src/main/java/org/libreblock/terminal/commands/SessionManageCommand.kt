@@ -69,7 +69,7 @@ object SessionManageCommand : Command {
     private fun CommandStack.collect(): List<PlaySession> {
         val sessions = PlaySession.ACTIVE_CONNECTIONS.toSynchronizedList()
         sessions += PlaySession.ERRORED_CONNECTIONS.toSynchronizedList()
-        if (sessions.isEmpty()) throw CommandException("Not sessions available!")
+        if (sessions.isEmpty()) throw CommandException("No sessions available!")
         return this.get<AbstractTarget<PlaySession>?>("filter")?.filter(sessions) ?: sessions
     }
 }

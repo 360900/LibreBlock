@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.delegate.SimpleDelegate
@@ -67,9 +68,22 @@ class AccountProfile(
     @get:JsonIgnore
     var selected: Account? by SimpleDelegate(this, null)
 
+    private var resolving = false
+
     init {
-        this::selected.observe(this) { _selected = it?.id }
-        this::_selected.observe(this, true) { selected = entries[it] }
+        this::selected.observe(this) { if (!resolving) _selected = it?.id }
+        this::_selected.observe(this, true) { resolve(it) }
+        this::entries.observeMap(this) { if (selected == null) resolve(_selected) } // the file may name the account before its entry
+    }
+
+    /** An id without an entry yet stays: the entry may follow. */
+    private fun resolve(id: String?) {
+        resolving = true
+        try {
+            selected = entries[id]
+        } finally {
+            resolving = false
+        }
     }
 
     override fun toString(): String {

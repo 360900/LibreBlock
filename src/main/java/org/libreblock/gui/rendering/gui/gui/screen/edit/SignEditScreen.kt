@@ -49,7 +49,7 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
         val lines = if (session.account.textFiltering) text.filtered else text.text
         EditTextInput(guiRenderer, lines.getOrNull(it)?.message ?: "", EditScreenSpec.SIGN_LINE_LENGTH, properties,
             filter = EditScreenSpec::filterSignInsert,
-            accept = { old, new -> EditScreenSpec.acceptSignLine(old, new, maxWidth) { line -> textWidth(line) } },
+            accept = { old, new -> !guiRenderer.environment.profiles.gui.sign.limitLength || EditScreenSpec.acceptSignLine(old, new, maxWidth) { line -> textWidth(line) } },
             onChange = { changed() },
         )
     }

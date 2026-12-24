@@ -129,18 +129,20 @@ class MultiplayerScreen(
         open = true
         servers.load()
         lan = LANServerListener()
-        lan.start()
+        if (listenLAN) lan.start()
         setSelected(null)
         list.scrollToTop()
         rebuild()
     }
+
+    private val listenLAN get() = guiRenderer.environment.profiles.other.listenLAN
 
     private fun rebuild() {
         val previous = selected
         val hideAddress = profile.hideServerAddress
         val saved = servers.visible.mapIndexed { index, server -> ServerEntryElement(guiRenderer, this, server, index, servers.size) }
         val discovered = lan.take().map { LANEntryElement(guiRenderer, this, it, hideAddress) }
-        entries = saved + header + discovered
+        entries = if (listenLAN) saved + header + discovered else saved
         list.items = entries
         setSelected(entries.firstOrNull { it.same(previous) })
         pingVisible()

@@ -28,7 +28,8 @@ class AssetsC(profile: ResourcesProfile) {
     var disableIndexAssets by BooleanDelegate(profile, false)
     var defaultResourcePack by BooleanDelegate(profile, true)
     var defaultSounds by BooleanDelegate(profile, true)
-    val indexAssetsTypes: MutableSet<IndexAssetsType> by SetDelegate(profile, mutableSetOf(*IndexAssetsType.VALUES).apply { remove(IndexAssetsType.SOUNDS) })
+    var indexAssetsTypes: MutableSet<IndexAssetsType> by SetDelegate(profile, mutableSetOf(*IndexAssetsType.VALUES).apply { remove(IndexAssetsType.SOUNDS) })
+        private set
 
     @get:JsonIgnore
     var vanillaSounds: Boolean

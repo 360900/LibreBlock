@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.navigateFocus
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -420,6 +421,6 @@ abstract class Menu(
 
     @Deprecated("i18n")
     protected fun formatEnabled(key: String, enabled: Boolean): String {
-        return "${translate(key)}: ${if (enabled) "ON" else "OFF"}"
+        return "${translate(key)}: ${ScreenText.tr(context, if (enabled) "options.on" else "options.off").message}"
     }
 }

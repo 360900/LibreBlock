@@ -23,6 +23,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.collections.CollectionUtil.mutableBiMapOf
 import de.bixilon.kutil.collections.map.bi.AbstractMutableBiMap
+import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
@@ -40,6 +41,7 @@ import org.libreblock.config.SettingsNotices
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.ProfileUtil.isValidName
+import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
@@ -210,8 +212,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         FileWatcherService.watchAsync(root, setOf(ENTRY_MODIFY, ENTRY_CREATE)) { _, path ->
             val filename = path.fileName.toString()
             if (!filename.endsWith(FILE_SUFFIX)) return@watchAsync
-            val profile = this[filename.removeSuffix(FILE_SUFFIX)] ?: return@watchAsync
-            val storage = profile.storage?.nullCast<FileStorage>() ?: return@watchAsync
+            val storage = lock.acquired { profiles[filename.removeSuffix(FILE_SUFFIX)]?.storage }?.nullCast<FileStorage>() ?: return@watchAsync
             if (storage.path.toPath() != path) return@watchAsync
             ProfileIOManager.reload(storage)
         }
@@ -321,6 +322,53 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         storage.invalidate()
 
         return profile
+    }
+
+    /**
+     * Selects [profile] and returns [selected], which stays the same object: it takes the values and the file of [profile], and [profile] those it had.
+     * What uses the selected profile holds on to it, and sees the switch as changes of its values.
+     */
+    fun select(profile: P): P = ProfileIOManager.exclusive { // a reload would put the values of one file into the other
+        val current = selected
+        if (current === profile) return@exclusive current
+        val storage = current.storage?.nullCast<FileStorage>()
+        val next = profile.storage?.nullCast<FileStorage>()
+        if (storage == null || next == null) {
+            selected = profile
+            return@exclusive profile
+        }
+        synchronized(storage) { // some saves do not go through the queue
+            synchronized(next) { exchange(current, storage, profile, next) }
+        }
+        SelectedProfiles.resolve(this)
+        for (changed in arrayOf(storage, next)) if (changed.invalid) ProfileIOManager.save(changed) // a save that was due looked for the other profile
+        ProfileIOManager.saveSelected(this)
+        current
+    }
+
+    /** Without the locks of the profiles: the observers it calls read them, on other threads with locks of their own. */
+    private fun exchange(current: P, storage: FileStorage, profile: P, next: FileStorage) {
+        storage.updating = true
+        next.updating = true
+        try {
+            ProfileExchange.exchange(current, profile)
+        } finally {
+            storage.updating = false
+            next.updating = false
+        }
+        lock.lock()
+        try {
+            current.storage = next
+            next.profile = current
+            profile.storage = storage
+            storage.profile = profile
+            profiles.remove(storage.name)
+            profiles.remove(next.name)
+            profiles[storage.name] = profile
+            profiles[next.name] = current
+        } finally {
+            lock.unlock()
+        }
     }
 
     fun save(profile: P) {

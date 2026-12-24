@@ -20,6 +20,7 @@ import org.libreblock.client.server.ServerPinger
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
@@ -61,6 +62,7 @@ object QuickPlayJoin {
         }
         guiRenderer.gui.open(TitleScreen)
         MultiplayerScreen.open(guiRenderer)
+        if (guiRenderer.environment.profiles.account.selected == null) return AccountsScreen.open(guiRenderer)
         ServerConnector.connect(guiRenderer, server, quickPlay = true, fromList = true)
     }
 

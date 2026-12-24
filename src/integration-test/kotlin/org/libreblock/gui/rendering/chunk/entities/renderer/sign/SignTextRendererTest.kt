@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
+import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
@@ -110,14 +111,14 @@ class SignTextRendererTest {
     }
 
     /** The distance of every drawn quad's left edge from the middle of the sign, in text units. */
-    private fun drawn(line: ChatComponent, font: FontManager): List<Float> {
-        val (buffer, origin) = buffers(line, font).let { Pair(it.first.single(), it.second) }
+    private fun drawn(line: ChatComponent, font: FontManager, alignment: HorizontalAlignments = HorizontalAlignments.CENTER): List<Float> {
+        val (buffer, origin) = buffers(line, font, alignment).let { Pair(it.first.single(), it.second) }
         val data = buffer.data.toList().chunked(4 * buffer.struct.floats)
         val axis = if (data.first()[0] == data.first()[buffer.struct.floats]) 2 else 0
         return data.map { abs(it[axis] - (0.5f - if (axis == 0) origin.x else origin.z)) / 0.010416667f }
     }
 
-    private fun buffers(line: ChatComponent, font: FontManager): Pair<List<DummyVertexBuffer>, BlockPosition> {
+    private fun buffers(line: ChatComponent, font: FontManager, alignment: HorizontalAlignments = HorizontalAlignments.CENTER): Pair<List<DummyVertexBuffer>, BlockPosition> {
         val context = EntityRendererTestUtil.createContext()
         context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
         context::thread.forceSet(Thread.currentThread())
@@ -129,12 +130,16 @@ class SignTextRendererTest {
         sign.front.text[0] = line
         sign.front.filtered[0] = line
         session.player.startInit()
+        val profile = context.environment.profiles.block.rendering.entities.sign
+        val previous = profile.fontAlignment
+        profile.fontAlignment = alignment
         val buffers = mutableListOf<DummyVertexBuffer>()
         (context.system as DummyRenderSystem).onDraw = { buffers += it as DummyVertexBuffer }
         try {
             BlockEntityRenderSystem.of(context).load()
             SignTextRenderer(sign, context).draw()
         } finally {
+            profile.fontAlignment = previous
             BlockEntityRenderSystem.unload(context)
         }
         return Pair(buffers, context.camera.offset.offset)
@@ -156,6 +161,11 @@ class SignTextRendererTest {
     /** The line width is rounded up before it is halved. */
     fun `a sign line is centred by its width rounded up`() {
         assertEquals(drawn(TextComponent("i"), GuiRenderTestUtil.font(1.5f)).single(), 1.0f, 0.01f)
+    }
+
+    fun `a sign line follows the alignment of the profile`() {
+        assertEquals(drawn(TextComponent("i"), GuiRenderTestUtil.font(1.5f), HorizontalAlignments.LEFT).single(), 45.0f, 0.01f)
+        assertEquals(drawn(TextComponent("i"), GuiRenderTestUtil.font(1.5f), HorizontalAlignments.RIGHT).single(), 43.0f, 0.01f)
     }
 
     fun `only signs with obfuscated text rebuild their mesh every frame`() {

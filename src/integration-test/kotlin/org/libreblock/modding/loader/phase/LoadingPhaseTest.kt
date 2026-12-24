@@ -22,6 +22,7 @@ import org.libreblock.modding.loader.ModOptions
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 import java.io.File
+import java.nio.file.Files
 
 
 @Test(groups = ["mods"])
@@ -74,6 +75,42 @@ class LoadingPhaseTest {
         phase.load()
         phase.await()
         assertEquals(ModLoader.mods.mods.size, 0)
+    }
+
+    private fun ordered(vararg mods: Pair<String, String>): List<String> {
+        val folder = Files.createTempDirectory("libreblock-mods").toFile()
+        try {
+            for ((name, extra) in mods) {
+                val directory = File(folder, name).apply { mkdirs() }
+                File(directory, "manifest.json").writeText("""{"name":"$name","version":"1","main":"${LoadOrder::class.java.name}$${name.replaceFirstChar { it.uppercase() }}"$extra}""")
+            }
+            LoadOrder.log.clear()
+            val phase = create("empty")
+            phase::class.java.getFieldOrNull("path")!!.forceSet(phase, folder)
+            phase.load()
+            phase.await()
+            return LoadOrder.log.toList()
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    fun `a dependency in the same phase is loaded first`() {
+        val log = ordered("first" to ""","packages":{"depends":["second"]}""", "second" to ""","packages":{"depends":["third"]}""", "third" to "")
+        assertEquals(log, listOf("init third", "init second", "init first", "postInit third", "postInit second", "postInit first"))
+        assertEquals(ModLoader.mods.mods.keys, setOf("first", "second", "third"))
+    }
+
+    fun `a mod is refused with the mod it needs`() {
+        val log = ordered("first" to ""","packages":{"depends":["second"]}""", "second" to ""","packages":{"depends":["missing"]}""", "third" to "")
+        assertEquals(log, listOf("init third", "postInit third"))
+        assertEquals(ModLoader.mods.mods.keys, setOf("third"))
+    }
+
+    fun `a mod is refused when the mod it needs fails`() {
+        val log = ordered("first" to ""","packages":{"depends":["failing"]}""", "failing" to "", "third" to "")
+        assertEquals(log, listOf("init failing", "init third", "postInit third"))
+        assertEquals(ModLoader.mods.mods.keys, setOf("third"))
     }
 
     fun `dummy mod`() {

@@ -13,7 +13,6 @@
 
 package org.libreblock.modding.loader.phase
 
-import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedList
 import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalWorker
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.latch.AbstractLatch
@@ -29,11 +28,13 @@ import org.libreblock.modding.loader.ModLoadingUtil.validate
 import org.libreblock.modding.loader.ModOptions
 import org.libreblock.modding.loader.error.DuplicateModError
 import org.libreblock.modding.loader.error.DuplicateProvidedError
+import org.libreblock.modding.loader.error.MissingDependencyError
 import org.libreblock.modding.loader.mod.LibreBlockMod
 import org.libreblock.modding.loader.mod.source.ModSource
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.TreeMap
 
 
 class LoadingPhase(val name: String) {
@@ -76,6 +77,24 @@ class LoadingPhase(val name: String) {
         }
     }
 
+    /** Runs [step] for the [mods] still in the list, one after the other: a mod can count on those it depends on, and is refused when one of them was. */
+    private inline fun ModList.each(mods: List<LibreBlockMod>, step: (LibreBlockMod) -> Unit) {
+        for (mod in mods) {
+            val name = mod.manifest!!.name
+            if (this.mods[name] !== mod) continue
+            try {
+                mod.validate(this)
+                step(mod)
+                mod.latch.dec()
+            } catch (error: Throwable) {
+                mod.latch.count = 0
+                Log.log(LogMessageType.MOD_LOADING, LogLevels.WARN) { "Can not load mod $name from ${mod.source}: $error" }
+                if (error !is MissingDependencyError) error.printStackTrace()
+                this -= mod
+            }
+        }
+    }
+
     fun load(latch: AbstractLatch? = null) {
         if (this.latch.count == 0) throw IllegalStateException("Phase is already loaded!")
         if (ModOptions.disabled || this.name in ModOptions.ignorePhases) {
@@ -99,10 +118,10 @@ class LoadingPhase(val name: String) {
             inner.dec(); this.latch.dec()
             return
         }
-        val list = ModList()
+        val list = ModList(TreeMap()) // by name: they are read in parallel, and every start loads them in the same order
 
         state = PhaseStates.INJECTING
-        var worker = UnconditionalWorker()
+        val worker = UnconditionalWorker()
         for (file in files) {
             worker += add@{ inject(list, ModSource.detect(file) ?: return@add, inner) }
         }
@@ -112,56 +131,14 @@ class LoadingPhase(val name: String) {
         worker.work(inner)
 
         state = PhaseStates.VALIDATING
-        worker = UnconditionalWorker(autoWork = false)
-        for (mod in list) {
-            worker += {
-                try {
-                    mod.validate()
-                    mod.latch.dec()
-                } catch (error: Throwable) {
-                    mod.latch.count = 0
-                    error.printStackTrace()
-                    list -= mod
-                }
-            }
-        }
-        worker.work(inner)
+        val sorted = list.sorted()
+        list.each(sorted) { }
 
-        val sorted = list.sorted().toSynchronizedList()
         state = PhaseStates.CONSTRUCTING
-        worker = UnconditionalWorker(autoWork = false)
-        for (mod in sorted) {
-            worker += {
-                try {
-                    mod.construct()
-                    mod.latch.dec()
-                } catch (error: Throwable) {
-                    mod.latch.count = 0
-                    error.printStackTrace()
-                    list -= mod
-                    sorted -= mod
-                }
-            }
-        }
-        worker.work(inner)
+        list.each(sorted) { it.construct() }
 
         state = PhaseStates.POST_INIT
-        worker = UnconditionalWorker(autoWork = false)
-        for (mod in sorted) {
-            worker += {
-                try {
-                    mod.postInit()
-                    mod.latch.dec()
-                } catch (error: Throwable) {
-                    mod.latch.count = 0
-                    error.printStackTrace()
-                    list -= mod
-                    sorted -= mod
-                }
-            }
-        }
-        worker.work(inner)
-
+        list.each(sorted) { it.postInit() }
 
         ModLoader.mods += list
         state = PhaseStates.COMPLETE

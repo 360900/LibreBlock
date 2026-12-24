@@ -48,6 +48,20 @@ internal class ExecutionChildReadingTest {
     }
 
     @Test
+    fun `a sub command does not run its parent too`() {
+        val ran = mutableListOf<String>()
+        val root = RootNode().addChild(
+            LiteralNode("help", executor = { ran += "help" })
+                .addChild(LiteralNode("account", executor = { ran += "account" }))
+                .addChild(ArgumentNode("topic", StringParser(StringParser.StringModes.GREEDY), executable = true))
+        )
+        root.execute(CommandReader("help account"), CommandStack())
+        assertEquals(listOf("account"), ran)
+        root.execute(CommandReader("help topic"), CommandStack())
+        assertEquals(listOf("account", "help"), ran)
+    }
+
+    @Test
     fun testCreation() {
         assertTrue(createCommand() is RootNode)
     }

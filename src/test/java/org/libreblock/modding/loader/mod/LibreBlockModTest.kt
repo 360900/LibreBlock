@@ -96,6 +96,33 @@ internal class LibreBlockModTest {
     }
 
     @Test
+    fun `a chain loads from its end whatever stands between`() {
+        fun mod(name: String, vararg depends: String) = createMod().apply { manifest = ModManifest(name, version = "0", main = "", packages = PackagesM(setOf(*depends))) }
+        val a = mod("aaa", "bbb")
+        val other = mod("other")
+        val b = mod("bbb", "ccc")
+        val another = mod("another")
+        val c = mod("ccc")
+        val list = ModList()
+        for (mod in listOf(a, other, b, another, c)) list += mod
+        assertEquals(listOf(c, b, a, other, another), list.sorted { throw AssertionError("no circle: $it") })
+    }
+
+    @Test
+    fun `mods that need each other are still listed`() {
+        fun mod(name: String, vararg depends: String) = createMod().apply { manifest = ModManifest(name, version = "0", main = "", packages = PackagesM(setOf(*depends))) }
+        val a = mod("aaa", "bbb")
+        val b = mod("bbb", "aaa")
+        val list = ModList()
+        list += a
+        list += b
+        list += mod("ccc", "aaa") // waits for them, but is not part of it
+        val circles = mutableListOf<List<LibreBlockMod>>()
+        assertEquals(setOf("aaa", "bbb", "ccc"), list.sorted { circles += it }.map { it.manifest!!.name }.toSet())
+        assertEquals(listOf(listOf(a, b)), circles)
+    }
+
+    @Test
     fun testLoadingOrder1() {
         val dependency = createMod().apply { manifest = ModManifest("dependency", version = "0", main = "") }
         val c = createMod().apply { manifest = ModManifest("ccc", version = "0", main = "", load = LoadM(after = setOf("bbb"))) }

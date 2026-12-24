@@ -156,9 +156,7 @@ class ProfilesScreen(
     private fun select() {
         val manager = manager ?: return
         val profile = profileSelection?.value as? Profile ?: return
-        ProfileService.select(manager, profile)
-        ProfileService.apply(context)
-        refreshProfiles(profile)
+        refreshProfiles(ProfileService.select(manager, profile, context.input.bindings))
     }
 
     private fun settings() {

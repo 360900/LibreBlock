@@ -13,9 +13,22 @@
 
 package org.libreblock.config.profile.profiles.particle
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.config.profile.storage.StorageProfileManager
 
 object ParticleProfileManager : StorageProfileManager<ParticleProfile>() {
     override val type get() = ParticleProfile
-    override val latestVersion get() = 1
+    override val latestVersion get() = 2
+
+    override fun migrate(version: Int, data: ObjectNode) = when (version) {
+        1 -> migrate1(data)
+        else -> Unit
+    }
+
+    /** The old default limit was stored while it had no effect; it is below what all particle groups hold. */
+    private fun migrate1(data: ObjectNode) {
+        if (data[MAX_AMOUNT]?.asInt() == 50000) data.remove(MAX_AMOUNT)
+    }
+
+    private const val MAX_AMOUNT = "max_amount"
 }
