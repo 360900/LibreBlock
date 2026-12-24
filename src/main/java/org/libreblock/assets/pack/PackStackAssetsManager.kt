@@ -25,12 +25,17 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 
-/** The selected packs over the vanilla assets ([vanilla] is the `vanilla` pack) */
+/**
+ * The selected packs over the vanilla assets ([vanilla] is the `vanilla` pack).
+ * [plainBase] is [vanilla] without the default pack; its layers are loaded and unloaded by [vanilla].
+ */
 class PackStackAssetsManager(
     val vanilla: AssetsManager,
     packs: List<Pack>,
+    private val plainBase: AssetsManager? = null,
 ) : AssetsManager {
     private val vanillaResources = AssetsManagerPackResources(vanilla)
+    private val plainResources = plainBase?.let { AssetsManagerPackResources(it) }
     private val lock = Any()
 
     /** Counts its holders under [lock]; [close] runs once the last one releases. */
@@ -40,7 +45,21 @@ class PackStackAssetsManager(
         }
     }
 
-    private class Snapshot(val stack: PackStack, val packs: List<Pack>, val languages: Map<String, LanguageInfo>, val lease: Lease = Lease(1) {})
+    private inner class Snapshot(val stack: PackStack, val packs: List<Pack>, val languages: Map<String, LanguageInfo>, val plain: PackStack? = null, val lease: Lease = Lease(1) {}) {
+        /** The definitions and textures the packs over the base have or hide with their filter, listed once. */
+        val replacements: Set<ResourceLocation> by lazy {
+            val files = HashSet<ResourceLocation>()
+            for (pack in stack.packs.drop(stack.packs.indexOfFirst { it.resources === vanillaResources } + 1)) {
+                pack.filter?.let { filter ->
+                    for (directory in REPLACEABLE) vanilla.list(directory).filterTo(files) { filter.coversNamespace(it.namespace) && filter.coversPath(it.path) }
+                }
+                for (namespace in pack.resources.namespaces ?: continue) for (directory in REPLACEABLE) {
+                    pack.resources.list(namespace, directory).mapTo(files) { ResourceLocation(namespace, it) }
+                }
+            }
+            files
+        }
+    }
 
     // Bumped by every load, reload and unload; an open started under an older value never publishes.
     private var generation = 0L
@@ -68,10 +87,12 @@ class PackStackAssetsManager(
         if (stack.packs.isEmpty()) vanilla.namespaces else stack.packs.flatMapTo(LinkedHashSet()) { (it.resources as? AssetsManagerPackResources)?.manager?.namespaces ?: it.resources.namespaces ?: emptySet() }
 
     /** Keeps the published stack open while [action] runs; a later reload or unload closes it afterwards. */
-    fun <T> useStack(action: (PackStack) -> T): T {
+    fun <T> useStack(action: (PackStack) -> T): T = useSnapshot { action(it.stack) }
+
+    private fun <T> useSnapshot(action: (Snapshot) -> T): T {
         val snapshot = synchronized(lock) { published.also { it.lease.holders++ } }
         try {
-            return action(snapshot.stack)
+            return action(snapshot)
         } finally {
             try {
                 synchronized(lock) { snapshot.lease.release() }
@@ -139,7 +160,7 @@ class PackStackAssetsManager(
             if (generation == token) {
                 val previous = published
                 val held = base?.also { it.holders++ }
-                published = Snapshot(PackStack(opened), packs, languages, Lease(1) { close(opened, base = held) })
+                published = Snapshot(PackStack(opened), packs, languages, plainStack(opened), Lease(1) { close(opened, base = held) })
                 previous.lease.release()
                 return true
             }
@@ -196,14 +217,18 @@ class PackStackAssetsManager(
 
     override fun get(path: ResourceLocation): InputStream = getOrNull(path) ?: throw FileNotFoundException("Can not find asset $path")
 
-    override fun getOrNull(path: ResourceLocation): InputStream? = try {
-        useStack { stack -> stack.find(path)?.read()?.let { ByteArrayInputStream(it) } }
+    override fun getOrNull(path: ResourceLocation): InputStream? = useStack { read(it, path) }
+
+    private fun read(stack: PackStack, path: ResourceLocation): InputStream? = try {
+        stack.find(path)?.read()?.let { ByteArrayInputStream(it) }
     } catch (error: Exception) {
         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read $path: $error" }
         null
     }
 
-    override fun getAll(path: ResourceLocation, list: MutableList<InputStream>) = useStack { stack ->
+    override fun getAll(path: ResourceLocation, list: MutableList<InputStream>) = useStack { readAll(it, path, list) }
+
+    private fun readAll(stack: PackStack, path: ResourceLocation, list: MutableList<InputStream>) {
         for (pack in stack.stackedPacks(path).asReversed()) {
             val copies = try {
                 pack.resources.readAll(path.namespace, path.path)
@@ -226,6 +251,40 @@ class PackStackAssetsManager(
     override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> = useLayers { AssetsManager.listTop(it, prefix, suffix) }
 
     fun metadata(path: ResourceLocation): ByteArray? = useStack { stack -> stack.find(path)?.metadata() }
+
+    private fun plainStack(packs: List<StackedPack>): PackStack? {
+        val plain = plainResources ?: return null
+        return PackStack(packs.map { if (it.resources === vanillaResources) StackedPack(plain, it.filter, it.knownNamespace) else it })
+    }
+
+    /** The selected packs over the base without the default pack; null without such a base. */
+    val plain: PlainView? get() = if (plainBase?.loaded == true) PlainView() else null
+
+    inner class PlainView : AssetsManager {
+        private val extra = vanilla.packs() - (plainBase?.packs() ?: emptyList()).toSet()
+        override val loaded get() = plainBase?.loaded == true
+
+        /** Whether any selected pack has or hides a block state, item definition, model or texture. */
+        val replacesAny get() = useSnapshot { it.replacements.isNotEmpty() }
+
+        /** Whether a selected pack supplies [path], or its metadata, instead of the base, or hides it. */
+        fun replaces(path: ResourceLocation) = useSnapshot { snapshot ->
+            val metadata = ResourceLocation(path.namespace, path.path + PackResource.METADATA) in snapshot.replacements
+            if (path !in snapshot.replacements && !metadata) return@useSnapshot false
+            val resource = snapshot.stack.find(path) ?: return@useSnapshot path in snapshot.replacements
+            resource.pack.resources !== vanillaResources || metadata
+        }
+
+        /** Whether the default pack has a [path] of its own; all other files are the same with and without it. */
+        fun differs(path: ResourceLocation) = extra.any { path in it }
+
+        override fun load(latch: AbstractLatch?) = Unit
+        override fun unload() = Unit
+        override fun get(path: ResourceLocation): InputStream = getOrNull(path) ?: throw FileNotFoundException("Can not find asset $path")
+        override fun getOrNull(path: ResourceLocation) = useSnapshot { snapshot -> snapshot.plain?.let { read(it, path) } }
+        override fun getAll(path: ResourceLocation, list: MutableList<InputStream>) = useSnapshot { snapshot -> snapshot.plain?.let { readAll(it, path, list) } ?: Unit }
+        override fun getAssetsManager(path: ResourceLocation) = if (useSnapshot { it.plain?.find(path) } != null) this else null
+    }
 
     private class PackLayer(private val pack: StackedPack) : AssetsManager {
         private val resources get() = pack.resources
@@ -261,5 +320,10 @@ class PackStackAssetsManager(
         }
 
         override fun blocksLower(path: ResourceLocation) = pack.filter?.let { it.coversNamespace(path.namespace) && it.coversPath(path.path) } ?: false
+    }
+
+    private companion object {
+        /** The directories a [PlainView] looks for replacements in. */
+        val REPLACEABLE = listOf("blockstates", "items", "models", "textures")
     }
 }

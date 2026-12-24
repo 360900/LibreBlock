@@ -17,11 +17,13 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.time.DateUtil
 import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.UnitFormatter.format
+import org.libreblock.assets.pack.DefinitionAssets
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.DefaultBlockEntityModels
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
+import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
 import org.libreblock.util.logging.Log
@@ -53,12 +55,18 @@ class ModelLoader(
         block.version = context.requireSession().version
 
         fluids.load(latch)
-        block.load(latch)
-        item.load(latch)
+        loadDefinitions(latch)
 
         val time = now() - start
 
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loaded all registry models in ${time.format()}!" }
+    }
+
+    /** Blocks and items share the parsed files; the loaders keep them until [cleanupRegistry]. */
+    private fun loadDefinitions(latch: AbstractLatch?) {
+        val definitions = DefinitionAssets(context.environment.assets)
+        block.load(definitions, latch)
+        item.load(definitions, latch)
     }
 
     fun loadDynamic(latch: AbstractLatch) {
@@ -81,7 +89,7 @@ class ModelLoader(
         block.bake(latch)
         item.bake(latch)
         skeletal.bake(latch)
-        ModelTextureProblems.log(block.problems(), item.problems)
+        ModelTextureProblems.log(block.problems() + item.problems)
 
         val time = now() - start
 
@@ -92,18 +100,18 @@ class ModelLoader(
         skeletal.upload()
     }
 
-    /** Rebakes block and item models from the current assets, after their textures were rebuilt. */
+    /** Rebakes block, item and item frame models from the current assets, after their textures were rebuilt. */
     fun reload() {
         christmas = DateUtil.christmas
         try {
-            block.load(null)
-            item.load(null)
+            loadDefinitions(null)
+            ItemFrameRenderer.register(this)
             // Baked faces store atlas UVs, so textures new to this stack need their layers first.
             context.textures.static.load(null)
             context.textures.static.upload(null)
             block.bake(null)
             item.bake(null)
-            ModelTextureProblems.log(block.problems(), item.problems)
+            ModelTextureProblems.log(block.problems() + item.problems)
         } finally {
             cleanupRegistry()
         }
@@ -133,7 +141,6 @@ class ModelLoader(
 
     fun updateEnvironment() {
         block.assets = context.environment.assets
-        item.assets = context.environment.assets
     }
 
     companion object {

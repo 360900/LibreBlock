@@ -15,7 +15,7 @@ package org.libreblock.gui.rendering.models.loader
 
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.minecraft.MinecraftPackFormat
-import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.assets.pack.DefinitionAssets
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.block.BlockItem
@@ -45,7 +45,7 @@ import org.libreblock.util.logging.LogMessageType
 class ItemLoader(private val loader: ModelLoader) {
     private class Loaded(val models: ItemModels, val tints: Map<ResourceLocation, List<ItemTintSource>>, val renders: Map<Item, ItemRender>)
 
-    private val cache: MutableMap<ResourceLocation, ItemModel> = HashMap()
+    private val cache: MutableMap<Pair<DefinitionAssets.Source, ResourceLocation>, ItemModel> = HashMap()
     private var loaded: Loaded? = null
 
     /** Replaced as a whole after a bake: drawing never sees half of a reload. */
@@ -58,20 +58,23 @@ class ItemLoader(private val loader: ModelLoader) {
         private set
     var problems: Map<ResourceLocation, ModelTextureProblems> = emptyMap()
         private set
-    var assets = loader.context.environment.assets
     val version get() = loader.context.requireSession().version
 
-    fun loadItem(name: ResourceLocation): ItemModel? {
+    private fun loadItem(name: ResourceLocation, definitions: DefinitionAssets) = loadItem(name, definitions[name.model()])
+
+    /** Reads the model and its parents from [source]. */
+    private fun loadItem(name: ResourceLocation, source: DefinitionAssets.Source): ItemModel? {
         if (name.path.startsWith("builtin/")) return null // built-in models have no json file
         val file = name.model()
-        cache[file]?.let { return it }
-        val data = assets.getOrNull(file)?.readJsonObject()
+        val key = Pair(source, file)
+        cache[key]?.let { return it }
+        val data = source.json(file)
         if (data == null) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $name" }
             return null
         }
 
-        val parent = data["parent"]?.toString()?.let { loadItem(it.toResourceLocation()) }
+        val parent = data["parent"]?.toString()?.let { loadItem(it.toResourceLocation(), source) }
 
         val model = try {
             ItemModel.deserialize(parent, data)
@@ -79,17 +82,17 @@ class ItemLoader(private val loader: ModelLoader) {
             Log.log(LogMessageType.LOADING, LogLevels.ERROR) { "Can not read item model $name: $error" }
             return null
         }
-        cache[file] = model
+        cache[key] = model
         return model
     }
 
-    private fun loadItem(item: Item): ItemModel? {
+    private fun loadItem(item: Item, definitions: DefinitionAssets): ItemModel? {
         val file = (if (item is CustomModel) item.getModelName(version) else item.identifier.itemModel()) ?: return null
 
-        return loadItem(file)
+        return loadItem(file, definitions)
     }
 
-    fun load(latch: AbstractLatch?) {
+    fun load(definitions: DefinitionAssets, latch: AbstractLatch?) {
         val session = loader.context.requireSession()
         loader.context.textures.missing()
         for (type in listOf(TextureAtlasType.BANNER_PATTERNS, TextureAtlasType.DECORATED_POT, TextureAtlasType.SHIELD_PATTERNS)) {
@@ -101,20 +104,20 @@ class ItemLoader(private val loader: ModelLoader) {
         val models = ItemModels(loader.context)
         for (texture in SpecialModel.TEXTURES) models.registerSpecial(texture)
         loader.context.glint.register()
-        models.load(assets, session.registries)
+        models.load(definitions, session.registries)
         val tints = HashMap<ResourceLocation, List<ItemTintSource>>()
         val renders = HashMap<Item, ItemRender>()
         for (item in session.registries.item) {
-            loadItemDefinition(item, session.registries, tints)?.let { renders[item] = it; continue }
+            loadItemDefinition(item, session.registries, definitions, tints)?.let { renders[item] = it; continue }
             if (!needsLegacyModel(item, models)) continue
-            renders[item] = loadItem(item)?.load(loader.context.textures) ?: continue
+            renders[item] = loadItem(item, definitions)?.load(loader.context.textures) ?: continue
         }
         loaded = Loaded(models, tints, renders)
     }
 
-    private fun loadItemDefinition(item: Item, registries: Registries, tints: MutableMap<ResourceLocation, List<ItemTintSource>>): SpecialItemRender? {
+    private fun loadItemDefinition(item: Item, registries: Registries, definitions: DefinitionAssets, tints: MutableMap<ResourceLocation, List<ItemTintSource>>): SpecialItemRender? {
         val file = ResourceLocation(item.identifier.namespace, "items/${item.identifier.path}.json")
-        val data = assets.getOrNull(file)?.readJsonObject() ?: return null
+        val data = definitions[file].json(file) ?: return null
         val modelData = data["model"]
         runCatching { ItemTintSource.ofDefinition(modelData) }.onSuccess { tints[item.identifier] = it }
         val node = try {
@@ -125,7 +128,7 @@ class ItemLoader(private val loader: ModelLoader) {
         }
         val specials = node.all()
         if (specials.isEmpty()) return null
-        val display = specials.firstNotNullOfOrNull { special -> special.base?.let { loadItem(it) }?.display }
+        val display = specials.firstNotNullOfOrNull { special -> special.base?.let { loadItem(it, definitions) }?.display }
         return SpecialItemRender(node, display, loader.context, registries)
     }
 

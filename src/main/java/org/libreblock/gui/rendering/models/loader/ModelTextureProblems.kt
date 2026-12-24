@@ -60,8 +60,8 @@ data class ModelTextureProblems(val slots: SortedSet<String>, val textures: Sort
             return messages
         }
 
-        fun log(vararg problems: Map<ResourceLocation, ModelTextureProblems>) {
-            for (message in messages(problems.asList())) Log.log(LogMessageType.LOADING, LogLevels.WARN) { message }
+        fun log(problems: Collection<Map<ResourceLocation, ModelTextureProblems>>) {
+            for (message in messages(problems)) Log.log(LogMessageType.LOADING, LogLevels.WARN) { message }
         }
     }
 }

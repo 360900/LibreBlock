@@ -20,7 +20,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.minecraft.MinecraftPackFormat
-import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.assets.pack.DefinitionAssets
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -47,34 +47,46 @@ class BlockLoader(private val loader: ModelLoader) {
     /** The models that block states use directly, by id. */
     private val used = ConcurrentHashMap<ResourceLocation, BlockModel>()
     var assets: AssetsManager = loader.context.environment.assets
+    private var definitions: DefinitionAssets? = null
+    private var source: DefinitionAssets.Source? = null
+
+    /** Loads the plain definitions, whose models and parents are plain ones too. */
+    private var plain: BlockLoader? = null
     lateinit var version: Version
     val missing by lazy { SingleBlockStateApply(BlockModel.MISSING).apply { load(loader.context.textures) }.bake() }
 
     fun loadUsed(name: ResourceLocation) = loadBlock(name)?.also { model -> model.id?.let { used[it] = model } }
 
-    /** What the used models ask for and do not find. */
-    fun problems() = used.mapValues { (_, model) -> ModelTextureProblems.of(model, model.bakedTextures, loader.context.textures.atlases) }
+    /** What the used models ask for and do not find, those of the plain definitions apart. */
+    fun problems(): List<Map<ResourceLocation, ModelTextureProblems>> =
+        listOf(used.mapValues { (_, model) -> ModelTextureProblems.of(model, model.bakedTextures, loader.context.textures.atlases) }) + (plain?.problems() ?: emptyList())
 
-    fun loadBlock(name: ResourceLocation): BlockModel? {
+    private fun source() = source ?: DefinitionAssets.Source(assets)
+
+    /** The loader of the plain definitions if [file] has to come from them. */
+    private fun plain(file: ResourceLocation) = plain?.takeIf { definitions?.isReplaced(file) == true }
+
+    fun loadBlock(name: ResourceLocation): BlockModel? = (plain(name.blockModel()) ?: this).loadModel(name)
+
+    private fun loadModel(name: ResourceLocation): BlockModel? {
         val file = name.blockModel()
         cache[file]?.let { return if (it === FAILED_MODEL) null else it }
-        val stream = assets.getOrNull(file)
-        if (stream == null) {
+        val content = source().read(file)
+        if (content.isSuccess && content.getOrNull() == null) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find block model $name" }
             return BlockModel.MISSING
         }
         val loading = LOADING.get()
         if (!loading.add(file)) {
-            stream.close()
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Block model $name has a parent loop" }
             cache[file] = FAILED_MODEL
             return null
         }
 
         val model = try {
-            val data = stream.readJsonObject()
+            val data = content.getOrThrow()!!
             val parentName = data["parent"]?.toString()?.toResourceLocation()
-            val parent = if (parentName == null) null else loadBlock(parentName)
+            val parent = if (parentName == null) null else loadModel(parentName)
             if (parentName != null && parent == null) {
                 cache[file] = FAILED_MODEL
                 return null
@@ -93,11 +105,13 @@ class BlockLoader(private val loader: ModelLoader) {
 
     /** Merges [file] of all packs, the lowest first; an unreadable copy is skipped, the other packs still apply. */
     fun loadState(block: Block, file: ResourceLocation): BlockModelPrototype? {
-        val streams = assets.getAllOrNull(file) ?: return null
-        val models = ArrayList<DirectBlockModel>(streams.size)
-        for (stream in streams.asReversed()) {
+        plain(file)?.let { return it.loadState(block, file) }
+        val copies = source().copies(file)
+        if (copies.isEmpty()) return null
+        val models = ArrayList<DirectBlockModel>(copies.size)
+        for (copy in copies.asReversed()) {
             try {
-                models += DirectBlockModel.deserialize(this, block, stream.readJsonObject())
+                models += DirectBlockModel.deserialize(this, block, copy.getOrThrow())
             } catch (error: Exception) {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Skipping a copy of block state $file: $error" }
             }
@@ -114,7 +128,10 @@ class BlockLoader(private val loader: ModelLoader) {
     }
 
     /** Prototypes stay off the blocks: on a live reload, meshing threads still read the baked models. */
-    fun load(latch: AbstractLatch?) {
+    fun load(definitions: DefinitionAssets, latch: AbstractLatch?) {
+        this.definitions = definitions
+        source = definitions.own
+        plain = definitions.plain?.let { source -> BlockLoader(loader).also { it.source = source; it.version = version } }
         loader.context.requireSession().registries.block.async(priority = ThreadPool.Priorities.HIGH) {
             if (it.model != null && it !in baked) return@async // set by the block itself
             val prototype = try {
@@ -161,21 +178,26 @@ class BlockLoader(private val loader: ModelLoader) {
         cache.clear()
         used.clear()
         prototypes.clear()
+        definitions = null
+        source = null
+        plain = null
     }
 
     fun fixTexturePath(name: ResourceLocation): ResourceLocation {
         return ResourceLocation(name.namespace, name.path.fixPrefix(loader.packFormat, MinecraftPackFormat.FLATTENING, "blocks/", "block/"))
     }
 
-    private fun ResourceLocation.blockId() = if (path.startsWith("block/") || loader.packFormat >= MinecraftPackFormat.FLATTENING) this else prefix("block/")
+    private fun ResourceLocation.blockId() = if (path.startsWith("block/")) this else blockId(loader.packFormat)
 
     private fun ResourceLocation.blockModel() = blockId().model()
-
 
     companion object {
 
         private val FAILED_MODEL = BlockModel(elements = null, textures = null)
         private val LOADING = ThreadLocal.withInitial { HashSet<ResourceLocation>() }
+
+        /** The id of the model a block state of [packFormat] names. */
+        fun ResourceLocation.blockId(packFormat: Int) = if (packFormat >= MinecraftPackFormat.FLATTENING) this else prefix("block/")
 
         fun ResourceLocation.blockState(): ResourceLocation {
             return ResourceLocation(this.namespace, "blockstates/" + this.path + ".json")

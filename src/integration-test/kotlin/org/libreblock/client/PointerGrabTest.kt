@@ -23,6 +23,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
@@ -42,6 +43,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -104,6 +106,72 @@ class PointerGrabTest {
         fire { screen = create(); gui.gui.push(screen) }
         awaitFrames(2)
         return screen
+    }
+
+    /** A pointer move as the window reports it, which also reaches the input manager. */
+    private fun window(x: Float, y: Float) {
+        fire { context.events.fire(MouseMoveEvent(context, Vec2f(x, y) * gui.guiScale.toFloat(), Vec2f(1.0f, 1.0f))) }
+        awaitFrames(1)
+    }
+
+    /** Shows the reload overlay, runs [under] below it and ends it: at once, or once it has faded out. */
+    private fun reload(expire: Boolean, under: () -> Unit) {
+        val complete = AtomicBoolean()
+        fire { gui.showReload(false, complete::get) }
+        awaitFrames(2)
+        under()
+        if (!expire) fire { gui.hideReload() }
+        complete.set(true)
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (gui.overlay != null) {
+            check(!timeout.hasPassedNow()) { "The overlay did not end" }
+            Thread.sleep(20)
+        }
+        awaitFrames(2)
+    }
+
+    private fun pressAfterReload(expire: Boolean) = run {
+        val probe = open { Probe(gui) }
+        window(10.0f, 20.0f)
+        val narration = gui.gui.narration.schedule.next
+        reload(expire) {
+            probe.events.clear()
+            window(30.0f, 40.0f)
+            button(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+            button(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
+            assertEquals(probe.events, emptyList<String>())
+        }
+        // The fade-out may clear the hover, and lays the screen out again, which places the pointer it knew before.
+        val events = probe.events.filter { it != "leave" }
+        assertEquals(events.filter { it != "move 10 20" }, listOf("move 30 40"))
+        assertEquals(events.last(), "move 30 40")
+        assertEquals(gui.currentMousePosition, Vec2f(30.0f, 40.0f))
+        assertEquals(gui.gui.narration.schedule.next, narration, "the pointer did not move, nothing to narrate")
+
+        probe.events.clear()
+        button(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(probe.events, listOf("left press 30 40"))
+        button(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
+    }
+
+    fun `the pointer that moved under a removed reload overlay presses where it rests`() = pressAfterReload(false)
+
+    fun `the pointer that moved under a reload overlay that faded out presses where it rests`() = pressAfterReload(true)
+
+    fun `without a screen the end of the reload overlay places no pointer`() = run {
+        val probe = open { Probe(gui) }
+        window(10.0f, 20.0f)
+        fire { gui.gui.rearrange { it.clear() } }
+        val mode = context.window.cursorMode
+        for (expire in listOf(false, true)) {
+            reload(expire) {
+                probe.events.clear()
+                window(30.0f, 40.0f)
+            }
+            assertEquals(probe.events, emptyList<String>())
+            assertEquals(gui.currentMousePosition, Vec2f(10.0f, 20.0f))
+            assertEquals(context.window.cursorMode, mode)
+        }
     }
 
     fun `the shared layer keeps the pointer of a left press beyond the window`() = run {

@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.models.item
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.assets.AssetsManager
-import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.assets.pack.DefinitionAssets
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
@@ -66,17 +66,22 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         val names get() = if (generated) GeneratedItemModel.SLOTS.take(layers.size) else model.bakedTextures
     }
 
-    fun load(assets: AssetsManager, registries: Registries) {
+    fun load(assets: AssetsManager, registries: Registries) = load(DefinitionAssets(assets), registries)
+
+    fun load(definitions: DefinitionAssets, registries: Registries) {
         val ids = registries.item.mapTo(linkedSetOf()) { it.identifier }
-        for (path in assets.listAssets("items/", ".json")) ids += ResourceLocation(path.namespace, path.path.removePrefix("items/").removeSuffix(".json"))
-        load(assets, ids)
+        for (path in definitions.assets.listAssets("items/", ".json")) ids += ResourceLocation(path.namespace, path.path.removePrefix("items/").removeSuffix(".json"))
+        load(definitions, ids)
     }
 
     /** Loads the definitions of [ids] besides those already loaded; the next [bake] bakes only them. */
-    fun load(assets: AssetsManager, ids: Collection<ResourceLocation>) {
+    fun load(assets: AssetsManager, ids: Collection<ResourceLocation>) = load(DefinitionAssets(assets), ids)
+
+    private fun load(assets: DefinitionAssets, ids: Collection<ResourceLocation>) {
         for (id in ids) {
             val definition = try {
-                val data = assets.getOrNull(ResourceLocation(id.namespace, "items/${id.path}.json"))?.readJsonObject() ?: continue
+                val file = ResourceLocation(id.namespace, "items/${id.path}.json")
+                val data = assets[file].json(file) ?: continue
                 ItemDefinition.parse(data).also { collect(it.model, assets) }
             } catch (error: Exception) {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not parse item model definition $id: $error" }
@@ -87,11 +92,11 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         }
     }
 
-    private fun collect(node: ItemModelNode, assets: AssetsManager) {
+    private fun collect(node: ItemModelNode, assets: DefinitionAssets) {
         when (node) {
-            is ItemModelNode.Model -> models.getOrPut(node.model) { unbaked(node.model, assets) }
+            is ItemModelNode.Model -> models.getOrPut(node.model) { unbaked(node.model, assets[node.model.model()]) }
             is ItemModelNode.Special -> {
-                models.getOrPut(node.base) { unbaked(node.base, assets) }
+                models.getOrPut(node.base) { unbaked(node.base, assets[node.base.model()]) }
                 for (texture in SpecialItemModels.textures(node.type.path, node.data)) registerSpecial(texture)
             }
             else -> Unit
@@ -115,15 +120,15 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         }
     }
 
-    private fun unbaked(id: ResourceLocation, assets: AssetsManager): Unbaked? = try {
-        read(id, assets)
+    private fun unbaked(id: ResourceLocation, source: DefinitionAssets.Source): Unbaked? = try {
+        read(id, source)
     } catch (error: Exception) {
         Log.log(LogMessageType.LOADING, LogLevels.ERROR) { "Can not load item model $id: $error" }
         null
     }
 
-    private fun read(id: ResourceLocation, assets: AssetsManager): Unbaked? {
-        val (model, generated) = block(id, assets, 0) ?: return null.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $id" } }
+    private fun read(id: ResourceLocation, source: DefinitionAssets.Source): Unbaked? {
+        val (model, generated) = block(id, source, 0) ?: return null.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $id" } }
         val textures = context.textures
         if (generated && model.elements == null) {
             val layers = GeneratedItemModel.SLOTS.asSequence().map { model.getOrNullTexture(it, textures) }.takeWhile { it != null }.filterNotNull().toList()
@@ -136,11 +141,11 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         return Unbaked(model, false, emptyList(), apply, model.getTexture(BlockModel.PARTICLE, textures))
     }
 
-    private fun block(id: ResourceLocation, assets: AssetsManager, depth: Int): Pair<BlockModel, Boolean>? {
+    private fun block(id: ResourceLocation, source: DefinitionAssets.Source, depth: Int): Pair<BlockModel, Boolean>? {
         if (id == GENERATED) return Pair(BlockModel(GUILights.FRONT, null, null, mapOf(BlockModel.PARTICLE to GeneratedItemModel.SLOTS[0])), true)
         if (depth > MAX_DEPTH) return null
-        val data = assets.getOrNull(id.model())?.readJsonObject() ?: return null
-        val parent = data["parent"]?.let { block(ResourceLocation.of(it.toString()), assets, depth + 1) ?: return null }
+        val data = source.json(id.model()) ?: return null
+        val parent = data["parent"]?.let { block(ResourceLocation.of(it.toString()), source, depth + 1) ?: return null }
         return Pair(BlockModel.deserialize(parent?.first, data), parent?.second ?: false)
     }
 

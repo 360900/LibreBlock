@@ -92,7 +92,6 @@ class SessionAssetLifetimeTest {
                     assertNull(context.session)
                     assertSame(context.environment, base)
                     assertSame(context.models.block.assets, base.assets)
-                    assertSame(context.models.item.assets, base.assets)
                     assertEquals(base.assets[marker].use { it.read() }, 42)
                     assertEquals(child.unloads.get(), 1)
                     assertFalse(session.assets.loaded)

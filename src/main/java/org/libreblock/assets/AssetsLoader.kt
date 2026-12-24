@@ -65,7 +65,8 @@ object AssetsLoader {
         val manager = SessionAssetsManager(properties)
         val base = PriorityAssetsManager()
         val vanilla = PriorityAssetsManager()
-        base += LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
+        val legacy = LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
+        base += legacy
 
         base.addResourcePacks(profile, IntegratedAssets.DEFAULTS)
         if (!profile.assets.disableIndexAssets) {
@@ -75,7 +76,8 @@ object AssetsLoader {
             base.addOptional(JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress).also { vanilla += it })
         }
         base += IntegratedAssets.DEFAULT
-        manager += PackStackAssetsManager(base, packs).also { manager.packs = it; PackService.managers += it }
+        val plain = if (profile.assets.defaultResourcePack) PriorityAssetsManager(legacy, IntegratedAssets.DEFAULTS, vanilla, IntegratedAssets.DEFAULT) else null
+        manager += PackStackAssetsManager(base, packs, plain).also { manager.packs = it; PackService.managers += it }
 
         return manager
     }

@@ -19,6 +19,10 @@ import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.pack.DefinitionAssets
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.session.packRevision
 import org.libreblock.client.resourcepack.PackService
@@ -30,6 +34,7 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.blocks.TestBlocks.TestBlock
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.WorldView
@@ -52,6 +57,7 @@ import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.FlatItemRender
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
+import org.libreblock.gui.rendering.models.loader.ModelTextureProblems
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
@@ -74,8 +80,10 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.TreeSet
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -153,7 +161,7 @@ class ModelPackReloadTest {
         val paper = ItemStack(session.registries.item[minecraft("paper")]!!)
         val stick = session.registries.item[minecraft("stick")]!!
 
-        private fun draw(stack: ItemStack): ItemDrawing {
+        fun draw(stack: ItemStack): ItemDrawing {
             val state = context.models.item.models.resolve(stack, DisplayContext.GUI, session.player, 0)
             val quads = ArrayList<Quad>()
             val consumer = object : GuiVertexConsumer by DummyGuiVertexConsumer() {
@@ -210,7 +218,7 @@ class ModelPackReloadTest {
         assertEquals(sample.paper, if (tinted) 0x123456 else null)
     }
 
-    private fun Client.play(ids: List<String>, attach: (PlaySession) -> Unit = ::enterPlay, test: (Scene) -> Unit) {
+    private fun Client.play(ids: List<String>, attach: (PlaySession) -> Unit = ::enterPlay, defaultPack: Pair<AssetsManager, AssetsManager>? = null, test: (Scene) -> Unit) {
         PackService.repository.select(ids)
         val session = createSession(worldSize = 1, light = true)
         session::sessionId.forceSet(UUID.randomUUID())
@@ -219,7 +227,11 @@ class ModelPackReloadTest {
         val staged = StagedBlock()
         session.registries.block.add(null, staged)
         session.world::view.forceSet(WorldView(session).apply { viewDistance = 2 })
-        val packs = PackStackAssetsManager(AssetsLoader.createIntegrated(session.profiles.resources, session.version), PackService.repository.selected)
+        val integrated = AssetsLoader.createIntegrated(session.profiles.resources, session.version)
+        val packs = if (defaultPack == null) PackStackAssetsManager(integrated, PackService.repository.selected) else {
+            val (own, plain) = defaultPack
+            PackStackAssetsManager(PriorityAssetsManager(own, plain, integrated), PackService.repository.selected, PriorityAssetsManager(plain, integrated))
+        }
         PackService.managers += packs
         session.assets.packs = packs
         session.assets.add(packs)
@@ -350,6 +362,75 @@ class ModelPackReloadTest {
         client.play(base + "file/own") {
             assertEquals(it.top(), 3)
             assertEquals(ItemFrameRenderer.getFrameModel(isGlow = false, mapVariant = false)!!.faces.sumOf { side -> side.size }, 1)
+        }
+    }
+
+    /** The replacement of a selected pack shows everywhere, also where the default pack has definitions of its own. */
+    fun `a pack texture shows on all variants and models the default pack made its own`() = run { client, folder, _ ->
+        fun png(color: Int) = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB).apply { for (x in 0 until 16) for (y in 0 until 16) setRGB(x, y, color) }, "png", it) }.toByteArray()
+        val blocks = listOf("stone", "dirt", "gold_block")
+        fun assets(color: Int, own: Boolean) = MemoryAssetsManager().apply {
+            fun model(name: String, texture: String) {
+                push(minecraft("models/block/$name.json"), """{"textures":{"all":"block/$texture","particle":"block/${if (own) "own" else "plain"}_none"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#all"},"south":{"texture":"#all"}}}]}""")
+                push(minecraft("textures/block/$texture.png"), png(color))
+            }
+            for (name in blocks) {
+                val gold = name == "gold_block"
+                model(name, if (own && gold) "own_gold" else name)
+                push(minecraft("blockstates/$name.json"), if (own && !gold) """{"variants":{"":[{"model":"block/$name"},{"model":"block/own_$name"}]}}""" else """{"variants":{"":{"model":"block/$name"}}}""")
+                push(minecraft("items/$name.json"), """{"model":{"type":"minecraft:model","model":"block/$name"}}""")
+                if (own && !gold) model("own_$name", "own_$name")
+            }
+            model("item_frame", if (own) "own_frame" else "item_frame")
+            model("glow_item_frame", if (own) "own_glow_frame" else "glow_item_frame")
+        }
+        val root = folder / "server"
+        Files.createDirectories(root / "assets/minecraft/textures/block")
+        Files.writeString(root / "pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
+        for (name in listOf("stone", "gold_block", "item_frame")) Files.write(root / "assets/minecraft/textures/block/$name.png", png(0x00FFFF))
+        PackService.refresh()
+
+        fun frames() = listOf(false, true).map { glow -> ItemFrameRenderer.getFrameModel(glow, false)!!.faces.flatten().map { it.texture.sprite!!.mipChain[0].getRGB(0, 0).rgb }.distinct().single() }
+        val defaultPack = Pair(assets(0xFF0000, true), assets(0x0000FF, false))
+        client.play(base + "file/server", defaultPack = defaultPack) { client.rendering.runOnRenderThread { assertEquals(frames(), listOf(0x00FFFF, 0xFF0000)) } }
+
+        client.play(base, defaultPack = defaultPack) { scene ->
+            val registries = scene.session.registries
+            fun single() = blocks.map { registries.block[minecraft(it)]!!.states.default.model is BakedModel }
+            fun colors() = blocks.map { name -> scene.draw(ItemStack(registries.item[minecraft(name)]!!)).visible.map { it.sprite }.distinct().single() }
+            fun select(ids: List<String>) {
+                PackService.repository.select(ids)
+                PackService.reloads.reload()
+            }
+            /** The models the loaders warn about, by their missing texture. */
+            fun warned(): Pair<Map<String, Set<String>>, Map<String, Set<String>>> {
+                val models = scene.context.models
+                fun missing(problems: List<Map<ResourceLocation, ModelTextureProblems>>) = listOf("own", "plain").associateWith { source ->
+                    problems.flatMap { it.entries }.filter { "minecraft:block/${source}_none" in it.value.textures }.mapTo(TreeSet()) { it.key.path.removePrefix("block/") }
+                }
+                val definitions = DefinitionAssets(scene.session.assets)
+                var warned: Pair<Map<String, Set<String>>, Map<String, Set<String>>>? = null
+                client.rendering.runOnRenderThread {
+                    models.block.load(definitions, null)
+                    models.item.load(definitions, null)
+                    models.item.bake(null)
+                    warned = Pair(missing(models.block.problems()), missing(listOf(models.item.problems)))
+                    models.block.cleanup()
+                    models.item.cleanup()
+                }
+                return warned!!
+            }
+            val untouched = Pair(mapOf("own" to setOf("dirt", "gold_block", "own_dirt", "own_stone", "stone"), "plain" to emptySet()), mapOf("own" to setOf("dirt", "gold_block", "stone"), "plain" to emptySet<String>()))
+            assertEquals(warned(), untouched)
+            assertEquals(single(), listOf(false, false, true))
+            select(base + "file/server")
+            assertEquals(warned(), Pair(mapOf("own" to setOf("dirt", "own_dirt"), "plain" to setOf("gold_block", "stone")), mapOf("own" to setOf("dirt"), "plain" to setOf("gold_block", "stone"))))
+            assertEquals(single(), listOf(true, false, true))
+            client.rendering.runOnRenderThread { assertEquals(colors(), listOf(0x00FFFF, 0xFF0000, 0x00FFFF)); assertEquals(frames(), listOf(0x00FFFF, 0xFF0000)) }
+            select(base)
+            assertEquals(warned(), untouched)
+            assertEquals(single(), listOf(false, false, true))
+            client.rendering.runOnRenderThread { assertEquals(colors(), listOf(0xFF0000, 0xFF0000, 0xFF0000)); assertEquals(frames(), listOf(0xFF0000, 0xFF0000)) }
         }
     }
 
