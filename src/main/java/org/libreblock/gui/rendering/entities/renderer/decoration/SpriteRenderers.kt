@@ -127,7 +127,7 @@ class FishingBobberRenderer(renderer: EntitiesRenderer, entity: FishingBobber) :
             val size = context.window.size
             FishingLine.firstPerson(view.eyePosition, view.rotation.yaw, view.rotation.pitch, context.environment.profiles.rendering.camera.fov.toInt(), size.x.toFloat() / size.y, sign, swing)
         } else {
-            FishingLine.thirdPerson(info.eyePosition, rad(EntityRenderLogic.rotLerpDegrees(info.partial, owner.oldBodyYaw, owner.bodyYaw)), owner.attributes[MinecraftAttributes.SCALE].toFloat(), owner.pose == Poses.SNEAKING, sign)
+            FishingLine.thirdPerson(info.interpolatedEyePosition(), rad(EntityRenderLogic.rotLerpDegrees(info.partial(), owner.oldBodyYaw, owner.bodyYaw)), owner.attributes[MinecraftAttributes.SCALE].toFloat(), owner.pose == Poses.SNEAKING, sign)
         }
         return FishingLine.points(entity.renderInfo.position, hand)
     }

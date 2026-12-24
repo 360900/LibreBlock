@@ -168,7 +168,9 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             records.clear()
         }
         val distance = world.view.viewDistance
-        if (distance != this.distance || newWorld || resetRequested) {
+        // a respawn clears the chunks before it sets the dimension; a frame in between still sees the old height
+        val resized = tracker.minSection != minSection || tracker.sections != sections
+        if (distance != this.distance || newWorld || resized || resetRequested) {
             this.distance = distance
             resetRequested = false
             reset(newWorld)

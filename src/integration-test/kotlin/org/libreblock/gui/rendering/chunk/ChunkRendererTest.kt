@@ -49,6 +49,7 @@ import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -467,6 +468,21 @@ class ChunkRendererTest {
         assertTrue(renderer.frames { renderer.loaded[section] != null })
         assertTrue(section in renderer.sections.visible)
         assertFalse(renderer.sections.tracker.isDirty(section))
+    }
+
+    fun `a frame between clearing the chunks and the new dimension does not keep the old height`() {
+        val renderer = create()
+        renderer.world.dimension = DimensionProperties(minY = 256)
+        renderer.frame()
+        renderer.world.chunks.clear()
+        renderer.frame()
+        renderer.world.dimension = DimensionProperties()
+        renderer.loadAround()
+        val section = renderer.camera()
+        renderer.place(section)
+
+        assertEquals(renderer.sections.tracker.minSection, 0)
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
     }
 
     fun `graph passes through empty sections right after a reset with a still camera`() {

@@ -80,9 +80,9 @@ class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : Mod
     }
 
     /** The end crystal beam tube from the dragon to [crystal]'s bobbing glass, scrolled by the dragon's age. */
-    private fun healingBeam(base: MMat4f, crystal: EndCrystal): List<BeamFeature.Vertex> {
+    fun healingBeam(base: MMat4f, crystal: EndCrystal): List<BeamFeature.Vertex> {
         val from = entity.renderInfo.position
-        val to = crystal.renderInfo.position
+        val to = crystal.renderInfo.interpolatedPosition()
         val h = EndCrystalRenderer.height(crystal.time + partial)
         val matrix = MMat4f(base)
         val length = EndCrystalRenderer.tube(matrix, (to.x - from.x).toFloat(), (to.y + h - from.y).toFloat(), (to.z - from.z).toFloat())

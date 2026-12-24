@@ -430,7 +430,7 @@ open class GuardianRenderer<E : Guardian>(renderer: EntitiesRenderer, entity: E,
         val target = entity.target ?: renderer.context.session?.camera?.entity
         if (target != null) {
             val gPos = entity.renderInfo.position
-            val tPos = target.renderInfo.position
+            val tPos = target.renderInfo.interpolatedPosition()
             val above = (tPos.y + target.eyeHeight) > (gPos.y + entity.eyeHeight)
             // an upside down mob is posed with negated head angles, its view is not
             val sign = if (state.upsideDown) -1.0f else 1.0f
@@ -443,9 +443,9 @@ open class GuardianRenderer<E : Guardian>(renderer: EntitiesRenderer, entity: E,
     }
 
     /** The beam from the eye to the middle of [target], at full-bright light. */
-    private fun beam(target: LivingEntity, partial: Float): List<BeamFeature.Vertex> {
+    fun beam(target: LivingEntity, partial: Float): List<BeamFeature.Vertex> {
         val position = entity.renderInfo.position
-        val to = target.renderInfo.position
+        val to = target.renderInfo.interpolatedPosition()
         val params = GuardianBeam.compute(entity.clientAttackTime, partial, entity.attackDuration)
         val frame = MMat4f(matrix)
         val length = GuardianBeam.transform(frame, entity.eyeHeight, (to.x - position.x).toFloat(), (to.y + target.dimensions.y * 0.5 - position.y - entity.eyeHeight).toFloat(), (to.z - position.z).toFloat())

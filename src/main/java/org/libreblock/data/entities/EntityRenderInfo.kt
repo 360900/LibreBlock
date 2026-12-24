@@ -56,7 +56,7 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     var passengerOffset: Vec3d = Vec3d.EMPTY
         private set
 
-    private fun trackOffset(): Vec3d? {
+    private fun trackOffset(partial: Float): Vec3d? {
         val cart = entity.attachment.vehicle.nullCast<AbstractMinecart>() ?: return null
         val step = cart.trackStep(partial) ?: return null
         return step.position - Vec3dUtil.interpolateLinear(partial.toDouble(), cart.physics.oldPosition, cart.physics.position)
@@ -65,7 +65,7 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     private fun interpolatePosition(delta: Float) {
         val position1 = this.position1
         val eyeHeight1 = this.eyeHeight1
-        val offset = trackOffset()
+        val offset = trackOffset(delta)
         passengerOffset = offset ?: Vec3d.EMPTY
 
         if (offset == null && position == position1 && eyeHeight0 == eyeHeight1) {
@@ -100,6 +100,18 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
 
     /** The entity partial tick of the current frame, without drawing. */
     fun partial() = entity.session.ticker.timer.entity(entity.isFrozen)
+
+    /** [position] of this frame for others that refer to this entity: [position] itself only moves while this entity is drawn. */
+    fun interpolatedPosition(): Vec3d {
+        if (entity.age == 0) return entity.physics.position
+        val partial = partial()
+        val frozen = entity.isFrozen
+        val position = Vec3dUtil.interpolateLinear(partial.toDouble(), if (frozen) entity.physics.oldPosition else position0, if (frozen) entity.physics.position else position1)
+        return trackOffset(partial)?.let { position + it } ?: position
+    }
+
+    /** [eyePosition] of this frame, see [interpolatedPosition]. */
+    fun interpolatedEyePosition() = interpolatedPosition().plus(y = interpolateLinear(partial(), eyeHeight0, eyeHeight1).toDouble())
 
     /** Takes the frame's partial tick and interpolates between the old and current values. */
     fun draw() {
