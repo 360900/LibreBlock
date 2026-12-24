@@ -18,6 +18,7 @@ import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.state.apply.BlockRotation
+import kotlin.math.sqrt
 
 object FaceBaker {
     private val CORNERS = arrayOf(
@@ -68,23 +69,24 @@ object FaceBaker {
         return uv
     }
 
-    fun direction(positions: FloatArray): Directions? {
-        val ax = positions[0] - positions[3]
-        val ay = positions[1] - positions[4]
-        val az = positions[2] - positions[5]
-        val bx = positions[6] - positions[3]
-        val by = positions[7] - positions[4]
-        val bz = positions[8] - positions[5]
-        val nx = by * az - bz * ay
-        val ny = bz * ax - bx * az
-        val nz = bx * ay - by * ax
-        return direction(nx, ny, nz)
-    }
+    /** Rounding decides between two directions at 45 degrees, so every step stays in single precision and in this order. */
+    fun direction(positions: FloatArray): Directions {
+        val ax = positions[3] - positions[0]
+        val ay = positions[4] - positions[1]
+        val az = positions[5] - positions[2]
+        val bx = positions[6] - positions[0]
+        val by = positions[7] - positions[1]
+        val bz = positions[8] - positions[2]
+        val x = ay * bz - az * by
+        val y = az * bx - ax * bz
+        val z = ax * by - ay * bx
+        val scale = 1.0f / sqrt(x * x + y * y + z * z)
+        val nx = x * scale
+        val ny = y * scale
+        val nz = z * scale
+        if (!nx.isFinite() || !ny.isFinite() || !nz.isFinite()) return Directions.UP
 
-    private fun direction(nx: Float, ny: Float, nz: Float): Directions? {
-        if (!nx.isFinite() || !ny.isFinite() || !nz.isFinite() || (nx == 0.0f && ny == 0.0f && nz == 0.0f)) return null
-
-        var best: Directions? = null
+        var best = Directions.UP
         var max = 0.0f
         for (direction in Directions.VALUES) {
             val dot = nx * direction.vector.x + ny * direction.vector.y + nz * direction.vector.z
@@ -93,11 +95,6 @@ object FaceBaker {
             best = direction
         }
         return best
-    }
-
-    private fun direction(normal: Directions, element: FloatArray, variant: IntArray): Directions? {
-        val (x, y, z) = FloatArray(3) { element[it * 3] * normal.vector.x + element[it * 3 + 1] * normal.vector.y + element[it * 3 + 2] * normal.vector.z }
-        return direction(variant[0] * x + variant[1] * y + variant[2] * z, variant[3] * x + variant[4] * y + variant[5] * z, variant[6] * x + variant[7] * y + variant[8] * z)
     }
 
     private fun reorder(direction: Directions, positions: FloatArray, uv: FloatArray): Boolean {
@@ -120,14 +117,12 @@ object FaceBaker {
         val positions = corners(direction, floatArrayOf(element.from.x, element.from.y, element.from.z), floatArrayOf(element.to.x, element.to.y, element.to.z))
         val uv = uv(face, direction, element)
 
-        val normal = direction(positions)
         element.rotation?.apply(positions)
         if (!rotation.identity) {
             rotation.apply(positions)
             if (uvLock) rotation.lockUV(direction, uv)
         }
-        // the corners are rounded, only the turned normal keeps both components equal at 45 degrees
-        val rotated = (if (element.rotation == null) direction(positions) else normal?.let { direction(it, element.rotation.matrix, rotation.matrix) }) ?: Directions.UP
+        val rotated = direction(positions)
         if (element.rotation == null) reorder(rotated, positions, uv)
 
         return Quad(positions, uv, rotated, face.cull?.let { rotation.rotate(it) })

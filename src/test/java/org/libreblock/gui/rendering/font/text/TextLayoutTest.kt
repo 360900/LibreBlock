@@ -322,4 +322,14 @@ class TextLayoutTest {
         assertEquals(12, TextLayout.width("a\uDB40\uDD00", fonts))
         assertEquals(listOf("a", "\u0301", "a"), TextLayout.split(TextComponent("a\u0301a"), 8.0f, fonts).map { it.text.message })
     }
+
+    @Test
+    fun `only the space is a place to break`() {
+        for (blank in intArrayOf(0x00A0, 0x2003, 0x2009, 0x200B, 0x202F, 0x205F, 0x3000)) {
+            val char = blank.toChar()
+            assertEquals(listOf("aa$char", "aa"), split("aa${char}aa", 20.0f))
+            assertEquals(listOf("a", "aa${char}a"), split("a aa${char}a", 22.0f))
+            assertEquals(listOf("aa${char}aa"), split("aa${char}aa", 26.0f))
+        }
+    }
 }

@@ -33,7 +33,7 @@ class PacketReceiver(
     val session: Session,
 ) {
     private val listener: MutableList<C2SPacketListener> = ArrayList()
-    private val queue: ArrayDeque<List<QueuedS2CP<*>>> = ArrayDeque(0)
+    private val queue: ArrayDeque<() -> Unit> = ArrayDeque(0)
     private val world = WorldPacketQueue()
     private val bundles = PlayPacketBundles(apply = ::deliverBundle, close = ::reject)
 
@@ -125,14 +125,7 @@ class PacketReceiver(
         ticker.exclusive { tryHandle(type, packet) }
     }
 
-    private fun handleInline(unit: List<QueuedS2CP<*>>) {
-        unit.singleOrNull()?.let { return handleInline(it.type, it.packet) }
-        val (immediate, packets) = unit.partition { it.type.immediate }
-        for ((type, packet) in immediate) tryHandle(type, packet)
-        if (packets.isNotEmpty()) handleBundle(packets)
-    }
-
-    /** Runs [packets] in order between the ticks of two frames; an error skips the rest. */
+    /** Runs [packets] in order between the ticks of two frames, also those otherwise handled on arrival; an error skips the rest. */
     private fun handleBundle(packets: List<QueuedS2CP<*>>) {
         val play = session as? PlaySession ?: return packets.forEach { handleInline(it.type, it.packet) }
         val run = { play.ticker.exclusive { play.world.entities.bundle { packets.all { tryHandle(it.type, it.packet) } } } }
@@ -176,27 +169,28 @@ class PacketReceiver(
         return true
     }
 
-    /** Holds [unit] back while packets are paused. */
-    private fun hold(unit: List<QueuedS2CP<*>>) = synchronized(queue) {
+    /** Holds [unit], a packet or a bundle, back while packets are paused. */
+    private fun hold(unit: () -> Unit) = synchronized(queue) {
         if (!paused && queue.isEmpty()) return@synchronized false
         queue += unit
         true
     }
 
     private fun deliver(type: PacketType, packet: S2CPacket) {
-        if (!accept(packet) || hold(listOf(QueuedS2CP(type, packet)))) return
+        if (!accept(packet) || hold { handleInline(type, packet) }) return
         tryHandle2(type, packet)
     }
 
     private fun deliverBundle(packets: List<QueuedS2CP<S2CPacket>>) {
         val unit = packets.filter { accept(it.packet) }
-        if (unit.isEmpty() || hold(unit)) return
-        handleInline(unit)
+        if (unit.isEmpty() || hold { handleBundle(unit) }) return
+        handleBundle(unit)
     }
 
     private fun process() {
         while (true) {
-            handleInline(synchronized(queue) { if (paused) null else queue.removeFirstOrNull() } ?: return)
+            val unit = synchronized(queue) { if (paused) null else queue.removeFirstOrNull() } ?: return
+            unit()
         }
     }
 

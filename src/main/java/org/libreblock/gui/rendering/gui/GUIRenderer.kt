@@ -278,6 +278,9 @@ class GUIRenderer(
     /** No screen shows the pointer while the reload overlay covers it or fades out. */
     val pointerShown get() = overlayPhase == null || overlayPhase == ReloadOverlay.Phases.FADE_IN
 
+    /** The pointer the open screen is drawn with. */
+    val shownPointer get() = if (pointerShown) currentMousePosition else NO_POINTER
+
     /** The pointer is placed without having moved: screens hover what is below it and drag nothing. */
     var placingPointer = false
         private set
@@ -504,6 +507,9 @@ class GUIRenderer(
     }
 
     companion object : RendererBuilder<GUIRenderer> {
+        /** The pointer of a screen drawn without one. */
+        val NO_POINTER = Vec2f(-1.0f, -1.0f)
+
         /** The GUI pipelines: no depth, translucent blend, no face culling, so mirrored quads draw in either winding. */
         val SETTINGS = RenderSettings(
             blending = true,

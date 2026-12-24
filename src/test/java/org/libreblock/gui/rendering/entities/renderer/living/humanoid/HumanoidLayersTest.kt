@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -404,6 +405,18 @@ class HumanoidLayersTest {
 
         val carried = MMat4f().apply { EndermanAnimation.carried(this) }
         assertVec(Vec3f(0.353553f, 0.863692f, -0.685871f), origin(carried), 1.0E-4f)
+    }
+
+    @Test
+    fun `end portal and end gateway carried by an enderman`() {
+        val carried = MMat4f().apply { EndermanAnimation.carried(this) }
+        val portal = (MMat4f(carried) * BlockStateForms.END_PORTAL).unsafe * Vec3f(0.5f)
+        assertEquals(0.902f, 1.501f - portal.y, 1.0E-3f)
+        assertVec(Vec3f(0.0f, portal.y, -0.782f), portal, 1.0E-3f)
+        val gateway = carried.unsafe * Vec3f(0.5f)
+        assertEquals(0.872f, 1.501f - gateway.y, 1.0E-3f)
+        assertVec(Vec3f(0.0f, gateway.y, -0.771f), gateway, 1.0E-3f)
+        assertEquals(0.5f, (carried.unsafe * Vec3f(1.0f, 0.0f, 0.0f) - origin(carried)).length(), 1.0E-6f)
     }
 
     @Test

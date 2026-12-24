@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.SimpleLatch
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.directory.DirectoryAssetsManager
 import org.libreblock.assets.session.SessionAssetsManager
@@ -105,9 +104,6 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.net.UnknownHostException
 import java.nio.file.Files
-import org.libreblock.protocol.address.ServerAddress
-import org.libreblock.protocol.network.NetworkConnection
-import org.libreblock.protocol.protocol.ProtocolStates
 
 @Test(groups = ["rendering", "gui"])
 class MultiplayerScreenTest {
@@ -751,18 +747,6 @@ class MultiplayerScreenTest {
         assertTrue(disconnect.disabled)
         screen.tick()
         assertFalse(disconnect.disabled)
-    }
-
-    fun `a reconfiguration that is over opens no screen`() = withRendering(environment()) { guiRenderer, _ ->
-        val session = createSession()
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = false)
-        session::connection.forceSet(connection)
-        connection.state = ProtocolStates.PLAY
-        ReconfigureScreen.open(guiRenderer, session)
-        assertEquals(guiRenderer.gui.screens, emptyList<Any>())
-        connection.state = ProtocolStates.CONFIGURATION
-        ReconfigureScreen.open(guiRenderer, session)
-        assertTrue(guiRenderer.gui.screens.single() is ReconfigureScreen)
     }
 
     fun `waiting for a response counts down`() = withRendering(environment()) { guiRenderer, _ ->

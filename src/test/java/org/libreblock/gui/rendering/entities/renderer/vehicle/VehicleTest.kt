@@ -14,6 +14,8 @@
 
 package org.libreblock.gui.rendering.entities.renderer.vehicle
 
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -183,6 +185,26 @@ class VehicleTest {
         val rail = MinecartRenderer.position(lookup, 0.5, 64.2, 0.25)!!
         assertEquals(0.5, rail.x, 1e-9); assertEquals(63.0625, rail.y, 1e-9); assertEquals(0.25, rail.z, 1e-9)
     }
+
+    @Test
+    fun endCubeHeightsInACart() {
+        val identity = MMat4f().unsafe
+        for ((cube, offset, bottom, top) in listOf(
+            Quad(BlockStateForms.END_PORTAL, 6, 0.5625f, 0.84375f),
+            Quad(identity, 6, 0.28125f, 1.03125f),
+            Quad(identity, 8, 0.375f, 1.125f),
+        )) {
+            val matrix = (MMat4f().apply { MinecartRenderer.placement(this, { _, _, _ -> null }, Vec3d(0.0, 64.0, 0.0), 0.0f, 0.0f); MinecartRenderer.display(this, offset) } * cube).unsafe
+            val from = matrix * Vec3f(0.0f, 0.0f, 0.0f)
+            val to = matrix * Vec3f(1.0f, 1.0f, 1.0f)
+            assertEquals(bottom, from.y, 1e-6f)
+            assertEquals(top, to.y, 1e-6f)
+            assertEquals(0.375f, kotlin.math.abs(from.x), 1e-6f); assertEquals(0.375f, kotlin.math.abs(from.z), 1e-6f)
+            assertEquals(0.375f, kotlin.math.abs(to.x), 1e-6f); assertEquals(0.375f, kotlin.math.abs(to.z), 1e-6f)
+        }
+    }
+
+    private data class Quad(val cube: Mat4f, val offset: Int, val bottom: Float, val top: Float)
 
     @Test
     fun displayBlockAndRock() {

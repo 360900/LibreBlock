@@ -960,6 +960,13 @@ class Client(
         rendering.runOnRenderThread { gui()?.let(open) }
     }
 
+    /** Opens a screen and waits until one frame of it was drawn. */
+    fun showScreen(open: (GUIRenderer) -> Unit) {
+        openScreen(open)
+        // tasks queued while a frame works the queue wait for the next one
+        rendering.runOnRenderThread {}
+    }
+
     /** One connect request. It owns [session] until released, and outlives it for the disconnect screen without retaining it. */
     private class Connection(val quickPlay: Boolean = false, val serverList: Boolean = false, var retry: ((Connection) -> Unit)? = null) : ObserverOwner {
         override val heldObservers = ObserverOwner.holder()

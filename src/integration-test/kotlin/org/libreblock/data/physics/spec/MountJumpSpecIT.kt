@@ -17,10 +17,12 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.animal.horse.CamelHusk
 import org.libreblock.data.entities.entities.animal.horse.Horse
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
@@ -29,18 +31,23 @@ import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.physics.spec.MovementSpecUtil.FLOOR
 import org.libreblock.data.physics.spec.MovementSpecUtil.packets
 import org.libreblock.data.physics.spec.MovementSpecUtil.spawn
+import org.libreblock.data.physics.spec.MovementSpecUtil.state
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.VehicleInputC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
+import org.testng.annotations.DataProvider
 import org.testng.annotations.Test
 
 /** Charging a mount's jump. */
@@ -51,7 +58,9 @@ class MountJumpSpecIT {
     private fun world() = MovementSpecUtil.world().apply { world.time = WorldTime(age = 1000L) }
 
     private fun PlaySession.mount(name: String): Entity {
-        val entity = registries.entityType[minecraft(name)]!!.build(this, Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY, EntityData(this), null)!!
+        // the registry of the tests predates the camel husk
+        val entity = registries.entityType[minecraft(name)]?.build(this, Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY, EntityData(this), null)
+            ?: CamelHusk.build(this, registries.entityType[minecraft("camel")]!!, EntityData(this), Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY)
         entity.init()
         world.entities.add(100, null, entity)
         entity._id = 100
@@ -238,5 +247,132 @@ class MountJumpSpecIT {
         player.ride(PlayerMovementInput())
         player.doubleJump()
         assertFalse(player.abilities.flying)
+    }
+
+    private fun sittingCamel(lastPose: Long, name: String = "camel", yaw: Float = 90.0f): Pair<LocalPlayerEntity, Camel> {
+        val (player, camel) = world().driver(name)
+        camel as Camel
+        camel.lastPoseTick = lastPose
+        camel.data[Entity.POSE_DATA] = Poses.SITTING
+        camel.physics().onGround = true
+        player.forceRotate(EntityRotation(yaw, 0.0f))
+        return Pair(player, camel)
+    }
+
+    /** One client tick at game time [time]: the mount first, then its rider with [input]. */
+    private fun LocalPlayerEntity.clientTick(time: Long, input: PlayerMovementInput) {
+        session.world.time = WorldTime(age = time)
+        (attachment.vehicle as Camel).forceTick()
+        ride(input)
+    }
+
+    @Test(dataProvider = "camels")
+    fun `forward stands a sitting camel up and it moves 52 ticks later`(name: String) {
+        val (player, camel) = sittingCamel(-1000L, name)
+        val forward = PlayerMovementInput(forward = true)
+        player.clientTick(1099L, PlayerMovementInput())
+        player.clientTick(1100L, forward)
+        assertTrue(camel.isCamelSitting)
+        val start = camel.physics().position
+        player.clientTick(1101L, forward)
+        assertEquals(camel.lastPoseTick, 1101L)
+        assertEquals(camel.pose, Poses.STANDING)
+        for (time in 1102L..1152L) {
+            player.clientTick(time, forward)
+            assertEquals(camel.physics().position.x, start.x, "$time")
+            assertEquals(camel.physics().position.z, start.z, "$time")
+            assertEquals(camel.physics().rotation.yaw, 0.0f, "$time")
+            assertNull(player.physics().jumpableVehicle, "$time")
+        }
+        player.clientTick(1153L, forward)
+        assertTrue(camel.physics().position.x < start.x)
+        assertEquals(camel.physics().rotation.yaw, 90.0f)
+        assertNotNull(player.physics().jumpableVehicle)
+        assertEquals(player.commands(), emptyList<Int>())
+    }
+
+    @DataProvider
+    fun camels() = arrayOf(arrayOf("camel"), arrayOf("camel_husk"))
+
+    fun `forward held since the sitting down stands the camel up after 40 ticks`() {
+        val (player, camel) = sittingCamel(-1000L)
+        for (time in 1010L..1039L) {
+            player.clientTick(time, PlayerMovementInput(forward = true))
+            assertTrue(camel.isCamelSitting, "$time")
+        }
+        player.clientTick(1040L, PlayerMovementInput(forward = true))
+        assertEquals(camel.lastPoseTick, 1040L)
+    }
+
+    fun `forward and backward together leave the camel sitting`() {
+        val (player, camel) = sittingCamel(-1000L)
+        for (time in 1100L..1110L) player.clientTick(time, PlayerMovementInput(forward = true, backward = true))
+        assertEquals(camel.lastPoseTick, -1000L)
+    }
+
+    fun `jump on a sitting camel sends only the input`() {
+        val (player, camel) = sittingCamel(-1000L)
+        player.clientTick(1100L, PlayerMovementInput())
+        player.physics().sendMovement()
+        player.session.packets()
+        player.clientTick(1101L, jump)
+        player.physics().sendMovement()
+        assertNull(player.physics().jumpableVehicle)
+        player.clientTick(1102L, PlayerMovementInput())
+        player.physics().sendMovement()
+        val packets = player.session.packets()
+        assertEquals(packets.count { it is VehicleInputC2SP }, 2, packets.toString())
+        assertFalse(packets.any { it is EntityActionC2SP }, packets.toString())
+        assertTrue(camel.isCamelSitting)
+    }
+
+    fun `the charge starts on the tick the standing up ends`() {
+        val (player, camel) = sittingCamel(-1000L)
+        camel.lastPoseTick = 1000L
+        camel.data[Entity.POSE_DATA] = Poses.STANDING
+        for (time in 1045L..1051L) player.clientTick(time, jump)
+        assertEquals(player.physics().jumpRidingScale, 0.0f)
+        player.clientTick(1052L, jump)
+        assertEquals(player.physics().jumpRidingScale, 0.1f, 1.0E-6f)
+    }
+
+    fun `a sitting camel in water stands at once and moves in the next tick`() {
+        val (player, camel) = sittingCamel(-1000L)
+        player.session.world.fill(BlockPosition(-3, 64, -3), BlockPosition(3, 66, 3), player.session.state("water"))
+        player.input = PlayerMovementInput(forward = true)
+        player.clientTick(4999L, PlayerMovementInput())
+        camel.lastPoseTick = -4990L
+        camel.data[Entity.POSE_DATA] = Poses.SITTING
+        player.clientTick(5000L, PlayerMovementInput(forward = true))
+        assertEquals(camel.lastPoseTick, 4947L)
+        assertEquals(camel.pose, Poses.STANDING)
+        assertFalse(camel.refusesToMove)
+        val x = camel.physics().position.x
+        player.clientTick(5001L, PlayerMovementInput(forward = true))
+        assertTrue(camel.physics().position.x < x)
+    }
+
+    fun `a server pose time replaces the local one and one ahead of the clock counts as in transition`() {
+        val (player, camel) = sittingCamel(-1000L)
+        player.clientTick(1100L, PlayerMovementInput(forward = true))
+        player.clientTick(1101L, PlayerMovementInput())
+        assertEquals(camel.lastPoseTick, 1101L)
+        camel.lastPoseTick = 1110L
+        player.session.world.time = WorldTime(age = 1105L)
+        assertTrue(camel.inPoseTransition)
+        player.session.world.time = WorldTime(age = 1161L)
+        assertTrue(camel.refusesToMove)
+        player.session.world.time = WorldTime(age = 1162L)
+        assertFalse(camel.refusesToMove)
+    }
+
+    fun `a sitting camel in the air keeps its horizontal velocity`() {
+        val (player, camel) = sittingCamel(-1000L)
+        camel.physics().forceTeleport(Vec3d(0.5, FLOOR + 5.0, 0.5))
+        camel.physics().onGround = false
+        camel.physics().velocity.put(Vec3d(0.5, 0.0, 0.0))
+        player.session.world.time = WorldTime(age = 1100L)
+        camel.forceTick()
+        assertTrue(camel.physics().velocity.x > 0.4)
     }
 }

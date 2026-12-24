@@ -23,7 +23,6 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.damage.DamageEffect
@@ -63,6 +62,14 @@ import kotlin.math.min
 class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
     private val session = context.requireSession()
     private val player get() = session.player
+
+    /** The camera player, whose items, health, food, air and mount are shown; null for any other camera. */
+    private val viewed: PlayerEntity?
+        get() = when (val camera = session.camera.entity) {
+            is LocalPlayerEntity -> player
+            is PlayerEntity -> camera
+            else -> null
+        }
     private val profile = guiRenderer.environment.profiles.gui.hud
     private val health = HudSpec.HealthTracker()
     private val selectedName = HudSpec.SelectedName<ItemStack>()
@@ -94,7 +101,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     override fun tick() {
         guiTick++
-        cameraPlayer?.let { health.tick(guiTick, ceil(it.health.toFloat()).toInt(), it.damageCooldown > 0, System.currentTimeMillis()) }
+        viewed?.let { health.tick(guiTick, ceil(it.health).toInt(), it.damageCooldown > 0, System.currentTimeMillis()) }
         val tooltip = tooltipContext()
         selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b ->
             a.item == b.item && ItemTooltipGenerator.styledHoverName(a, tooltip) == ItemTooltipGenerator.styledHoverName(b, tooltip)
@@ -115,42 +122,22 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val gamemode = player.localGamemode
-        val cameraPlayer = cameraPlayer
-        val mountHearts = cameraPlayer?.let(::mountHearts) ?: 0
-        if (cameraPlayer != null) {
-            if (gamemode.survival) drawPlayerHealth(canvas, cameraPlayer, mountHearts)
-            drawMountHealth(canvas, cameraPlayer, mountHearts)
-        }
+        val viewed = viewed
+        val vehicle = viewed?.attachment?.vehicle as? LivingEntity
+        val mountHearts = vehicle?.let { HudSpec.mountHearts(it.attributes[MinecraftAttributes.MAX_HEALTH].toFloat()) } ?: 0
+        if (viewed != null && gamemode.survival) drawPlayerHealth(canvas, viewed, mountHearts)
+        if (vehicle != null) drawMountHealth(canvas, vehicle, mountHearts)
         drawBarBackground(canvas)
         drawLevel(canvas)
         drawBarForeground(canvas)
         if (session.camera.interactions.spectatorMenu.displayed) return spectator.draw(canvas)
-        if (cameraPlayer != null) drawItemHotbar(canvas, cameraPlayer)
+        if (viewed != null) drawItemHotbar(canvas, viewed)
         drawSelectedName(canvas)
-    }
-
-    /** The player whose hotbar, hearts, food and air are shown; none while the camera is another entity. */
-    private val cameraPlayer get() = session.camera.entity as? PlayerEntity
-
-    /** Food and saturation of [player]; the server tells only the local player's. */
-    private fun food(player: PlayerEntity) = (player as? LocalPlayerEntity)?.healthCondition ?: UNKNOWN_FOOD
-
-    /** The hotbar slot [slot] of [player]; of other players only the held stack is known, in the first slot. */
-    private fun hotbarItem(player: PlayerEntity, slot: Int) = when {
-        player is LocalPlayerEntity -> player.items.inventory.getHotbarSlot(slot)
-        slot == 0 -> player.equipment[EquipmentSlots.MAIN_HAND]
-        else -> null
-    }
-
-    /** Hearts of the camera player's living vehicle; a camera that is not a player has none. */
-    private fun mountHearts(player: PlayerEntity): Int {
-        val vehicle = player.attachment.vehicle as? LivingEntity ?: return 0
-        return HudSpec.mountHearts(vehicle.attributes[MinecraftAttributes.MAX_HEALTH].toFloat())
     }
 
     private fun drawPlayerHealth(canvas: HudCanvas, player: PlayerEntity, mountHearts: Int) {
         val random = Random(HudSpec.healthSeed(guiTick))
-        val current = ceil(player.health.toFloat()).toInt()
+        val current = ceil(player.health).toInt()
         val old = health.displayed
         val maximum = ceil(max(player.attributes[MinecraftAttributes.MAX_HEALTH].toFloat(), max(old, current).toFloat())).toInt()
         val absorption = ceil(player.playerAbsorptionHearts).toInt()
@@ -206,9 +193,10 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     }
 
     private fun drawFood(canvas: HudCanvas, player: PlayerEntity, random: Random, metrics: HudSpec.HealthMetrics) {
-        val condition = food(player)
-        val food = condition.hunger
-        val saturation = condition.saturation
+        // the server only sends the local player's food
+        val condition = (player as? LocalPlayerEntity)?.healthCondition
+        val food = condition?.hunger ?: MAX_FOOD
+        val saturation = condition?.saturation ?: DEFAULT_SATURATION
         val suffix = if (player.effects[OtherEffect.Hunger] != null) "_hunger" else ""
         for (icon in 0 until 10) {
             val y = metrics.base + HudSpec.foodShake(random, saturation, food, guiTick)
@@ -234,7 +222,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
                 air.full != air.popping && index == air.popping && underwater -> {
                     if (lastPop != index) {
                         lastPop = index
-                        session.world.audio?.play2D(BUBBLE_POP, HudSpec.airPopVolume(air.empty), HudSpec.airPopPitch(air.empty))
+                        if (player is LocalPlayerEntity) session.world.audio?.play2D(BUBBLE_POP, HudSpec.airPopVolume(air.empty), HudSpec.airPopPitch(air.empty))
                     }
                     "hud/air_bursting"
                 }
@@ -249,9 +237,8 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
     }
 
-    private fun drawMountHealth(canvas: HudCanvas, player: PlayerEntity, hearts: Int) {
+    private fun drawMountHealth(canvas: HudCanvas, vehicle: LivingEntity, hearts: Int) {
         if (hearts <= 0) return
-        val vehicle = player.attachment.vehicle as? LivingEntity ?: return
         val current = ceil(vehicle.health).toInt()
         val right = canvas.width / 2 + 91
         var y = canvas.height - 39
@@ -371,27 +358,29 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         return HudSpec.pitchDirection(y.toDouble(), z.toDouble())
     }
 
-    private fun drawItemHotbar(canvas: HudCanvas, player: PlayerEntity) {
+    private fun drawItemHotbar(canvas: HudCanvas, viewed: PlayerEntity) {
         val width = canvas.width
         val height = canvas.height
+        val local = viewed is LocalPlayerEntity
         canvas.sprite("hud/hotbar", HudSpec.hotbarX(width), HudSpec.hotbarY(height), 182, 22)
-        canvas.sprite("hud/hotbar_selection", HudSpec.selectionX(width, (player as? LocalPlayerEntity)?.items?.hotbar ?: 0), HudSpec.selectionY(height), 24, 23)
+        canvas.sprite("hud/hotbar_selection", HudSpec.selectionX(width, if (local) player.items.hotbar else 0), HudSpec.selectionY(height), 24, 23)
 
-        val offhand = player.equipment[EquipmentSlots.OFF_HAND]
-        val left = player.mainArm.opposite == Arms.LEFT
+        val offhand = viewed.equipment[EquipmentSlots.OFF_HAND]
+        val left = viewed.mainArm.opposite == Arms.LEFT
         if (offhand != null) {
             canvas.sprite(if (left) "hud/hotbar_offhand_left" else "hud/hotbar_offhand_right", HudSpec.offhandPlateX(width, left), HudSpec.offhandY(height), 29, 24)
         }
         for (slot in 0 until 9) {
-            drawItem(canvas, player, hotbarItem(player, slot), HudSpec.itemX(width, slot), slot + 1)
+            val stack = if (local) player.items.inventory.getHotbarSlot(slot) else if (slot == 0) viewed.equipment[EquipmentSlots.MAIN_HAND] else null
+            drawItem(canvas, viewed, stack, HudSpec.itemX(width, slot), slot + 1)
         }
-        if (offhand != null) drawItem(canvas, player, offhand, HudSpec.offhandItemX(width, left), 10)
+        if (offhand != null) drawItem(canvas, viewed, offhand, HudSpec.offhandItemX(width, left), 10)
 
         if (profile.attackIndicator == HudC.AttackIndicators.HOTBAR) {
             val strength = attackStrength()
             if (strength < 1.0f) {
                 val progress = HudSpec.hotbarAttackProgress(strength)
-                val x = HudSpec.hotbarAttackBackgroundX(width, player.mainArm == Arms.LEFT)
+                val x = HudSpec.hotbarAttackBackgroundX(width, viewed.mainArm == Arms.LEFT)
                 val y = HudSpec.hotbarAttackBackgroundY(height)
                 canvas.sprite("hud/hotbar_attack_indicator_background", x, y, 18, 18)
                 canvas.sprite("hud/hotbar_attack_indicator_progress", 18, 18, 0, 18 - progress, x, y + 18 - progress, 18, progress)
@@ -456,9 +445,9 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         private val BUBBLE_POP = minecraft("ui.hud.bubble_pop")
         private val OUTLINE = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
         private const val MAX_AIR = 300
-        private val UNKNOWN_FOOD = HealthCondition()
         private const val FULLY_FROZEN = 140
         const val MAX_FOOD = 20
+        private const val DEFAULT_SATURATION = 5.0f
         private val ITEM_SIZE = Vec2f(16, 16)
         private const val COOLDOWN_COLOR = 0x7FFFFFFF
         val LEVEL_COLOR = "#80ff20".rgba()

@@ -45,6 +45,10 @@ class DeferredPackets(
         }
     }
 
+    /** The responses belong to the session phase they were received in. */
+    @Synchronized
+    fun clear() = entries.clear()
+
     companion object {
         const val EXPIRY = 60000L
     }

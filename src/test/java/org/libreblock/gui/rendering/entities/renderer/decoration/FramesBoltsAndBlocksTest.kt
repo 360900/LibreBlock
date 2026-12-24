@@ -28,6 +28,9 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.renderer.item.FallingBlockEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.vehicle.BoatRenderer
+import org.libreblock.gui.rendering.models.item.ItemDefinition
+import org.libreblock.gui.rendering.models.item.ItemModelNode
+import org.libreblock.gui.rendering.models.item.ItemTestUtil
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
@@ -102,6 +105,37 @@ class FramesBoltsAndBlocksTest {
         assertEquals(0.0f, plain.x, 1e-6f); assertEquals(0.0f, plain.z, 1e-6f)
         val shifted = ItemFrameRenderer.itemPlacement(ModelDisplay(translation = Vec3f(0.0f, 0.0f, 0.125f), scale = Vec3f(2.0f))) * Vec4f(1.0f, 0.5f, 0.5f, 1.0f)
         assertEquals(1.0f, shifted.x, 1e-6f); assertEquals(0.125f, shifted.z, 1e-6f)
+    }
+
+    private fun framedBed(transformation: String, depth: Int, x: Float, y: Float, z: Float): Vec3f {
+        val definition = ItemDefinition.parse(ItemTestUtil.json("""{"model":{"type":"minecraft:model","model":"minecraft:block/bed"$transformation}}"""))
+        val display = ItemTestUtil.display("""{"rotation":[270,180,0],"translation":[0,4,$depth],"scale":[0.5,0.5,0.5]}""")
+        val matrix = MMat4f()
+        ItemFrameRenderer.applyFramePlacement(matrix, Directions.SOUTH)
+        ItemFrameRenderer.applyItemContentTransform(matrix, itemRotation = 0, invisible = false)
+        matrix *= ItemFrameRenderer.itemPlacement(display)
+        matrix *= (definition.model as ItemModelNode.Model).transformation
+        val point = matrix.unsafe * Vec4f(x, y, z, 1.0f)
+        return Vec3f(point.x, point.y, point.z - 0.03125f)
+    }
+
+    private fun assertPoint(x: Float, y: Float, z: Float, actual: Vec3f) {
+        assertEquals(x, actual.x, 1e-6f); assertEquals(y, actual.y, 1e-6f); assertEquals(z, actual.z, 1e-6f)
+    }
+
+    @Test
+    fun framedBeds() {
+        val coloured = ""","transformation":{"translation":[0,0,1]}"""
+        val head = ""","transformation":{"translation":[1,0,1],"left_rotation":[0,1,0,0]}"""
+        val foot = ""","transformation":{"translation":[1,0,2],"left_rotation":[0,1,0,0]}"""
+        for ((x, y, z) in listOf(Triple(0.0f, 0.0f, 0.0f), Triple(1.0f, 0.5f, 1.0f), Triple(0.25f, 0.5625f, 0.75f))) {
+            fun point(z: Float, f: Float, actual: Vec3f) = assertPoint(0.25f * (x - 0.5f), 0.125f - 0.25f * (z - 0.5f), f + 0.25f * (y - 0.5f), actual)
+            point(z, 0.0625f, framedBed("", -2, x, y, z))
+            point(z + 1.0f, 0.0625f, framedBed(coloured, -2, x, y, z))
+            point(z, 0.09375f, framedBed(head, -3, 1.0f - x, y, 1.0f - z))
+            point(z + 1.0f, 0.09375f, framedBed(foot, -3, 1.0f - x, y, 1.0f - z))
+        }
+        assertEquals(0.09375f, framedBed(head, -3, 0.0f, 0.5f, 0.0f).z, 1e-6f)
     }
 
     @Test

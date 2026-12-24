@@ -28,6 +28,7 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.pack.server.ActivationState
 import org.libreblock.assets.pack.server.PromptState
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.client.account.AccountRefresh
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.ClientPacks
@@ -143,6 +144,7 @@ import kotlin.time.TimeSource
 import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
 import org.libreblock.util.KUtil.startInit
 
 @Test(groups = ["rendering"])
@@ -771,6 +773,25 @@ class ConnectFlowTest {
             ReconfigureScreen.open(gui, session)
         }
         awaitState(client, ClientStates.PLAYING)
+        awaitFrames(client.context, 2)
+        assertSame(screen<ReconfigureScreen>(gui)?.session, session)
+        session.network.state = ProtocolStates.PLAY
+        awaitFrames(client.context, 2)
+        assertTrue(gui.gui.elementOrder.isEmpty())
+    }
+
+    fun `start_configuration shows the reconfiguring screen until the server is done`() = withClient { client, gui ->
+        val session = createPlaySession().networked(ServerData("First", "localhost"))
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        session.network.state = ProtocolStates.PLAY
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(client.context, 2)
+
+        session::util.forceSet(SessionUtil(session))
+        client.asActive { ReconfigureS2CP(PlayInByteBuffer(byteArrayOf(), session)).handle(session) }
+        assertEquals(session.network.state, ProtocolStates.CONFIGURATION)
         awaitFrames(client.context, 2)
         assertSame(screen<ReconfigureScreen>(gui)?.session, session)
         session.network.state = ProtocolStates.PLAY

@@ -433,8 +433,8 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
             val inWorld = context.session != null
             val clipped = HudCanvas(guiRenderer, origin, consumer.scissor(offset.x, offset.y, offset.x + PackScreenSpec.LIST_WIDTH, offset.y + state.height), options)
             ScreenBackground.tile(clipped, if (inWorld) LanguageSettingsMenu.LIST_IN_WORLD else LanguageSettingsMenu.LIST, state.left, PackScreenSpec.LIST_TOP, PackScreenSpec.LIST_WIDTH, state.height, ScreenSpec.MENU_TILE, 0, -(state.scroll.toInt() % ScreenSpec.MENU_TILE))
-            val x = guiRenderer.currentMousePosition.x.toInt()
-            val y = guiRenderer.currentMousePosition.y.toInt()
+            val x = guiRenderer.shownPointer.x.toInt()
+            val y = guiRenderer.shownPointer.y.toInt()
             val hovered = hovered(x, y)
             val mouse = !guiRenderer.widgetInput.inputType.isKeyboard
             for ((index, row) in state.rows.withIndex()) {

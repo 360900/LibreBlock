@@ -12,7 +12,7 @@
       },
       "libreblock:game_advances": {
         " ": 4,
-        "\u00a0": 4
+        "\u200c": 0
       }
     }
   ]

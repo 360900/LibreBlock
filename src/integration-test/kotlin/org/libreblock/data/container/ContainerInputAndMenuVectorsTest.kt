@@ -286,6 +286,13 @@ class ContainerInputAndMenuVectorsTest {
         assertFalse(ContainerClicks.button(menu, 1))
         assertEquals(menu.selected, 1)
         s.assertNoPacket()
+        assertTrue(ContainerClicks.button(menu, 0))
+        assertEquals(menu.selected, 0)
+        assertNull(menu[1])
+        assertEquals(s.takeHex(), "11 05 00")
+        s.assertNoPacket()
+        menu.setItem(1, s.item("granite"))
+        assertNotNull(menu[1])
     }
 
     fun `taking the stonecutter result uses one input and keeps the selection, a partial quick move keeps the remainder and swings`() {

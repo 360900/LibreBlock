@@ -63,8 +63,8 @@ class PacketReceiverOrderTest {
         return client.receiver
     }
 
-    private fun PacketReceiver.receive(name: String, handle: (PlaySession) -> Unit = { events += name }) {
-        onReceive(DefaultPackets.S2C[ProtocolStates.PLAY]!![name]!!, object : PlayS2CPacket {
+    private fun PacketReceiver.receive(name: String, state: ProtocolStates = ProtocolStates.PLAY, handle: (PlaySession) -> Unit = { events += name }) {
+        onReceive(DefaultPackets.S2C[state]!![name]!!, object : PlayS2CPacket {
             override fun handle(session: PlaySession) = handle(session)
             override fun log(reducedLog: Boolean) = Unit
         })
@@ -224,23 +224,68 @@ class PacketReceiverOrderTest {
         assertEquals(events, listOf("chunk_batch_start", "chunk_batch_finished", "ticks", "set_time"))
     }
 
-    fun `a bundled batch start is timed at the closing delimiter, before a later finish`() {
+    fun `a bundled batch start is timed when its turn in the bundle comes`() {
         val receiver = receiver()
         val clock = longArrayOf(0L)
         val chunks = ChunkReceiver(session) { clock[0] }
         receiver.delimiter()
-        receiver.receive("set_time")
-        receiver.receive("chunk_batch_start") { events += "chunk_batch_start"; chunks.onBatchStart() }
-        clock[0] = 5_000_000L
+        receiver.receive("set_time") { clock[0] = 5_000_000L; events += "set_time" }
+        receiver.receive("chunk_batch_start") { chunks.onBatchStart(); events += "chunk_batch_start" }
         receiver.delimiter()
+        awaitEvents(2)
         clock[0] = 25_000_000L
         receiver.receive("chunk_batch_finished") { events += "chunk_batch_finished"; chunks.onBatchDone(10) }
-        // Measured from the closing delimiter: 20 ms for 10 chunks, so 2 ms per chunk and the first estimate is kept.
+        // Measured from its turn: 20 ms for 10 chunks, so 2 ms per chunk and the first estimate is kept.
         assertEquals(chunks.averageNanosPerChunk, 2_000_000.0)
         assertEquals(chunks.weight, 2)
+        assertEquals(events.toList(), listOf("set_time", "chunk_batch_start", "chunk_batch_finished"))
+    }
+
+    fun `keep alive and chunk batch packets in a bundle keep its order`() {
+        val receiver = receiver()
+        val names = arrayOf("set_time", "keep_alive", "chunk_batch_start", "set_entity_data", "chunk_batch_finished")
+        val seen = duringFrame(receiver, before = { receiver.delimiter(); names.forEach { receiver.receive(it) }; receiver.delimiter() })
+        assertEquals(seen, emptyList<String>())
+        awaitEvents(names.size + 1)
+        assertEquals(events.toList(), listOf("ticks", *names))
+    }
+
+    fun `a keep alive alone in a bundle waits for its turn`() {
+        val receiver = receiver()
+        val seen = duringFrame(receiver, before = { receiver.receive("set_time"); receiver.delimiter(); receiver.receive("keep_alive"); receiver.delimiter() })
+        assertEquals(seen, emptyList<String>())
         awaitEvents(3)
-        assertEquals(events.toSet(), setOf("set_time", "chunk_batch_start", "chunk_batch_finished"))
-        assertTrue(events.indexOf("chunk_batch_start") < events.indexOf("chunk_batch_finished"), events.toString())
+        assertEquals(events.toList(), listOf("ticks", "set_time", "keep_alive"))
+    }
+
+    fun `a keep alive passes 500 waiting packets, a ping does not`() {
+        val receiver = receiver()
+        val waiting = Array(500) { "set_time" }
+        assertEquals(duringFrame(receiver, names = arrayOf(*waiting, "ping", "keep_alive")), listOf("keep_alive"))
+        awaitEvents(503)
+        assertEquals(events.toList(), listOf("keep_alive", "ticks", *waiting, "ping"))
+    }
+
+    fun `packets behind the end of the configuration wait until it was processed`() {
+        for ((state, name) in listOf(ProtocolStates.PLAY to "start_configuration", ProtocolStates.CONFIGURATION to "finish_configuration")) {
+            val receiver = receiver()
+            (session.connection as NetworkConnection).state = state
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val network = thread {
+                receiver.receive(name, state) { entered.countDown(); release.await(10, TimeUnit.SECONDS); events += name }
+                receiver.receive("keep_alive", state)
+            }
+            try {
+                assertTrue(entered.await(10, TimeUnit.SECONDS))
+                network.join(50)
+                assertEquals(events.toList(), emptyList<String>())
+            } finally {
+                release.countDown()
+                network.join(10_000)
+            }
+            assertEquals(events.toList(), listOf(name, "keep_alive"))
+        }
     }
 
     fun `chunk batch packets behind stalled chunk work still run before it ends`() {

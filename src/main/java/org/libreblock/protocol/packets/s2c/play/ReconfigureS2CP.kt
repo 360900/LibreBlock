@@ -31,6 +31,8 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         session.load.cancel() // the next login starts it again
         session.secureChat.reconfigure()
+        Client.active?.showScreen { ReconfigureScreen.open(it, session) }
+        session.deferred.clear()
         session.util.resetWorld()
         session.waypoints.clear()
         session.world.maps.clearAll()
@@ -39,7 +41,6 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.configuration = SyncedRegistryCollector()
         session.connection.send(ReconfigureC2SP())
         (session.connection as? NetworkConnection)?.state = ProtocolStates.CONFIGURATION
-        Client.active?.openScreen { ReconfigureScreen.open(it, session) }
     }
 
     override fun log(reducedLog: Boolean) {

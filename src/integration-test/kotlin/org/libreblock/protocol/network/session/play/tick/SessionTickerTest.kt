@@ -57,6 +57,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
@@ -589,5 +590,19 @@ class SessionTickerTest {
             packet.join(10_000L)
         }
         assertEquals(ticker.frame(1170L), 1)
+    }
+
+    fun `reconfiguration loses the stored keep alive answers`() {
+        val session = createSession()
+        session::util.forceSet(SessionUtil(session))
+        val sent = ArrayList<C2SPacket>()
+        var stalled = true
+        val deferred = DeferredPackets({ stalled }) { sent += it }
+        setDeferred(session, deferred)
+        deferred.send(PongC2SP(1), now = 0L)
+        read(session, "", ::ReconfigureS2CP).handle(session)
+        stalled = false
+        deferred.tick(1L)
+        assertEquals(sent.size, 0)
     }
 }

@@ -144,35 +144,11 @@ class FaceBakerTest {
     private fun shade(direction: Directions) = CardinalLight.DEFAULT[direction]
 
     @Test
-    fun `faces turned by 45 degrees take the first of the two equal directions`() {
-        val table = listOf(
-            Triple(Axes.X, 45.0f, mapOf(Directions.UP to Directions.UP, Directions.NORTH to Directions.UP, Directions.DOWN to Directions.DOWN, Directions.SOUTH to Directions.DOWN)),
-            Triple(Axes.X, -45.0f, mapOf(Directions.UP to Directions.UP, Directions.SOUTH to Directions.UP, Directions.DOWN to Directions.DOWN, Directions.NORTH to Directions.DOWN)),
-            Triple(Axes.Y, 45.0f, mapOf(Directions.NORTH to Directions.NORTH, Directions.EAST to Directions.NORTH, Directions.SOUTH to Directions.SOUTH, Directions.WEST to Directions.SOUTH)),
-            Triple(Axes.Y, -45.0f, mapOf(Directions.NORTH to Directions.NORTH, Directions.WEST to Directions.NORTH, Directions.SOUTH to Directions.SOUTH, Directions.EAST to Directions.SOUTH)),
-            Triple(Axes.Z, 45.0f, mapOf(Directions.UP to Directions.UP, Directions.EAST to Directions.UP, Directions.DOWN to Directions.DOWN, Directions.WEST to Directions.DOWN)),
-            Triple(Axes.Z, -45.0f, mapOf(Directions.UP to Directions.UP, Directions.WEST to Directions.UP, Directions.DOWN to Directions.DOWN, Directions.EAST to Directions.DOWN)),
-        )
-        for ((axis, angle, faces) in table) {
-            for (rescale in listOf(false, true)) for (direction in Directions.VALUES) {
-                assertEquals(faces[direction] ?: direction, turned(axis, angle, direction, rescale = rescale).direction, "$direction by $angle around $axis, rescale=$rescale")
-            }
-        }
-        assertEquals(1.0f, shade(turned(Axes.X, 45.0f, Directions.UP).direction))
-        assertEquals(0.5f, shade(turned(Axes.X, 45.0f, Directions.DOWN).direction))
-        assertEquals(0.8f, shade(turned(Axes.Y, 45.0f, Directions.WEST).direction))
-    }
-
-    @Test
-    fun `45 degree faces never get the west or east shade in any variant`() {
+    fun `a 45 degree turn keeps the faces on its axis in any variant`() {
         for (axis in Axes.VALUES) for (angle in listOf(45.0f, -45.0f)) for (y in 0 until 4) for (x in 0 until 4) {
             val variant = BlockRotation(x, y, 0)
-            for (direction in Directions.VALUES) {
-                if (direction.axis == axis) {
-                    assertEquals(variant.rotate(direction), turned(axis, angle, direction, variant).direction)
-                    continue
-                }
-                assertTrue(turned(axis, angle, direction, variant).direction.axis != Axes.X, "$direction by $angle around $axis, x=$x y=$y")
+            for (direction in Directions.VALUES.filter { it.axis == axis }) {
+                assertEquals(variant.rotate(direction), turned(axis, angle, direction, variant).direction)
             }
         }
     }
@@ -202,13 +178,6 @@ class FaceBakerTest {
     }
 
     @Test
-    fun `a face without a normal is up`() {
-        val face = ModelFace("#all", null, 0)
-        val rotation = ElementRotation(Vec3f(0.5f), FloatArray(9))
-        assertEquals(Directions.UP, FaceBaker.bake(element(Vec3f(0), Vec3f(16), face, rotation), Directions.WEST, face, BlockRotation.NONE, false).direction)
-    }
-
-    @Test
     fun `crossed planes shade by their override or by north and south`() {
         fun plane(z: Boolean, override: String?): ModelElement {
             val from = if (z) listOf(0.8, 0.0, 8.0) else listOf(8.0, 0.0, 0.8)
@@ -226,5 +195,39 @@ class FaceBakerTest {
         val tendril = plane(true, null)
         val north = FaceBaker.bake(tendril.copy(rotation = ElementRotation(Vec3f(0.5f), Axes.Y, -45.0f)), Directions.NORTH, tendril.faces[Directions.NORTH]!!, BlockRotation.NONE, false)
         assertEquals(Directions.NORTH, north.direction)
+    }
+
+    private fun turned(axis: Axes, angle: Float, rescale: Boolean = false): List<Directions> {
+        val element = element(Vec3f(0), Vec3f(16), rotation = ElementRotation(axis = axis, angle = angle, rescale = rescale))
+        return Directions.VALUES.map { FaceBaker.bake(element, it, element.faces[it]!!, BlockRotation.NONE, false).direction }
+    }
+
+    @Test
+    fun `sine and cosine of 45 degrees are the same single`() {
+        val matrix = ElementRotation.rotation(Axes.Y, 45.0f)
+        for (index in intArrayOf(0, 2, 8)) assertEquals(0x3F3504F3, matrix[index].toRawBits())
+    }
+
+    @Test
+    fun `rounding decides the direction of a face at 45 degrees`() {
+        val (down, up, north, south, west) = Directions.VALUES
+        val east = Directions.EAST
+        assertEquals(listOf(down, up, north, down, west, east), turned(Axes.X, 45.0f))
+        assertEquals(listOf(down, north, down, up, west, east), turned(Axes.X, -45.0f))
+        assertEquals(listOf(down, up, north, south, west, north), turned(Axes.Y, 45.0f))
+        assertEquals(listOf(down, up, north, west, north, south), turned(Axes.Y, -45.0f))
+        assertEquals(listOf(down, west, north, south, down, up), turned(Axes.Z, 45.0f))
+        assertEquals(listOf(down, up, north, south, west, down), turned(Axes.Z, -45.0f))
+    }
+
+    @Test
+    fun `faces turned by 22_5 degrees keep their direction`() {
+        for (axis in Axes.VALUES) for (angle in floatArrayOf(22.5f, -22.5f)) assertEquals(Directions.VALUES.toList(), turned(axis, angle))
+    }
+
+    @Test
+    fun `a face without a normal points up`() {
+        assertEquals(Directions.UP, FaceBaker.direction(FloatArray(12)))
+        assertEquals(Directions.UP, FaceBaker.direction(FloatArray(12) { Float.NaN }))
     }
 }

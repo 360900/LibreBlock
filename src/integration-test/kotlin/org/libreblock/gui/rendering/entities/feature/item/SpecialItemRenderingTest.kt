@@ -388,14 +388,14 @@ class SpecialItemRenderingTest {
         val renderer = EntityRendererTestUtil.create().create(ItemFrame)
         val session = renderer.entity.session
         fun state(name: String) = session.registries.block[minecraft(name)]!!.states.default
-        for (name in listOf("chest", "ender_chest", "white_banner", "bell", "enchanting_table", "conduit", "decorated_pot", "end_portal")) {
+        for (name in listOf("chest", "ender_chest", "white_banner", "bell", "enchanting_table", "conduit", "decorated_pot", "end_portal", "end_gateway")) {
             assertTrue(BlockFeature(renderer, state(name)).settings.faceCulling, name)
         }
-        for (name in listOf("shulker_box", "white_shulker_box", "skeleton_skull", "skeleton_wall_skull", "player_head", "player_wall_head", "end_gateway")) {
+        for (name in listOf("shulker_box", "white_shulker_box", "skeleton_skull", "skeleton_wall_skull", "player_head", "player_wall_head")) {
             assertFalse(BlockFeature(renderer, state(name)).settings.faceCulling, name)
         }
         assertTrue(BlockStateForms.culled(state("end_portal")) == true)
-        assertTrue(BlockStateForms.culled(state("end_gateway")) == false)
+        assertTrue(BlockStateForms.culled(state("end_gateway")) == true)
         assertTrue(BlockStateForms.culled(state("stone")) == null)
         assertSame(BlockFeature(renderer, state("stone")).settings, EntityLayer.Opaque.settings)
         assertSame(BlockFeature(renderer, null).settings, EntityLayer.Opaque.settings)

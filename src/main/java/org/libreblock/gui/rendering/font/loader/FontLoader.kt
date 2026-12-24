@@ -46,7 +46,7 @@ object FontLoader {
     private val LETTERS = listOf(DEFAULT, minecraft("include/default"))
     private val GAME_SHEET = minecraft("textures/font/ascii.png")
 
-    /** Advances of our space provider that replace its own while a pack's letters are drawn */
+    /** The game's advances, which replace all of our space provider while a pack's letters are drawn */
     private const val GAME_ADVANCES = "libreblock:game_advances"
     private val TYPE = Regex("[a-z_]+")
 
@@ -162,10 +162,10 @@ object FontLoader {
 
     private fun List<Entry>.hasGameSheet() = any { it.factory === BitmapFontType && GAME_SHEET in it.factory.files(it.data) }
 
-    /** Our space fits our narrower letters: next to the game's it gets the width of the game's definition. */
+    /** Our blanks fit our narrower letters: next to the game's only those of the game's definition stay, every other blank is an ordinary code point. */
     private fun gameAdvances(entry: Entry): Entry {
         val game = entry.data[GAME_ADVANCES] as? Map<*, *> ?: return entry
-        return Entry(entry.factory, entry.data + ("advances" to (entry.data["advances"] as Map<*, *>) + game), entry.filter)
+        return Entry(entry.factory, entry.data + ("advances" to game), entry.filter)
     }
 
     /** A digest of everything a font load reads from [assets]: every definition copy, the files its providers name and whether a pack of the user supplies them; equal keys build equal fonts */

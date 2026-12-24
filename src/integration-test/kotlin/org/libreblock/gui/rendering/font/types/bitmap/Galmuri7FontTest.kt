@@ -126,7 +126,7 @@ class Galmuri7FontTest {
             val font = letters(id, "ascii").default
             assertEquals(font['A'.code]!!.advance, 6.0f, id)
             assertEquals(font[' '.code]!!.advance, 4.0f, id)
-            assertEquals(font[0xA0]!!.advance, 4.0f, id)
+            assertEquals(font[0xA0]!!.advance, 5.0f, id)
             assertEquals(font[0x200C]!!.advance, 0.0f, id)
         }
     }

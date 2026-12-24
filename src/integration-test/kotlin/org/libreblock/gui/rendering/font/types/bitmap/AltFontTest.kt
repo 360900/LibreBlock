@@ -34,17 +34,22 @@ import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.toResourceLocation
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 
 @Test(groups = ["font"])
 class AltFontTest {
 
-    private fun load(): Pair<RenderContext, FontManager> {
+    private fun load(pack: MemoryAssetsManager? = null): Pair<RenderContext, FontManager> {
         if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load(null)
 
         val session = SessionTestUtil.createSession()
         val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(session.version.packFormat)))
+        pack?.let { assets += it }
         assets += IntegratedAssets.DEFAULTS
         assets += MemoryAssetsManager().apply {
             push("font/glyph_sizes.bin".toResourceLocation(), ByteArray(0))
@@ -57,6 +62,17 @@ class AltFontTest {
         context::textures.forceSet(DummyTextureManager(context))
 
         return context to FontManager.create(context, SimpleLatch(0))
+    }
+
+    /** A pack of the user with the letters of the game's sheet. */
+    private class Letters : MemoryAssetsManager() {
+        override val builtin get() = false
+
+        init {
+            push("font/include/default.json".toResourceLocation(), """{"providers":[{"type":"bitmap","file":"minecraft:font/ascii.png","ascent":7,"chars":["A"]}]}""")
+            val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB).apply { setRGB(4, 0, -1) }
+            push("textures/font/ascii.png".toResourceLocation(), ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray())
+        }
     }
 
     private fun assertGlyph(type: FontType?, char: String) {
@@ -107,5 +123,35 @@ class AltFontTest {
         val renderer = load().second["minecraft:uniform".toResourceLocation()]!![' '.code]
         assertTrue(renderer is EmptyCodeRenderer)
         assertEquals((renderer as EmptyCodeRenderer).advance, 3.0f)
+    }
+
+    /** U+200B has a visible glyph in the unifont, every other blank an empty cell. */
+    fun `with the game's letters blanks other than the space are ordinary code points`() {
+        val fonts = load(Letters()).second
+        for (font in listOf("minecraft:default", "minecraft:uniform", "minecraft:alt", "minecraft:illageralt")) {
+            assertEquals(fonts[font.toResourceLocation()]!![' '.code], EmptyCodeRenderer(4.0f), font)
+            assertEquals(fonts[font.toResourceLocation()]!![0x200C], EmptyCodeRenderer(0.0f), font)
+        }
+        for (blank in (0x2000..0x200B) + listOf(0x00A0, 0x202F, 0x205F, 0x2800, 0x3000, 0x3164)) {
+            for (font in listOf("minecraft:default", "minecraft:uniform")) {
+                val glyph = fonts[font.toResourceLocation()]!![blank]
+                assertTrue(glyph is GlyphRenderer && glyph.oversample == 2.0f, "%s U+%04X".format(font, blank))
+                if (blank !in intArrayOf(0x200B, 0x2800, 0x3164)) assertEquals(glyph!!.advance, if (blank == 0x3000) 9.0f else 5.0f, "%s U+%04X".format(font, blank))
+            }
+            for (font in listOf("minecraft:alt", "minecraft:illageralt")) {
+                val glyph = fonts.glyph(fonts[font.toResourceLocation()]!!, blank)
+                assertSame(glyph, fonts.missingGlyph, "%s U+%04X".format(font, blank))
+                assertEquals(glyph.advance, 6.0f)
+            }
+        }
+    }
+
+    fun `our own letters keep our blanks`() {
+        val fonts = load().second
+        for (font in listOf("minecraft:default", "minecraft:uniform", "minecraft:alt", "minecraft:illageralt")) {
+            for ((blank, advance) in mapOf(0x20 to 3.0f, 0xA0 to 3.0f, 0x2800 to 4.0f, 0x3000 to 8.0f, 0x3164 to 8.0f, 0x200C to 0.0f)) {
+                assertEquals(fonts[font.toResourceLocation()]!![blank], EmptyCodeRenderer(advance), "%s U+%04X".format(font, blank))
+            }
+        }
     }
 }

@@ -80,4 +80,13 @@ class DeferredPacketsTest {
         deferred.tick(3000L)
         assertEquals(listOf(1L, 2L), ids())
     }
+
+    @Test
+    fun `a new session phase loses the stored answers`() {
+        defer()
+        deferred.clear()
+        start = -1L
+        deferred.tick(10001L)
+        assertEquals(emptyList(), ids())
+    }
 }

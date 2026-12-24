@@ -179,6 +179,7 @@ abstract class ContainerScreen<C : Container>(
         bundleScrolls.clear()
         updateLayout()
         rebuildTabOrder()
+        if (keyboardInput) openFocus(tabOrder, true)
     }
 
     override fun onOpen() {
@@ -199,6 +200,7 @@ abstract class ContainerScreen<C : Container>(
             onReturn()
         }
         hidden = false
+        if (guiRenderer.overlayPhase == ReloadOverlay.Phases.FADE_OUT) onMouseLeave()
         cacheUpToDate = false
     }
 
@@ -667,6 +669,8 @@ abstract class ContainerScreen<C : Container>(
         lastHoveredBundle = current
     }
 
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f) = onMouseMove(position, absolute)
+
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouseX = absolute.x.toDouble()
         mouseY = absolute.y.toDouble()
@@ -685,8 +689,8 @@ abstract class ContainerScreen<C : Container>(
     /** The screen shows again without a pointer while the reload overlay fades out; under a covering one keys still act on the hovered slot. */
     override fun onMouseLeave(): Boolean {
         if (guiRenderer.overlayPhase != ReloadOverlay.Phases.FADE_OUT) return super.onMouseLeave()
-        mouseX = NO_POINTER
-        mouseY = NO_POINTER
+        mouseX = GUIRenderer.NO_POINTER.x.toDouble()
+        mouseY = GUIRenderer.NO_POINTER.y.toDouble()
         refreshHover()
         cacheUpToDate = false
         return true
@@ -1025,8 +1029,6 @@ abstract class ContainerScreen<C : Container>(
         const val LABEL_COLOR = 0xFF404040.toInt()
         const val PREVIEW_FILL = 0x80FFFFFF.toInt()
         const val CAPPED_COUNT = 0xFFFFFF55.toInt()
-
-        private const val NO_POINTER = -10000.0
 
         /** Whether a slot draws its highlight sprites: keyboard focus, or mouse hover when the slot allows it. */
         fun slotHighlight(slot: MenuSlot, hovered: Boolean, focused: Boolean) = focused || (hovered && slot.hoverHighlight)

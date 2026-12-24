@@ -65,6 +65,18 @@ class ItemModelResolutionTest {
     }
 
     @Test
+    fun `a bed is two block models and a door one flat model in every context`() {
+        env.define("white_bed", """{"model":{"type":"minecraft:composite","models":[${model("minecraft:block/white_bed_head")},{"type":"minecraft:model","model":"minecraft:block/white_bed_foot","transformation":{"translation":[0,0,1]}}]}}""")
+        env.define("oak_door", """{"model":${model("minecraft:item/oak_door")}}""")
+        for (context in listOf(DisplayContext.FIXED, DisplayContext.GROUND, DisplayContext.GUI, DisplayContext.FIRST_PERSON_RIGHT_HAND)) {
+            val bed = env.resolve(stack("white_bed"), context)
+            assertEquals(listOf("minecraft:block/white_bed_head", "minecraft:block/white_bed_foot"), models(bed))
+            assertEquals(1.0f, ItemTransform.transformPoint(bed.layers[1].localTransform, 0.0f, 0.0f, 0.0f).z)
+            assertEquals(listOf("minecraft:item/oak_door"), models(env.resolve(stack("oak_door"), context)))
+        }
+    }
+
+    @Test
     fun `vector 1 bow not in use`() {
         env.define("bow", bow)
         assertEquals(listOf("minecraft:item/bow"), models(env.resolve(stack("bow"))))

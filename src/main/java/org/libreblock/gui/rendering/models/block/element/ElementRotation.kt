@@ -45,11 +45,12 @@ class ElementRotation(
 
     companion object {
         private val ORIGIN = Vec3f(0.5f)
+        private const val RADIANS = (Math.PI / 180.0).toFloat()
         private val IDENTITY = floatArrayOf(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f)
 
         fun rotation(axis: Axes, degrees: Float): FloatArray {
             if (degrees == 0.0f) return IDENTITY
-            val radians = Math.toRadians(degrees.toDouble())
+            val radians = (degrees * RADIANS).toDouble()
             val c = cos(radians).toFloat()
             val s = sin(radians).toFloat()
             return when (axis) {

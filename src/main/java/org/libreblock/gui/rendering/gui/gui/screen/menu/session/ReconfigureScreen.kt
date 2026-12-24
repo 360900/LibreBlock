@@ -64,9 +64,7 @@ class ReconfigureScreen(
         fun disconnectEnabled(ticks: Int) = ticks >= DISCONNECT_DELAY
 
         fun open(guiRenderer: GUIRenderer, session: PlaySession) {
-            val screen = ReconfigureScreen(guiRenderer, session)
-            if ((session.connection as? NetworkConnection)?.state == ProtocolStates.PLAY) return // over before a slow frame got here
-            guiRenderer.gui.push(screen)
+            guiRenderer.gui.push(ReconfigureScreen(guiRenderer, session))
         }
     }
 }

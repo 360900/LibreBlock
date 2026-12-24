@@ -78,8 +78,7 @@ object BlockStateForms {
         val identifier = state.block.identifier
         if (identifier.namespace != Namespaces.MINECRAFT) return null
         return when (identifier.path) {
-            "end_portal" -> true
-            "end_gateway" -> false
+            "end_portal", "end_gateway" -> true
             else -> null
         }
     }

@@ -14,6 +14,7 @@
 package org.libreblock.physics.entities.vehicle.horse
 
 import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.mutedSound
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.horse.Camel
@@ -32,6 +33,7 @@ class CamelPhysics(entity: Camel) : AbstractHorsePhysics<Camel>(entity) {
     private val refuseToMove: Boolean get() = entity.refusesToMove
 
     private fun standUp() {
+        entity.mutedSound()
         entity.lastPoseTick = entity.session.world.time.age
         entity.data[Entity.POSE_DATA] = Poses.STANDING
     }
