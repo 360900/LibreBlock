@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.network.client
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.PacketReceiver
 import org.libreblock.protocol.network.network.client.netty.packet.sender.PacketSender
+import org.libreblock.protocol.network.network.client.netty.pipeline.ConfigurationHold
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import javax.crypto.Cipher
@@ -56,6 +57,12 @@ interface ClientNetwork {
 
     /** Runs [task] on the thread that handles inbound packets, after the read in progress, also once the connection is closed; at once without one. */
     fun serial(task: () -> Unit) = task()
+
+    /**
+     * Leaves everything the server sends from now on undecoded until [finish] ran, see [ConfigurationHold]. Called by the handler of the finished configuration.
+     * Null if nothing can be held back: [finish] is left to the caller then.
+     */
+    fun hold(limit: Long = ConfigurationHold.LIMIT, capacity: Long = ConfigurationHold.CAPACITY, finish: () -> Unit): ConfigurationHold? = null
 
     fun handleError(error: Throwable)
 }

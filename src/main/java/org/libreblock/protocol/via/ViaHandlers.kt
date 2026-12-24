@@ -14,12 +14,14 @@
 package org.libreblock.protocol.via
 
 import com.viaversion.viaversion.api.connection.UserConnection
+import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.exception.CancelCodecException
 import com.viaversion.viaversion.exception.CancelDecoderException
 import com.viaversion.viaversion.exception.CancelEncoderException
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import io.netty.buffer.ByteBuf
 import io.netty.buffer.ByteBufAllocator
+import io.netty.channel.Channel
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInboundHandlerAdapter
 import io.netty.channel.ChannelOutboundHandlerAdapter
@@ -45,8 +47,28 @@ private fun ByteBuf.toArray(): ArbitraryByteArray {
     }
 }
 
+/**
+ * ViaVersion forgets a connection as soon as its channel closed, before the pipeline hears of it. Packets that waited until then (a kick while the world is prepared) are still translated here:
+ * the connection is forgotten once the pipeline is gone.
+ */
+class TranslatedConnection(channel: Channel) : UserConnectionImpl(channel, true) {
+
+    override fun setActive(active: Boolean) {
+        if (active || channel?.isOpen != false) super.setActive(active)
+    }
+
+    override fun clearStoredObjects() {
+        if (channel?.isOpen != false) super.clearStoredObjects()
+    }
+
+    fun forget() {
+        super.setActive(false)
+        super.clearStoredObjects()
+    }
+}
+
 /** Translates the server's packets (after length framing and decompression) into this client's protocol. */
-class ViaDecoder(private val user: UserConnection) : MessageToMessageDecoder<ArbitraryByteArray>() {
+class ViaDecoder(private val user: TranslatedConnection) : MessageToMessageDecoder<ArbitraryByteArray>() {
 
     override fun decode(context: ChannelHandlerContext, data: ArbitraryByteArray, out: MutableList<Any>) {
         if (!user.checkIncomingPacket(data.size)) throw CancelDecoderException.generate(null)
@@ -58,6 +80,8 @@ class ViaDecoder(private val user: UserConnection) : MessageToMessageDecoder<Arb
             buffer.release()
         }
     }
+
+    override fun handlerRemoved(context: ChannelHandlerContext) = user.forget()
 
     override fun exceptionCaught(context: ChannelHandlerContext, cause: Throwable) {
         if (cause !is CancelCodecException) super.exceptionCaught(context, cause)

@@ -72,6 +72,7 @@ import org.libreblock.modding.event.listener.CallbackEventListener.Companion.lis
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.network.client.netty.pipeline.ConfigurationHold
 import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -391,6 +392,7 @@ class Client(
         }
         conn.transferHandler = transfer
         session.transferHandler = transfer
+        session.worldPreparation = { prepareWorld(conn, session, it) }
         session::transfer.observe(conn) { if (it == TransferStates.CANCELLED) transferCancelled(conn, session) }
         (session.connection as? NetworkConnection)?.let { connection ->
             connection::active.observe(conn, instant = true) { if (it) conn.connected = true else if (conn.connected) end(conn) }
@@ -457,11 +459,14 @@ class Client(
             // the terrain loads behind the connecting screen, so the world is drawn from the login on
             value == PlaySessionStates.SPAWNING -> if (context.session !== session) {
                 conn.timings?.mark("login")
-                tasks.execute { attach(conn) }
+                conn.spawned.countDown()
+                if (!conn.prepares) tasks.execute { attach(conn) }
             }
             // never block the observer lock on the render thread
             value == PlaySessionStates.PLAYING -> {
                 conn.configured = true
+                conn.timings?.mark("loaded")
+                conn.spawned.countDown()
                 tasks.execute { attach(conn) }
             }
             value.disconnected -> end(conn)
@@ -495,6 +500,7 @@ class Client(
             if (context.connecting === session) context.connecting = null
             session
         }
+        dropHold(conn)
         conn.timings?.let {
             it.ready = false
             context.clearJoin(it)
@@ -505,6 +511,32 @@ class Client(
 
     private fun owns(conn: Connection) = conn.session != null
 
+    /** The first configuration is finished: the server's registries, tags and packs are here, and it places the player in the world once it got the answer. So the world is prepared before [finish]. */
+    private fun prepareWorld(conn: Connection, session: PlaySession, finish: () -> Unit) {
+        val network = (session.connection as? NetworkConnection)?.client
+        if (network == null || conn.session !== session || conn.prepares || context.session === session) return finish()
+        conn.timings?.mark("configured")
+        val hold = network.hold { session.ticker.exclusive(finish) } ?: return finish()
+        conn.prepares = true
+        conn.hold = hold
+        // given up meanwhile
+        if (!owns(conn)) return dropHold(conn)
+        tasks.execute { attach(conn) }
+    }
+
+    /** The hold refers to the session, which [conn] outlives. */
+    private fun dropHold(conn: Connection) {
+        conn.hold?.drop()
+        conn.hold = null
+    }
+
+    /** The world is prepared: lets the server place the player, which the world is drawn with. */
+    private fun awaitSpawn(conn: Connection) {
+        val hold = conn.hold ?: return
+        hold.release()
+        while (owns(conn) && !conn.spawned.await(SPAWN_POLL, TimeUnit.MILLISECONDS)) Unit
+    }
+
     private fun attach(conn: Connection) {
         val session = conn.session ?: return
         // Owned again while the renderer still shows it: nothing to load.
@@ -513,7 +545,7 @@ class Client(
             return
         }
         try {
-            if (rendering.attachSession(session, conn.timings, { attached(conn) }) { !owns(conn) }) return
+            if (rendering.attachSession(session, conn.timings, { attached(conn) }, { awaitSpawn(conn) }) { !owns(conn) }) return
             // Still owned yet not attached: its assets were released, the connection ended.
             end(conn)
         } catch (error: Throwable) {
@@ -701,6 +733,7 @@ class Client(
             if (current !== conn || state == ClientStates.QUITTING) return
             state = ClientStates.DISCONNECTED
         }
+        conn.screen = null // closed below, and refers to the session
         val toList = server && !conn.toTitle && AccountAccess.of(profiles.account.selected).tooltip() == null
         val label = if (!toList) "gui.toTitle" else if (realm) "gui.back" else "gui.toMenu"
         context.queue += screen@{
@@ -930,6 +963,7 @@ class Client(
         // The listener lock can block: never taken while owning.
         conn.kickListener?.let { session.events.unregister(it) }
         if (session.transferHandler === conn.transferHandler) session.transferHandler = null
+        session.worldPreparation = null
         conn.kickListener = null
         conn.transferHandler = null
     }
@@ -1015,6 +1049,13 @@ class Client(
         @Volatile var connected = false
         @Volatile var configured = false
         @Volatile var preparing = false
+
+        /** The world is prepared from the end of the configuration on. */
+        @Volatile var prepares = false
+
+        /** Holds the server back meanwhile; null again once the session is given up. */
+        @Volatile var hold: ConfigurationHold? = null
+        val spawned = CountDownLatch(1)
         @Volatile var transfer = false
 
         /** Attached with [enterPlay], which does not wait for the session to play. */
@@ -1034,6 +1075,9 @@ class Client(
         /** The reason shown when the server of a hosted world ended while the player was in it. */
         private const val SERVER_LOST = "singleplayer.server_lost"
         private const val SERVER_LOST_NO_LOG = "singleplayer.server_lost.no_log"
+
+        /** Milliseconds */
+        private const val SPAWN_POLL = 50L
 
         @Volatile
         private var instance: Client? = null

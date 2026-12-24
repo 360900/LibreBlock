@@ -40,6 +40,7 @@ import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.Pa
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -163,6 +164,35 @@ class ViaTranslationTest {
         channel.writeOutbound(handshake())
         channel.writeInbound(packet(3, 0x80, 0x02))
         assertEquals(listOf(listOf(3, 0x80, 0x02), listOf(6, 2)), received.map { bytes(it as ArbitraryByteArray) })
+    }
+
+    /** ViaVersion ends the connection before the pipeline hears that the channel closed. */
+    @Test
+    fun `packets that waited until the server hung up are still translated`() {
+        val received = ArrayList<Any>()
+        val channel = EmbeddedChannel()
+        channel.pipeline().addLast(object : ChannelInboundHandlerAdapter() {
+            override fun channelInactive(context: ChannelHandlerContext) {
+                context.fireChannelRead(packet(3, 0x80, 0x02))
+                context.fireChannelInactive()
+            }
+        })
+        channel.pipeline().addLast(PacketDecoder.NAME, object : ChannelInboundHandlerAdapter() {
+            override fun channelRead(context: ChannelHandlerContext, message: Any) {
+                received += message
+            }
+        })
+        channel.pipeline().addLast(PacketEncoder.NAME, ChannelOutboundHandlerAdapter())
+        val user = ViaTranslation.inject(channel, 774, null)
+        channel.writeOutbound(handshake())
+        user.protocolInfo.uuid = UUID(1L, 2L)
+        Via.getManager().connectionManager.onLoginSuccess(user)
+        assertTrue(user.has(ViaTranslation.Target::class.java))
+        channel.close()
+        channel.runPendingTasks()
+        assertEquals(listOf(listOf(3, 0x80, 0x02), listOf(6, 2)), received.map { bytes(it as ArbitraryByteArray) })
+        assertFalse(user.isActive)
+        assertFalse(user.has(ViaTranslation.Target::class.java))
     }
 
     @Test

@@ -13,10 +13,15 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import io.netty.channel.Channel
+import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelOutboundHandlerAdapter
+import io.netty.channel.ChannelPromise
 import io.netty.handler.timeout.ReadTimeoutException
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
@@ -48,9 +53,13 @@ import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.C2SPacketListener
+import org.libreblock.protocol.network.network.client.netty.pipeline.ConfigurationHold
+import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.TransferStates
@@ -68,10 +77,13 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.InputStream
+import java.lang.ref.WeakReference
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -82,6 +94,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.DeflaterOutputStream
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -366,6 +379,225 @@ class TransferHandoffTest {
 
     fun `a transfer without a handler that runs after the hang up fails as a packet error with a report`() = guard { it.transferHandler = null }
 
+    fun `a finished configuration is answered once the world is prepared, and what came behind it after that`() = preparing { client, _, source, session ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(7L) }
+        source.send(PLAY_KEEP_ALIVE) { writeLong(8L) }
+        Thread.sleep(300)
+        assertEquals(source.pending, 0, "answered while the world was not prepared")
+        assertEquals(session.network.state, ProtocolStates.CONFIGURATION)
+
+        client.context.fence.end()
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        for (id in 7L..8L) assertKeptAlive(source.next(session), id)
+        assertSame(client.context.preparing, session)
+        assertNull(client.context.session, "drawn before the login")
+        val timings = client.context.joinTimings!!
+
+        session.state = PlaySessionStates.SPAWNING
+        val marks = { Regex("(attach requested|prepared|login|attached) \\d+").findAll(timings.summary()).map { it.groupValues[1] }.toList() }
+        until("the world is drawn") { client.context.session === session && "attached" in marks() }
+        assertEquals(marks(), listOf("attach requested", "prepared", "login", "attached"))
+    }
+
+    fun `leaving between the prepared world and the login leaves nothing behind`() = preparing { client, _, source, session ->
+        source.send(FINISH_CONFIGURATION)
+        client.context.fence.end()
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        client.leavePlay()
+        until("the world is gone") { client.context.preparing == null && client.context.session == null }
+        client.context.fence.begin() // free again
+        assertNull(session.worldPreparation)
+    }
+
+    fun `a kick while the world is prepared shows its reason once the server closes the connection`() = preparing { client, gui, source, session ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(7L) }
+        source.send(KICK) { writeBareByteArray(nbtString("Bye")) }
+        source.hangUp()
+        // not after the preparation, which the test still holds
+        until("the kick") { session.state == PlaySessionStates.KICKED }
+        assertFalse(session.network.active)
+        client.context.fence.end()
+        assertReason(client, gui, "Bye")
+    }
+
+    fun `a kick while the world is prepared shows its reason once the server resets the connection`() = preparing { client, gui, source, session ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(KICK) { writeBareByteArray(nbtString("Bye")) }
+        Thread.sleep(300) // read before the reset discards it
+        source.reset()
+        until("the kick") { session.state == PlaySessionStates.KICKED }
+        client.context.fence.end()
+        assertReason(client, gui, "Bye")
+        assertNull(session.error)
+    }
+
+    fun `a kick while the world is prepared shows its reason at the latest once it is`() = preparing { client, gui, source, session ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(KICK) { writeBareByteArray(nbtString("Bye")) }
+        Thread.sleep(300)
+        assertTrue(session.network.active)
+        client.context.fence.end()
+        assertReason(client, gui, "Bye")
+    }
+
+    fun `a server that hangs up while the world is prepared is noticed at once`() = preparing { client, gui, source, session ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(7L) }
+        source.hangUp()
+        until("the connection ended") { !session.network.active }
+        assertNull(session.error)
+        client.context.fence.end()
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitScreen<DisconnectedScreen>(gui)
+    }
+
+    fun `a session kicked while its world is prepared is not kept by the disconnect screen`() = withClient { client, gui ->
+        FakeServer().use { source ->
+            val kicked = heldSession(client, gui, source) { session ->
+                source.send(KICK) { writeBareByteArray(nbtString("Bye")) }
+                source.hangUp()
+                until("the kick") { session.state.disconnected }
+            }
+            assertReason(client, gui, "Bye")
+            assertCollected(kicked, client.context, 8)
+        }
+    }
+
+    fun `a session left while its world is prepared is not kept until the wait would have ended`() = withClient { client, gui ->
+        FakeServer().use { source ->
+            val left = heldSession(client, gui, source) { Thread.sleep(300); client.context.fence.end(); client.leavePlay() }
+            assertCollected(left, client.context, 8)
+        }
+    }
+
+    fun `a finished configuration does not wait longer than its limit and is answered once`() = held(limit = 300L) { source, session, hold ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(7L) }
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        hold().release()
+        assertKeptAlive(source.next(session), 7L)
+        Thread.sleep(100)
+        assertEquals(source.pending, 0)
+    }
+
+    fun `a finished configuration is answered early when too much waits behind it`() = held(capacity = 100_000L) { source, session, _ ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(0L) }
+        Thread.sleep(200)
+        assertEquals(source.pending, 0)
+        for (id in 1L..20_000L) source.send(PLAY_KEEP_ALIVE) { writeLong(id) }
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        for (id in 0L..20_000L) assertKeptAlive(source.next(session), id)
+    }
+
+    fun `compressed packets behind a finished configuration are read in order`() = held { source, session, hold ->
+        session.network.client!!.setupCompression(64)
+        source.compressed = true
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(1L) }
+        source.send(STORE[ProtocolStates.PLAY]!!) { store(ByteArray(2000) { 5 }) }
+        source.send(PLAY_KEEP_ALIVE) { writeLong(2L) }
+        Thread.sleep(200)
+        assertEquals(source.pending, 0)
+        hold().release()
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        for (id in 1L..2L) assertKeptAlive(source.next(session), id)
+        until("the cookie") { session.cookies[ResourceLocation.of(key)]?.size == 2000 }
+    }
+
+    /** As for a server without a configuration phase: the translation keeps its first packets until the answer passes, and hands them on while it is written. */
+    fun `packets the translation hands on while the answer is written are read after it and before the waiting ones`() = held { source, session, hold ->
+        val client = session.network.client as NettyClient
+        val channel = NettyClient::class.java.getDeclaredField("channel").apply { isAccessible = true }.get(client) as Channel
+        channel.pipeline().addBefore(PacketDecoder.NAME, "translation", object : ChannelOutboundHandlerAdapter() {
+            private var kept = true
+
+            override fun write(context: ChannelHandlerContext, message: Any, promise: ChannelPromise) {
+                if (kept) {
+                    kept = false
+                    val frame = OutByteBuffer().apply { writeVarInt(PLAY_KEEP_ALIVE); writeLong(1L) }.toArray()
+                    context.fireChannelRead(ArbitraryByteArray(0, frame.size, frame))
+                }
+                context.write(message, promise)
+            }
+        })
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(2L) }
+        Thread.sleep(200)
+        hold().release()
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        for (id in 1L..2L) assertKeptAlive(source.next(session), id)
+    }
+
+    /** A session without a client that waits behind its finished configuration as given, until the test releases it. */
+    private fun held(limit: Long = 30_000L, capacity: Long = 1_000_000L, test: (FakeServer, PlaySession, () -> ConfigurationHold) -> Unit) {
+        LibreBlockSIT.setup()
+        FakeServer().use { source ->
+            val session = live(source)
+            session.network.state = ProtocolStates.CONFIGURATION
+            val hold = CompletableFuture<ConfigurationHold>()
+            session.worldPreparation = { hold.complete(session.network.client!!.hold(limit, capacity, it)!!) }
+            try {
+                test(source, session) { hold.get(30, SECONDS) }
+            } finally {
+                session.terminate()
+            }
+        }
+    }
+
+    /** Runs [end] on a session of [client] that waits behind its finished configuration; the caller's frame never holds the session. */
+    private fun heldSession(client: Client, gui: GUIRenderer, source: FakeServer, end: (PlaySession) -> Unit): WeakReference<PlaySession> {
+        val session = connected(client, gui, source, ProtocolStates.CONFIGURATION)
+        session.finishable()
+        client.context.fence.begin()
+        try {
+            source.send(FINISH_CONFIGURATION)
+            until("the world is prepared") { client.context.joinTimings?.summary()?.contains("attach requested") == true }
+            end(session)
+        } finally {
+            client.context.fence.end()
+        }
+        return WeakReference(session)
+    }
+
+    private fun assertCollected(session: WeakReference<PlaySession>, context: RenderContext, seconds: Int) {
+        val timeout = TimeSource.Monotonic.markNow() + seconds.seconds
+        awaitFrames(context, 2)
+        while (session.get() != null && !timeout.hasPassedNow()) {
+            System.gc()
+            Thread.sleep(50)
+        }
+        assertNull(session.get())
+    }
+
+    private fun assertReason(client: Client, gui: GUIRenderer, reason: String) {
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitScreen<DisconnectedScreen>(gui)
+        assertEquals(screen<DisconnectedScreen>(gui)!!.reasonText.message, reason)
+        until("the world is gone") { client.context.preparing == null }
+    }
+
+    private fun assertKeptAlive(frame: Frame, id: Long) {
+        assertEquals(frame.id to frame.body.toList(), KEEP_ALIVE_REPLY to OutByteBuffer().apply { writeLong(id) }.toArray().toList())
+    }
+
+    /** A session of a client in its first configuration; the preparation of its world waits until the test ends the fence. */
+    private fun preparing(test: (Client, GUIRenderer, FakeServer, PlaySession) -> Unit) = withClient { client, gui ->
+        FakeServer().use { source ->
+            val session = connected(client, gui, source, ProtocolStates.CONFIGURATION)
+            session.finishable()
+            client.context.fence.begin()
+            try {
+                test(client, gui, source, session)
+            } finally {
+                client.context.fence.end()
+                client.leavePlay()
+            }
+        }
+    }
+
     /** A marked transfer whose guard fails after the server hung up: one disconnect, decided with the error, never a plain one. */
     private fun guard(breakIt: (PlaySession) -> Unit) = withClient { client, gui ->
         FakeServer().use { source ->
@@ -508,20 +740,25 @@ class TransferHandoffTest {
         return first
     }
 
-    /** A test session on a real connection to [source], without a client, holding what finishing a 26.4 configuration requires. */
-    private fun live(source: FakeServer): PlaySession {
-        val session = createSession()
-        VERSION.set(session, Versions["26.4"]!!)
-        session::util.forceSet(SessionUtil(session))
-        session::registries.forceSet(Registries(version = CreativeTestUtil.VERSION).apply { parent = CreativeTestUtil.vanilla })
+    /** Gives a session what finishing a 26.4 configuration requires. */
+    private fun PlaySession.finishable() {
+        this::registries.forceSet(Registries(version = CreativeTestUtil.VERSION).apply { parent = CreativeTestUtil.vanilla })
         // What a server sends during configuration: every entry of the core pack, and the tags those and the client need, without members.
-        session.configuration = SyncedRegistryCollector().apply {
+        configuration = SyncedRegistryCollector().apply {
             packs = KnownPackRepository.BUILT_IN.select(listOf(KnownPack("minecraft", "core", "26.4")))
             for (id in SyncedRegistries.IDS) addEntries(id, CorePackTable.entries(id.path).keys.map { minecraft(it) to null })
             addTags((CORE_TAGS.keys + SyncedRegistries.REQUIRED_TAGS.keys).associateWith { registry ->
                 ((CORE_TAGS[registry] ?: emptyList()) + (SyncedRegistries.REQUIRED_TAGS[registry] ?: emptyList())).associateWith { IntArray(0) }
             })
         }
+    }
+
+    /** A test session on a real connection to [source], without a client, holding what finishing a 26.4 configuration requires. */
+    private fun live(source: FakeServer): PlaySession {
+        val session = createSession()
+        VERSION.set(session, Versions["26.4"]!!)
+        session::util.forceSet(SessionUtil(session))
+        session.finishable()
         session::connection.forceSet(NetworkConnection(ServerAddress("127.0.0.1", source.port), native = false))
         session.network.connect(session)
         source.accept()
@@ -573,6 +810,9 @@ class TransferHandoffTest {
     private class FakeServer(private val skip: Set<Int> = emptySet()) : AutoCloseable {
         private val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).apply { soTimeout = 30_000 }
         val port get() = socket.localPort
+
+        /** Whether frames are compressed from 64 bytes on, in both directions. */
+        var compressed = false
         private var connection: Socket? = null
         private lateinit var input: DataInputStream
 
@@ -585,7 +825,8 @@ class TransferHandoffTest {
         }
 
         fun send(id: Int, body: OutByteBuffer.() -> Unit = {}) {
-            val data = OutByteBuffer().apply { writeVarInt(id); body() }.toArray()
+            val packet = OutByteBuffer().apply { writeVarInt(id); body() }.toArray()
+            val data = if (compressed) compress(packet) else packet
             val frame = OutByteBuffer().apply { writeVarInt(data.size); writeBareByteArray(data) }.toArray()
             synchronized(this) {
                 val output = connection!!.getOutputStream()
@@ -594,6 +835,12 @@ class TransferHandoffTest {
             }
         }
 
+        private fun compress(packet: ByteArray) = OutByteBuffer().apply {
+            val large = packet.size >= 64
+            writeVarInt(if (large) packet.size else 0)
+            writeBareByteArray(if (large) ByteArrayOutputStream().also { out -> DeflaterOutputStream(out).use { it.write(packet) } }.toByteArray() else packet)
+        }.toArray()
+
         /** The next frame not to be skipped, null once the client closed the connection. */
         fun read(): Frame? {
             while (true) {
@@ -601,16 +848,26 @@ class TransferHandoffTest {
                 val data = ByteArray(length)
                 input.readFully(data)
                 val stream = data.inputStream()
+                if (compressed) assertEquals(stream.varInt(), 0, "a small frame")
                 val id = stream.varInt()!!
                 if (id !in skip) return Frame(id, stream.readAllBytes())
             }
         }
+
+        /** The bytes the client sent that were not read yet. */
+        val pending get() = connection!!.getInputStream().available()
 
         /** The next frame of a connection that must stay open. */
         fun next(session: PlaySession) = read() ?: throw AssertionError("The client closed the connection", session.error)
 
         /** Ends the stream like a server that hangs up: the client reads to its end, nothing is reset. */
         fun hangUp() = connection!!.shutdownOutput()
+
+        /** Ends the connection like a server that is killed: the client's reads fail. */
+        fun reset() {
+            connection!!.setSoLinger(true, 0)
+            connection!!.close()
+        }
 
         override fun close() {
             connection?.close()
@@ -731,6 +988,8 @@ class TransferHandoffTest {
         const val LOGIN_RESPONSE = 4
         const val FINISH_CONFIGURATION = 3
         const val FINISH_ACKNOWLEDGED = 3
+        const val PLAY_KEEP_ALIVE = 46
+        const val KEEP_ALIVE_REPLY = 28
         const val BUNDLE_DELIMITER = 0
         const val KICK = 33
         const val START_CONFIGURATION = 121

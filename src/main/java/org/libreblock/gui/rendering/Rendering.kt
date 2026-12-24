@@ -212,10 +212,11 @@ class Rendering(
     /**
      * Attaches [session]. The render thread only runs the steps that need the GL context, in short steps between its frames, so the loading screen keeps drawing; the calling thread and the workers prepare everything else.
      * The session is drawn (it becomes [RenderContext.session]) once all is prepared; once [cancelled] (checked before each step), the preparation is undone and it is not attached.
+     * [prepared] runs on the calling thread before the session is drawn and can wait.
      * [onAttached] commits on the render thread; false undoes the attach before another frame.
      * Returns whether [session] was attached: not once cancelled, nor when its assets were already released.
      */
-    fun attachSession(session: PlaySession, timings: JoinTimings? = context.joinTimings, onAttached: () -> Boolean = { true }, cancelled: () -> Boolean = { false }): Boolean {
+    fun attachSession(session: PlaySession, timings: JoinTimings? = context.joinTimings, onAttached: () -> Boolean = { true }, prepared: () -> Unit = {}, cancelled: () -> Boolean = { false }): Boolean {
         timings?.mark("attach requested")
         if (!session.claimAssets()) return false
         try {
@@ -225,13 +226,13 @@ class Rendering(
             throw error
         }
         try {
-            return prepare(session, timings, onAttached, cancelled)
+            return prepare(session, timings, onAttached, prepared, cancelled)
         } finally {
             context.fence.end()
         }
     }
 
-    private fun prepare(session: PlaySession, timings: JoinTimings?, onAttached: () -> Boolean, cancelled: () -> Boolean): Boolean {
+    private fun prepare(session: PlaySession, timings: JoinTimings?, onAttached: () -> Boolean, prepared: () -> Unit, cancelled: () -> Boolean): Boolean {
         var baseShaders: Set<Shader> = emptySet()
         var registered = false
         val atlas: AtlasManager?
@@ -279,6 +280,8 @@ class Rendering(
                 }
             }
             atlas = context.preparePlay(fonts, timings, step)
+            timings?.mark("prepared")
+            prepared()
         } catch (error: Throwable) {
             rollback(error)
             return false

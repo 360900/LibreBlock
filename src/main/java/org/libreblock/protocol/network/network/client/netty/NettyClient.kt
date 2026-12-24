@@ -26,6 +26,7 @@ import org.libreblock.protocol.network.network.client.netty.natives.NioNatives
 import org.libreblock.protocol.network.network.client.netty.natives.TransportNatives
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.PacketReceiver
 import org.libreblock.protocol.network.network.client.netty.packet.sender.PacketSender
+import org.libreblock.protocol.network.network.client.netty.pipeline.ConfigurationHold
 import org.libreblock.protocol.network.network.client.netty.pipeline.compression.PacketDeflater
 import org.libreblock.protocol.network.network.client.netty.pipeline.compression.PacketInflater
 import org.libreblock.protocol.network.network.client.netty.pipeline.encryption.PacketDecryptor
@@ -240,6 +241,12 @@ class NettyClient(
         }
     }
 
+    override fun hold(limit: Long, capacity: Long, finish: () -> Unit): ConfigurationHold? {
+        val channel = getChannel() ?: return null
+        check(channel.eventLoop().inEventLoop()) { "Not on the receiving thread" }
+        return ConfigurationHold(this, channel, limit, capacity, finish)
+    }
+
     override fun channelRead0(context: ChannelHandlerContext?, message: Any?) = Unit
 
     override fun channelReadComplete(context: ChannelHandlerContext) {
@@ -290,7 +297,7 @@ class NettyClient(
 
     /** The server hung up: its last packets (the disconnect reason) may still be unread, so the read side ends the connection. */
     fun handleWriteError(channel: Channel, error: Throwable) {
-        if (error is IOException && (closing || (channel.isOpen && channel.config().isAutoRead))) {
+        if (error is IOException && (closing || connection.ended || (channel.isOpen && channel.config().isAutoRead))) {
             Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Can not send: $error" }
             return
         }

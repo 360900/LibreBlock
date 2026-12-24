@@ -21,7 +21,6 @@ import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import com.viaversion.viaversion.api.protocol.version.VersionType
 import com.viaversion.viaversion.api.type.Types
 import com.viaversion.viaversion.commands.ViaCommandHandler
-import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
@@ -174,7 +173,7 @@ object ViaTranslation {
     /** Puts the translation to a server speaking [protocol] between the framing and the packet codec of [channel]; [client] answers an old server's key exchange. */
     fun inject(channel: Channel, protocol: Int, client: NettyClient?): UserConnection {
         load()
-        val user = UserConnectionImpl(channel, true)
+        val user = TranslatedConnection(channel)
         ProtocolPipelineImpl(user)
         user.put(Target(ProtocolVersion.getProtocol(VersionType.RELEASE, protocol), client))
         val pipeline = channel.pipeline()

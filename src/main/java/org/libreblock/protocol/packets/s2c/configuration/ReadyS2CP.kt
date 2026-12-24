@@ -51,9 +51,12 @@ class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.registries.jukeboxSong.validate(session.registries)
         session.util.prepareSpawn()
         session.clocks = ClockManager()
-        session.connection.send(ReadyC2SP())
-        session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.PLAY
-        session.events.fire(ChatConfigurationEvent(session, ChatConfigurationEvent.Phases.RESUME))
+        val finish: () -> Unit = {
+            session.connection.send(ReadyC2SP())
+            session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.PLAY
+            session.events.fire(ChatConfigurationEvent(session, ChatConfigurationEvent.Phases.RESUME))
+        }
+        session.worldPreparation?.invoke(finish) ?: finish()
     }
 
     override fun log(reducedLog: Boolean) {

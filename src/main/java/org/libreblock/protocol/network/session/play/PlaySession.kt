@@ -199,6 +199,9 @@ class PlaySession(
     var connectStatus: String? by observed(null)
     var codeOfConduct = false
 
+    /** Gets the answer to a finished configuration and sends it, now or once the world can be drawn; sent at once without. */
+    var worldPreparation: ((finish: () -> Unit) -> Unit)? = null
+
     /** The server transfer of this session, see [TransferStates]. */
     var transfer: TransferStates by observed(TransferStates.NONE)
         private set

@@ -1,0 +1,154 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.network.network.client.netty.pipeline
+
+import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
+import io.netty.channel.Channel
+import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelInboundHandlerAdapter
+import io.netty.util.concurrent.ScheduledFuture
+import org.libreblock.protocol.network.network.client.netty.NettyClient
+import org.libreblock.protocol.network.network.client.netty.NetworkAllocator
+import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
+import org.libreblock.protocol.network.network.client.netty.pipeline.length.LengthDecoder
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Holds the answer to the server's finished configuration back while the world renderer loads: the player is not in the world before it, so nothing kicks one who hangs in the air.
+ *
+ * What the server sends behind it belongs to the next protocol state, so it stays undecoded and in order until [finish] ran, which answers and switches the state. The socket is still read, so the end of the connection is noticed at once.
+ * [finish] runs once: on [release], after [limit] milliseconds, with more than [capacity] bytes waiting, or when the connection ends, whose last packets (a kick) are then still read.
+ *
+ * Created on the event loop by the handler of the finished configuration; everything else runs there too.
+ */
+class ConfigurationHold(
+    private val client: NettyClient,
+    channel: Channel,
+    limit: Long,
+    private val capacity: Long,
+    finish: () -> Unit,
+) {
+    private var finish: (() -> Unit)? = finish
+    private var bytes = 0L
+    private var dropped = false
+
+    /** Decrypted frames, before decompression and the translation for older servers. */
+    private val received = Received()
+
+    /** What the translation hands on by itself, above all the packets it kept until the answer passes it: that happens before the state is switched. */
+    private val translated = Frames()
+    private val timer: ScheduledFuture<*>
+
+    init {
+        channel.pipeline().addAfter(LengthDecoder.NAME, RECEIVED, received).addBefore(PacketDecoder.NAME, TRANSLATED, translated)
+        timer = channel.eventLoop().schedule(::open, limit, TimeUnit.MILLISECONDS)
+    }
+
+    /** Answers and reads on. */
+    fun release() = client.serial(::open)
+
+    /** The session was given up: nothing is answered or read anymore. */
+    fun drop() = client.serial(::discard)
+
+    private fun open() {
+        val finish = this.finish ?: return
+        if (!client.connection.active) return discard()
+        this.finish = null
+        timer.cancel(false)
+        try {
+            finish()
+        } catch (error: Throwable) {
+            discard()
+            client.handleError(error)
+            return
+        }
+        translated.flush()
+        received.flush()
+    }
+
+    private fun discard() {
+        dropped = true
+        finish = null
+        timer.cancel(false)
+        translated.clear()
+        received.clear()
+    }
+
+    private open inner class Frames : ChannelInboundHandlerAdapter() {
+        private val frames = ArrayDeque<ArbitraryByteArray>()
+        private var context: ChannelHandlerContext? = null
+
+        override fun handlerAdded(context: ChannelHandlerContext) {
+            this.context = context
+        }
+
+        override fun handlerRemoved(context: ChannelHandlerContext) {
+            this.context = null
+        }
+
+        override fun channelRead(context: ChannelHandlerContext, message: Any) {
+            val frame = message as ArbitraryByteArray
+            if (dropped) return NetworkAllocator.free(frame.array)
+            frames += frame
+            bytes += frame.array.size + OVERHEAD
+            if (bytes > capacity) open()
+        }
+
+        /** Hands on everything in order, also what is added meanwhile, then leaves the pipeline. */
+        fun flush() {
+            val context = this.context ?: return
+            while (true) context.fireChannelRead(frames.removeFirstOrNull() ?: break)
+            if (!dropped && !context.isRemoved) context.pipeline().remove(this)
+        }
+
+        fun clear() {
+            while (true) NetworkAllocator.free((frames.removeFirstOrNull() ?: break).array)
+        }
+    }
+
+    private inner class Received : Frames() {
+
+        override fun channelInactive(context: ChannelHandlerContext) {
+            end()
+            context.fireChannelInactive()
+        }
+
+        /** What came before the error is read before it; one that ended the connection (a kick by a server that then resets it) is what ended it. */
+        override fun exceptionCaught(context: ChannelHandlerContext, cause: Throwable) {
+            val active = client.connection.active
+            if (cause is IOException) end() else open()
+            if (!active || client.connection.active) context.fireExceptionCaught(cause)
+        }
+
+        private fun end() {
+            if (client.connection.active) client.connection.ended = true
+            open()
+        }
+    }
+
+    companion object {
+        const val RECEIVED = "configuration_hold"
+        const val TRANSLATED = "configuration_hold_translated"
+
+        /** Milliseconds. A server drops a client that leaves the finished configuration unanswered for 15 s. */
+        const val LIMIT = 12_000L
+
+        /** Bytes, about what a frame takes besides its data. */
+        private const val OVERHEAD = 64
+
+        /** Bytes. */
+        const val CAPACITY = 16L * 1024 * 1024
+    }
+}
