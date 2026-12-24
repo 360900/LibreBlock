@@ -111,8 +111,8 @@ class ItemFrameContentTest {
         }
     }
 
-    private fun assertExtents(actual: List<Float>, vararg expected: Float) {
-        for ((index, value) in expected.withIndex()) assertEquals(actual[index], value, 2.0e-6f, "$index of $actual")
+    private fun assertExtents(actual: List<Float>, vararg expected: Float, epsilon: Float = 2.0e-6f) {
+        for ((index, value) in expected.withIndex()) assertEquals(actual[index], value, epsilon, "$index of $actual")
     }
 
     private val pixel = 1.0f / 32
@@ -146,7 +146,54 @@ class ItemFrameContentTest {
         assertExtents(placed(turned, listOf(Vec3f(1.0f, 1.0f, 8.5f / 16))), 0.25f, 0.25f, 0.25f, 0.25f, 0.015625f, 0.015625f)
     }
 
+    /** The extents of every cube of a framed head, in the order of its model. */
+    private fun cubes(model: SpecialModel): List<List<Float>> = model.submissions().flatMap { submission ->
+        CodeModelEmitter.quads(submission.model, MMat4f().unsafe, submission.poses, submission.texture).groupBy { it.cube }.values.map { quads ->
+            extents(quads.flatMap { quad -> (0 until 4).map { Vec3f(quad.positions[it * 3] * 16, quad.positions[it * 3 + 1] * 16, quad.positions[it * 3 + 2] * 16) } }, matrix(pixel to 0.0f, -pixel to -0.125f, -pixel to 0.0f))
+        }
+    }
+
+    fun `every head fills its part of the frame`() {
+        for (kind in listOf("skeleton", "wither_skeleton", "creeper")) assertExtents(cubes(SpecialModel.Head(kind)).single(), -0.125f, 0.125f, -0.125f, 0.125f, -0.125f, 0.125f)
+        for (kind in listOf("player", "zombie")) {
+            val (head, hat) = cubes(SpecialModel.Head(kind))
+            assertExtents(head, -0.125f, 0.125f, -0.125f, 0.125f, -0.125f, 0.125f)
+            assertExtents(hat, -0.132813f, 0.132813f, -0.132813f, 0.132813f, -0.132813f, 0.132813f)
+        }
+        val piglin = cubes(SpecialModel.Head("piglin"))
+        val head = piglin.dropLast(2)
+        assertExtents(listOf(head.minOf { it[0] }, head.maxOf { it[1] }, head.minOf { it[2] }, head.maxOf { it[3] }, head.minOf { it[4] }, head.maxOf { it[5] }), -0.15625f, 0.15625f, -0.125f, 0.125f, -0.125f, 0.15625f)
+        val ears = piglin.takeLast(2)
+        assertExtents(listOf(ears.minOf { it[0] }, ears.maxOf { it[1] }), -0.265185f, 0.265185f, epsilon = TURNED)
+        for (ear in ears) assertExtents(ear.drop(2), -0.057007f, 0.082632f, -0.0625f, 0.0625f, epsilon = TURNED)
+    }
+
+    fun `a framed dragon head reaches far out of the frame`() {
+        val (snout, skull, scale, _, otherScale, _, jaw) = cubes(SpecialModel.Head("dragon"))
+        assertExtents(skull, -0.1875f, 0.1875f, -0.125313f, 0.249688f, -0.140625f, 0.234375f)
+        assertEquals(maxOf(scale[1], otherScale[1]), 0.117188f, 2.0e-6f)
+        assertEquals(minOf(scale[0], otherScale[0]), -0.117188f, 2.0e-6f)
+        assertEquals(scale[3], 0.343438f, 2.0e-6f)
+        assertExtents(snout.take(2), -0.140625f, 0.140625f)
+        assertEquals(snout[5], 0.5625f, 2.0e-6f)
+        assertExtents(jaw.take(2), -0.140625f, 0.140625f)
+        assertEquals(jaw[2], -0.197945f, TURNED)
+        assertEquals(jaw[5], 0.555025f, TURNED)
+    }
+
+    fun `heads turn around the centre of their cube`() {
+        val south = Directions.SOUTH
+        assertPoint(viewed(world(0.0f, 0.343438f, 0.0f, south, 1), south), 0.242847f, 0.242847f, 0.0f, "scales")
+        assertPoint(viewed(world(0.0f, 0.343438f, 0.0f, south, 2), south), 0.343438f, 0.0f, 0.0f, "scales")
+        assertPoint(viewed(world(0.125f, 0.125f, 0.0f, south, 2), south), 0.125f, -0.125f, 0.0f, "corner")
+    }
+
+    private operator fun <T> List<T>.component6() = this[5]
+    private operator fun <T> List<T>.component7() = this[6]
+
     private companion object {
+        /** Turned parts: the matrices take the sine from a table with steps of 1.0e-4 rad. */
+        const val TURNED = 1.0e-5f
         val EAST = Vec3f(1.0f, 0.0f, 0.0f)
         val WEST = Vec3f(-1.0f, 0.0f, 0.0f)
         val UP = Vec3f(0.0f, 1.0f, 0.0f)

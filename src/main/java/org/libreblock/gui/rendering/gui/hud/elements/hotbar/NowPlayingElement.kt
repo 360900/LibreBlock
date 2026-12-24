@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.hud.FixedText
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -38,6 +39,7 @@ import org.libreblock.util.Initializable
 class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable, AsyncDrawable {
     private val state = NowPlayingState()
     private var text: ChatComponent? = null
+    private val fixed = FixedText()
     private var animated = false
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
@@ -75,7 +77,7 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val color = if (animated) state.color(partial).rgb else 0xFFFFFF
         val width = canvas.width(text)
-        canvas.textWithBackdrop(text, canvas.width / 2 - width / 2, canvas.height - ACTION_BAR_TOP, width, HudCanvas.alpha(alpha, color))
+        canvas.textWithBackdrop(fixed.letters(text, context.font.language()), canvas.width / 2 - width / 2, canvas.height - ACTION_BAR_TOP, width, HudCanvas.alpha(alpha, color))
     }
 
     override fun drawAsync() {

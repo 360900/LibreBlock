@@ -709,8 +709,9 @@ abstract class ContainerScreen<C : Container>(
                 return true
             }
             if (narrowBook) return true
-            onSlotPress(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code))
-            if (btn == 0) hoveredSlot?.let { moveFocus(it) }
+            val slot = hoveredSlot
+            if (btn == 0 && slot != null) moveFocus(slot)
+            onSlotPress(btn, slot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code))
             cacheUpToDate = false
             return true
         }

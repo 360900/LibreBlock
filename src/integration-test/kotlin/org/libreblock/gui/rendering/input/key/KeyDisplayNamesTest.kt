@@ -39,6 +39,8 @@ import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityPassenger
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 
 /** ui/controls 11: keys are shown by their layout name or translated name, never by their internal name. */
@@ -100,6 +102,45 @@ class KeyDisplayNamesTest {
 
         assertEquals(shown.single().message, "Use Left Shift to get off")
     }
+
+    fun `the mount hint keeps the key it was made with`() {
+        val session = session()
+        session.world.entities.add(1, session.player.uuid, session.player)
+        session.pig(7)
+        val shown = mutableListOf<ChatComponent>()
+        session.events.listen<ChatMessageEvent> { shown += it.message.text }
+
+        session.passengers(7, 1)
+        session.profiles.controls.bindings[BindingsManager.SNEAK] = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_C))
+        assertEquals(shown.single().message, "Use Left Shift to get off")
+    }
+
+    fun `joining while riding mounts with the passengers packet behind the vehicle's spawn`() {
+        val session = session()
+        val player = session.player
+        val entities = session.world.entities
+        entities.add(1, player.uuid, player)
+        val shown = mutableListOf<ChatComponent>()
+        session.events.listen<ChatMessageEvent> { shown += it.message.text }
+
+        session.passengers(7, 1)
+        assertNull(player.attachment.vehicle)
+        assertEquals(shown.size, 0)
+
+        entities.bundle { session.pig(7) }
+        assertNull(player.attachment.vehicle)
+        assertEquals(shown.size, 0)
+        entities.remove(7)
+
+        entities.bundle {
+            session.pig(7)
+            session.passengers(7, 1)
+        }
+        assertSame(player.attachment.vehicle, entities[7])
+        assertEquals(shown.single().message, "Use Left Shift to get off")
+    }
+
+    private fun PlaySession.pig(id: Int) = world.entities.add(id, null, Pig(this, registries.entityType[Pig]!!, EntityData(this), Vec3d(0.5, 1.0, 0.5), EntityRotation.EMPTY).apply { init() })
 
     private fun PlaySession.passengers(vehicle: Int, vararg passengers: Int) = EntityPassengerS2CP(PlayInByteBuffer(PlayOutByteBuffer(this).apply {
         writeVarInt(vehicle)

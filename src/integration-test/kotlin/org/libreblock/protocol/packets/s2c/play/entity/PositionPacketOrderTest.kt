@@ -30,6 +30,7 @@ import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
 import org.libreblock.protocol.packets.c2s.play.ReconfigureC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.libreblock.protocol.packets.s2c.play.InitializeS2CP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
@@ -122,6 +123,13 @@ class PositionPacketOrderTest {
         assertEquals(packets.size, 2)
         packets[0].assertAccept(1, Vec3d(10.0, 64.0, 10.0), EntityRotation(0.0f, 0.0f))
         packets[1].assertAccept(2, Vec3d(11.0, 64.0, 10.0), EntityRotation(0.0f, 0.0f))
+    }
+
+    fun `a running block break is aborted after the accept`() {
+        val session = session()
+        session.camera.interactions.breaking::destroying.forceSet(true)
+        session.position(1, Vec3d(10.0, 64.0, 10.0))
+        assertEquals(session.packets().map { it::class }, listOf(ConfirmTeleportC2SP::class, PlayerActionC2SP::class))
     }
 
     fun `relative yaw of the first teleport`() {

@@ -759,6 +759,81 @@ class EntityInteractionsIT {
         assertEquals(setup.hand!!.count, 1)
     }
 
+    fun `feeding a wild ocelot takes the food at once`() {
+        val setup = setup()
+        val position = setup.player.physics.position
+        for ((id, baby) in listOf(20 to false, 21 to true)) {
+            val ocelot: Entity = setup.spawn("ocelot", id, position + Vec3d(2.0, 0.0, 0.0))
+            if (baby) ocelot.baby()
+            setup.hold("cod", 5)
+            assertEquals(setup.interact(ocelot), Results.SUCCESS)
+            assertEquals(setup.hand!!.count, 4)
+        }
+        val locked: Entity = setup.spawn("ocelot", 22, position + Vec3d(2.0, 0.0, 0.0))
+        locked.baby()
+        locked.set("AGEABLE_AGE_LOCKED", true)
+        setup.hold("cod", 5)
+        assertEquals(setup.interact(locked), Results.SUCCESS)
+        assertEquals(setup.hand!!.count, 4)
+    }
+
+    fun `an ocelot out of reach or trusting keeps the food`() {
+        val setup = setup()
+        val position = setup.player.physics.position
+        setup.hold("cod", 5)
+        assertEquals(setup.interact(setup.spawn("ocelot", 20, position + Vec3d(3.0, 0.0, 0.0))), Results.SUCCESS_NO_SWING)
+        val trusting: Entity = setup.spawn("ocelot", 21, position + Vec3d(2.0, 0.0, 0.0))
+        trusting.set("OCELOT_IS_TRUSTING", true)
+        assertEquals(setup.interact(trusting), Results.SUCCESS_NO_SWING)
+        assertEquals(setup.hand!!.count, 5)
+    }
+
+    fun `taming wolves and cats keeps the item`() {
+        val setup = setup()
+        setup.hold("bone", 3)
+        assertEquals(setup.interact(setup.spawn("wolf", 20)), Results.PASS)
+        assertEquals(setup.hand!!.count, 3)
+        setup.hold("cod", 3)
+        assertEquals(setup.interact(setup.spawn("cat", 21)), Results.SUCCESS)
+        assertEquals(setup.hand!!.count, 3)
+    }
+
+    fun `feeding tame pets of the player and of others`() {
+        val setup = setup()
+        val stranger = UUID(1L, 2L)
+        val hurt: Wolf = setup.spawn("wolf", 20)
+        setup.tame(hurt, owner = stranger)
+        hurt.health(10.0f, 40.0)
+        setup.hold("beef", 3)
+        assertEquals(setup.interact(hurt), Results.SUCCESS)
+        assertEquals(setup.hand!!.count, 2)
+        assertEquals(hurt.health, 16.0)
+
+        val healthy: Wolf = setup.spawn("wolf", 21)
+        setup.tame(healthy, owner = stranger)
+        healthy.health(40.0f, 40.0)
+        assertEquals(setup.interact(healthy), Results.SUCCESS_NO_SWING)
+        assertEquals(setup.hand!!.count, 2)
+
+        setup.hold("cod", 3)
+        val cat: LivingEntity = setup.spawn("cat", 22)
+        setup.tame(cat, owner = stranger)
+        cat.health(10.0f, 10.0)
+        assertEquals(setup.interact(cat), Results.SUCCESS_NO_SWING)
+        val owned: LivingEntity = setup.spawn("cat", 23)
+        setup.tame(owned)
+        owned.health(5.0f, 10.0)
+        assertEquals(setup.interact(owned), Results.SUCCESS)
+        assertEquals(setup.hand!!.count, 3)
+
+        val parrot: Entity = setup.spawn("parrot", 24)
+        setup.tame(parrot)
+        parrot.physics.onGround = true
+        setup.hold("wheat_seeds", 3)
+        assertEquals(setup.interact(parrot), Results.SUCCESS)
+        assertEquals(setup.hand!!.count, 3)
+    }
+
     fun parrots() {
         val setup = setup()
         val wild: Entity = setup.spawn("parrot")

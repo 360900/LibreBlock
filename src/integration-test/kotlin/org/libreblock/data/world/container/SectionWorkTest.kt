@@ -131,6 +131,15 @@ class SectionWorkTest {
         assertEquals(session.world.chunks.ticker.due().map { it.position }, listOf(second.chunkPosition))
     }
 
+    fun `block entities of all chunks tick in the order they were created`() {
+        val session = SessionTestUtil.createSession(worldSize = 2, light = true)
+        val ticks = ArrayList<BlockPosition>()
+        val order = listOf(BlockPosition(20, 80, 20), BlockPosition(1, 90, 2), BlockPosition(-20, 80, 20), BlockPosition(1, 65, 2), BlockPosition(20, 65, 20))
+        for (position in order) session.place(position, ticks)
+        repeat(2) { session.world.chunks.tick() }
+        assertEquals(ticks, order + order)
+    }
+
     fun `a snapshot does not read the blocks one by one`() {
         val session = session()
         val position = BlockPosition(8, 72, 8)

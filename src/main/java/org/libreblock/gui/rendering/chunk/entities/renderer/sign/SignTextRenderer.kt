@@ -20,6 +20,7 @@ import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
@@ -107,9 +108,8 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val colors = BlockEntityRenderLogic.signText(properties.dye, side.third, outlineVisible)
         val passes = BlockEntityRenderLogic.signPasses(colors).filter { it.outline == outline }
         if (passes.isEmpty()) return null
-        val width = if (hanging) 60 else 90
-        val piece = firstPiece(line, width, context.font) ?: return null
-        val measured = ChatComponentRenderer.render3d(context, PROPERTIES.copy(measure = true), Vec2f.MAX, Measure, piece, null)
+        if (line === EmptyComponent) return null
+        val measured = ChatComponentRenderer.render3d(context, PROPERTIES.copy(measure = true), Vec2f.MAX, Measure, line, null)
         val lineWidth = ceil(measured.size.x).toInt()
         if (lineWidth <= 0) return null
         val light = if (colors.fullBright) LightLevel.MAX.index else this.light.index
@@ -119,7 +119,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val builder = ChunkMeshBuilder(context, 16)
         for (pass in passes) {
             val text = if (pass.outline) PROPERTIES.copy(forcedColor = argb(pass.color), outline = Vec2f(pass.dx, pass.dy)) else PROPERTIES.copy(fallbackColor = argb(pass.color))
-            line(builder, transform, x, y, light, text, piece)
+            line(builder, transform, x, y, light, text, line)
         }
         if (builder._data == null || builder.data.isEmpty) { // only spaces, or sprites that still load
             builder.drop()
@@ -128,7 +128,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         return builder.bake()
     }
 
-    private fun side(text: SignBlockEntity.SignTextProperties, filtering: Boolean) = Triple((if (filtering) text.filtered else text.text).toList(), text.dye, text.glowing)
+    private fun side(text: SignBlockEntity.SignTextProperties, filtering: Boolean) = Triple(text.drawn(filtering) { firstPiece(it, if (hanging) 60 else 90, context.font) ?: EmptyComponent }, text.dye, text.glowing)
 
     private fun angle(): Float {
         val state = entity.state

@@ -356,6 +356,7 @@ class RecipeBookPanel(
             return false
         }
         val previous = widget.overlay?.opener
+        val pressed = if (visible) HOVER_STOPS.firstOrNull { it !== STOP_TOGGLE && hovered(it, mouseX, mouseY) } else null
         val taken = element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: if (overlayOpen) MouseButtons.LAST else return false, count)
         val overlay = widget.overlay
         if (previous == null && overlay != null) {
@@ -363,7 +364,9 @@ class RecipeBookPanel(
         } else if (previous != null && overlay == null) {
             gridFocus = previous
             screen.tabOrder.focus(STOP_GRID)
-        } else if (overlay == null && visible) {
+        } else if (taken && overlay == null && visible && !widget.searchFocused) {
+            // Without a widget of the panel under it the press leaves the focus before the panel, the first stop
+            if (screen.tabOrder.available().any { it.first === pressed }) screen.tabOrder.focus(pressed) else screen.tabOrder.clearFocus()
             val position = widget.buttonAt(mouseX, mouseY)
             if (position >= 0) gridFocus = position
         }

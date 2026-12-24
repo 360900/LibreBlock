@@ -235,7 +235,9 @@ class GUIRenderer(
         popper.postInit()
     }
 
-    private fun updateResolution(windowSize: Vec2f = Vec2f(context.window.size), scale: Float = profile.scale) {
+    /** Lays the GUI out again; without a [resize] the anchor of the keyboard mode stays while the size does. */
+    private fun updateResolution(windowSize: Vec2f = Vec2f(context.window.size), scale: Float = profile.scale, resize: Boolean = true) {
+        val previous = Pair(this.windowSize, guiScale)
         this.windowSize = windowSize
         val options = GameOptionsManager.options
         options.maxGuiScale = { HudSpec.scale(windowSize.x.toInt(), windowSize.y.toInt(), forcedUnicode = profile.forceUnicodeFont).scale }
@@ -245,7 +247,7 @@ class GUIRenderer(
         halfSize = windowSize / (2.0f * size.scale)
         resolutionUpdate = true
         currentMousePosition = pointer.scale()
-        widgetInput.onResize(currentMousePosition.x.toDouble(), currentMousePosition.y.toDouble())
+        if (resize || previous != Pair(windowSize, guiScale)) widgetInput.onResize(currentMousePosition.x.toDouble(), currentMousePosition.y.toDouble())
 
         gui.onScreenChange()
         hud?.onScreenChange()
@@ -254,7 +256,7 @@ class GUIRenderer(
     }
 
     /** The fonts were rebuilt: cached glyphs and text sizes are stale, so the GUI is laid out again (data/translations-fonts statement 24) */
-    fun onFontsChanged() = updateResolution()
+    fun onFontsChanged() = updateResolution(resize = false)
 
     fun setup() {
         context.system.set(SETTINGS)

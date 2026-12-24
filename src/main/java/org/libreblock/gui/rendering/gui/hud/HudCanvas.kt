@@ -156,8 +156,9 @@ class HudCanvas(
         text(text, x, y, color, wrap = false)
     }
 
-    fun centredLineWithBackdrop(text: ChatComponent, y: Int, color: Int) {
-        val line = line(gui, text, properties(true, scale, color))
+    /** Draws [letters], placed by the width of [text]. */
+    fun centredLineWithBackdrop(text: ChatComponent, y: Int, color: Int, letters: ChatComponent = text) {
+        val line = line(gui, letters, properties(true, scale, color))
         val width = width(text)
         val x = -width / 2
         textBackdrop(x, y, width, color, 0.0f)

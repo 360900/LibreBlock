@@ -213,6 +213,7 @@ object PlacementComponents {
             val filteredMessage = if (filtered == null) message else filtered.getOrNull(index)
             side.filtered[index] = if (filteredMessage != null) text(session, filteredMessage) else EmptyComponent
         }
+        side.changed()
     }
 
     private fun text(session: PlaySession, value: Any?): ChatComponent =

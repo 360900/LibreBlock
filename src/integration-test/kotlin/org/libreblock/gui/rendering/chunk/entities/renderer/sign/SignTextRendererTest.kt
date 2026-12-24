@@ -18,10 +18,14 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.entities.block.BlockEntityRenderGate
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.sign.SignBlockEntity
+import org.libreblock.data.entities.block.sign.SignSides
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.EmptyComponent
+import org.libreblock.data.text.KeybindContents
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
@@ -47,6 +51,7 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
@@ -174,5 +179,33 @@ class SignTextRendererTest {
         assertNotEquals(next[1], frame[1])
         assertNotEquals(frame[0], frame[2])
         assertNotEquals(SignTextRenderer.lineKeys(listOf("sign", 2), dynamic)[0], frame[0])
+    }
+
+    /** The lines of a side are made when it is first drawn; only a new text or the filtering makes them again. */
+    fun `a sign keeps the key it was first drawn with until it gets a new text`() {
+        val session = createSession()
+        val sign = SignBlockEntity(session, BlockPosition.EMPTY, session.registries.block[minecraft("oak_wall_sign")]!!.states.default)
+        val fonts = GuiRenderTestUtil.font()
+        val data = mapOf("front_text" to mapOf("messages" to listOf(mapOf("keybind" to "key.jump"), "", "", "")))
+        fun drawn(filtering: Boolean = false) = sign.front.drawn(filtering) { SignTextRenderer.firstPiece(it, 90, fonts) ?: EmptyComponent }.first().message
+        val resolver = KeybindContents.resolver
+        var bound = "a"
+        try {
+            KeybindContents.resolver = { if (it == "key.jump") bound else null }
+            sign.load(data)
+            assertEquals(drawn(), "a")
+            bound = "b"
+            assertEquals(drawn(), "a")
+            sign.load(data)
+            assertEquals(drawn(), "b")
+            bound = "c"
+            assertEquals(drawn(), "b")
+            assertEquals(drawn(filtering = true), "c")
+            bound = "d"
+            sign.replace(SignSides.FRONT, sign.front.text.copyOf(), null, DyeColors.RED, true)
+            assertEquals(drawn(filtering = true), "d")
+        } finally {
+            KeybindContents.resolver = resolver
+        }
     }
 }

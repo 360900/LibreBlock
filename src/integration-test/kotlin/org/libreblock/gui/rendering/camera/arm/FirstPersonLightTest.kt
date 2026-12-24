@@ -35,12 +35,16 @@ import org.libreblock.data.registries.effects.damage.DamageEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil
+import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil.TORCH
+import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil.w
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.models.item.ItemLighting
+import org.libreblock.gui.rendering.renderer.renderer.Renderer
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
@@ -48,6 +52,7 @@ import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.test.testEntryGamemode
 import org.libreblock.test.testGamemode
 import org.libreblock.util.KUtil.startInit
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -246,6 +251,24 @@ class FirstPersonLightTest {
         context::reloadDone.forceSet(true)
         context.extractFirstPerson()
         assertNotNull(context.firstPerson)
+    }
+
+    fun `a changed block lights the hand in the same frame`() {
+        val session = w().session
+        val player = player(Vec3d(8.5, 7.0, 8.5), session = session)
+        session.world.loaded = true
+        val context = EntityRendererTestUtil.createContext()
+        context::session.forceSet(session)
+        context.advancingGameTime = true
+        val manager = RendererManager::class.java.allocate()
+        manager::context.forceSet(context)
+        for ((name, value) in listOf("list" to ArrayList<Renderer>(), "base" to HashSet<Renderer>())) RendererManager::class.java.getDeclaredField(name).apply { isAccessible = true }.set(manager, value)
+        val prepare = RendererManager::class.java.getDeclaredMethod("prepare").apply { isAccessible = true }
+        prepare.invoke(manager)
+        assertEquals(context.firstPerson!!.light.block, 0)
+        session.world[BlockPosition(9, 8, 8)] = TORCH
+        prepare.invoke(manager)
+        assertEquals(context.firstPerson!!.light.block, 13)
     }
 
     fun `spectator draws no hand`() {

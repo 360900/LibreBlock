@@ -28,15 +28,19 @@ import org.libreblock.data.container.creative.CreativeTestUtil.stack
 import org.libreblock.data.container.creative.withGui
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.entities.entities.player.local.Abilities
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.AnvilScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.PlayerInventoryScreen
+import org.libreblock.gui.rendering.gui.gui.screen.edit.BookViewScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
@@ -227,11 +231,134 @@ class ContainerKeyboardInputTest {
     fun `the first movement after a resize only sets the anchor`() = chest { _, screen ->
         move(screen.over(36))
         tap(KeyCodes.KEY_TAB)
+        context.window.size = Vec2i(500, 260)
         onFontsChanged()
         move(screen.over(44))
         assertTrue(screen.keyboardInput)
         move(screen.over(44) + Vec2f(0.0f, 8.0f))
         assertFalse(screen.keyboardInput)
+    }
+
+    fun `new fonts in the same size leave the anchor`() = chest { _, screen ->
+        move(screen.over(36))
+        tap(KeyCodes.KEY_TAB)
+        move(screen.over(36) + Vec2f(5.0f, 0.0f))
+        onFontsChanged()
+        move(screen.over(36) + Vec2f(7.0f, 0.0f))
+        assertTrue(screen.keyboardInput)
+        move(screen.over(36) + Vec2f(8.0f, 0.0f))
+        assertFalse(screen.keyboardInput)
+    }
+
+    fun `the return from a screen above sets the anchor to the pointer`() = chest { _, screen ->
+        val closings = listOf<GUIRenderer.() -> Unit>({ gui.pop() }, { gui.pop(gui.elementOrder.first()) }, { gui.rearrange { it.removeAt(0) } })
+        for (close in closings) {
+            widgetInput.onMouseButton()
+            move(Vec2f(100.0f, 100.0f))
+            tap(KeyCodes.KEY_TAB)
+            gui.push(BookViewScreen(this, listOf(ChatComponent.EMPTY)))
+            move(Vec2f(105.0f, 100.0f))
+            close()
+            assertSame(gui.screens.single(), screen)
+            assertTrue(screen.keyboardInput)
+            move(Vec2f(110.0f, 100.0f))
+            assertTrue(screen.keyboardInput)
+            move(Vec2f(113.0f, 100.0f))
+            assertFalse(screen.keyboardInput)
+        }
+    }
+
+    private fun GUIRenderer.swapOn(key: KeyCodes, block: () -> Unit) {
+        val bindings = context.environment.profiles.controls.bindings
+        val previous = bindings[ContainerGUIManager.SWAP_OFFHAND]
+        try {
+            bindings[ContainerGUIManager.SWAP_OFFHAND] = KeyBinding(KeyActions.PRESS to setOf(key))
+            block()
+        } finally {
+            if (previous == null) bindings.remove(ContainerGUIManager.SWAP_OFFHAND) else bindings[ContainerGUIManager.SWAP_OFFHAND] = previous
+        }
+    }
+
+    fun `a swap key on a mouse button takes only the slot under the pointer`() = chest { session, screen ->
+        swapOn(KeyCodes.MOUSE_BUTTON_4) {
+            move(Vec2f(2.0f, 2.0f))
+            focus(screen, 9)
+            tap(KeyCodes.MOUSE_BUTTON_4)
+            assertEquals(session.clicks(), emptyList<Click>())
+            assertFalse(screen.keyboardInput)
+
+            widgetInput.setType(InputType.MOUSE)
+            move(screen.over(36))
+            tap(KeyCodes.KEY_LEFT)
+            screen.tabOrder.focus(screen.container.slots[9])
+            assertEquals(screen.focusedSlot?.index, 9)
+            tap(KeyCodes.MOUSE_BUTTON_4)
+            assertEquals(session.clicks(), listOf(Click(36, 40, Container.SWAP)))
+            assertEquals((screen.tabOrder.focused as MenuSlot).index, 9)
+        }
+    }
+
+    fun `a swap key on the right button does not swap`() = chest { session, screen ->
+        swapOn(KeyCodes.MOUSE_BUTTON_RIGHT) {
+            screen.container.setItem(9, session.registries.stack("stone").with(count = 8)!!)
+            move(screen.over(9))
+            tap(KeyCodes.MOUSE_BUTTON_RIGHT)
+            assertEquals(session.clicks(), listOf(Click(9, 1, Container.PICKUP)))
+            assertEquals(screen.container.floating?.count, 4)
+            assertNull(screen.tabOrder.focused)
+        }
+    }
+
+    fun `only the left button gives a slot the focus, empty or not and with a carried stack`() = chest { session, screen ->
+        fun focused() = (screen.tabOrder.focused as MenuSlot?)?.index
+        for (button in listOf(KeyCodes.MOUSE_BUTTON_RIGHT, KeyCodes.MOUSE_BUTTON_MIDDLE, KeyCodes.MOUSE_BUTTON_4)) {
+            move(screen.over(10))
+            tap(button)
+            assertNull(focused())
+        }
+        click(screen, 10)
+        assertEquals(focused(), 10)
+        screen.container.floating = session.registries.stack("stone")
+        click(screen, 11)
+        assertEquals(focused(), 11)
+        move(Vec2f(2.0f, 2.0f))
+        tap(KeyCodes.MOUSE_BUTTON_LEFT)
+        assertEquals(focused(), 11)
+    }
+
+    fun `the left button gives the focus before the slot acts`() = chest { _, screen ->
+        val seen = mutableListOf<Int?>()
+        val send = ContainerInput::class.java.getDeclaredField("send").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val original = send.get(screen.input) as (Int, Int, Int) -> Unit
+        send.set(screen.input, { slot: Int, button: Int, mode: Int -> seen += (screen.tabOrder.focused as? MenuSlot)?.index; original(slot, button, mode) })
+        move(screen.over(9))
+        key(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(seen, listOf(9))
+    }
+
+    fun `a compact effect row keeps its tooltip in keyboard mode until the focus has one`() = chest { session, screen ->
+        context.font = GuiRenderTestUtil.font()
+        val effect = listOf<ChatComponent>(TextComponent("Speed"), TextComponent("1:00"))
+        move(Vec2f(300.0f, 60.0f))
+        assertEquals(tooltip(screen, effect)?.x, 312.0f)
+        focus(screen, 10)
+        assertEquals(tooltip(screen, effect)?.x, 312.0f)
+        tap(KeyCodes.KEY_LEFT)
+        assertEquals(screen.focusedSlot?.index, 9)
+        assertTrue(tooltip(screen, effect)!!.x != 312.0f)
+        assertEquals(tooltip(screen, effect), tooltip(screen))
+    }
+
+    fun `releasing the left button in the creative search takes the focus from the pressed slot`() = creative(CreativeTabs.SEARCH) { _, screen ->
+        val hotbar = screen.container.slots.last()
+        move(Vec2f(screen.left + hotbar.x + 4.0f, screen.top + hotbar.y + 4.0f))
+        key(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+        assertSame(screen.tabOrder.focused, hotbar)
+        assertFalse(screen.capturesTextInput)
+        key(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
+        assertFalse(screen.tabOrder.focused is MenuSlot)
+        assertTrue(screen.capturesTextInput)
     }
 
     fun `an arrow key that focuses the rename field lets it take text`() {
@@ -263,10 +390,10 @@ class ContainerKeyboardInputTest {
     }
 
     /** The top left of the tooltip text. */
-    private fun GUIRenderer.tooltip(screen: ContainerScreen<*>): Vec2f? {
+    private fun GUIRenderer.tooltip(screen: ContainerScreen<*>, effect: List<ChatComponent>? = null): Vec2f? {
         val recorder = RecordingGuiConsumer()
         val method = ContainerScreen::class.java.declaredMethods.single { it.name == "drawTooltip" }.apply { isAccessible = true }
-        method.invoke(screen, ContainerSprites.Canvas(HudCanvas(this, Vec2f.EMPTY, recorder, null)), screen.mouseX.toInt(), screen.mouseY.toInt(), null)
+        method.invoke(screen, ContainerSprites.Canvas(HudCanvas(this, Vec2f.EMPTY, recorder, null)), screen.mouseX.toInt(), screen.mouseY.toInt(), effect)
         if (recorder.chars.isEmpty()) return null
         return Vec2f(recorder.chars.minOf { it.start.x }, recorder.chars.minOf { it.start.y })
     }

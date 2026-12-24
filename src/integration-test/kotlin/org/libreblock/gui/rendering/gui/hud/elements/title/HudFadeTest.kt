@@ -15,7 +15,9 @@ package org.libreblock.gui.rendering.gui.hud.elements.title
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.KeybindContents
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -188,6 +190,69 @@ class HudFadeTest {
             val (alpha, rgb) = tint(bar)
             assertEquals(alpha, 121)
             assertEquals(rgb, NowPlayingState.color(9.5f).rgb)
+        }
+    }
+
+    private fun rebinding(block: (bind: (String) -> Unit) -> Unit) {
+        val resolver = KeybindContents.resolver
+        var bound = ""
+        try {
+            KeybindContents.resolver = { if (it == "key.jump") bound else null }
+            block { bound = it }
+        } finally {
+            KeybindContents.resolver = resolver
+        }
+    }
+
+    private fun RecordingGuiConsumer.white() = chars.filter { it.tint == ChatColors.WHITE }.map { it.start.x }
+
+    fun `a key bound anew moves the action bar but keeps its letters`() {
+        val session = createSession()
+        session::profiles.forceSet(createProfiles())
+        session.profiles.gui.chat.backgroundForChatOnly = false
+        val gui = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+        val bar = NowPlayingElement(gui)
+        val language = LanguageManager()
+        gui.context.font = GuiRenderTestUtil.font(1.0f).apply { this.language = { language } }
+        val show = NowPlayingElement::class.java.getDeclaredMethod("show", ChatComponent::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val text = ChatComponent.of(mapOf("keybind" to "key.jump"), language)
+        fun render() = RecordingGuiConsumer().also { bar.forceRender(Vec2f.EMPTY, it, null) }
+        rebinding { bind ->
+            bind("a".repeat(40))
+            show.invoke(bar, text, false)
+            atPartial(0.0f) {
+                assertEquals(render().white(), List(40) { 460.0f + it })
+                bind("b".repeat(61))
+                val drawn = render()
+                assertEquals(drawn.white(), List(40) { 450.0f + it })
+                assertEquals(drawn.quads.single().let { it.start.x to it.end.x }, 448.0f to 513.0f)
+                val next = LanguageManager()
+                gui.context.font.language = { next }
+                assertEquals(render().white(), List(61) { 450.0f + it })
+                bind("c".repeat(20))
+                show.invoke(bar, ChatComponent.of(mapOf("keybind" to "key.jump"), language), false)
+                assertEquals(render().white(), List(20) { 470.0f + it })
+            }
+        }
+    }
+
+    fun `a key bound anew moves the title and subtitle but keeps their letters`() {
+        val session = createSession()
+        session::profiles.forceSet(createProfiles())
+        val gui = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+        gui.context.font = GuiRenderTestUtil.font(1.0f)
+        val element = TitleElement(gui).apply { postInit() }
+        fun render() = RecordingGuiConsumer().also { element.forceRender(Vec2f.EMPTY, it, null) }.white()
+        rebinding { bind ->
+            bind("a".repeat(4))
+            gui.context.events.fire(TitleSetEvent(session, ChatComponent.of(mapOf("keybind" to "key.jump"), session.language)))
+            gui.context.events.fire(TitleSubtitleSetEvent(session, ChatComponent.of(mapOf("keybind" to "key.jump"), session.language)))
+            repeat(15) { element.tick() }
+            atPartial(0.0f) {
+                assertEquals(render(), List(4) { 472.0f + 4 * it } + List(4) { 476.0f + 2 * it })
+                bind("b".repeat(7))
+                assertEquals(render(), List(4) { 468.0f + 4 * it } + List(4) { 474.0f + 2 * it })
+            }
         }
     }
 }

@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.hud.FixedText
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -33,6 +34,8 @@ import org.libreblock.util.Initializable
 /** Title and subtitle (spec ui/hud statements 58 and 59). */
 class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable, AsyncDrawable {
     private val state = HudSpec.TitleState<ChatComponent>()
+    private val title = FixedText()
+    private val subtitle = FixedText()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -55,10 +58,11 @@ class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEle
         val alpha = state.alpha(context.session?.world?.environment?.partial ?: 0.0f)
         if (alpha <= 0) return
         val color = HudCanvas.alpha(alpha)
+        val language = context.font.language()
         val centre = offset + guiRenderer.scaledSize.let { Vec2f(it.x.toInt() / 2, it.y.toInt() / 2) }
-        HudCanvas(guiRenderer, centre, consumer, options, 4.0f).centredLineWithBackdrop(title, -10, color)
+        HudCanvas(guiRenderer, centre, consumer, options, 4.0f).centredLineWithBackdrop(title, -10, color, this.title.letters(title, language))
         val subtitle = state.subtitle ?: return
-        HudCanvas(guiRenderer, centre, consumer, options, 2.0f).centredLineWithBackdrop(subtitle, 5, color)
+        HudCanvas(guiRenderer, centre, consumer, options, 2.0f).centredLineWithBackdrop(subtitle, 5, color, this.subtitle.letters(subtitle, language))
     }
 
     override fun postInit() {

@@ -15,8 +15,10 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.display.DisplayState
 import org.libreblock.data.entities.entities.display.ItemDisplayEntity
@@ -34,17 +36,25 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.tick
 import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.BiomePrecipitation
+import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
 import org.libreblock.data.registries.entities.DefaultEntityFactories
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.FireImmunity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.World
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.biome.source.DummyBiomeSource
+import org.libreblock.data.world.chunk.light.LightData
+import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil
+import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil.w
+import org.libreblock.data.world.chunk.light.engine.LightLayer
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -357,6 +367,112 @@ class EntityLightTest {
     fun `probe inside stone`() {
         val zombie = zombie()
         assertEquals(zombie.packed(0, 0), 0)
+    }
+
+    private fun mob(name: String, height: Float, eyeHeight: Float, session: PlaySession = createSession(), position: Vec3d = Vec3d(0.5, 64.0, 0.5)): LivingEntity {
+        val type = session.registries.entityType[minecraft(name)] ?: EntityType(minecraft(name), null, 0.6f, height, factory = DefaultEntityFactories[minecraft(name)]!!)
+        val mob = type.copy(height = height, eyeHeight = eyeHeight).build(session, position, EntityRotation.EMPTY, null, UUID.randomUUID()) as LivingEntity
+        mob.init()
+        return mob
+    }
+
+    private fun Entity.eyeCell() = EntityLight.cell(this, 1.0f) { LightLevel.EMPTY }.y
+
+    private fun LivingEntity.scale(scale: Double) = attributes.add(MinecraftAttributes.SCALE, AttributeModifier(null, libreblock("test_scale"), scale - 1.0, AttributeOperations.ADD))
+
+    fun `a dying or scaled mob is lit at its standing eye`() {
+        val dying = mob("zombie", 1.95f, 1.74f)
+        dying.heal(-dying.health.toFloat())
+        assertEquals(dying.health, 0.0)
+        assertEquals(dying.eyeCell(), 65)
+        dying.pose = Poses.DYING
+        assertEquals(dying.eyeHeight, 1.74f, 1.0E-6f)
+        assertEquals(dying.eyeCell(), 65)
+
+        val tall = mob("zombie", 1.95f, 1.74f)
+        tall.scale(16.0)
+        assertEquals(tall.eyeHeight, 27.84f, 1.0E-4f)
+        assertEquals(tall.eyeCell(), 91)
+        tall.pose = Poses.SLEEPING
+        assertEquals(tall.eyeHeight, 0.2f)
+        assertEquals(tall.eyeCell(), 64)
+    }
+
+    fun `the eye of a dying player is not scaled`() {
+        val player = world().spawn()
+        player.scale(2.0)
+        assertEquals(player.eyeCell(), 67)
+        player.pose = Poses.DYING
+        assertEquals(player.eyeHeight, 1.62f)
+        assertEquals(player.eyeCell(), 65)
+    }
+
+    fun `light at the feet of a tall mob does not count`() {
+        val enderman = mob("enderman", 2.9f, 2.55f)
+        val light = EntityLight.light(enderman, 1.0f) { if (it == BlockPosition(0, 64, 0)) LightLevel(14, 0) else LightLevel.EMPTY }
+        assertEquals(EntityLight.pack(light), 0)
+    }
+
+    fun `mobs immune to fire take the light of the lava or fire at their eye`() {
+        assertEquals(mob("strider", 1.7f, 1.445f).packed(15, 0), 240)
+        assertEquals(mob("zombified_piglin", 1.95f, 1.79f).packed(10, 0), 160)
+    }
+
+    private fun World.mob() = mob("zombie", 1.95f, 1.74f, session, Vec3d(8.5, 7.0, 8.5))
+    private fun Entity.stored() = EntityLight.light(this, 1.0f, session.world::getLight)
+
+    fun `the block at the eye gives its stored level`() {
+        for ((block, expected) in listOf("stone" to 0, "glowstone" to 15, "lava" to 15, "fire" to 15, "soul_fire" to 10)) {
+            val world = w()
+            val mob = world.mob()
+            world[8, 8, 8] = LightEngineTestUtil.state(block)
+            world.lightTasks.frame()
+            assertEquals(mob.stored().block, expected, block)
+            if (block == "stone") assertEquals(EntityLight.pack(mob.stored()), 0)
+        }
+    }
+
+    fun `a block changed before the frame lights or darkens the mob in it`() {
+        val world = w()
+        val mob = world.mob()
+        world[9, 8, 8] = LightEngineTestUtil.TORCH
+        world.lightTasks.frame()
+        assertEquals(mob.stored().block, 13)
+        world.applyServerBlockChange(BlockPosition(9, 8, 8), null)
+        world.lightTasks.frame()
+        assertEquals(mob.stored().block, 0)
+    }
+
+    fun `a moving block neither emits nor blocks light`() {
+        val moving = LightEngineTestUtil.state("moving_piston")
+        val world = w()
+        val mob = world.mob()
+        world[9, 8, 8] = LightEngineTestUtil.GLOWSTONE
+        world.lightTasks.frame()
+        assertEquals(mob.stored().block, 14)
+        world[9, 8, 8] = moving
+        world.lightTasks.frame()
+        assertEquals(mob.stored().block, 0)
+        world[10, 8, 8] = LightEngineTestUtil.GLOWSTONE
+        world.lightTasks.frame()
+        assertEquals(mob.stored().block, 13)
+        world[9, 8, 8] = LightEngineTestUtil.STONE
+        world.lightTasks.frame()
+        assertEquals(mob.stored().block, 11)
+    }
+
+    fun `light of the 25th of 40 waiting tasks is seen from the third frame on`() {
+        val world = w()
+        val mob = world.mob()
+        val section = 1 - world.dimension.minSection
+        val data = LightData(BitSet(), BitSet().apply { set(section) }, BitSet(), BitSet(), emptyList(), listOf(ByteArray(LightLayer.SIZE) { 0x77 }))
+        val empty = LightData(BitSet(), BitSet(), BitSet(), BitSet(), emptyList(), emptyList())
+        for (i in 1..40) if (i == 25) world.lightTasks.update(ChunkPosition(0, 0), data) else world.lightTasks.update(ChunkPosition(100 + i, 0), empty)
+        val seen = List(3) {
+            world.lightTasks.frame()
+            mob.stored().block
+        }
+        assertEquals(seen, listOf(0, 0, 7))
     }
 
     fun `leash light keeps the plain sky level`() {

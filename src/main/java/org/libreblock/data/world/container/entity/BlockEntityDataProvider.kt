@@ -124,6 +124,11 @@ class BlockEntityDataProvider(
         return indices
     }
 
+    fun collect(target: MutableList<BlockEntity>) {
+        if (isEmpty) return
+        for (index in occupied()) target += this[InSectionPosition(index)] ?: continue
+    }
+
     override fun tick() {
         if (isEmpty) return
         var indices = occupied()

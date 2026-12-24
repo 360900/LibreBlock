@@ -617,6 +617,7 @@ class GUIManager(
         if (after.isNotEmpty()) context.input.handler.handler = guiRenderer
         if (top !== next) {
             stopTextInput()
+            if (next != null) guiRenderer.widgetInput.anchor()
             next?.onOpen()
             narrateTop()
         }
@@ -682,6 +683,7 @@ class GUIManager(
         if (index == 0) stopTextInput()
         if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
         unloadTransient(element)
+        if (first != null) guiRenderer.widgetInput.anchor()
         first?.onOpen()
         if (index == 0) narrateTop()
 

@@ -275,6 +275,30 @@ class ContainerNarrationInputTest {
         assertTrue(parts.any { it.startsWith("USAGE narration.group_navigation.usage.recipe(") }, parts.toString())
     }
 
+    fun `a press the recipe book takes moves the focus from the slot to the book`() {
+        val session = createSession()
+        val screen = CraftingScreen(GuiRenderTestUtil.create(session, Vec2f(427, 240)), session.crafting()).apply { onOpen() }
+        val widget = screen.book.widget
+        val slot = screen.container.slots[1]
+        fun press(x: Float, y: Float, button: MouseButtons) = screen.onMouseAction(Vec2f(x, y), button, MouseActions.PRESS, 1)
+        val x = widget.buttonX(1) + 1.0f
+        val y = widget.buttonY(1) + 1.0f
+        for (button in listOf(MouseButtons.MIDDLE, MouseButtons.LEFT)) {
+            screen.tabOrder.focus(slot)
+            press(x, y, button)
+            assertFalse(screen.tabOrder.focused is MenuSlot, "$button")
+            assertEquals(screen.book.position(screen.tabOrder.focused!!), Pair(widget.buttonX(1), widget.buttonY(1)))
+        }
+        screen.tabOrder.focus(slot)
+        press(widget.panelX + 2.0f, widget.panelY + 2.0f, MouseButtons.LEFT)
+        assertNull(screen.tabOrder.focused)
+        screen.tabOrder.focus(slot)
+        press(x, y, MouseButtons.RIGHT)
+        assertNotNull(widget.overlay)
+        assertNotNull(screen.focused())
+        assertFalse(screen.tabOrder.focused is MenuSlot)
+    }
+
     fun `a recipe overlay opened by mouse holds keyboard focus while the mouse is the last input`() {
         val session = createSession()
         val menu = session.crafting()

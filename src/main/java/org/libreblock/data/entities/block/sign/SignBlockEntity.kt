@@ -60,6 +60,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             front.text[i - 1] = ChatComponent.of(line, translator = session.languageView)
             front.filtered[i - 1] = front.text[i - 1]
         }
+        front.changed()
     }
 
     operator fun get(side: SignSides) = when (side) {
@@ -76,6 +77,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             properties.text[index] = lines[index]
             properties.filtered[index] = lines[index]
         }
+        properties.changed()
         session.world.invalidate(position)
         BlockEntityNeighbours.changed(session.world, position)
     }
@@ -87,6 +89,25 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         val text: Array<ChatComponent> = Array(LINES) { EmptyComponent },
         val filtered: Array<ChatComponent> = Array(LINES) { EmptyComponent },
     ) {
+        @Volatile
+        private var revision = 0
+
+        @Volatile
+        private var drawn: Drawn? = null
+
+        private class Drawn(val revision: Int, val filtering: Boolean, val lines: List<ChatComponent>)
+
+        /** Has to follow every change of the text. */
+        fun changed() {
+            revision++
+        }
+
+        /** The lines to draw, each made by [line] when the side is first drawn and kept until it gets a new text or [filtering] changes. */
+        fun drawn(filtering: Boolean, line: (ChatComponent) -> ChatComponent): List<ChatComponent> {
+            val revision = revision
+            drawn?.takeIf { it.revision == revision && it.filtering == filtering }?.let { return it.lines }
+            return (if (filtering) filtered else text).map(line).also { drawn = Drawn(revision, filtering, it) }
+        }
 
         private fun parseText(line: Any?, session: PlaySession): ChatComponent {
             if (line is String && line.startsWith("\"")) {
@@ -96,6 +117,11 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         }
 
         fun update(data: JsonObject?, session: PlaySession, allowOpFeatures: Boolean) {
+            load(data, session, allowOpFeatures)
+            changed()
+        }
+
+        private fun load(data: JsonObject?, session: PlaySession, allowOpFeatures: Boolean) {
             for (index in 0 until LINES) {
                 text[index] = EmptyComponent
                 filtered[index] = EmptyComponent

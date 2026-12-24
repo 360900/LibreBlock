@@ -24,12 +24,15 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
+import java.util.concurrent.atomic.AtomicLong
 
 abstract class BlockEntity(
     val session: PlaySession,
     val position: BlockPosition,
     state: BlockState,
 ) : Tickable {
+    /** Grows with every block entity created; the ticks of a level run in this order. */
+    val order = CREATED.getAndIncrement()
     var state = state
         private set
     lateinit var type: BlockEntityType<*>
@@ -69,4 +72,8 @@ abstract class BlockEntity(
     open fun createRenderer(context: RenderContext): BlockEntityRenderer? = null
 
     override fun tick() = Unit
+
+    private companion object {
+        val CREATED = AtomicLong()
+    }
 }

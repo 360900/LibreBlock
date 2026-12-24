@@ -35,11 +35,11 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.predictions.teleport()
-        session.camera.interactions.breaking.stop()
         val entity = session.player
         if (entity.attachment.vehicle == null) teleport(entity, position, velocity, rotation, flags)
 
         session.connection.send(ConfirmTeleportC2SP(teleportId, entity.physics.position, entity.physics.rotation))
+        session.camera.interactions.breaking.stop()
 
         if (session.state == PlaySessionStates.SPAWNING) {
             @Suppress("SENSELESS_COMPARISON")
