@@ -64,7 +64,7 @@ interface PersonView : CameraView {
     override fun onInput(input: PlayerMovementInput, delta: Duration) {
         val player = camera.context.requireSession().player
 
-        player.input = input
+        player.pressed = input
     }
 
     fun handleMouse(delta: Vec2f): EntityRotation? {

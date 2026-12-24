@@ -14,11 +14,18 @@
 
 package org.libreblock.gui.rendering.system.opengl
 
+import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import java.util.ArrayDeque
 import java.util.Locale
 
 /** The 10 most recent OpenGL debug messages for crash reports (spec other/gaps-9 statement 6.3, `GL debug messages`). */
-class GlDebugMessages {
+class GlDebugMessages(private val log: Log = Log { false }) {
+    /** Where the messages wait until [poll] takes them; a callback instead would attach driver threads to the JVM, which then never finishes exiting. */
+    fun interface Log {
+        /** Gives the oldest message to [add]; false when there is none. */
+        fun next(add: (source: Int, type: Int, id: Int, severity: Int, text: String) -> Unit): Boolean
+    }
+
     private class Message(val id: Int, val source: Int, val type: Int, val severity: Int, val text: String) {
         var count = 1
 
@@ -27,7 +34,14 @@ class GlDebugMessages {
         override fun toString() = "id=$id, source=${source(source)}, type=${type(type)}, severity=${severity(severity)}, message='$text' x $count"
     }
 
+    private val thread = Thread.currentThread()
     private val messages = ArrayDeque<Message>()
+
+    /** Takes what the driver has kept; only on the thread of the context. */
+    fun poll() {
+        if (Thread.currentThread() !== thread) return
+        for (index in 0 until MAX_POLL) if (!log.next(::add)) return
+    }
 
     @Synchronized
     fun add(source: Int, type: Int, id: Int, severity: Int, text: String) {
@@ -40,11 +54,14 @@ class GlDebugMessages {
         if (messages.size > LIMIT) messages.removeFirst()
     }
 
-    @Synchronized
-    fun text() = messages.joinToString("\n")
+    fun text(): String {
+        catchAll { poll() }
+        return synchronized(this) { messages.joinToString("\n") }
+    }
 
     companion object {
         const val LIMIT = 10
+        private const val MAX_POLL = 1000
         @Volatile var active: GlDebugMessages? = null
 
         /** Whether to ask the driver for debug messages: only with a nonzero verbosity setting, and only when the driver supports it. */

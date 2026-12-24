@@ -74,8 +74,6 @@ import org.lwjgl.opengl.GL31.GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT
 import org.lwjgl.opengl.GL32
 import org.lwjgl.opengl.GL33
 import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
-import org.lwjgl.opengl.GL43.glDebugMessageCallback
-import org.lwjgl.opengl.GLDebugMessageCallback
 import org.lwjgl.opengl.GL45
 import org.lwjgl.opengl.GL15C.nglBufferSubData
 import org.lwjgl.system.MemoryUtil.memAddress0
@@ -146,6 +144,7 @@ class OpenGlRenderSystem(
             field = value
         }
 
+    private var debugMessages: GlDebugMessages? = null
 
     override fun init() {
         if (thread != null) throw IllegalStateException("Already initialized!")
@@ -193,13 +192,14 @@ class OpenGlRenderSystem(
 
         if (OpenGlOptions.DEBUG_OUTPUT || GlDebugMessages.enabled(if (GameOptionsManager.enabled) GameOptionsManager.options.glDebugVerbosity.value else 0, capabilities.OpenGL43 || capabilities.GL_KHR_debug)) {
             gl { glEnable(GL_DEBUG_OUTPUT) }
-            val messages = GlDebugMessages().also { GlDebugMessages.active = it }
-            gl {
-                glDebugMessageCallback({ source, type, id, severity, length, message, userParameter ->
-                    messages.add(source, type, id, severity, GLDebugMessageCallback.getMessage(length, message))
-                    Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "OpenGL error: source=$source, type=$type, id=$id, severity=$severity, length=$length, message=$message, userParameter=$userParameter" }
-                }, 0)
+            val log = DriverDebugLog()
+            debugMessages = GlDebugMessages { add ->
+                log.next { source, type, id, severity, message ->
+                    add(source, type, id, severity, message)
+                    Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "OpenGL error: source=$source, type=$type, id=$id, severity=$severity, message=$message" }
+                }
             }
+            GlDebugMessages.active = debugMessages
         }
         programs.init(if (RenderingOptions.programCache) RunConfiguration.home / "cache" / "programs" else null)
         active = true
@@ -207,6 +207,10 @@ class OpenGlRenderSystem(
 
     override fun destroy() {
         active = false
+    }
+
+    override fun pollDebugMessages() {
+        debugMessages?.poll()
     }
 
     override fun enable(capability: RenderingCapabilities) {

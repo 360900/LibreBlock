@@ -20,7 +20,9 @@ import org.junit.jupiter.api.io.TempDir
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrashHold
 import org.libreblock.gui.rendering.system.base.GpuDeviceFeatures
+import org.libreblock.gui.rendering.system.opengl.DriverDebugLog
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
+import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.window.SurfaceState
 import java.io.File
 import java.nio.file.Path
@@ -378,6 +380,32 @@ class CrashReportTest {
         repeat(12) { messages.add(0x8246, 0x824C, it, 0x9146, "m$it") }
         assertEquals(10, messages.text().lines().size)
         assertTrue(messages.text().startsWith("id=2,"))
+    }
+
+    @Test
+    fun `gl debug messages are read from the driver's log on the render thread only`() {
+        val log = ArrayDeque((0 until 25).toList())
+        val messages = GlDebugMessages { add ->
+            val id = log.removeFirstOrNull() ?: return@GlDebugMessages false
+            add(0x8246, 0x824C, id, 0x9146, "m$id")
+            true
+        }
+        val other = Thread { messages.poll() }
+        other.start()
+        other.join()
+        assertEquals(25, log.size)
+
+        assertEquals((15 until 25).map { "id=$it," }, messages.text().lines().map { it.substringBefore(' ') })
+        assertEquals(0, log.size)
+    }
+
+    /** A callback attaches the driver's thread to the JVM; the driver's exit handler then waits for that thread and that thread for the exiting JVM. */
+    @Test
+    fun `no gl debug callback is installed`() {
+        for (type in listOf(OpenGlRenderSystem::class.java, DriverDebugLog::class.java)) {
+            val bytes = type.classLoader.getResourceAsStream("${type.name.replace('.', '/')}.class")!!.use { it.readBytes() }
+            assertFalse("glDebugMessageCallback" in String(bytes, Charsets.ISO_8859_1), type.name)
+        }
     }
 
     @Test

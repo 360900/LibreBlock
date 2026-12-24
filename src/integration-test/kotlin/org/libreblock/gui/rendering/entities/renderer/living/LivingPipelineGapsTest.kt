@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
@@ -61,6 +62,7 @@ import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinLookup
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.test.ITUtil.allocate
@@ -246,13 +248,15 @@ class LivingPipelineGapsTest {
 
     fun `player textured wings follow the avatar through draw, ghost, outline and glint`() {
         val renderer = EntityRendererTestUtil.create()
+        renderer.context.textures::debugTexture.forceSet(DummyTexture())
         val player = renderer.create(RemotePlayerEntity).unsafeCast<AvatarRenderer<*>>()
         player.model = PlayerModel::class.java.allocate().apply {
             this::type.forceSet(SkinModel.WIDE)
             PlayerModel::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(this, SkeletalInstance::class.java.allocate())
+            PlayerModel::class.java.getDeclaredField("avatar").apply { isAccessible = true }.set(this, player)
         }
         PlayerRenderer::class.java.getDeclaredField("entry").apply { isAccessible = true }.set(player, player.entity.unsafeCast<RemotePlayerEntity>().resolveAdditional())
-        val body = object : DynamicTexture("body") { override val shaderId = 0 }
+        val body = object : DynamicTexture("body") { override val shaderId = 2 }
         val elytra = object : DynamicTexture("elytra") { override val shaderId = 1 }
         val skin = PlayerSkin(body, null, elytra, SkinModel.WIDE, true)
         PlayerRenderer::class.java.getDeclaredField("lookup").apply { isAccessible = true }.set(player, SkinLookup(null, CompletableFuture.completedFuture(skin), false))
@@ -275,7 +279,7 @@ class LivingPipelineGapsTest {
             assertEquals(model.frame!!.glint, ItemGlint.STANDARD or ItemGlint.ARMOR)
             assertFalse(model.frame!!.outline)
             assertEquals(model.frame!!.passes.map { it.mask to it.alpha }, listOf(model.mask to 1.0f))
-            assertTrue(model.outlineInstances.isNotEmpty())
+            assertEquals(model.outlineInstances.single().avatar, OutlinedFeature.Avatar(model.mask, 2, 1))
             assertFalse(player.draws().any { it.name == direct })
 
             player.entity.data[Entity.FLAGS_DATA] = 0x40
@@ -322,6 +326,11 @@ class LivingPipelineGapsTest {
             player.entity.equipment.remove(EquipmentSlots.CHEST)
             player.frame()
             assertNull(model.frame)
+
+            player.entity.data[Entity.FLAGS_DATA] = 0x40
+            player.frame()
+            assertEquals(model.outlineInstances.single().avatar, OutlinedFeature.Avatar(model.mask, 2, 0))
+            assertEquals(model.mask and PlayerModelMeshBuilder.WINGS_BIT, 0)
         } finally {
             MountEquipment.applyReload(MountEquipment.Reloaded(emptyMap(), emptyMap()))
         }

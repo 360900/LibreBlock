@@ -22,6 +22,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BellBlockEntity
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.CampfireBlockEntity
@@ -54,6 +55,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRende
 import org.libreblock.gui.rendering.chunk.entities.renderer.bell.BellBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.book.EnchantingTableBookRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.conduit.ConduitBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.pot.DecoratedPotBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -63,6 +65,7 @@ import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemModelResolver
 import org.libreblock.gui.rendering.models.item.ItemRenderState
@@ -83,11 +86,13 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyDynamicTexture
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -398,5 +403,34 @@ class SpecialItemRenderingTest {
         assertTrue(feature.settings.faceCulling)
         feature.state = state("shulker_box")
         assertFalse(feature.settings.faceCulling)
+    }
+
+    fun `end gateway block display draws its cube without a mesh`() {
+        val entities = EntityRendererTestUtil.create()
+        val context = entities.context
+        val textures = listOf(EndCubeRenderer.SKY, EndCubeRenderer.PORTAL)
+        context.prepare(textures.associateWith { png(16, 16, -1) }, mutableMapOf())
+        textures.forEach { context.textures.static.create(it) }
+        context.upload()
+        context::thread.forceSet(Thread.currentThread())
+        context::tints.forceSet(TintManager(context))
+        val renderer = entities.create(ItemFrame)
+        val state = renderer.entity.session.registries.block[minecraft("end_gateway")]!!.states.default
+        val previous = state.model
+        state.model = BakedModel(Array(Directions.SIZE) { emptyArray() }, arrayOfNulls(Directions.SIZE), null, null)
+        val system = context.system as DummyRenderSystem
+        var draws = 0
+        try {
+            val feature = BlockFeature(renderer, state)
+            feature.update(Duration.ZERO)
+            assertNull(feature.field("mesh"))
+            system.onDraw = { draws++ }
+            feature.prepare()
+            feature.draw()
+        } finally {
+            system.onDraw = null
+            state.model = previous
+        }
+        assertEquals(draws, 1)
     }
 }

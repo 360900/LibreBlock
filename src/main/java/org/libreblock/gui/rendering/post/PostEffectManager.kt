@@ -199,15 +199,26 @@ class PostEffectManager(private val context: RenderContext) {
         backend.bind(target)
         context.system.reset(depthTest = false, blending = false, faceCulling = false)
         val shader = context.skeletal.outlineShader
-        shader.use()
         for ((outline, color) in outlines) {
+            context.system[RenderingCapabilities.FACE_CULLING] = outline.faceCulling
+            val avatar = outline.avatar
+            if (avatar != null) {
+                val player = entities.features.player.outline
+                player.use()
+                player.color = RGBColor(color)
+                player.texture = avatar.skin
+                player.cape = avatar.cape
+                player.skinParts = avatar.mask
+                outline.instance.draw(player)
+                continue
+            }
+            shader.use()
             shader.color = RGBColor(color)
             shader.texture = outline.texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
             outline.texture?.let {
                 shader.textureScale = it.scale
                 shader.textureOffset = it.offset
             }
-            context.system[RenderingCapabilities.FACE_CULLING] = outline.faceCulling
             outline.instance.draw(shader)
         }
         if (meshes.isNotEmpty()) {

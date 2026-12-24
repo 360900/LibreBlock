@@ -19,8 +19,10 @@ import org.libreblock.gui.rendering.entities.feature.register.FeatureRegister
 
 class PlayerRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
     val shader = renderer.context.system.shader.create(libreblock("entities/player")) { PlayerShader(it, renderer.context.skeletal.buffer) }
+    val outline = renderer.context.system.shader.create(libreblock("entities/player/outline")) { PlayerOutlineShader(it, renderer.context.skeletal.buffer) }
 
     override fun postInit() {
         shader.load()
+        outline.load()
     }
 }

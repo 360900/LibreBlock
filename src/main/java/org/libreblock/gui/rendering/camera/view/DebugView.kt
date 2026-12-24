@@ -37,7 +37,7 @@ class DebugView(private val camera: Camera) : CameraView {
 
 
     override fun onInput(input: PlayerMovementInput, delta: Duration) {
-        camera.context.requireSession().player.input = PlayerMovementInput()
+        camera.context.requireSession().player.pressed = PlayerMovementInput()
         var speedMultiplier = 10
         if (input.sprint) {
             speedMultiplier *= 3

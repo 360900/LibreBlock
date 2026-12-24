@@ -204,6 +204,9 @@ interface RenderSystem {
 
     fun flush() = Unit
 
+    /** Collects the driver's debug messages for crash reports. */
+    fun pollDebugMessages() = Unit
+
     @Deprecated("There should not be any errors, or they should directly crash the render system")
     fun getErrors(): List<RenderSystemError>
 

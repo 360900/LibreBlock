@@ -125,6 +125,10 @@ class LocalPlayerEntity(
 
     var sounds = PlayerSounds(this)
 
+    /** The keys held now, set every frame; null before the first frame. */
+    @Volatile var pressed: PlayerMovementInput? = null
+
+    /** The keys of the current tick, the ones the server is told about. */
     var input = PlayerMovementInput()
     var handsBusy = false
 

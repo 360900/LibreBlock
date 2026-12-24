@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.renderer.decoration
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -38,15 +39,20 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
+import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.map.MapGeometry
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
 import org.libreblock.gui.rendering.models.util.CuboidUtil
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -191,6 +197,39 @@ class ItemFrameMapTest {
         fun scale(name: String) = (feature::class.declaredMemberProperties.single { it.name == name }.apply { isAccessible = true }.getter.call(feature) as MMat4f).let { (it.unsafe * Vec4f(0.0f, 1.0f, 0.0f, 0.0f)).y }
         assertEquals(scale("contentMatrix"), 1.0f, 1.0e-6f)
         assertEquals(scale("frameModelMatrix"), 1.0f + 1.0f / 4096.0f, 1.0e-6f)
+    }
+
+    @Test
+    fun `frame model is solid whatever the frame holds`() {
+        val entities = EntityRendererTestUtil.create()
+        val renderer = entities.create(ItemFrame)
+        renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
+        renderer.update(now())
+        val feature = renderer.features.filterIsInstance<OutlinedMeshFeature>().single()
+        val texture = DummyTexture()
+        val faces = Array(Directions.SIZE) { side ->
+            val direction = Directions[side]
+            arrayOf(BakedFace(CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), direction.shade, -1, null, texture, direction = direction))
+        }
+        val mesh = BlockMeshBuilder(entities.context).apply { ItemFrameRenderer.frame(this, BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null)) }.bake()
+        feature::class.java.getDeclaredField("frameMesh").apply { isAccessible = true }.set(feature, mesh)
+
+        val drawer = EntityDrawer(entities)
+        (feature as EntityRenderFeature).collect(drawer)
+        @Suppress("UNCHECKED_CAST")
+        val layers = EntityDrawer::class.java.getDeclaredField("layers").apply { isAccessible = true }.get(drawer) as Map<EntityLayer, List<FeatureDrawable>>
+        entities.context::thread.forceSet(Thread.currentThread())
+        val system = entities.context.system as DummyRenderSystem
+        val draws = ArrayList<Pair<EntityLayer, Boolean>>()
+        try {
+            for ((layer, drawables) in layers) for (drawable in drawables) {
+                system.onDraw = { draws += layer to system.settings.blending }
+                drawable.draw()
+            }
+        } finally {
+            system.onDraw = null
+        }
+        assertEquals(draws, listOf(EntityLayer.Opaque to false))
     }
 
     @Test

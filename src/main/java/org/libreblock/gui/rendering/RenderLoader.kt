@@ -296,6 +296,7 @@ object RenderLoader {
         textures.static.upload(latch)
         textures.font.upload(latch)
 
+        system.pollDebugMessages()
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Baking models..." }
         if (session != null) {
             models.bake(latch)
@@ -325,6 +326,7 @@ object RenderLoader {
         latch.dec() // initial count from rendering
         latch.await()
 
+        system.pollDebugMessages()
         Log.log(LogMessageType.RENDERING) { "Rendering is fully prepared" }
     }
 }

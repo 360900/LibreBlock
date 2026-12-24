@@ -210,7 +210,9 @@ class RenderLoop(
 
         context.profiler("readbacks") { context.screenshotTaker.poll() }
         context.profiler("thumbnail") { context.screenshotTaker.tickThumbnail(nowMs) }
+        context.system.pollDebugMessages() // the driver keeps few: older ones must not hide those of the draw
         context.profiler("draw") { render() }
+        context.system.pollDebugMessages()
         ClientCrashes.phase = ClientCrashes.POST_RENDER
 
 
@@ -227,6 +229,7 @@ class RenderLoop(
         } else {
             context.system.flush()
         }
+        context.system.pollDebugMessages()
         val renderNanos = System.nanoTime() - renderStart
         val ranGpuQuery = gpuQueryActive != null
         gpuQueryActive?.let {

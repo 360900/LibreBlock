@@ -77,7 +77,13 @@ class PlayerModel(
 
     override fun isVisible() = super.isVisible() && frame != null
 
-    override val outlineInstances get() = frame?.takeIf { it.alpha > 0.0f }?.let { listOf(OutlinedFeature.Outline(instance, faceCulling = it.alpha < 1.0f)) } ?: emptyList()
+    override val outlineInstances get() = frame?.takeIf { it.alpha > 0.0f }?.let { listOf(OutlinedFeature.Outline(instance, faceCulling = it.alpha < 1.0f, avatar = it.avatar())) } ?: emptyList()
+
+    private fun Frame.avatar(): OutlinedFeature.Avatar {
+        val skin = avatar.skin
+        val debug = avatar.renderer.context.textures.debugTexture.shaderId
+        return OutlinedFeature.Avatar(mask, skin?.texture?.shaderId ?: debug, (wings ?: skin?.cape)?.shaderId ?: debug)
+    }
 
     override fun prepare() {
         if (instance.state == SkeletalModelStates.PREPARING) instance.load()
@@ -85,15 +91,14 @@ class PlayerModel(
 
     override fun draw() {
         val frame = this.frame ?: return
-        val skin = avatar.skin
-        val debug = avatar.renderer.context.textures.debugTexture.shaderId
+        val textures = frame.avatar()
         instance.matrix.set(frame.matrix)
         instance.updateModel(definition, frame.poses)
         val passes = frame.passes
         if (passes.isEmpty()) return
         shader.use()
-        shader.texture = skin?.texture?.shaderId ?: debug
-        shader.cape = (frame.wings ?: skin?.cape)?.shaderId ?: debug
+        shader.texture = textures.skin
+        shader.cape = textures.cape
         shader.tint = frame.tint
         shader.overlay = OverlayTexture.color(frame.overlay)
         shader.wingsGlint = frame.glint

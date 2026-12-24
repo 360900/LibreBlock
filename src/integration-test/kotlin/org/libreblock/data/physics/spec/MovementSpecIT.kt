@@ -1271,6 +1271,25 @@ class MovementSpecIT {
         assertEquals(session.packets().filterIsInstance<VehicleInputC2SP>().map { it.flags }, listOf(VehicleInputC2SP.flagsOf(keys)))
     }
 
+    fun `3 and 128 a sneak key pressed between ticks counts from the tick that tells the server`() {
+        val session = world()
+        val context = EntityRendererTestUtil.createContext(session)
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        val view = FirstPersonView(context.camera)
+        view.onInput(PlayerMovementInput(), Duration.ZERO)
+        player.tick(1)
+        session.packets()
+        view.onInput(PlayerMovementInput(sneak = true), Duration.ZERO)
+        assertFalse(player.isSneaking)
+        player.tick(1)
+        assertTrue(player.isSneaking)
+        assertEquals(session.packets().filterIsInstance<VehicleInputC2SP>().map { it.flags }, listOf(VehicleInputC2SP.SNEAK))
+        view.onInput(PlayerMovementInput(), Duration.ZERO)
+        assertTrue(player.isSneaking)
+        player.tick(1)
+        assertFalse(player.isSneaking)
+    }
+
     private val bed = LivingEntity::class.java.getDeclaredField("BED_POSITION_DATA").apply { isAccessible = true }.get(null) as EntityDataField
 
     private fun PlaySession.bed(name: String): BlockState {

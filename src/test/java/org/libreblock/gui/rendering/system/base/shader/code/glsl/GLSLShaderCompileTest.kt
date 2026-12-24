@@ -490,6 +490,19 @@ class GLSLShaderCompileTest {
     }
 
     @Test
+    fun `player outline draws only the shown parts with their textures`() {
+        fun main(name: String): String {
+            val file = ResourceLocation("libreblock", "rendering/shader/entities/player/$name")
+            return preprocess(file, assets[file].readAsString()).substringAfter("void main")
+        }
+        val hidden = main("player.vsh").substringBefore("finTintColor.a").trim()
+        val outline = main("outline/outline.vsh")
+        assertTrue(hidden in outline, outline)
+        assertTrue("(skinPart == 1u || skinPart == 11u) ? uCapeLayer : uIndexLayer" in outline, outline)
+        assertTrue("a == 0.0f) discard" in main("outline/outline.fsh"))
+    }
+
+    @Test
     fun `skeletal models light back faces with the reversed normal`() {
         for (name in listOf("skeletal/lightmap/lightmap", "skeletal/normal/normal", "entities/player/player", "entities/player/arm/arm")) {
             val vertex = ResourceLocation("libreblock", "rendering/shader/$name.vsh")

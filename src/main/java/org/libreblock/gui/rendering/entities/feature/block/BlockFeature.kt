@@ -68,8 +68,13 @@ open class BlockFeature(
 
     private var christmas = false
 
+    /** The state whose model has no quads and so gets no mesh */
+    private var bare: BlockState? = null
+    private val empty get() = mesh == null && bare != null && state === bare
+
     override fun update(delta: Duration) {
         super.update(delta)
+        if (unload) bare = null
         enqueueUnload()
         updateMesh()
         updateMatrix()
@@ -78,7 +83,8 @@ open class BlockFeature(
     protected open fun updateMesh() {
         val state = this.state
         if (this.mesh == null) {
-            createMesh(state ?: return)
+            if (state == null || state === bare) return
+            createMesh(state)
         } else if (state != null && BlockStateForms.dated(state) && christmas != DateUtil.christmas) {
             createMesh(state)
         }
@@ -100,6 +106,11 @@ open class BlockFeature(
         model?.render(mesh, state, context.tints.getStandaloneBlockTint(state), null, null, BlockStateForms.modelRandom())
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh, shade = false) }
 
+        if (form == null && mesh.quads == 0) {
+            this.mesh = null
+            bare = state
+            return mesh.drop()
+        }
         this.mesh = mesh.bake()
     }
 
@@ -110,6 +121,13 @@ open class BlockFeature(
             translateXAssign(-0.5f); translateZAssign(-0.5f)
         }
         this.matrix = renderer.matrix * matrix
+    }
+
+    override fun draw() {
+        val mesh = this.mesh
+        if (mesh != null) return draw(mesh)
+        if (outlineOnly || !empty) return
+        drawCube(transform ?: matrix)
     }
 
     override fun draw(mesh: Mesh) {
@@ -133,18 +151,23 @@ open class BlockFeature(
         shader.cutout = CUTOUT
         super.draw(mesh)
         shader.cutout = 0.0f
-        if (state == null) return
+        drawCube(matrix)
+    }
+
+    private fun drawCube(matrix: MMat4f) {
+        val state = state ?: return
         val cube = BlockStateForms.endCube(state) ?: return
         val system = BlockEntityRenderSystem.of(renderer.renderer.context).apply { load() }
         EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe, state.block.identifier.path == "end_gateway", RenderSettings.DEFAULT.copy(faceCulling = settings.faceCulling))
     }
 
     override fun drawOutline(shader: OutlineBlockShader) {
-        val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
+        val mesh = mesh
+        if (mesh?.state != MeshStates.LOADED && !empty) return
         val matrix = transform ?: matrix
         shader.matrix = matrix.unsafe
         renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = settings.faceCulling
-        mesh.draw()
+        mesh?.draw()
         val cube = state?.let { BlockStateForms.endCube(it) } ?: return
         shader.matrix = (matrix * cube).unsafe
         BlockEntityRenderSystem.of(renderer.renderer.context).endCubeOutline.draw()

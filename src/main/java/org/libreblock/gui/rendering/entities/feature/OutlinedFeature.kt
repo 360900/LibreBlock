@@ -22,8 +22,14 @@ interface OutlinedFeature {
     val renderer: EntityRenderer<*>
     val outlineInstances: Collection<Outline>
 
-    /** One outlined draw: its geometry, the texture it was drawn with, [texture] when it replaced the mesh's own, and its face culling. */
-    class Outline(val instance: SkeletalInstance, val texture: SkeletalInstance.TextureOverride? = null, val faceCulling: Boolean = false)
+    /**
+     * One outlined draw: its geometry, the texture it was drawn with, [texture] when it replaced the mesh's own, and its face culling;
+     * [avatar] for a player mesh.
+     */
+    class Outline(val instance: SkeletalInstance, val texture: SkeletalInstance.TextureOverride? = null, val faceCulling: Boolean = false, val avatar: Avatar? = null)
+
+    /** The render parts shown of a player mesh, and the shader ids of its skin and of the texture of its cape and elytra. */
+    data class Avatar(val mask: Int, val skin: Int, val cape: Int)
 }
 
 /** A feature whose block-format mesh of this frame, such as an item or a block, receives the entity outline. */

@@ -29,8 +29,10 @@ import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
+import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
@@ -83,8 +85,15 @@ class ItemFrameRenderer<E : ItemFrame>(
     private class ItemFrameFeature(
         private val frameRenderer: ItemFrameRenderer<*>,
     ) : DrawableEntityRenderFeature(frameRenderer), OutlinedMeshFeature {
-        /** The frame and its item draw in the layer of the item's render type: opaque for a cutout or solid item, else translucent (maps, legacy models and no item). */
+        /** The content's layer, that of the item's render type: opaque for a cutout or solid item, else translucent (maps, legacy models and no item). */
         override val layer get() = if (itemTranslucent) EntityLayer.TranslucentBlocks else EntityLayer.Opaque
+
+        /** The frame model is solid whatever it holds; the alpha of its textures never blends. */
+        private val model = object : FeatureDrawable {
+            override val sort = this::class.java.hashCode()
+            override val distance2 get() = this@ItemFrameFeature.distance2
+            override fun draw() = drawFrame()
+        }
 
         private var frameMesh: Mesh? = null
         private var frameMeshMapVariant: Boolean? = null
@@ -180,21 +189,27 @@ class ItemFrameRenderer<E : ItemFrame>(
             }
         }
 
+        override fun collect(drawer: EntityDrawer) {
+            if (frameMesh != null && !frameRenderer.isInvisible) drawer += model
+            super.collect(drawer)
+        }
+
+        private fun drawFrame() {
+            val mesh = frameMesh ?: return
+            if (mesh.state == MeshStates.PREPARING) mesh.load()
+            val context = frameRenderer.renderer.context
+            context.system.set(model.layer.settings)
+            val shader = frameRenderer.renderer.features.block.shader
+            shader.use()
+            shader.matrix = frameModelMatrix.unsafe
+            shader.tint = MapGeometry.lightColor(context.light.map.buffer, frameRenderer.packedEntityLight())
+            shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
+            mesh.draw()
+        }
+
         override fun draw() {
             val context = frameRenderer.renderer.context
             val entityLight = frameRenderer.packedEntityLight()
-
-            val fMesh = frameMesh
-            if (fMesh != null && !frameRenderer.isInvisible) {
-                if (fMesh.state == MeshStates.PREPARING) fMesh.load()
-                context.system.set(layer.settings)
-                val shader = frameRenderer.renderer.features.block.shader
-                shader.use()
-                shader.matrix = frameModelMatrix.unsafe
-                shader.tint = MapGeometry.lightColor(context.light.map.buffer, entityLight)
-                shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
-                fMesh.draw()
-            }
 
             val mapId = activeMapId
             val record = activeMapRecord
