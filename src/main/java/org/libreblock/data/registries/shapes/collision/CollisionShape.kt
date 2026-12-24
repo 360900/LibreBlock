@@ -66,7 +66,7 @@ class CollisionShape(
     private val offset = MVec3d()
 
 
-    /** Cells of the collision query over the box swept by [movement], one cell beyond it on every side (physics/movement 32b). A server can send an endless movement: of a longer one only the part at its start collides. */
+    /** Cells of the collision query over the box swept by [movement], one cell beyond it on every side. A server can send an endless movement: of a longer one only the part at its start collides. */
     private fun iterator(aabb: AABB, movement: Vec3d): AABBIterator {
         val cells = cells(aabb, movement)
         if (cells.count <= MAX_CELLS) return cells

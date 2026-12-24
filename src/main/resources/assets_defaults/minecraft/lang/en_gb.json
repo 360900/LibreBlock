@@ -6246,7 +6246,7 @@
   "mirror.left_right": "Left/Right",
   "mirror.none": "None",
   "mount.onboard": "Use %1$s to get off",
-  "mount.sit": "Press %1$s to sit",
+  "mount.sit": "Use %1$s to get off",
   "multiplayer.applyingPack": "Resource pack is being applied...",
   "multiplayer.codeOfConduct.check": "Don't show this again for this server",
   "multiplayer.codeOfConduct.title": "Community Rules",

@@ -110,6 +110,17 @@ class LibreBlockDefaultsTest {
         assertNotEquals(language.text("menu.disconnect"), language.text("multiplayer.requiredTexturePrompt.disconnect"))
     }
 
+    /** The hint of a cushion shows once the player sits: it names the key to get off, like the hint of every other vehicle. */
+    @Test
+    fun `the hint on a cushion tells how to get off`() {
+        val languages = IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "pack.mcmeta")].readJsonObject()["language"] as Map<*, *>
+        val wrong = languages.keys.filter { language ->
+            val texts = LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "lang/$language.json")].readJsonObject())
+            texts["mount.sit"].isNullOrBlank() || texts["mount.sit"] != texts["mount.onboard"]
+        }
+        assertEquals(emptyList<Any?>(), wrong)
+    }
+
     /** A layer line of a tooltip and a pattern button of the loom show nothing else that names the colour. */
     @Test
     fun `every language tells the colours of a banner pattern apart`() {

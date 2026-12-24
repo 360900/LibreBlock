@@ -6246,7 +6246,7 @@
   "mirror.left_right": "Зүүн/Баруун",
   "mirror.none": "Байхгүй",
   "mount.onboard": "%1$s дарж бууна уу",
-  "mount.sit": "Суухын тулд %1$s дарна уу",
+  "mount.sit": "%1$s дарж бууна уу",
   "multiplayer.applyingPack": "Нөөц багц хэрэгжиж байна...",
   "multiplayer.codeOfConduct.check": "Энэ сервер дээр дахин харуулахгүй",
   "multiplayer.codeOfConduct.title": "Нийгэмлэгийн дүрэм",

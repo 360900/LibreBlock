@@ -6246,7 +6246,7 @@
   "mirror.left_right": "Links/Rechts",
   "mirror.none": "Keine",
   "mount.onboard": "Mit %1$s absteigen",
-  "mount.sit": "%1$s drücken, um dich zu setzen",
+  "mount.sit": "Mit %1$s absteigen",
   "multiplayer.applyingPack": "Ressourcenpaket wird eingebunden ...",
   "multiplayer.codeOfConduct.check": "Für diesen Server nicht mehr anzeigen",
   "multiplayer.codeOfConduct.title": "Community-Regeln",

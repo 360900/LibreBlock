@@ -6246,7 +6246,7 @@
   "mirror.left_right": "Gauche/Droite",
   "mirror.none": "Aucun",
   "mount.onboard": "Appuyez sur %1$s pour descendre",
-  "mount.sit": "Appuyez sur %1$s pour vous asseoir",
+  "mount.sit": "Appuyez sur %1$s pour descendre",
   "multiplayer.applyingPack": "Le pack de ressources est en cours d'application...",
   "multiplayer.codeOfConduct.check": "Ne plus afficher pour ce serveur",
   "multiplayer.codeOfConduct.title": "Règles de la communauté",
