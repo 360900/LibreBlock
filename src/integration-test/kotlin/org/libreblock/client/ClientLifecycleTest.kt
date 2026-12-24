@@ -48,6 +48,7 @@ import org.libreblock.data.registries.dimension.Dimension
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
@@ -100,6 +101,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.ScreenshotTaker
+import org.libreblock.modding.event.events.PlayerDeathEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.address.ServerAddress
@@ -1035,10 +1037,109 @@ class ClientLifecycleTest {
         }
     }
 
+    /** A client in a world: health packets through the receiver, and what is on the screen. */
+    private inner class DeathRig(pauseOnLostFocus: Boolean) {
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = pauseOnLostFocus })
+        val context get() = client.context
+        val window get() = context.window as DummyWindow
+        val gui get() = context.renderer[GUIRenderer]!!.gui
+        lateinit var session: PlaySession
+        private lateinit var receive: (Float) -> Unit
+
+        fun attach() {
+            session = createPlaySession()
+            session.state = PlaySessionStates.PLAYING
+            client.enterPlay(session)
+            val connection = NetworkConnection(ServerAddress("test"), false)
+            val receiver = NettyClient(connection, session).receiver
+            connection.state = ProtocolStates.PLAY
+            receive = {
+                val out = PlayOutByteBuffer(session)
+                out.writeFloat(it)
+                out.writeVarInt(7)
+                out.writeFloat(0.0f)
+                receiver.onReceive(DefaultPackets.S2C[ProtocolStates.PLAY]!!["set_health"]!!, HealthS2CP(PlayInByteBuffer(out.toArray(), session)))
+            }
+        }
+
+        fun minimize(value: Boolean) = context.rendering.runOnRenderThread {
+            window.focused = !value
+            window.iconified = value
+        }
+
+        fun health(value: Float) = receive(value)
+
+        fun <T> screens(read: (List<Any?>) -> T): T {
+            var result: T? = null
+            context.rendering.runOnRenderThread { result = read(gui.elementOrder.map { (it as? LayoutedGUIElement<*>)?.layout ?: it }) }
+            return result!!
+        }
+
+        fun await(name: String, condition: (List<Any?>) -> Boolean) {
+            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+            while (!screens(condition)) {
+                check(!timeout.hasPassedNow()) { "$name: screens ${screens { it }}, state ${session.state}, health ${session.player.healthCondition}, attached ${context.session === session}" }
+                awaitLoopStep(context)
+            }
+        }
+
+        fun awaitDeath(name: String) = await("No death screen $name") { screens -> screens.any { it is RespawnMenu } }
+    }
+
+    private fun death(pauseOnLostFocus: Boolean, test: DeathRig.() -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val rig = DeathRig(pauseOnLostFocus)
+        try {
+            rig.client.start(audio = false, assets = false)
+            rig.test()
+        } finally {
+            rig.client.stop()
+            TickTimer.GAME.paused = false
+        }
+    }
+
+    fun `health 0 opens the death screen whatever the delays, minimized or not`() = death(pauseOnLostFocus = false) {
+        for (minimized in listOf(false, true)) for (delays in listOf(0L to 0L, 0L to 700L, 700L to 0L, 60L to 60L)) {
+            attach()
+            Thread.sleep(delays.first)
+            minimize(minimized)
+            Thread.sleep(delays.second)
+            health(0.0f)
+            awaitDeath("minimized $minimized, delays $delays")
+            client.leavePlay()
+            minimize(false)
+        }
+    }
+
+    fun `health 0 behind the pause screen of a lost focus opens the death screen once that closes`() = death(pauseOnLostFocus = true) {
+        attach()
+        minimize(true)
+        await("No pause screen") { screens -> screens.firstOrNull() is PauseMenu }
+        health(0.0f)
+        repeat(5) { awaitLoopStep(context) }
+        assertTrue(screens { screens -> screens.none { it is RespawnMenu } })
+        minimize(false)
+        awaitLoopStep(context)
+        context.rendering.runOnRenderThread { gui.pop() }
+        awaitDeath("after the pause screen")
+    }
+
+    fun `the kill packet opens the death screen in place of the pause screen while minimized`() = death(pauseOnLostFocus = true) {
+        attach()
+        minimize(true)
+        await("No pause screen") { screens -> screens.firstOrNull() is PauseMenu }
+        health(0.0f)
+        session.events.fire(PlayerDeathEvent(session, TextComponent("fell")))
+        awaitDeath("in place of the pause screen")
+        assertTrue(screens { screens -> screens.none { it is PauseMenu } })
+        assertTrue(window.iconified)
+    }
+
     fun `a packet arriving while minimized is handled before the window is restored`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
-        val client = Client(createProfiles())
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false }) // the pause screen would come first on a slow machine
         try {
             client.start(audio = false, assets = false)
             val context = client.context

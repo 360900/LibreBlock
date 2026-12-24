@@ -59,7 +59,7 @@ Without paths the generator downloads and verifies both pinned zips in `$XDG_CAC
 
 `util/pack/recolor.py` then matches the third-party textures to the brightness, contrast and hue of the originals. `util/pack/colors.json` holds only averages: mean L, a and b and the deviation of L and of chroma in OKLab per texture. Its tables name the families that share one color map, the textures the game tints, the parts with a map of their own, our own textures that are matched too and the textures left alone. The credits mark every changed file as recolored.
 
-The default output is `build/pack/libreblock-pack-2.zip`. Entries are sorted with fixed timestamps and permissions. The zip includes `pack.mcmeta`, `pack.png`, per-file credits and license texts.
+The default output is `build/pack/libreblock-pack-2.zip`. Entries are sorted with fixed timestamps and permissions. The zip includes `pack/pack.mcmeta` (the build fails when it does not name the current pack format), `pack.png`, per-file credits and license texts.
 
 Test with `python3 util/pack/test_generate.py` and `python3 util/pack/test_recolor.py`.
 

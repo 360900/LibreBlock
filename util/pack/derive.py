@@ -24,7 +24,7 @@ LABEL_STRIPS = {
     "dispenser": ((44, 3, 87, 14), INVENTORY_STRIP),
     "hopper": ((0, 3, 87, 14), (0, 37, 87, 13)),
     "brewing_stand": ((44, 3, 87, 14), (0, 69, 77, 14)),
-    "enchanting_table": ((0, 3, 52, 14), INVENTORY_STRIP),
+    "enchanting_table": ((0, 3, 60, 14), INVENTORY_STRIP),
     "anvil": ((52, 3, 100, 14), INVENTORY_STRIP),
     "grindstone": ((0, 3, 118, 12), INVENTORY_STRIP),
     "smithing": ((36, 12, 82, 14), INVENTORY_STRIP),
@@ -33,7 +33,7 @@ LABEL_STRIPS = {
     "cartography_table": ((0, 1, 112, 13), INVENTORY_STRIP),
     "horse": ((0, 3, 87, 14), LOW_INVENTORY_STRIP),
     "nautilus": ((0, 3, 87, 14), LOW_INVENTORY_STRIP),
-    "villager": ((127, 3, 120, 14), (10, 3, 87, 14), (99, 69, 87, 14)),
+    "villager": ((117, 3, 140, 12), (10, 3, 87, 12), (99, 69, 87, 14)),  # the experience bar starts at y 16
     "creative_inventory/tab_items": ((0, 3, 120, 14),),
     "creative_inventory/tab_item_search": ((0, 3, 77, 14),),
 }

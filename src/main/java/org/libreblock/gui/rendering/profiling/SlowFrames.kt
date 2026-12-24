@@ -13,13 +13,21 @@
 
 package org.libreblock.gui.rendering.profiling
 
+import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.profiler.stack.StackedSegment
+import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.io.File
+import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** The [keep] slowest frames over [threshold] of a run, slowest first */
 class SlowFrames(private val keep: Int = 5, private val threshold: Duration = 20.milliseconds) {
     private val frames = ArrayList<StackedSegment>(keep + 1)
+    private var logged = false
 
     /** Whether [frame] is one of the slowest so far; it is kept under the root name [name] */
     fun add(frame: StackedSegment, name: String): Boolean {
@@ -31,6 +39,24 @@ class SlowFrames(private val keep: Int = 5, private val threshold: Duration = 20
         return true
     }
 
+    /** Writes the kept frames to [file]; its path is logged once. A file that can not be written does not end the frame. */
+    fun write(file: File = (RunConfiguration.home / "debug" / FILE).toFile()) {
+        try {
+            file.absoluteFile.parentFile.mkdirs()
+            file.writeText(perf())
+        } catch (error: IOException) {
+            if (!logged) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not write the slow frames to ${file.absolutePath}: $error" }
+            logged = true
+            return
+        }
+        if (!logged) Log.log(LogMessageType.RENDERING, LogLevels.INFO) { "Slow frames are written to ${file.absolutePath}" }
+        logged = true
+    }
+
     /** The kept frames as folded stacks, one root per frame */
     fun perf() = frames.joinToString("") { it.toPerf() }
+
+    companion object {
+        const val FILE = "libreblock.perf"
+    }
 }

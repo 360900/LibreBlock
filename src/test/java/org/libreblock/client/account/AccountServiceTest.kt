@@ -34,6 +34,7 @@ import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.account.minecraft.MinecraftTokens
 import org.libreblock.util.account.microsoft.AuthenticationResponse
+import org.libreblock.util.account.microsoft.DeviceCodeLogin
 import org.libreblock.util.account.microsoft.code.MicrosoftDeviceCode
 import org.libreblock.util.json.Jackson
 import java.net.URL
@@ -189,6 +190,7 @@ class AccountServiceTest {
                 codeCallback = code
                 errorCallback = error
                 successCallback = success
+                DeviceCodeLogin(code, error, success)
             },
             login = { account },
         )
@@ -220,6 +222,7 @@ class AccountServiceTest {
                 codeCallback = code
                 errorCallback = error
                 successCallback = success
+                DeviceCodeLogin(code, error, success)
             },
             login = { error("should not log in") },
         )

@@ -22,6 +22,7 @@ import recolor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 OWN = ROOT / "pack" / "assets" / "minecraft"
+MCMETA = ROOT / "pack" / "pack.mcmeta"
 EXCLUDE = pathlib.Path(__file__).resolve().parent / "exclude.txt"
 FIDELITY = pathlib.Path(__file__).resolve().parent / "fidelity.txt"
 VANILLA_OVERLAP = pathlib.Path(__file__).resolve().parent / "vanilla_overlap.txt"
@@ -440,9 +441,13 @@ def check_pictures(files, empty=None):
         raise ValueError("pictures that do not show what they should:\n" + "\n".join(problems))
 
 
-def mcmeta(format):
-    data = {"pack": {"pack_format": format, "description": "LibreBlock default pack"}}
-    return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
+def mcmeta(format, path=MCMETA):
+    """Formats above 64 are named by min_format and max_format; the client's tests read the same file."""
+    data = pathlib.Path(path).read_bytes()
+    pack = json.loads(data)["pack"]
+    if not pack["min_format"] <= format <= pack["max_format"]:
+        raise ValueError(f"{path} does not name format {format}")
+    return data
 
 
 def icon(path=LOGO, size=ICON_SIZE):

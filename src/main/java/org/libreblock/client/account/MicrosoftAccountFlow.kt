@@ -16,12 +16,13 @@ package org.libreblock.client.account
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
 import org.libreblock.util.account.microsoft.AuthenticationResponse
+import org.libreblock.util.account.microsoft.DeviceCodeLogin
 import org.libreblock.util.account.microsoft.MicrosoftOAuthUtils
 import org.libreblock.util.account.microsoft.code.MicrosoftDeviceCode
 
 class MicrosoftAccountFlow(
     private val profile: AccountProfile,
-    private val obtainDeviceCode: ((MicrosoftDeviceCode) -> Unit, (Throwable) -> Unit, (AuthenticationResponse) -> Unit) -> Unit = { code, error, success -> MicrosoftOAuthUtils.obtainDeviceCodeAsync(code, error, success) },
+    private val obtainDeviceCode: ((MicrosoftDeviceCode) -> Unit, (Throwable) -> Unit, (AuthenticationResponse) -> Unit) -> DeviceCodeLogin = MicrosoftOAuthUtils::obtainDeviceCodeAsync,
     private val login: (AuthenticationResponse) -> MicrosoftAccount = { MicrosoftOAuthUtils.loginToMicrosoftAccount(it) },
 ) {
     enum class Stage {
@@ -52,17 +53,25 @@ class MicrosoftAccountFlow(
     @Volatile
     private var cancelled = false
 
+    @Volatile
+    private var request: DeviceCodeLogin? = null
+
     fun start() {
+        request?.cancel()
         cancelled = false
         error = null
         account = null
         deviceCode = null
         stage = Stage.OBTAINING_CODE
-        obtainDeviceCode(::onDeviceCode, ::fail, ::onAuthentication)
+        val request = obtainDeviceCode(::onDeviceCode, ::fail, ::onAuthentication)
+        this.request = request
+        if (cancelled) request.cancel()
     }
 
+    /** Ends the sign-in: the server is not asked again. */
     fun cancel() {
         cancelled = true
+        request?.cancel()
     }
 
     private fun onDeviceCode(code: MicrosoftDeviceCode) {

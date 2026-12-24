@@ -279,7 +279,10 @@ class GeneratePackTest(unittest.TestCase):
         self.assertEqual(pack.build_zip(entries), pack.build_zip(entries))
 
     def test_pack_mcmeta(self):
-        self.assertEqual(pack.mcmeta(104), b'{\n  "pack": {\n    "description": "LibreBlock default pack",\n    "pack_format": 104\n  }\n}\n')
+        section = json.loads(pack.mcmeta(pack.pack_format()))["pack"]
+        self.assertEqual(section, {"description": "LibreBlock default pack", "min_format": pack.pack_format(), "max_format": pack.pack_format()})
+        with self.assertRaises(ValueError):
+            pack.mcmeta(pack.pack_format() + 1)
 
     def test_trim_coverage_stays_an_accent(self):
         from art import world
@@ -542,7 +545,7 @@ class GeneratePackTest(unittest.TestCase):
             "dispenser": ((62, 6, 52), (8, 72, 47)),
             "hopper": ((8, 6, 64), (8, 39, 47)),
             "brewing_stand": ((50, 6, 76), (8, 72, 47)),
-            "enchanting_table": ((8, 6, 38), (8, 72, 47)),
+            "enchanting_table": ((8, 6, 45), (8, 72, 47)),
             "anvil": ((60, 6, 74), (8, 72, 47)),
             "grindstone": ((8, 6, 100), (8, 72, 47)),
             "smithing": ((44, 15, 68), (8, 72, 47)),
@@ -551,7 +554,7 @@ class GeneratePackTest(unittest.TestCase):
             "cartography_table": ((8, 4, 92), (8, 72, 47)),
             "horse": ((8, 6, 64), (8, 72, 47)),
             "nautilus": ((8, 6, 64), (8, 72, 47)),
-            "villager": ((137, 6, 100), (37, 6, 34), (107, 72, 47)),
+            "villager": ((128, 6, 118), (37, 6, 34), (107, 72, 47)),
             "creative_inventory/tab_items": ((8, 6, 100),),
             "creative_inventory/tab_item_search": ((8, 6, 64),),
         }
@@ -561,6 +564,34 @@ class GeneratePackTest(unittest.TestCase):
             image = Image.open(io.BytesIO(derived[f"textures/gui/container/{name}.png"])).convert("RGBA")
             for left, top, width in boxes:
                 self.assertGreater(contrast(LABEL, average(image, (left, top, left + width, top + 8))), 4.5, (name, left, top))
+                self.assertGreater(contrast(LABEL, average(image, (left + width, top, left + width + 3, top + 8))), 4.5, (name, left, top, "right margin"))
+
+    def test_no_paper_under_the_trade_experience_bar(self):
+        from PIL import Image
+
+        sources = self.derive_sources()
+        with archive(sources) as pp, archive({}) as fid:
+            derived = derive.derive(pp, fid)
+        name, box = "textures/gui/container/villager.png", (136, 15, 238, 22)
+        images = [Image.open(io.BytesIO(data)).convert("RGBA").crop(box).tobytes() for data in (sources[pack.PREFIX + name], derived[name])]
+        self.assertEqual(*images)
+
+    def test_vignettes_darken_only_the_edges(self):
+        """The game multiplies the screen by one minus the colour, whatever the alpha."""
+        from PIL import Image
+
+        for name, middle in (("vignette", 0), ("credits_vignette", 26)):
+            image = Image.open(io.BytesIO(pack.own_files()[f"textures/misc/{name}.png"])).convert("RGBA")
+            self.assertEqual(image.getchannel("A").getextrema(), (255, 255), name)
+            width, height = image.size
+            ray = [average(image, (x, height // 2 - 4, x + 8, height // 2 + 4)) for x in range(width // 2 - 8, -1, -8)]
+            for channel in range(3):
+                levels = [color[channel] for color in ray]
+                self.assertEqual(levels, sorted(levels), name)
+                self.assertLessEqual(levels[0], middle, name)
+                self.assertGreater(levels[-1], middle + 80, name)
+            corners = [average(image, (x, y, x + 8, y + 8)) for x in (0, width - 8) for y in (0, height - 8)]
+            self.assertGreater(min(map(min, corners)), 180, name)
 
     def test_toast_text_is_readable(self):
         from PIL import Image

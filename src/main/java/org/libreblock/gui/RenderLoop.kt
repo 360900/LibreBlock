@@ -58,7 +58,6 @@ import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.io.FileOutputStream
 
 class RenderLoop(
     private val context: RenderContext,
@@ -261,7 +260,7 @@ class RenderLoop(
             val segment = it.finish()
             if (context.profilerPieActive && !context.heavyThrottled) context.profilerSnapshot = flattenProfiler(segment)
             if (RenderingOptions.profileFrames && slowFrames.add(segment, "frame at $nowMs ms")) {
-                FileOutputStream("libreblock.perf").use { out -> out.write(slowFrames.perf().toByteArray()) }
+                slowFrames.write()
             }
             segment
         }

@@ -35,7 +35,7 @@ class RenderingArgument : OptionGroup(), AppliedArgument {
     val renderApi by option("--render-api", help = "Graphics library; none needs --no-rendering").choice(choices = RenderSystemFactory.factories.map { it.key }.toTypedArray() + NONE)
 
     val noNativeMemory by option("--no-native-memory", help = "Keep render data in the memory of Java").flag(default = !MemoryOptions.native)
-    val profileFrames by option("--profile-frames", help = "Log what slow frames spent their time on").flag(default = RenderingOptions.profileFrames)
+    val profileFrames by option("--profile-frames", help = "Write what the slowest frames spent their time on to debug/libreblock.perf in the home folder").flag(default = RenderingOptions.profileFrames)
     val debugGpuMemoryLeaks by option("--debug-gpu-memory-leaks", help = "Report graphics memory that was never freed").flag(default = RenderingOptions.debugGpuMemoryLeaks)
     val debugGlErrors by option("--debug-gl-errors", help = "Check for OpenGL errors after each call (slow)").flag(default = RenderingOptions.glErrors)
     val noProgramCache by option("--no-program-cache", help = "Compile the shaders again at every start").flag(default = !RenderingOptions.programCache)

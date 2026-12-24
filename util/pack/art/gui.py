@@ -350,6 +350,7 @@ def light(level):
 
 
 def vignette(strong=False):
+    """The screen is multiplied by one minus this colour: black leaves it alone, and alpha plays no part."""
     im = new(256, 256)
     for y in range(256):
         for x in range(256):
@@ -358,11 +359,11 @@ def vignette(strong=False):
             d = math.sqrt(dx * dx + dy * dy) / math.sqrt(2)
             t = max(0.0, min(1.0, (d - 0.36) / 0.64))
             t = t * t * (3 - 2 * t)
-            alpha = int((255 if strong else 235) * t)
-            if strong:
-                alpha = max(alpha, 24)
-            alpha += BAYER[y % 4][x % 4] - 7
-            px(im, x, y, (8, 7, 9, max(0, min(255, alpha))))
+            level = max((255 if strong else 235) * t, 24 if strong else 0)
+            if level:
+                level += (BAYER[y % 4][x % 4] - 7) / 4
+            level = max(0, min(255, round(level)))
+            px(im, x, y, (level, level, level, 255))
     return im
 
 

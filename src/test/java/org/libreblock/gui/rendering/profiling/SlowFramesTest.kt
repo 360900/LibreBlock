@@ -15,6 +15,9 @@ package org.libreblock.gui.rendering.profiling
 
 import de.bixilon.kutil.profiler.stack.StackedSegment
 import org.junit.jupiter.api.Test
+import org.libreblock.terminal.RunConfiguration
+import java.io.File
+import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -44,6 +47,36 @@ class SlowFramesTest {
         assertFalse(frames.add(frame(90), "c"))
         assertTrue(frames.add(frame(95), "d"))
         assertEquals(listOf("a", "d"), roots(frames))
+    }
+
+    @Test
+    fun `the frames are written below the home folder, not into the working directory`() {
+        val home = RunConfiguration.home
+        val directory = Files.createTempDirectory("libreblock-slow-frames")
+        val local = File(SlowFrames.FILE)
+        assertFalse(local.exists())
+        try {
+            RunConfiguration.home = directory
+            val frames = SlowFrames().apply { add(frame(60), "first") }
+            frames.write()
+            assertEquals(frames.perf(), directory.resolve("debug").resolve(SlowFrames.FILE).toFile().readText())
+            assertFalse(local.exists())
+        } finally {
+            RunConfiguration.home = home
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a file that can not be written does not throw`() {
+        val directory = Files.createTempDirectory("libreblock-slow-frames").toFile()
+        try {
+            val blocked = File(directory, "blocked").apply { writeText("a file, not a folder") }
+            SlowFrames().apply { add(frame(60), "first") }.write(File(blocked, SlowFrames.FILE))
+            assertEquals("a file, not a folder", blocked.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test

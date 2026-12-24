@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Path
 
 class PackMetadataTest {
     private val open = PackFormat.OPEN
@@ -39,6 +41,16 @@ class PackMetadataTest {
         assertEquals(FormatRange.UNKNOWN, metadata!!.range, pack)
         assertEquals(PackCompatibility.UNKNOWN, metadata.compatibility, pack)
         assertEquals("d", metadata.description)
+    }
+
+    @Test
+    fun `the default pack is taken as a user pack of the game version`() {
+        val warnings = ArrayList<String>()
+        val metadata = PackMetadata.read(Files.readAllBytes(Path.of("pack/pack.mcmeta")), warn = { warnings += it })!!
+        assertEquals(emptyList<String>(), warnings)
+        assertEquals(FormatRange(PackFormat(PackFormat.GAME.major, 0), PackFormat(PackFormat.GAME.major, open)), metadata.range)
+        assertEquals(PackCompatibility.COMPATIBLE, metadata.compatibility)
+        assertEquals("LibreBlock default pack", metadata.description)
     }
 
     @Test

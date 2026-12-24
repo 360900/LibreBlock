@@ -13,10 +13,7 @@
 
 package org.libreblock.util.account.microsoft
 
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import de.bixilon.kutil.concurrent.schedule.TaskScheduler.runLater
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
 import org.libreblock.data.accounts.types.microsoft.MicrosoftTokens
@@ -35,9 +32,7 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.util.concurrent.TimeoutException
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 object MicrosoftOAuthUtils {
     const val CLIENT_ID = "feb3836f-0333-4185-8eb9-4cbf0498f947" // LibreBlock 2 (microsoft-bixilon2)
@@ -50,45 +45,12 @@ object MicrosoftOAuthUtils {
     const val LOGIN_WITH_XBOX_URL = "https://api.minecraftservices.com/authentication/login_with_xbox"
     val MAX_CHECK_TIME = 15.minutes
 
+    /** Starts a sign-in; it asks the server until it is answered or cancelled. */
     fun obtainDeviceCodeAsync(
         deviceCodeCallback: (MicrosoftDeviceCode) -> Unit,
         errorCallback: (Throwable) -> Unit,
         successCallback: (AuthenticationResponse) -> Unit,
-    ) {
-        DefaultThreadPool += add@{
-            val deviceCode = try {
-                obtainDeviceCode()
-            } catch (exception: Throwable) {
-                Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
-                errorCallback(exception)
-                return@add
-            }
-            Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Obtained device code: ${deviceCode.userCode}" }
-            deviceCodeCallback(deviceCode)
-            val start = now()
-
-            fun checkToken() {
-                try {
-                    val response = checkDeviceCode(deviceCode)
-                    val time = now()
-                    if (time > start + MAX_CHECK_TIME || time > deviceCode.expires) {
-                        throw TimeoutException("Could not obtain access for device code: ${deviceCode.userCode}")
-                    }
-                    if (response == null) {
-                        // no response yet
-                        runLater(deviceCode.interval.seconds) { checkToken() }
-                        return
-                    }
-                    Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Code (${deviceCode.userCode}) is valid, logging in..." }
-                    successCallback(response)
-                } catch (exception: Throwable) {
-                    Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
-                    errorCallback(exception)
-                }
-            }
-            checkToken()
-        }
-    }
+    ) = DeviceCodeLogin(deviceCodeCallback, errorCallback, successCallback).apply { start() }
 
     fun obtainDeviceCode(): MicrosoftDeviceCode {
         val response = mapOf(
