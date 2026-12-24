@@ -18,6 +18,7 @@ import de.bixilon.kutil.collections.primitive.floats.FloatList
 import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 
 class GuiMeshCache(
@@ -34,6 +35,9 @@ class GuiMeshCache(
 
     /** The font revision the cached drawing was built with (RenderContext.fontRevision) */
     var fonts = -1
+
+    /** The input type the cached drawing was built with: it decides between hover and focus highlights */
+    var input = InputType.NONE
 
     /** Whether the cached drawing changes every frame, see [GuiAnimation] */
     var animated = false

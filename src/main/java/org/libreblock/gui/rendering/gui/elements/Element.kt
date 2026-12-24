@@ -176,9 +176,11 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
         }
 
         val fonts = context.fontRevision
-        if (!cacheUpToDate || cache.animated || cache.fonts != fonts || cache.offset != offset || guiRenderer.resolutionUpdate || cache.options != options || cache.halfSize != guiRenderer.halfSize) {
+        val input = guiRenderer.widgetInput.inputType
+        if (!cacheUpToDate || cache.animated || cache.fonts != fonts || cache.input != input || cache.offset != offset || guiRenderer.resolutionUpdate || cache.options != options || cache.halfSize != guiRenderer.halfSize) {
             this.cache.clear()
             cache.fonts = fonts
+            cache.input = input
             cache.halfSize = guiRenderer.halfSize
             cache.offset = offset
             cache.options = options

@@ -107,6 +107,25 @@ class LibreBlockDefaultsTest {
         assertNotEquals(language.text("menu.disconnect"), language.text("multiplayer.requiredTexturePrompt.disconnect"))
     }
 
+    /** A layer line of a tooltip and a pattern button of the loom show nothing else that names the colour. */
+    @Test
+    fun `every language tells the colours of a banner pattern apart`() {
+        val colours = listOf("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
+        val prefix = "block.minecraft.banner."
+        val patterns = ours().keys.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix).substringBefore('.') }.toSet()
+        assertEquals(43, patterns.size)
+        val same = mutableListOf<String>()
+        val languages = IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "pack.mcmeta")].readJsonObject()["language"] as Map<*, *>
+        for (language in languages.keys) {
+            val texts = LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "lang/$language.json")].readJsonObject())
+            for (pattern in patterns) {
+                val names = colours.map { texts["$prefix$pattern.$it"] }
+                if (names.any { it.isNullOrBlank() } || names.toSet().size != colours.size) same += "$language $pattern"
+            }
+        }
+        assertEquals(emptyList<String>(), same)
+    }
+
     @Test
     fun `fullscreen resolution row reads as ui screens 40 names it`() {
         val language = translate(load())
