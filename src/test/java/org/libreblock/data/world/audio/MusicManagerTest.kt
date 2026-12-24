@@ -494,6 +494,37 @@ class MusicManagerTest {
     }
 
     @Test
+    fun `menu music follows the game music of a dropped level`() {
+        for ((draw, tick) in listOf(4 to 4, 0 to 1, 10 to 10)) {
+            var drawn = 0
+            val setup = Setup(game, random = Fixed { bound -> if (bound == 11) draw.also { drawn++ } else 0 })
+            setup.untilStart()
+            setup.audio.active.clear() // stopped with all sounds
+            setup.music = MusicManager.client(null, false) { _: Unit -> game }
+            assertEquals(tick, setup.untilStart())
+            assertEquals(1, drawn)
+            assertEquals(MusicManager.MENU, setup.manager.track)
+            assertEquals(Int.MAX_VALUE, setup.manager.delay)
+        }
+    }
+
+    @Test
+    fun `menu music without a track waits at most 600 ticks, then game music what is left`() {
+        val setup = Setup(game)
+        setup.manager.delay = 9000
+        setup.music = MusicManager.MENU
+        repeat(100) { setup.manager.tick() }
+        assertEquals(500, setup.manager.delay)
+        setup.music = game
+        var loading = true
+        setup.manager.levelLoading = { loading }
+        repeat(50) { setup.manager.tick() }
+        assertEquals(500, setup.manager.delay)
+        loading = false
+        assertEquals(500, setup.untilStart())
+    }
+
+    @Test
     fun `a level without music for a tick keeps the playing track and the wait`() {
         val nether = MusicTrack(minecraft("music.nether.basalt_deltas"), 12000, 24000)
         val setup = Setup(nether)

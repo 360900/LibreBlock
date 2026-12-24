@@ -35,8 +35,10 @@ object ParticleDataFactories {
     private val GEYSER = codec("water_blocks" to Codecs.INT)
     private val GEYSER_BURST = codec("water_blocks" to Codecs.INT, "burst_impulse_base" to Codecs.FLOAT)
 
+    /** The types with a required `block_state`. */
+    val BLOCK_TYPES = setOf("block", "block_marker", "falling_dust", "dust_pillar", "block_crumble").mapTo(HashSet()) { minecraft(it) }
+
     private val FACTORIES: Map<ResourceLocation, ParticleDataFactory<*>> = mapOf(
-        "block" to BlockParticleData, "block_marker" to BlockParticleData, "falling_dust" to BlockParticleData, "dust_pillar" to BlockParticleData, "block_crumble" to BlockParticleData,
         "dust" to DustParticleData,
         "dust_color_transition" to codec("from_color" to Codecs.INT, "to_color" to Codecs.INT, "scale" to Codecs.FLOAT),
         "entity_effect" to COLOR, "tinted_leaves" to COLOR, "flash" to COLOR,
@@ -50,7 +52,7 @@ object ParticleDataFactories {
         "vibration" to VibrationParticleData,
         "trail" to codec("target_x" to Codecs.DOUBLE, "target_y" to Codecs.DOUBLE, "target_z" to Codecs.DOUBLE, "color" to Codecs.INT, "duration" to Codecs.VAR_INT),
         "shriek" to ShriekParticleData,
-    ).mapKeys { minecraft(it.key) }
+    ).mapKeys { minecraft(it.key) } + BLOCK_TYPES.associateWith { BlockParticleData }
 
     fun read(buffer: PlayInByteBuffer, type: ParticleType): ParticleData = FACTORIES[type.identifier]?.read(buffer, type) ?: ParticleData(type)
 

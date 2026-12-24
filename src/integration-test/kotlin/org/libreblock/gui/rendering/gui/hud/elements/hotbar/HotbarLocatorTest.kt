@@ -186,6 +186,7 @@ class HotbarLocatorTest {
 
     fun `selected item name resets when the hover name of the same item changes`() {
         val session = createSession()
+        session.world.loaded = true
         val inventory = session.player.items.inventory
         inventory.setItem(36, writtenBook(session, "First Book"))
         inventory.setItem(37, writtenBook(session, "Second Book"))
@@ -203,6 +204,7 @@ class HotbarLocatorTest {
 
     fun `selected item name stays centred on one line beyond the screen width`() {
         val session = createSession()
+        session.world.loaded = true
         val inventory = session.player.items.inventory
         inventory.setItem(36, writtenBook(session, "f".repeat(200)))
         session.player.items.hotbar = 0

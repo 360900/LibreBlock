@@ -36,6 +36,14 @@ class ViewManager(private val camera: Camera) {
     private var isDebug = false
     private var index = 0
 
+    /** First person, third person from the back or from the front. */
+    var perspective: Int
+        get() = index
+        set(value) {
+            index = value
+            updateView()
+        }
+
 
     fun init() {
         camera.context.input.bindings.register(

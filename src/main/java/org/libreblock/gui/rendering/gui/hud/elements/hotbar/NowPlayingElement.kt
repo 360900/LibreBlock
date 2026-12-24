@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -37,7 +38,7 @@ import org.libreblock.util.Initializable
 
 /** The action bar (spec ui/hud statement 60), fed by action-bar messages and the jukebox Now Playing message. */
 class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable, AsyncDrawable {
-    private val state = NowPlayingState()
+    private var state = NowPlayingState()
     private var text: ChatComponent? = null
     private val fixed = FixedText()
     private var animated = false
@@ -65,6 +66,20 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
         this.text = text
         this.animated = animated
         state.show()
+        cacheUpToDate = false
+    }
+
+    /** What a transfer keeps; the timer goes on until [restore]. */
+    class Kept(val text: ChatComponent, val animated: Boolean, val state: NowPlayingState, val tick: Long)
+
+    fun keep() = text?.takeIf { state.active }?.let { Kept(it, animated, state, ClientCrashes.ticks) }
+
+    fun restore(kept: Kept) {
+        kept.state.elapse(ClientCrashes.ticks - kept.tick)
+        if (state.active || !kept.state.active) return // the new server already set one, or the time is up
+        text = kept.text
+        animated = kept.animated
+        state = kept.state
         cacheUpToDate = false
     }
 

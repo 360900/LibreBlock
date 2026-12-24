@@ -567,6 +567,13 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         internal.onClose()
     }
 
+    /** The draft that a replaced chat screen leaves, for the next connection of a transfer. */
+    var keptDraft: String?
+        get() = if (active || covered) ChatHistory.draft(draft, input.value, false, false, chatProfile.saveDrafts, restored) else draft
+        set(value) {
+            draft = value
+        }
+
     /** Sets the chat screen again (statement 36): saves the draft as a replaced screen does and reopens in message mode with the scroll reset. */
     private fun reopen() {
         draft = ChatHistory.draft(draft, input.value, false, false, chatProfile.saveDrafts, restored)

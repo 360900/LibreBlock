@@ -14,7 +14,18 @@ package org.libreblock.gui.rendering.gui.hud.elements.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.chat.ChatTextPositions
+import org.libreblock.data.chat.message.SimpleChatMessage
+import org.libreblock.data.registries.chat.ChatMessageType
+import org.libreblock.data.registries.chat.TypeProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.modding.event.events.HudResetEvent
+import org.libreblock.modding.event.events.chat.ChatMessageEvent
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.KeybindContents
@@ -97,6 +108,76 @@ class HudFadeTest {
             timer.frozen = frozen
             timer.paused = paused
         }
+    }
+
+    private fun actionBar(renderer: GUIRenderer, test: (NowPlayingElement, (Int) -> Unit) -> Unit) {
+        renderer.context.font = GuiRenderTestUtil.font()
+        val bar = NowPlayingElement(renderer)
+        bar.postInit()
+        test(bar) { ticks -> repeat(ticks) { bar.tick() } }
+    }
+
+    private fun message(session: PlaySession) = ChatMessageEvent(session, SimpleChatMessage(TextComponent("ab"), ChatMessageType(minecraft("game"), TypeProperties("%s", emptyList(), emptyMap()), null, ChatTextPositions.HOTBAR)))
+
+    fun `the action bar goes on through a reconfiguration`() {
+        for ((loading, alpha) in listOf(15 to 191, 40 to null)) {
+            val session = createSession()
+            val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+            actionBar(renderer) { bar, ticks ->
+                renderer.context.events.fire(message(session))
+                ticks(10)
+                renderer.context.events.fire(HudResetEvent(session))
+                ticks(20)
+                ticks(loading)
+                if (alpha != null) atPartial(0.0f) { assertEquals(tint(bar).first, alpha) }
+                else assertTrue(RecordingGuiConsumer().also { bar.forceRender(Vec2f.EMPTY, it, null) }.chars.isEmpty())
+            }
+        }
+    }
+
+    fun `the action bar goes on in the hud of the next connection`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+        val ticks = ClientCrashes.ticks
+        try {
+            actionBar(renderer) { bar, tick ->
+                renderer.context.events.fire(message(session))
+                tick(10)
+                val kept = bar.keep()!!
+                ClientCrashes.ticks += 35
+                val next = NowPlayingElement(renderer)
+                next.restore(kept)
+                atPartial(0.0f) { assertEquals(tint(next).first, 191) }
+                ClientCrashes.ticks += 25
+                val late = NowPlayingElement(renderer).apply { restore(next.keep()!!.let { NowPlayingElement.Kept(it.text, it.animated, it.state, ClientCrashes.ticks - 25) }) }
+                assertTrue(RecordingGuiConsumer().also { late.forceRender(Vec2f.EMPTY, it, null) }.chars.isEmpty())
+            }
+        } finally {
+            ClientCrashes.ticks = ticks
+        }
+    }
+
+    fun `a reconfiguration drops the title and its times`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+        renderer.context.font = GuiRenderTestUtil.font()
+        val title = TitleElement(renderer)
+        title.postInit()
+        fun shown() = RecordingGuiConsumer().also { title.forceRender(Vec2f.EMPTY, it, null) }.chars.isNotEmpty()
+        val state = TitleElement::class.java.getDeclaredField("state").apply { isAccessible = true }.get(title) as HudSpec.TitleState<*>
+        state.times(5, 5, 5)
+        renderer.context.events.fire(TitleSetEvent(session, TextComponent("ab")))
+        repeat(7) { title.tick() }
+        assertTrue(shown())
+        renderer.context.events.fire(HudResetEvent(session))
+        assertFalse(shown())
+        assertEquals(state.timer, 0)
+        renderer.context.events.fire(TitleSetEvent(session, TextComponent("cd")))
+        assertEquals(state.timer, 100)
+        repeat(99) { title.tick() }
+        assertEquals(state.timer, 1)
+        title.tick()
+        assertFalse(shown())
     }
 
     fun `title fade out at timer 10`() {

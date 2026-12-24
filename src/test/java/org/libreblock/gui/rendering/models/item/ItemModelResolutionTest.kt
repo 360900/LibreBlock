@@ -189,6 +189,30 @@ class ItemModelResolutionTest {
     }
 
     @Test
+    fun `select without case and fallback is missing`() {
+        env.define("select", """{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data","cases":[{"when":"a","model":${model("minecraft:a")}}]}}""")
+        assertEquals(listOf("minecraft:builtin/missing"), models(env.resolve(stack("select"))))
+    }
+
+    @Test
+    fun `a condition needs both models`() {
+        fun condition(models: String) = ItemDefinition.parse(ItemTestUtil.json("""{"model":{"type":"minecraft:condition","property":"minecraft:broken",$models}}"""))
+        condition(""""on_true":${model("minecraft:a")},"on_false":${model("minecraft:b")}""")
+        assertThrows<ItemDefinitionParseException> { condition(""""on_true":${model("minecraft:a")}""") }
+        assertThrows<ItemDefinitionParseException> { condition(""""on_false":${model("minecraft:b")}""") }
+    }
+
+    @Test
+    fun `empty models have no layers, models without faces have one`() {
+        val empty = """{"type":"minecraft:empty"}"""
+        env.define("empty", """{"model":$empty}""")
+        env.define("nested", """{"model":{"type":"minecraft:composite","models":[$empty,{"type":"minecraft:composite","models":[]}]}}""")
+        env.define("mixed", """{"model":{"type":"minecraft:composite","models":[$empty,${model("minecraft:a")}]}}""")
+        env.define("bundle", """{"model":{"type":"minecraft:bundle/selected_item"}}""")
+        for ((item, layers) in listOf("empty" to 0, "nested" to 0, "bundle" to 0, "mixed" to 1)) assertEquals(layers, env.resolve(stack(item)).layers.size, item)
+    }
+
+    @Test
     fun `unknown definition resolves to missing`() {
         val state = env.resolve(stack("unknown"))
         assertEquals(listOf("minecraft:builtin/missing"), models(state))

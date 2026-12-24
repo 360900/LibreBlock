@@ -29,7 +29,7 @@ class FlagsBossbarS2CP(
     val flags = BossbarFlags(buffer.readUnsignedByte())
 
     override fun handle(session: PlaySession) {
-        val bossbar = session.bossbarManager.bossbars[uuid] ?: return
+        val bossbar = session.bossbarManager.require(uuid)
 
         bossbar.flags = flags
 

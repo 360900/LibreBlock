@@ -13,8 +13,11 @@
 package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.client.Client
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
+import org.libreblock.modding.event.events.HudResetEvent
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.ReconfigureC2SP
@@ -31,8 +34,18 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         session.load.cancel() // the next login starts it again
         session.secureChat.reconfigure()
-        Client.active?.showScreen { ReconfigureScreen.open(it, session) }
+        session.player.totemActivation.reset()
+        Client.active?.showScreen {
+            session.player.items.opened?.close(force = true) // before the screens go, which would tell the server
+            it.context.narrator.clear()
+            ReconfigureScreen.open(it, session)
+        }
         session.player.items.opened?.close(force = true)
+        PackService.dropPrompt(session)
+        session.events.fire(HudResetEvent(session))
+        session.bossbarManager.bossbars.clear()
+        session.tabList.header = ChatComponent.EMPTY
+        session.tabList.footer = ChatComponent.EMPTY
         session.deferred.clear()
         session.util.resetWorld()
         session.waypoints.clear()

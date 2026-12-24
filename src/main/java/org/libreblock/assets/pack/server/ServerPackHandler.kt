@@ -118,6 +118,13 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
         if (ui.saveStatus(ServerPackStatus.DISABLED)) status = ServerPackStatus.DISABLED
     }
 
+    /** The open question goes with its screen, unanswered. */
+    fun dropPrompt() {
+        if (prompt == null) return
+        prompt = null
+        ui.closePrompt()
+    }
+
     fun pop(id: UUID?) {
         if (id == null) manager.popAll() else manager.pop(id)
     }

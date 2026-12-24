@@ -77,12 +77,14 @@ object BlockPredicates {
         }
     }
 
-    /** The block state of its full form (`id`, `properties`; data/block-states 6.6), or null when the block is unknown. */
-    fun Level.state(map: Map<*, *>): BlockState? {
-        var state = registries.block[ResourceLocation.of(map["id"].toString())]?.states?.default ?: return null
-        for ((name, value) in map["properties"] as? Map<*, *> ?: emptyMap<Any, Any>()) {
+    /** The block state of its compact form (a block id or `id`, `properties`), or null when the block is unknown. */
+    fun Level.state(data: Any?): BlockState? {
+        val map = data as? Map<*, *>
+        val id = (if (map == null) data else map["id"]) as? String ?: return null
+        var state = registries.block[ResourceLocation.of(id)]?.states?.default ?: return null
+        for ((name, value) in map?.get("properties") as? Map<*, *> ?: emptyMap<Any, Any>()) {
             val property = state.properties.keys.firstOrNull { it.name == name } ?: continue
-            val resolved = (state.block.states as? PropertyStateManager)?.value(property, value.toString()) ?: continue
+            val resolved = (state.block.states as? PropertyStateManager)?.value(property, value as? String ?: continue) ?: continue
             state = runCatching { state.withProperties(property to resolved) }.getOrNull() ?: continue
         }
         return state
@@ -111,7 +113,7 @@ object BlockPredicates {
             "replaceable" -> level[at]?.block?.base?.replaceable ?: true
             "matching_fluids" -> level.fluidMatches(predicate, level[at])
             "has_sturdy_face" -> direction(predicate["direction"])?.let { level[at]?.stateFlags?.isFaceSturdy(it) } == true
-            "would_survive" -> level.state(predicate["state"] as Map<*, *>)?.let { BlockSurvival.survives(level, at, it) } == true
+            "would_survive" -> level.state(predicate["state"])?.let { BlockSurvival.survives(level, at, it) } == true
             "inside_world_bounds" -> level.inside(at.y)
             "height_range" -> position.y >= level.anchor(predicate["min_inclusive"] as Map<*, *>) && position.y <= level.anchor(predicate["max_inclusive"] as Map<*, *>)
             "below_heightmap" -> {
@@ -257,12 +259,9 @@ object BlockPredicates {
 
             "has_sturdy_face" -> requireNotNull(direction(map["direction"])) { "Unknown direction ${map["direction"]}" }
             "would_survive" -> {
-                val state = map["state"] as? Map<*, *> ?: throw IllegalArgumentException("Missing state")
-                val rawId = state["id"] as? String ?: throw IllegalArgumentException("Missing state block id")
+                val state = map["state"]
+                val rawId = (if (state is Map<*, *>) state["id"] else state) as? String ?: throw IllegalArgumentException("Missing state block id")
                 blocks(identifier(rawId, "state block id"))
-                state["properties"]?.let { properties ->
-                    require(properties is Map<*, *> && properties.keys.all { it is String } && properties.values.all { it is String }) { "Invalid block state properties" }
-                }
             }
             "height_range" -> for (key in arrayOf("min_inclusive", "max_inclusive")) {
                 val anchor = map[key] as? Map<*, *> ?: throw IllegalArgumentException("Missing $key")

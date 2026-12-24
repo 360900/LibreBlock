@@ -40,10 +40,12 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.hud.HUDManager
+import org.libreblock.gui.rendering.gui.hud.HudCarry
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerListSprites
@@ -71,6 +73,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.delegate.RenderingDelegate.runInContext
 import org.libreblock.util.logging.Log
@@ -93,6 +96,10 @@ class GUIRenderer(
 
     /** The hide-HUD flag (other/corrections-1 statement 1): only the hide-HUD key changes it, so it outlives the world and holds at the title screen. */
     var hudHidden = false
+
+    /** The now-playing toast, shared by the toast layers of the menus and of every session. */
+    val nowPlaying = ToastSpec.NowPlaying.Panel()
+    private var carry: HudCarry? = null
     val popper = PopperManager(this)
     val dragged = DraggedManager(this)
     val preedit = PreeditLayer(this)
@@ -229,10 +236,15 @@ class GUIRenderer(
     }
 
     fun postInitPlay() {
-        hud?.postInit()
+        val carry = carry
+        this.carry = null
+        val hud = hud ?: return
+        hud.postInit()
+        if ((context.session?.connection as? NetworkConnection)?.transfer == true) carry?.restore(context, hud)
     }
 
     fun unloadPlay() {
+        carry = hud?.takeIf { context.session?.handedOff == true }?.let { HudCarry(context, it) }
         context.session?.chat?.detach()
         Tutorial.instance.detach()
         gui.unloadPlay()

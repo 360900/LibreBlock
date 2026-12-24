@@ -40,6 +40,11 @@ class NowPlayingState {
         return active
     }
 
+    /** Several client ticks at once. */
+    fun elapse(ticks: Long) {
+        remaining = (remaining.ticks - ticks).coerceAtLeast(0L).toInt().ticks
+    }
+
     companion object {
         val DURATION = 60.ticks
         const val FADE_OUT_TICKS = 20

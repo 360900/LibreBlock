@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.modding.event.events.HudResetEvent
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
@@ -56,6 +57,23 @@ class ToastsElementTest {
         assertEquals(toasts.shown, 1)
         toasts.update(START + 2 * ToastSpec.SLIDE_MS + SHOWN + 1)
         assertEquals(toasts.shown, 0)
+    }
+
+    fun `a reconfiguration drops shown and waiting toasts at once but not the now-playing toast`() {
+        val renderer = GuiRenderTestUtil.create(createSession())
+        val toasts = ToastsElement(renderer)
+        toasts.postInit()
+        repeat(ToastSpec.SLOTS + 2) { toasts.toast() }
+        toasts.nowPlaying.show(1000L)
+        toasts.update(1000L)
+        assertEquals(toasts.shown, ToastSpec.SLOTS)
+        assertEquals(toasts.waiting, 2)
+        renderer.context.events.fire(HudResetEvent(renderer.context.session!!))
+        toasts.toast()
+        toasts.update(1001L)
+        assertEquals(toasts.shown, 1)
+        assertEquals(toasts.waiting, 0)
+        assertTrue(toasts.nowPlaying.active)
     }
 
     fun `toast sounds play at full volume`() {

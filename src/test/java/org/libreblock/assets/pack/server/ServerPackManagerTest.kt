@@ -448,6 +448,70 @@ class ServerPackManagerTest {
     }
 
     @Test
+    fun `an open question is lost at a transfer and asked anew when the pack comes again`() {
+        setup(ServerPackStatus.PROMPT)
+        push(a)
+        assertEquals(listOf(a), ui.prompt!!.requests.map { it.id })
+        handler.leave(keep = true)
+        handler.connect({ id, response -> replies += Pair(id, response) }, ServerPackStatus.PROMPT)
+        drain()
+        replies()
+        assertEquals(null, ui.prompt)
+        assertEquals(emptyList<ServerPackStatus?>(), ui.saved)
+        assertEquals(0, source.packs.size)
+        assertEquals(ServerPackStatus.PROMPT, handler.status)
+        push(a)
+        assertEquals(listOf(a), ui.prompt!!.requests.map { it.id })
+        handler.accept()
+        drain()
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+    }
+
+    @Test
+    fun `a required question of a declined server is lost the same way`() {
+        setup(ServerPackStatus.DISABLED)
+        push(a, required = true)
+        handler.leave(keep = true)
+        handler.connect({ id, response -> replies += Pair(id, response) }, ServerPackStatus.DISABLED)
+        drain()
+        replies()
+        assertEquals(null, ui.prompt)
+        assertEquals(null, ui.disconnect)
+        assertEquals(ServerPackStatus.DISABLED, handler.status)
+    }
+
+    @Test
+    fun `an open question is lost at a reconfiguration`() {
+        setup(ServerPackStatus.PROMPT)
+        push(a)
+        handler.dropPrompt()
+        drain()
+        replies()
+        assertEquals(null, ui.prompt)
+        push(b)
+        assertEquals(listOf(b), ui.prompt!!.requests.map { it.id })
+    }
+
+    @Test
+    fun `an accepted pack stays active over a transfer without a reload under every policy`() {
+        for (status in ServerPackStatus.entries) {
+            var reloads = 0
+            source.packs = emptyList()
+            manager = ServerPackManager(downloads, ServerPackReloads(source) { reloads++; tasks += { manager.reloadSucceeded() } }) { tasks += it }
+            handler = ServerPackHandler(manager, ui)
+            handler.connect({ _, _ -> }, ServerPackStatus.ENABLED)
+            push(a)
+            assertEquals(1, reloads)
+            handler.leave(keep = true)
+            handler.connect({ id, response -> replies += Pair(id, response) }, status)
+            drain()
+            assertEquals(1, reloads)
+            assertEquals(ActivationState.ACTIVE, manager.entries.single().activation)
+            replies()
+        }
+    }
+
+    @Test
     fun `an unstarted pack kept across a transfer downloads for the replacement connection`() {
         val downloadsStarted = mutableListOf<List<UUID>>()
         val callbacks = mutableListOf<(BatchResult) -> Unit>()

@@ -28,7 +28,7 @@ class ValueBossbarS2CP(
     val value = buffer.readFloat()
 
     override fun handle(session: PlaySession) {
-        val bossbar = session.bossbarManager.bossbars[uuid] ?: return
+        val bossbar = session.bossbarManager.require(uuid)
 
         if (bossbar.progress == value) {
             return

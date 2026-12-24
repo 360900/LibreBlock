@@ -145,7 +145,7 @@ class ServerLinksTest {
         assertTrue(report.contains("-- Connection --"))
         assertTrue(report.contains("Is Local: true"))
         assertTrue(report.contains("Server type: <none>"))
-        assertTrue(report.contains("-- Custom Server Details --\n    a: 1"))
+        assertTrue(report.contains("-- Custom Server Details --\nDetails:\n\ta: 1"))
     }
 
     fun `disconnect report server type follows the server entry`() {

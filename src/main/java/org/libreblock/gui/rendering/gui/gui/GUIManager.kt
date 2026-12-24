@@ -768,10 +768,19 @@ class GUIManager(
 
     fun clear(preserveChat: Boolean = false) = clear(preserveChat, false)
 
-    private fun clear(preserveChat: Boolean, follows: Boolean) {
+    /** Opens [element] in place of every open screen; a chat screen kept behind a level load stays kept. */
+    fun replace(element: LayoutedElement) {
+        val replacing = elementOrder.isNotEmpty()
+        clear(preserveChat = false, follows = replacing, keepPreserved = true)
+        _push(layout(element), replacing)
+    }
+
+    private fun clear(preserveChat: Boolean, follows: Boolean, keepPreserved: Boolean = false) {
         if (elementOrder.isNotEmpty()) stopTextInput()
         var preserved: GUIElement? = null
-        if (!preserveChat || context.session == null) {
+        if (keepPreserved) {
+            // nothing to choose
+        } else if (!preserveChat || context.session == null) {
             dropPreservedChat()
         } else {
             val chat = elementOrder.firstOrNull { it.isChat() }

@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.models.loader.ModelLoader
@@ -83,6 +84,7 @@ object GuiRenderTestUtil {
         renderer::widgetInput.forceSet(WidgetInputTracker())
         renderer::gui.forceSet(GUIManager(renderer))
         renderer::preedit.forceSet(PreeditLayer(renderer))
+        renderer::nowPlaying.forceSet(ToastSpec.NowPlaying.Panel())
 
         return renderer
     }

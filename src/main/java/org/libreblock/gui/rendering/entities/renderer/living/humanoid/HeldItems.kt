@@ -27,6 +27,8 @@ import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.model.code.SpearAnimation
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import kotlin.math.PI
 
@@ -197,6 +199,15 @@ object HeldItems {
     }
 
     private val ARMS = arrayOf(Arms.RIGHT, Arms.LEFT)
+
+    /** Whether the item model of [stack], held in [arm], has layers. */
+    fun hasLayers(renderer: EntityRenderer<*>, stack: ItemStack?, arm: Arms): Boolean {
+        if (stack == null) return false
+        val models = renderer.renderer.context.models.item.models
+        if (!models.loaded) return true
+        val context = DisplayContext.fromPosition(context(arm))
+        return !models.resolve(stack, context, EntityItemOwner(renderer.entity), ItemFeature.seed(renderer.entity.id, true, context)).empty
+    }
 
     fun context(arm: Arms) = if (arm == Arms.RIGHT) DisplayPositions.THIRD_PERSON_RIGHT_HAND else DisplayPositions.THIRD_PERSON_LEFT_HAND
 }

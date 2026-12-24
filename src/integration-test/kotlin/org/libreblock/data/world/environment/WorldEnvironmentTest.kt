@@ -80,7 +80,7 @@ class WorldEnvironmentTest {
         assertEquals(audio.delayed, emptyList<Any>())
     }
 
-    fun `a new level starts with fresh end flash, boss darkening, sky darkening and splash state`() {
+    fun `a new level starts with fresh end flash, sky darkening and splash state, and the boss darkening falls on`() {
         val (session, _) = flashing()
         val environment = session.world.environment
         environment.tick()
@@ -90,8 +90,10 @@ class WorldEnvironmentTest {
         assertEquals(environment.endFlash.offset, 0)
         assertEquals(environment.endFlash.duration, 0)
         assertEquals(environment.endFlash.intensity, 0.0f)
-        assertEquals(environment.boss.amount, 0.0f)
-        assertEquals(environment.boss.previous, 0.0f)
+        assertEquals(environment.boss.amount, 0.05f)
+        environment.boss.tick(runsNormally = true, darken = false)
+        assertEquals(environment.boss.previous, 0.05f)
+        assertEquals(environment.boss.amount, 0.0375f, 1.0E-6f)
         assertEquals(environment.skyDarkening, 0)
         assertEquals(environment.splashes.counter, 0)
     }

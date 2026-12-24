@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.monster.raid.AbstractIllager
 import org.libreblock.data.entities.entities.monster.raid.Evoker
 import org.libreblock.data.entities.entities.monster.raid.Illusioner
@@ -144,10 +145,10 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
     /** other/gaps-14 Edge case 7: a name tag for each copy of an invisible illusioner. */
     override val copyOffsets get() = copies ?: super.copyOffsets
 
-    private fun armPose(): IllagerAnimation.Pose = when (entity) {
+    private fun armPose(holding: Boolean): IllagerAnimation.Pose = when (entity) {
         is Pillager -> when {
             entity.isChargingCrossbow -> IllagerAnimation.Pose.CROSSBOW_CHARGE
-            MobItems.mainHand(entity, MobItems.CROSSBOW) -> IllagerAnimation.Pose.CROSSBOW_HOLD
+            holding && MobItems.mainHand(entity, MobItems.CROSSBOW) -> IllagerAnimation.Pose.CROSSBOW_HOLD
             entity.isAggressive -> IllagerAnimation.Pose.ATTACKING
             else -> IllagerAnimation.Pose.NEUTRAL
         }
@@ -184,7 +185,8 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        IllagerAnimation.animate(pose, state, armPose(), MobItems.mainHandEmpty(entity), HumanoidAnimation.crossbowCharge(entity), showHat)
+        val holding = HeldItems.hasLayers(this, entity.equipment[EquipmentSlots.MAIN_HAND], state.mainArm)
+        IllagerAnimation.animate(pose, state, armPose(holding), !holding, HumanoidAnimation.crossbowCharge(entity), showHat)
         if (entity is Illusioner) {
             copies = null
             if (!state.invisible) {

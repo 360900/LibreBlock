@@ -282,6 +282,10 @@ object ClientCrashes {
         packet["Type"] = "clientbound/${if (':' in name) name else "minecraft:$name"}"
         packet["Is Terminal"] = name.substringAfter(':') in TERMINAL
         packet["Is Skippable"] = false
+        connection(report, state, session)
+    }
+
+    fun connection(report: CrashReport, state: ProtocolStates?, session: PlaySession?) {
         val connection = report.section("Connection", 1)
         connection["Protocol"] = state?.name?.lowercase()
         connection["Flow"] = "CLIENTBOUND"
@@ -428,6 +432,15 @@ object ClientCrashes {
             if (session != null) level(report.section("Affected level", 1), session)
             lastReload(report)
             if (hostEntries) host(report)
+            clientDetails(report.system, client)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Only the entries of the system section. */
+    fun fillSystem(report: CrashReport, client: Client? = Client.active) {
+        try {
+            host(report)
             clientDetails(report.system, client)
         } catch (_: Throwable) {
         }

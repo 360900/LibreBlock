@@ -39,6 +39,9 @@ class BossbarManager {
     /** The bars in arrival order by UUID; a bar added again under a known UUID keeps its place (ui/hud). */
     fun ordered(): List<Bossbar> = _bossbar.lock.acquired { _bossbar.unsafe.values.toList() }
 
+    /** The bar an update is for; the server may only update what it added. */
+    fun require(uuid: UUID): Bossbar = bossbars[uuid] ?: throw IllegalStateException("Update of unknown boss bar $uuid")
+
     /** Combines darken-screen and world-fog by OR over all active bars (ui/hud, rendering/sky). */
     private fun calculateFlags() {
         _bossbar.lock.acquire()

@@ -788,12 +788,24 @@ class ConnectFlowTest {
         awaitState(client, ClientStates.PLAYING)
         awaitFrames(client.context, 2)
         assertSame(screen<ReconfigureScreen>(gui)?.session, session)
+        assertLoginEnds(client, gui, session)
+    }
+
+    /** Finishing the configuration alone keeps the screen: the login takes it away and loads the terrain. */
+    private fun assertLoginEnds(client: Client, gui: GUIRenderer, session: PlaySession) {
         session.network.state = ProtocolStates.PLAY
+        session.state = PlaySessionStates.JOINING
+        awaitFrames(client.context, 2)
+        assertEquals(gui.gui.screens.map { it::class }, listOf(ReconfigureScreen::class))
+        session.state = PlaySessionStates.SPAWNING
+        awaitFrames(client.context, 2)
+        assertEquals(gui.gui.screens.map { it::class }, listOf(TerrainScreen::class))
+        session.state = PlaySessionStates.PLAYING
         awaitFrames(client.context, 2)
         assertTrue(gui.gui.elementOrder.isEmpty())
     }
 
-    fun `start_configuration shows the reconfiguring screen until the server is done`() = withClient { client, gui ->
+    fun `start_configuration shows the reconfiguring screen until the next login`() = withClient { client, gui ->
         val session = createPlaySession().networked(ServerData("First", "localhost"))
         client.connect(session, starter = {})
         awaitScreen<ConnectScreen>(gui)
@@ -807,9 +819,7 @@ class ConnectFlowTest {
         assertEquals(session.network.state, ProtocolStates.CONFIGURATION)
         awaitFrames(client.context, 2)
         assertSame(screen<ReconfigureScreen>(gui)?.session, session)
-        session.network.state = ProtocolStates.PLAY
-        awaitFrames(client.context, 2)
-        assertTrue(gui.gui.elementOrder.isEmpty())
+        assertLoginEnds(client, gui, session)
     }
 
     fun `attaching before the world loaded keeps the reconfiguration above the connecting screen`() = withClient { client, gui ->
@@ -831,7 +841,7 @@ class ConnectFlowTest {
         assertEquals(gui.gui.screens.drop(1).map { it::class }, listOf(ConnectScreen::class))
         session.network.state = ProtocolStates.PLAY
         awaitFrames(context, 2)
-        assertEquals(gui.gui.screens.map { it::class }, listOf(ConnectScreen::class))
+        assertSame(gui.gui.screens.first(), reconfigure)
         session.state = PlaySessionStates.JOINING
         session.state = PlaySessionStates.SPAWNING
         awaitFrames(context, 2)

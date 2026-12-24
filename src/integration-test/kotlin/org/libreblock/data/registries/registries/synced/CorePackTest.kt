@@ -15,6 +15,7 @@ package org.libreblock.data.registries.registries.synced
 
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.client.DisconnectReport
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.BuiltinRegistries
@@ -24,6 +25,7 @@ import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogSet
 import org.libreblock.data.dialog.DialogType
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.GrassColorModifiers
@@ -37,6 +39,8 @@ import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.sound.BlockSoundSet
+import org.libreblock.data.scoreboard.ScoreboardObjective
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.language.placeholder.PlaceholderUtil
@@ -51,6 +55,7 @@ import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.SkyBox
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -134,7 +139,8 @@ class CorePackTest {
     /** Finish configuration fails, naming [what]. */
     private fun fails(what: String, collector: SyncedRegistryCollector) {
         val error = runCatching { collector.finish() }.exceptionOrNull() ?: throw AssertionError("Finish configuration accepted the entries: $what")
-        assertTrue(what in error.message.orEmpty(), "$what: $error")
+        val text = error.message.orEmpty() + (error as? RegistryLoadException)?.sections?.firstOrNull { it.title == "Loading info" }?.get("Errors").orEmpty()
+        assertTrue(what in text, "$what: $text")
     }
 
     private fun warnings(run: () -> Unit) = LogCapture.warnings("in a synchronized registry", run).map { it.removeSuffix(" in a synchronized registry") }
@@ -187,6 +193,24 @@ class CorePackTest {
     private val allTags by lazy {
         val required = SyncedRegistries.REQUIRED_TAGS.entries.associate { (registry, names) -> registry.path to names.map { it.path } }
         (tags.keys + required.keys).associateWith { tags[it].orEmpty() + required[it].orEmpty() }
+    }
+
+    fun `finish configuration empties the lists of the last play phase`() {
+        val session = session()
+        session.record()
+        session.configuration = server(tags = allTags)
+        val entry = PlayerAdditional("Old")
+        session.tabList.uuid[UUID(0L, 1L)] = entry
+        session.tabList.name["Old"] = entry
+        session.tabList.seen["Old"] = UUID(0L, 1L)
+        session.scoreboard.teams["old"] = Team("old")
+        session.scoreboard.objectives["old"] = ScoreboardObjective("old")
+        ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
+        assertEquals(session.tabList.uuid.size, 0)
+        assertEquals(session.tabList.name.size, 0)
+        assertEquals(session.tabList.seen["Old"], UUID(0L, 1L))
+        assertEquals(session.scoreboard.teams.size, 0)
+        assertEquals(session.scoreboard.objectives.size, 0)
     }
 
     fun `a login with unknown and unreadable values in every registry joins`() {
@@ -268,9 +292,31 @@ class CorePackTest {
         val session = session()
         val sent = session.record()
         session.configuration = server(tags = allTags, listed = mapOf("frog_variant" to listOf("tropical")))
-        assertThrows { ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session) }
+        val error = runCatching { ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session) }.exceptionOrNull()!!
         assertEquals(sent, emptyList<Any>())
         assertEquals((session.connection as NetworkConnection).state, ProtocolStates.CONFIGURATION)
+
+        val report = DisconnectReport.build(session, PacketHandleException(error).apply { packet = "finish_configuration" to ProtocolStates.CONFIGURATION })
+        val lines = report.lines()
+        assertEquals(lines[0], "---- LibreBlock Network Protocol Error Report ----")
+        assertEquals(lines.filter { it.startsWith("-- ") }, listOf("-- Loading info --", "-- Received Elements and Tags --", "-- Incoming Packet --", "-- Connection --", "-- System Details --"))
+        assertTrue("Description: Registry Loading\n\n" in report, report)
+        assertTrue("RegistryLoadException: Failed to load registries due to errors" in report, report)
+        assertTrue("\n\tErrors: \n\t\tminecraft:frog_variant/minecraft:tropical: Failed to find resource minecraft:frog_variant/tropical.json for element minecraft:tropical\n\n" in report, report)
+        assertTrue("\n\tDynamic Registries: \n\t\t" in report, report)
+        assertTrue("\n\t\tminecraft:frog_variant: elements=1 tags=0\n" in report, report)
+        assertTrue("\n\tStatic Registries: \n\t\t" in report, report)
+        assertTrue("\n\tType: clientbound/minecraft:finish_configuration\n\tIs Terminal: true\n\tIs Skippable: false\n" in report, report)
+        assertTrue("\n\tProtocol: configuration\n\tFlow: CLIENTBOUND\n\tIs Local: " in report, report)
+    }
+
+    /** Failures outside the entries have neither the loading info nor the received elements. */
+    fun `disconnect report of a missing required entry`() {
+        val error = runCatching { SyncedRegistryCollector.checkRequired(registries(), TagManager()) }.exceptionOrNull()!!
+        val report = DisconnectReport.build(session(), PacketHandleException(error).apply { packet = "finish_configuration" to ProtocolStates.CONFIGURATION })
+        assertTrue("Description: Packet handling error\n" in report, report)
+        assertFalse("Loading info" in report)
+        assertFalse("Received Elements" in report)
     }
 
     fun `finish configuration keeps enchantment effects, conditions and numbers of unknown types`() {
@@ -300,9 +346,9 @@ class CorePackTest {
     }
 
     fun `a feature pack alone holds no entry`() {
-        fails("No known pack provides minecraft:plains", server(packs = listOf(pack("redstone_experiments")), listed = mapOf("worldgen/biome" to listOf("plains"))))
-        fails("No known pack provides", server(packs = emptyList()))
-        fails("No known pack provides", server(packs = listOf(pack("core", "26.3"))))
+        fails("minecraft:worldgen/biome/minecraft:plains: Failed to find resource minecraft:worldgen/biome/plains.json for element minecraft:plains", server(packs = listOf(pack("redstone_experiments")), listed = mapOf("worldgen/biome" to listOf("plains"))))
+        fails("Failed to find resource ", server(packs = emptyList()))
+        fails("Failed to find resource ", server(packs = listOf(pack("core", "26.3"))))
     }
 
     fun `feature packs change no entry`() {
@@ -334,10 +380,10 @@ class CorePackTest {
     }
 
     fun `entries missing from the pack fail`() {
-        fails("No known pack provides minecraft:not_in_pack", server(listed = mapOf("painting_variant" to listOf("not_in_pack"))))
-        fails("No known pack provides minecraft:tropical", server(listed = mapOf("frog_variant" to listOf("tropical"))))
-        fails("No known pack provides minecraft:not_a_set", server(listed = mapOf("block_sound_set" to listOf("not_a_set"))))
-        fails("Duplicate entry minecraft:bolt", server(listed = mapOf("trim_pattern" to listOf("bolt", "bolt"))))
+        fails("Failed to find resource minecraft:painting_variant/not_in_pack.json for element minecraft:not_in_pack", server(listed = mapOf("painting_variant" to listOf("not_in_pack"))))
+        fails("Failed to find resource minecraft:frog_variant/tropical.json for element minecraft:tropical", server(listed = mapOf("frog_variant" to listOf("tropical"))))
+        fails("Failed to find resource minecraft:block_sound_set/not_a_set.json for element minecraft:not_a_set", server(listed = mapOf("block_sound_set" to listOf("not_a_set"))))
+        fails("Adding duplicate key 'ResourceKey[minecraft:trim_pattern / minecraft:bolt]' to registry", server(listed = mapOf("trim_pattern" to listOf("bolt", "bolt"))))
     }
 
     fun `unbound references only warn`() {
@@ -604,6 +650,7 @@ class CorePackTest {
         val level = session.camera.interactions.use.predictions.level
         with(BlockPredicates) {
             assertEquals(level.state(mapOf("id" to "minecraft:farmland", "properties" to mapOf("moisture" to "7")))?.let { it.value("moisture") }, "7")
+            assertEquals(level.state(mapOf("id" to "minecraft:farmland", "properties" to mapOf("moisture" to 7)))?.let { it.value("moisture") }, "0") // only strings count
             assertNull(level.state(mapOf("Name" to "minecraft:farmland")))
         }
         assertEquals(BlockTransformerBehavior.match(listOf(mapOf("block_state_provider" to mapOf("id" to "minecraft:dirt"))), Directions.UP, session.registries) { true }?.consume, true)

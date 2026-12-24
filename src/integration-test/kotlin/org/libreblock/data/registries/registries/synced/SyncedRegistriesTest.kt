@@ -14,6 +14,7 @@
 package org.libreblock.data.registries.registries.synced
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.client.crash.CrashReportSection
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
@@ -26,6 +27,7 @@ import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.registries.enchantment.EnchantmentValues
 import org.libreblock.data.registries.entities.damage.DamageType
+import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.ItemRegistry
@@ -35,10 +37,13 @@ import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.instrument.InstrumentUse
 import org.libreblock.data.registries.jukebox.JukeboxSong
+import org.libreblock.data.registries.particle.data.BlockParticleData
+import org.libreblock.data.registries.particle.data.ParticleDataFactories
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.sound.BlockSoundSet
+import org.libreblock.data.world.environment.AmbientAttributeParser
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.environment.Environment
 import org.libreblock.data.world.environment.EnvironmentAttributes
@@ -78,6 +83,7 @@ import org.libreblock.tags.TagManager
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
@@ -199,6 +205,57 @@ class SyncedRegistriesTest {
 
     fun `duplicate registry entries fail`() {
         assertThrows { collector().apply { addEntries(trimPattern, listOf(rl("a") to pattern)); addEntries(trimPattern, listOf(rl("a") to pattern)) }.finish(registries()) }
+    }
+
+    private fun failure(collector: SyncedRegistryCollector, repository: KnownPackRepository = KnownPackRepository.EMPTY) =
+        runCatching { collector.finish(registries(), repository = repository) }.exceptionOrNull() as RegistryLoadException
+
+    private val RegistryLoadException.errors get() = sections.first { it.title == "Loading info" }["Errors"]!!.split("\n\t\t").drop(1)
+
+    fun `a duplicate stops the load at once`() {
+        val error = failure(collector().apply { addEntries(rl("worldgen/biome"), listOf(rl("missing") to null)); addEntries(trimPattern, listOf(rl("b") to pattern, rl("b") to pattern)) })
+        assertEquals(error.title, "Network Registry Load")
+        assertEquals(error.message, "Adding duplicate key 'ResourceKey[minecraft:trim_pattern / minecraft:b]' to registry")
+        assertEquals(error.sections.map { it.title }, listOf("Received Elements and Tags"))
+    }
+
+    fun `registry load failures are collected and sorted by path`() {
+        val error = failure(collector().apply {
+            addEntries(rl("worldgen/biome"), listOf(ResourceLocation("z", "a") to null, ResourceLocation("a", "x") to null, ResourceLocation("a", "a") to null))
+            addEntries(rl("damage_type"), listOf(rl("missing") to null))
+            addTags(mapOf(enchantment to mapOf(rl("t") to ids()), item to mapOf(rl("a") to ids(0), rl("b") to ids(0)), trimPattern to emptyMap()))
+        })
+        assertEquals(error.title, "Registry Loading")
+        assertEquals(error.message, "Failed to load registries due to errors")
+        assertEquals(error.errors, listOf(
+            "minecraft:damage_type/minecraft:missing: Failed to find resource minecraft:damage_type/missing.json for element minecraft:missing",
+            "minecraft:worldgen/biome/a:a: Failed to find resource a:worldgen/biome/a.json for element a:a",
+            "minecraft:worldgen/biome/z:a: Failed to find resource z:worldgen/biome/a.json for element z:a",
+            "minecraft:worldgen/biome/a:x: Failed to find resource a:worldgen/biome/x.json for element a:x",
+        ))
+        val received = error.sections.last()
+        assertTrue("\n\t\tminecraft:enchantment: elements=0 tags=1\n" in received["Dynamic Registries"]!!, received["Dynamic Registries"])
+        assertTrue("\n\t\tminecraft:wolf_variant: elements=1 tags=0\n\t\tminecraft:worldgen/biome: elements=3 tags=0" in received["Dynamic Registries"]!!, received["Dynamic Registries"])
+        assertEquals(received["Static Registries"], "\n\t\tminecraft:item: tags=2")
+    }
+
+    fun `empty registries only fail when nothing else did`() {
+        fun collector() = SyncedRegistryCollector().apply { for (registry in SyncedRegistries.NON_EMPTY) if (registry != rl("wolf_variant") && registry != rl("pig_variant")) addEntries(registry, listOf(rl("a") to valid(registry))) }
+        assertEquals(failure(collector()).errors, listOf("minecraft:root/minecraft:pig_variant: Registry must be non-empty: minecraft:pig_variant", "minecraft:root/minecraft:wolf_variant: Registry must be non-empty: minecraft:wolf_variant"))
+        assertEquals(failure(collector().apply { addEntries(rl("worldgen/biome"), listOf(ResourceLocation("a", "x") to null)) }).errors.map { it.substringBefore(": ") }, listOf("minecraft:worldgen/biome/a:x"))
+        val order = RegistryLoadErrors().apply {
+            entry(rl("worldgen/biome"), rl("a"), "1")
+            registry(rl("wolf_variant"), "2")
+            entry(rl("damage_type"), rl("a"), "3")
+        }
+        val sorted = runCatching { order.check { CrashReportSection("Received Elements and Tags") } }.exceptionOrNull() as RegistryLoadException
+        assertEquals(sorted.errors, listOf("minecraft:damage_type/minecraft:a: 3", "minecraft:root/minecraft:wolf_variant: 2", "minecraft:worldgen/biome/minecraft:a: 1"))
+    }
+
+    fun `entries that can not be read name their source`() {
+        val pack = KnownPack("minecraft", "core", "26.4")
+        val broken = KnownPackRepository(mapOf(pack to KnownPackSource { _, _ -> throw IllegalStateException("broken") }))
+        assertEquals(failure(collector().apply { packs = listOf(pack); addEntries(trimPattern, listOf(rl("x") to null)) }, broken).errors, listOf("minecraft:trim_pattern/minecraft:x: Failed to parse minecraft:x from pack minecraft:core"))
     }
 
     fun `unknown registries are ignored`() {
@@ -1099,7 +1156,10 @@ class SyncedRegistriesTest {
         assertThrows { valid(mapOf("type" to "matching_fluids", "fluids" to "minecraft:water", "state" to mapOf("source" to 1))) }
         assertThrows { valid(mapOf("type" to "matching_fluids", "fluids" to "minecraft:water", "state" to mapOf("source" to mapOf("other" to "x")))) }
         assertThrows { valid(mapOf("type" to "has_sturdy_face", "direction" to "sideways")) }
-        assertThrows { valid(mapOf("type" to "would_survive", "state" to mapOf("id" to "minecraft:stone", "properties" to mapOf("a" to 1)))) }
+        valid(mapOf("type" to "would_survive", "state" to "minecraft:stone"))
+        valid(mapOf("type" to "would_survive", "state" to mapOf("id" to "minecraft:stone", "properties" to mapOf("a" to 1))))
+        assertThrows { valid(mapOf("type" to "would_survive")) }
+        assertThrows { valid(mapOf("type" to "would_survive", "state" to mapOf("Name" to "minecraft:stone"))) }
         assertThrows { valid(mapOf("type" to "solid", "offset" to listOf(17, 0, 0))) }
         valid(mapOf("type" to "solid", "offset" to listOf(Int.MIN_VALUE, 0, 0)))
         assertThrows { valid(mapOf("type" to "height_range", "min_inclusive" to mapOf("absolute" to 1), "max_inclusive" to mapOf("unknown" to 2))) }
@@ -1304,6 +1364,64 @@ class SyncedRegistriesTest {
         enchanted(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:add", "value" to lookup)), session.registries)
         PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 0), Random(0), session.registries)
         assertTrue(session.error is PacketHandleException)
+    }
+
+    fun `block states inside enchantment effects`() {
+        val effects = "minecraft:location_changed"
+        fun entry(effect: Map<String, Any>) = sharpness + ("effects" to mapOf(effects to listOf(mapOf("effect" to effect))))
+        fun valid(effect: Map<String, Any>) = assertEquals(((SyncedSchemas.decode(enchantment, entry(effect)) as Map<*, *>)["effects"] as Map<*, *>)[effects], listOf(mapOf("effect" to effect)))
+        fun invalid(effect: Map<String, Any>) = repaired("enchantment", entry(effect), "effects" to mapOf(effects to emptyList<Any>()))
+
+        val replace = mapOf("type" to "minecraft:replace_block", "block_state" to mapOf("id" to "minecraft:stone"))
+        fun survives(state: Any) = mapOf("type" to "minecraft:would_survive", "state" to state)
+        valid(replace)
+        invalid(replace - "block_state")
+        for (effect in listOf(replace, replace + mapOf("type" to "minecraft:replace_disk", "radius" to 1.0f, "height" to 1.0f))) {
+            valid(effect + ("predicate" to survives("minecraft:oak_log")))
+            valid(effect + ("predicate" to survives(mapOf("id" to "minecraft:oak_log", "Properties" to mapOf("axis" to "x")))))
+            invalid(effect + ("predicate" to survives(mapOf("Name" to "minecraft:oak_log"))))
+            invalid(effect + ("predicate" to mapOf("type" to "minecraft:not", "predicate" to survives(mapOf("Name" to "minecraft:oak_log")))))
+        }
+
+        val position = mapOf("type" to "in_bounding_box")
+        fun spawn(particle: Any) = mapOf(
+            "type" to "minecraft:spawn_particles", "particle" to particle, "horizontal_position" to position, "vertical_position" to position,
+            "horizontal_velocity" to emptyMap<String, Any>(), "vertical_velocity" to emptyMap<String, Any>(),
+        )
+        val explode = mapOf("type" to "minecraft:explode", "block_interaction" to "none", "radius" to 1.0f)
+        for (type in listOf("block", "block_marker", "falling_dust", "dust_pillar", "block_crumble")) {
+            val particle = mapOf("type" to "minecraft:$type")
+            for (state in listOf("minecraft:oak_log", mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "x")))) {
+                valid(spawn(particle + ("block_state" to state)))
+                valid(explode + ("small_particle" to particle + ("block_state" to state)))
+            }
+            for (bad in listOf(particle, particle + ("block_state" to mapOf("Name" to "minecraft:oak_log")))) {
+                invalid(spawn(bad))
+                invalid(explode + ("small_particle" to bad))
+                invalid(explode + ("large_particle" to bad))
+                invalid(explode + ("block_particles" to listOf(mapOf("particle" to bad))))
+            }
+        }
+        valid(spawn(mapOf("type" to "minecraft:smoke")))
+    }
+
+    fun `block states inside particle attributes`() {
+        fun ambient(state: Any?) = AmbientAttributeParser.ambientParticles(listOf(mapOf("particle" to mapOf("type" to "minecraft:block", "block_state" to state), "probability" to 0.5f)))
+        assertEquals(ambient("minecraft:oak_log")!!.single().options, mapOf("block_state" to "minecraft:oak_log"))
+        assertNotNull(ambient(mapOf("id" to "minecraft:oak_log")))
+        assertNull(ambient(null))
+        assertNull(ambient(mapOf("Name" to "minecraft:oak_log")))
+        assertNull(AmbientAttributeParser.particleId("minecraft:block"))
+        assertEquals(AmbientAttributeParser.particleId(mapOf("type" to "minecraft:falling_dust", "block_state" to "minecraft:sand")), rl("falling_dust"))
+        assertEquals(AmbientAttributeParser.particleId("minecraft:smoke"), rl("smoke"))
+
+        val session = createSession()
+        val type = session.registries.particleType[rl("block")]!!
+        fun state(data: Any) = (ParticleDataFactories.fromOptions(session, type, mapOf("block_state" to data)) as BlockParticleData).blockState?.let(BlockStateDataCodec::properties)
+        assertEquals(state("minecraft:oak_log"), mapOf("axis" to "y"))
+        assertEquals(state(mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "x"))), mapOf("axis" to "x"))
+        assertEquals(state(mapOf("id" to "minecraft:oak_log", "Properties" to mapOf("axis" to "x"))), mapOf("axis" to "y"))
+        assertEquals(state(mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "q", "foo" to "1"))), mapOf("axis" to "y"))
     }
 
     fun `replace disk predicates follow the block predicate rules`() {

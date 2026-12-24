@@ -45,7 +45,6 @@ class AddBossbarS2CP(
             flags = flags,
         )
 
-        // ToDo: Check if bossbar is already present
         session.bossbarManager.bossbars[uuid] = bossbar
 
         session.events.fire(BossbarAddEvent(session, uuid, bossbar))

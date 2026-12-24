@@ -50,6 +50,10 @@ class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.player.items.creative.onTags()
         session.registries.jukeboxSong.validate(session.registries)
         session.util.prepareSpawn()
+        session.tabList.clear()
+        session.scoreboard.clear()
+        session.advancements.reset()
+        session.waypoints.clear()
         session.clocks = ClockManager()
         val finish: () -> Unit = {
             session.connection.send(ReadyC2SP())

@@ -16,7 +16,6 @@ package org.libreblock.data.registries.registries.synced
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
-import java.io.FileNotFoundException
 
 /** A data pack the client can read synchronized registry entries from. */
 fun interface KnownPackSource {
@@ -30,10 +29,10 @@ class KnownPackRepository(val packs: Map<KnownPack, KnownPackSource>) {
     /** The offered packs the client trusts, in the server's order. */
     fun select(offered: List<KnownPack>) = offered.filter { it in packs }
 
-    /** Reads an entry listed without data from the last selected pack that has it. */
-    fun read(selected: List<KnownPack>, registry: ResourceLocation, entry: ResourceLocation): Any {
-        for (pack in selected.asReversed()) return packs[pack]?.read(registry, entry) ?: continue
-        throw FileNotFoundException("No known pack provides $entry of $registry")
+    /** Reads an entry listed without data from the last selected pack that has it, null when none has; [reading] is told each pack before it is read. */
+    fun find(selected: List<KnownPack>, registry: ResourceLocation, entry: ResourceLocation, reading: (KnownPack) -> Unit = {}): Any? {
+        for (pack in selected.asReversed()) return (packs[pack] ?: continue).also { reading(pack) }.read(registry, entry) ?: continue
+        return null
     }
 
     companion object {

@@ -27,6 +27,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.commands.arguments.CustomChatCompletions
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.ContainerTestUtil
 import org.libreblock.data.container.creative.CreativeInventory
@@ -44,6 +45,18 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.synced.KnownPackRepository
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.hud.HUDManager
+import org.libreblock.gui.rendering.gui.hud.HudCarry
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatLog
+import org.libreblock.client.ClientTestUtil.asActive
+import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
+import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.protocol.packets.s2c.configuration.ResetChatS2CP
+import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.gui.narrator.Narrator
 import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.gui.rendering.RenderContext
@@ -158,6 +171,7 @@ class ScreenInterruptionTest {
             play::assets.forceSet(AssetsLoader.create(play.profiles.resources, play.version))
             play.assets.load()
             play::error.forceSet(DataObserver(null))
+            play::customChatCompletions.forceSet(CustomChatCompletions())
             play.state = PlaySessionStates.LOADING
             client.connect({ play }, starter = {})
             play.state = PlaySessionStates.PLAYING
@@ -167,6 +181,87 @@ class ScreenInterruptionTest {
         } finally {
             client.stop()
             session?.assets?.unload()
+        }
+    }
+
+    private fun Fixture.reconfigure() {
+        play::util.forceSet(SessionUtil(play))
+        client.asActive { ReconfigureS2CP(PlayInByteBuffer(ByteArray(0), play)).handle(play) }
+        awaitFrames(context)
+    }
+
+    private fun Fixture.login() {
+        play.world.loaded = true
+        play.state = PlaySessionStates.SPAWNING
+        awaitFrames(context)
+        assertTrue(screens.single() is TerrainScreen)
+        play.state = PlaySessionStates.PLAYING
+        awaitFrames(context)
+    }
+
+    fun `a reconfiguration takes the open chat, whose input comes back as a draft`() = play {
+        run { ChatElement.open(it, "hello") }
+        reconfigure()
+        assertTrue(screens.single() is ReconfigureScreen)
+        login()
+        assertTrue(screens.isEmpty())
+        run { it.gui.open(ChatElement) }
+        assertEquals(chatInput(), "hello")
+    }
+
+    fun `a chat screen hidden by a level load comes back after the reconfiguration`() = play {
+        run { ChatElement.open(it, "hello") }
+        play.state = PlaySessionStates.SPAWNING
+        awaitFrames(context)
+        assertTrue(screens.single() is TerrainScreen)
+        reconfigure()
+        assertTrue(screens.single() is ReconfigureScreen)
+        play.state = PlaySessionStates.JOINING
+        login()
+        assertTrue(screens.single() is ChatElement)
+        assertEquals(chatInput(), "hello")
+    }
+
+    private fun Fixture.chatInput(): String {
+        val chat = guiRenderer.gui[ChatElement].layout
+        return (ChatElement::class.java.getDeclaredField("input").apply { isAccessible = true }.get(chat) as TextInputElement).value
+    }
+
+    fun `chat lines come back after a reconfiguration unless the server reset them`() {
+        for ((reset, lines) in listOf(false to 3, true to 0)) play {
+            val chat = guiRenderer.gui[ChatElement].layout
+            val log = chat.log
+            repeat(3) { play.chat.system(TextComponent("line $it")) }
+            assertEquals(log.messages.size, 3)
+            reconfigure()
+            assertEquals(log.messages.size, 0)
+            if (reset) ResetChatS2CP(PlayInByteBuffer(ByteArray(0), play)).handle(play)
+            play.events.fire(ChatConfigurationEvent(play, ChatConfigurationEvent.Phases.RESUME))
+            assertEquals(log.messages.size, lines)
+        }
+    }
+
+    private val ChatElement.log get() = ChatElement::class.java.getDeclaredField("log").apply { isAccessible = true }.get(this) as ChatLog<*, *>
+
+    fun `a transfer keeps the draft and the perspective but no chat lines`() = play {
+        run { gui ->
+            ChatElement.open(gui, "hello")
+            play.chat.system(TextComponent("line"))
+            context.camera.view.perspective = 2
+            val old = gui.hud!!
+            assertEquals(old[ChatElement]!!.layout.log.messages.size, 1)
+            val carry = HudCarry(context, old)
+            context.camera.view.perspective = 0
+            val next = HUDManager(gui).apply { register(ChatElement) }
+            try {
+                carry.restore(context, next)
+                assertEquals(next[ChatElement]!!.layout.keptDraft, "hello")
+                assertEquals(next[ChatElement]!!.layout.log.messages.size, 0)
+                assertEquals(context.camera.view.perspective, 2)
+            } finally {
+                context.camera.view.perspective = 0
+                next.unload()
+            }
         }
     }
 

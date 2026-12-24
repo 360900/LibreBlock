@@ -31,7 +31,7 @@ class StyleBossbarS2CP(
     val notches = BossbarNotches[buffer.readVarInt()]
 
     override fun handle(session: PlaySession) {
-        val bossbar = session.bossbarManager.bossbars[uuid] ?: return
+        val bossbar = session.bossbarManager.require(uuid)
 
         var changes = 0
 

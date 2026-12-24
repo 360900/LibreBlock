@@ -54,6 +54,7 @@ class PostEffectsPacketTest {
 
     fun `play replaces the whole list`() {
         val session = createSession()
+        session.world.loaded = true
         PostEffectsS2CP(buffer(session, hex("minecraft:creeper", "minecraft:creeper"))).handle(session)
         assertEquals(session.player.postEffects, listOf(minecraft("creeper"), minecraft("creeper")))
         PostEffectsS2CP(buffer(session, hex("blur"))).handle(session)

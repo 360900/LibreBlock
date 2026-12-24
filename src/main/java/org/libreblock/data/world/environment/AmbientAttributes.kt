@@ -14,6 +14,7 @@
 package org.libreblock.data.world.environment
 
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.particle.data.ParticleDataFactories
 import org.libreblock.data.registries.sound.SoundEvents
 
 data class AmbientParticleEntry(
@@ -55,10 +56,12 @@ internal object AmbientAttributeParser {
 
     fun particleId(value: Any?): ResourceLocation? = when (value) {
         is ResourceLocation -> value
-        is String -> runCatching { ResourceLocation.of(SoundEvents.identifier(value)) }.getOrNull()
-        is Map<*, *> -> (value["type"] as? String)?.let { runCatching { ResourceLocation.of(SoundEvents.identifier(it)) }.getOrNull() }
+        is String -> particleId(mapOf("type" to value))
+        is Map<*, *> -> (value["type"] as? String)?.let { runCatching { ResourceLocation.of(SoundEvents.identifier(it)) }.getOrNull() }?.takeIf { it !in ParticleDataFactories.BLOCK_TYPES || blockState(value["block_state"]) }
         else -> null
     }
+
+    private fun blockState(value: Any?) = ((if (value is Map<*, *>) value["id"] else value) as? String)?.let { runCatching { ResourceLocation.of(SoundEvents.identifier(it)) }.isSuccess } == true
 
     fun float(value: Any?): Float? = (value as? Number)?.toFloat()
     fun double(value: Any?): Double? = (value as? Number)?.toDouble()

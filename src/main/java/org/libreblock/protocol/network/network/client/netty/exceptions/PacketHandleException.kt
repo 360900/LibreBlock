@@ -13,6 +13,11 @@
 
 package org.libreblock.protocol.network.network.client.netty.exceptions
 
+import org.libreblock.protocol.protocol.ProtocolStates
+
 class PacketHandleException(
     override val cause: Throwable,
-) : NetworkException()
+) : NetworkException() {
+    /** The packet that was handled, and the state it arrived in. */
+    var packet: Pair<String, ProtocolStates?>? = null
+}

@@ -102,14 +102,14 @@ class CorePackTableTest {
         assertEquals(listOf(pack("trade_rebalance"), pack("core")), repository.select(listOf(pack("trade_rebalance"), pack("custom"), pack("core"))))
         assertTrue(KnownPackRepository.of("26.3").packs.isEmpty())
 
-        val arrow = repository.read(listOf(pack("core")), minecraft("damage_type"), minecraft("arrow"))
-        assertEquals(arrow, repository.read(listOf(pack("core"), pack("trade_rebalance")), minecraft("damage_type"), minecraft("arrow")))
+        val arrow = repository.find(listOf(pack("core")), minecraft("damage_type"), minecraft("arrow"))!!
+        assertEquals(arrow, repository.find(listOf(pack("core"), pack("trade_rebalance")), minecraft("damage_type"), minecraft("arrow")))
         assertEquals("arrow", arrow.map()["message_id"])
         assertEquals(0.1f, arrow.map()["exhaustion"].float())
-        assertEquals(runCatching { repository.read(listOf(pack("redstone_experiments")), minecraft("worldgen/biome"), minecraft("plains")) }.isFailure, true)
-        assertEquals(runCatching { repository.read(emptyList(), minecraft("worldgen/biome"), minecraft("plains")) }.isFailure, true)
+        assertNull(repository.find(listOf(pack("redstone_experiments")), minecraft("worldgen/biome"), minecraft("plains")))
+        assertNull(repository.find(emptyList(), minecraft("worldgen/biome"), minecraft("plains")))
         for ((registry, entry) in listOf("painting_variant" to "not_in_pack", "frog_variant" to "tropical", "block_sound_set" to "not_a_set")) {
-            assertTrue(runCatching { repository.read(listOf(pack("core")), minecraft(registry), minecraft(entry)) }.isFailure, entry)
+            assertNull(repository.find(listOf(pack("core")), minecraft(registry), minecraft(entry)), entry)
         }
     }
 

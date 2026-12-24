@@ -23,11 +23,10 @@ import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
-import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 
-/** Shown while the server reconfigures the connection; ticks the connection and allows leaving after 30 seconds */
+/** Shown from the start of a reconfiguration until the next login; ticks the connection and allows leaving after 30 seconds */
 class ReconfigureScreen(
     guiRenderer: GUIRenderer,
     val session: PlaySession,
@@ -42,12 +41,12 @@ class ReconfigureScreen(
         this += TextElement(guiRenderer, ScreenText.tr(context, "connect.reconfiguring"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, PADDING))
         this += disconnect
-        (session.connection as? NetworkConnection)?.let { connection ->
-            connection::state.observe(this) { if (it != ProtocolStates.CONFIGURATION) context.queue += { close() } }
-        }
+        session::state.observe(this) { if (it == PlaySessionStates.SPAWNING) context.queue += { close() } }
     }
 
+    /** The terrain loading screen takes the place of this one, unless the session is not drawn yet or still joins. */
     private fun close() {
+        if (context.session === session && !guiRenderer.joining) return
         guiRenderer.gui.remove(this)
     }
 
@@ -64,7 +63,8 @@ class ReconfigureScreen(
         fun disconnectEnabled(ticks: Int) = ticks >= DISCONNECT_DELAY
 
         fun open(guiRenderer: GUIRenderer, session: PlaySession) {
-            guiRenderer.gui.push(ReconfigureScreen(guiRenderer, session))
+            val screen = ReconfigureScreen(guiRenderer, session)
+            if (guiRenderer.context.session !== session || guiRenderer.joining) guiRenderer.gui.push(screen) else guiRenderer.gui.replace(screen)
         }
     }
 }

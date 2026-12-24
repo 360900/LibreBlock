@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.item.behavior.BlockPredicates
+import org.libreblock.data.registries.particle.data.ParticleDataFactories
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector.Companion.has
 import org.libreblock.data.registries.sound.SoundEvents
@@ -691,7 +692,7 @@ object SyncedSchemas {
             "rule_based" -> {
                 val rules = (map["rules"] as? List<*> ?: throw IllegalArgumentException("Missing rules")).map { rule ->
                     val compound = rule.compound()
-                    BlockPredicates.validate(compound["if_true"], { references.element(BLOCK, it) }, { references.element(FLUID, it) }, { references.holderSet(BIOME, it) }, { references.tag(BLOCK, it) }, { references.tag(FLUID, it) })
+                    blockPredicate(compound["if_true"], references)
                     linkedMapOf("if_true" to compound["if_true"], "then" to provider(compound["then"] ?: throw IllegalArgumentException("Missing then"), references))
                 }
                 linkedMapOf("type" to "minecraft:$type", "rules" to rules).also { out -> map["fallback"]?.let { out["fallback"] = provider(it, references) } }
@@ -925,8 +926,7 @@ object SyncedSchemas {
             }
 
             "spawn_particles" -> {
-                val particle = effect["particle"].compound()
-                references.element(PARTICLE, identifier(particle["type"] ?: throw IllegalArgumentException("Missing particle type"), "particle"))
+                particle(effect["particle"], references)
                 for (key in arrayOf("horizontal_position", "vertical_position")) require(effect[key].compound().isNotEmpty()) { "Empty $key" }
                 for (key in arrayOf("horizontal_velocity", "vertical_velocity")) effect[key].compound()
                 effect["speed"]?.let(::floatProviderBounds)
@@ -937,10 +937,8 @@ object SyncedSchemas {
                 effect["immune_blocks"]?.let { holderSet(BLOCK, it, references) }
                 effect["knockback_multiplier"]?.let(::levelBased)
                 levelBased(effect["radius"] ?: throw IllegalArgumentException("Missing radius"))
-                for (key in arrayOf("small_particle", "large_particle")) effect[key]?.let { particle ->
-                    val map = particle.compound()
-                    references.element(PARTICLE, identifier(map["type"] ?: throw IllegalArgumentException("Missing particle type"), "particle"))
-                }
+                for (key in arrayOf("small_particle", "large_particle")) effect[key]?.let { particle(it, references) }
+                holders(effect["block_particles"] ?: emptyList<Any>()) { particle(it.compound()["particle"], references) }
                 effect["sound"]?.let { soundHolder(it, references) }
             }
 
@@ -949,14 +947,29 @@ object SyncedSchemas {
                 levelBased(effect["radius"] ?: throw IllegalArgumentException("Missing radius"))
                 levelBased(effect["height"] ?: throw IllegalArgumentException("Missing height"))
                 effect["offset"]?.let { vector3(it, "offset") }
-                effect["predicate"]?.let { predicate -> BlockPredicates.validate(predicate, { references.element(BLOCK, it) }, { references.element(FLUID, it) }, { references.holderSet(BIOME, it) }, { references.tag(BLOCK, it) }, { references.tag(FLUID, it) }) }
+                effect["predicate"]?.let { blockPredicate(it, references) }
                 effect["trigger_game_event"]?.let { event -> references.element(GAME_EVENT, identifier(event, "trigger_game_event")) }
             }
 
-            "replace_block", "run_function", "set_block_properties" -> Unit
+            "replace_block" -> {
+                provider(effect["block_state"] ?: throw IllegalArgumentException("Missing block_state"), references)
+                effect["predicate"]?.let { blockPredicate(it, references) }
+            }
+
+            "run_function", "set_block_properties" -> Unit
             else -> keep("entity effect", effect)
         }
     }
+
+    private fun particle(value: Any?, references: SyncedReferences) {
+        val map = value.compound()
+        val type = identifier(map["type"] ?: throw IllegalArgumentException("Missing particle type"), "particle")
+        references.element(PARTICLE, type)
+        if (ResourceLocation.of(type) in ParticleDataFactories.BLOCK_TYPES) blockState(map["block_state"] ?: throw IllegalArgumentException("Missing block_state"), references)
+    }
+
+    private fun blockPredicate(value: Any?, references: SyncedReferences) =
+        BlockPredicates.validate(value, { references.element(BLOCK, it) }, { references.element(FLUID, it) }, { references.holderSet(BIOME, it) }, { references.tag(BLOCK, it) }, { references.tag(FLUID, it) })
 
     private fun vector3(value: Any?, field: String) {
         val list = when (value) {
@@ -1446,7 +1459,7 @@ class SyncedReferences {
         when (value) {
             is List<*> -> value.forEach { effects(it) }
             is Map<*, *> -> {
-                if (value["type"]?.toString()?.removePrefix("minecraft:") == "replace_disk") value["predicate"]?.let { BlockPredicates.validate(it) }
+                if (value["type"]?.toString()?.removePrefix("minecraft:") in setOf("replace_block", "replace_disk")) value["predicate"]?.let { BlockPredicates.validate(it) }
                 for ((key, child) in value) {
                     val registry = HOLDER_SETS[key]
                     when {

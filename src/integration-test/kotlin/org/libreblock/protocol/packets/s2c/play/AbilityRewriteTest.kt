@@ -241,6 +241,7 @@ class AbilityRewriteTest {
         val stale = PlayerAdditional("Stale${account.username}", ping = 80, displayName = ChatComponent.of("stale"), properties = PlayerProperties())
         tabList.uuid[player.uuid] = stale
         assertTrue(player.additional === stale)
+        tabList.clear() // as finish configuration does
         login(Gamemodes.SURVIVAL)
         assertEquals(player.additional.name, account.username)
         assertEquals(player.additional.ping, 0)
@@ -265,27 +266,24 @@ class AbilityRewriteTest {
         assertTrue(player.team === team)
     }
 
-    fun `a play phase starts with an empty store and player list`() = session().run {
-        scoreboard.objectives["kills"] = ScoreboardObjective("kills")
-        val other = UUID(5, 5)
-        tabList.uuid[other] = PlayerAdditional("Al")
-        tabList.name["Al"] = tabList.uuid[other]!!
-        tabList.seen["Al"] = other
+    fun `what came after finish configuration outlives the login and a respawn`() = session().run {
         login(Gamemodes.SURVIVAL)
-        assertTrue(scoreboard.objectives.isEmpty())
-        assertTrue(tabList.uuid.isEmpty())
-        assertTrue(tabList.name.isEmpty())
-        assertEquals(tabList.seen["Al"], other)
-
+        val other = UUID(5, 5)
         scoreboard.objectives["kills"] = ScoreboardObjective("kills")
+        tabList.uuid[other] = PlayerAdditional("Al")
+        login(Gamemodes.SURVIVAL)
+        assertTrue("kills" in scoreboard.objectives)
+        assertTrue(other in tabList.uuid)
         respawn(Gamemodes.SURVIVAL)
         assertTrue("kills" in scoreboard.objectives)
+        assertTrue(other in tabList.uuid)
     }
 
     fun `the local player looks its entry up again after a login`() = session().run {
         val id = player.uuid
         tabList.uuid[id] = PlayerAdditional("me", gamemode = Gamemodes.SURVIVAL)
         assertEquals(player.gamemode, Gamemodes.SURVIVAL)
+        tabList.clear() // as finish configuration does
         login(Gamemodes.SPECTATOR)
         assertEquals(player.gamemode, Gamemodes.SURVIVAL)
         tabList.uuid[id] = PlayerAdditional("me", gamemode = Gamemodes.SPECTATOR)

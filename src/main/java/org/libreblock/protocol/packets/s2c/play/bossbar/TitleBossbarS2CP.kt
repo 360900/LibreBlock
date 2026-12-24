@@ -28,7 +28,7 @@ class TitleBossbarS2CP(
     val title = buffer.readNbtChatComponent()
 
     override fun handle(session: PlaySession) {
-        val bossbar = session.bossbarManager.bossbars[uuid] ?: return
+        val bossbar = session.bossbarManager.require(uuid)
 
         if (bossbar.title == title) {
             return

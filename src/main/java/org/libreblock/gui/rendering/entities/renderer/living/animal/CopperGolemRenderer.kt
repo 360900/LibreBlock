@@ -119,7 +119,7 @@ class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : Liv
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        val holding = entity.equipment[EquipmentSlots.MAIN_HAND] != null
+        val holding = HeldItems.hasLayers(this, entity.equipment[EquipmentSlots.MAIN_HAND], state.mainArm)
         CopperGolemAnimation.animate(pose, holding, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, states)
         val oxidation = entity.oxidation
         val model = SKINS.getValue(oxidation)

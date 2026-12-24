@@ -646,6 +646,7 @@ class Client(
         val server = session.server
         val seen = session.tabList.seen.toMap()
         val socialSeen = session.social.seen.toMap()
+        val environment = session.world.environment
         val account = session.account
         val version = session.version
         val profiles = session.profiles
@@ -667,6 +668,7 @@ class Client(
                     this.server = server
                     tabList.seen += seen
                     social.seen += socialSeen
+                    world.environment.follow(environment)
                 }
             } catch (error: Throwable) {
                 if (live(next)) {

@@ -103,7 +103,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         guiTick++
         viewed?.let { health.tick(guiTick, ceil(it.health).toInt(), it.damageCooldown > 0, System.currentTimeMillis()) }
         val tooltip = tooltipContext()
-        selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b ->
+        if (session.world.loaded) selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b ->
             a.item == b.item && ItemTooltipGenerator.styledHoverName(a, tooltip) == ItemTooltipGenerator.styledHoverName(b, tooltip)
         }, profile.notificationDisplayTime)
 

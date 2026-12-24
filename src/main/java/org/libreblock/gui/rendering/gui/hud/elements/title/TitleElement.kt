@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.modding.event.events.HudResetEvent
 import org.libreblock.modding.event.events.title.*
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.Initializable
@@ -65,12 +66,15 @@ class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEle
         HudCanvas(guiRenderer, centre, consumer, options, 2.0f).centredLineWithBackdrop(subtitle, 5, color, this.subtitle.letters(subtitle, language))
     }
 
+    private fun reset() {
+        state.clear()
+        state.resetTimes()
+        cacheUpToDate = false
+    }
+
     override fun postInit() {
-        context.events.listen<TitleResetEvent> {
-            state.clear()
-            state.resetTimes()
-            cacheUpToDate = false
-        }
+        context.events.listen<TitleResetEvent> { reset() }
+        context.events.listen<HudResetEvent> { reset() }
         context.events.listen<TitleHideEvent> {
             state.clear()
             cacheUpToDate = false

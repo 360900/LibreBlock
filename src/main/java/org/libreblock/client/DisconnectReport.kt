@@ -14,18 +14,17 @@
 package org.libreblock.client
 
 import de.bixilon.kutil.file.PathUtil.div
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReport
 import org.libreblock.config.KeptFiles
+import org.libreblock.data.registries.registries.synced.RegistryLoadException
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
-import org.libreblock.util.crash.CrashReportBuilder
-import org.libreblock.util.crash.CrashReportUtil
-import org.libreblock.util.crash.section.CrashSection
-import org.libreblock.util.crash.section.GeneralSection
-import org.libreblock.util.crash.section.ThrowableSection
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -36,14 +35,16 @@ import java.util.*
 object DisconnectReport {
 
     fun build(session: PlaySession, error: Throwable): String {
-        val comments = mutableListOf(CrashReportUtil.CRASH_REPORT_COMMENTS.random())
-        session.serverLinks.find(ServerLink.REPORT_BUG)?.let { comments += "Server bug reporting link: ${it.uri}" }
-        val builder = CrashReportBuilder("LibreBlock Disconnect Report", comments)
-        builder += GeneralSection("Disconnected with an error")
-        builder += ThrowableSection(error)
-        builder += CrashSection("Connection", connection(session))
-        builder += CrashSection("Custom Server Details", session.reportDetails.toList().toTypedArray())
-        return builder.build()
+        val handling = error as? PacketHandleException
+        val cause = handling?.cause ?: error
+        val loading = cause as? RegistryLoadException
+        val report = CrashReport(loading?.title ?: if (handling != null) "Packet handling error" else "Disconnected with an error", cause)
+        loading?.let { report.sections += it.sections }
+        handling?.packet?.let { (name, state) -> ClientCrashes.packet(report, name, state, session) } ?: ClientCrashes.connection(report, (session.connection as? NetworkConnection)?.state, session)
+        for (section in report.sections) section.frames = emptyArray()
+        ClientCrashes.fillSystem(report)
+        val link = session.serverLinks.find(ServerLink.REPORT_BUG)?.let { "\n// Server bug reporting link: ${it.uri}" }.orEmpty()
+        return report.text(comment = CrashReport.comment(System.nanoTime()) + link, kind = "Network Protocol Error Report")
     }
 
     fun connection(session: PlaySession): Array<Pair<String, Any?>> {

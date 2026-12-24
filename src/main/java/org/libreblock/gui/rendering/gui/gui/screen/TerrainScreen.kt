@@ -22,6 +22,7 @@ import org.libreblock.gui.narrator.NarratorChannels
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Terrain
@@ -109,6 +110,7 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
             if (guiRenderer.joining || reconfiguring(session)) return
             val top = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
             if (top is TerrainScreen) return top.update()
+            if (guiRenderer.gui.screens.any { it is ReconfigureScreen }) return guiRenderer.gui.replace(TerrainScreen(guiRenderer, session))
             guiRenderer.gui.clear(preserveChat = true)
             guiRenderer.gui.push(TerrainScreen(guiRenderer, session))
         }

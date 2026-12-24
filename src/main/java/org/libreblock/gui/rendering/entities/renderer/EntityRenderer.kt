@@ -90,6 +90,8 @@ abstract class EntityRenderer<E : Entity>(
     /** A renderer gate on the name tag, checked every frame, such as the bite progress of evoker fangs (other/gaps-13 4.6). */
     open val showsName: Boolean get() = true
 
+    open val showsLeash: Boolean get() = true
+
     /** A player showing the extra ears starts its name tag and score line at pen y minus 10 (other/gaps-14 statement 16). */
     open val nameTagEars: Boolean get() = false
 

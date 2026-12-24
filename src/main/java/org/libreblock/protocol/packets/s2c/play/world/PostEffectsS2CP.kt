@@ -23,7 +23,7 @@ class PostEffectsS2CP(buffer: PlayInByteBuffer, private val configuration: Boole
     val effects = buffer.readArray { buffer.readResourceLocation() }.toList()
 
     override fun handle(session: PlaySession) {
-        if (configuration) throw IllegalStateException("Post effects received without a local player")
+        if (configuration || !session.world.loaded) throw IllegalStateException("Post effects received without a local player")
         session.player.postEffects = effects
     }
 

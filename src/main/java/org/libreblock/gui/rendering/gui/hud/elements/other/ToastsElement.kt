@@ -52,6 +52,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.modding.event.events.HudResetEvent
 import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -84,7 +85,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     private val occupied = BooleanArray(ToastSpec.SLOTS)
     private val multiplier get() = guiRenderer.environment.profiles.gui.hud.notificationDisplayTime.toDouble()
     private val audio get() = guiRenderer.environment.profiles.audio
-    val nowPlaying = ToastSpec.NowPlaying.Panel()
+    val nowPlaying get() = guiRenderer.nowPlaying
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -99,6 +100,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         session.world.music.toast = ::music
         menu()
         session.advancements.toasts = { node -> node.advancement.display?.let { add(AdvancementToast(it.title, it.frame, icon(session, it.icon))) } }
+        context.events.listen<HudResetEvent> { drop() }
         session.events.listen<SystemToastEvent> { system(it) }
         session.secureChat.toast?.let { system(it) }
     }
@@ -108,10 +110,20 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         pending += { if (track != null && audio.musicToast.pauseMenu) nowPlaying.show(System.currentTimeMillis(), ToastSpec.duration(multiplier)) else nowPlaying.hide() }
     }
 
+    /** All toasts shown and waiting go at once, without sliding out or a sound; the now-playing toast stays. */
+    private fun drop() {
+        pending += {
+            queue.clear()
+            visible.clear()
+            occupied.fill(false)
+            cacheUpToDate = false
+        }
+    }
+
     /** Follows the Music Toast option; over the menus, the only setup this element needs. */
     fun menu() = audio::musicToast.observeRendering(this, context = context) { option ->
-        // the layer of the menus is not drawn in a world, and must not show the change once it is back
-        val volume = if (guiRenderer.toasts === this) audio.volume.master * audio.volume.music else 0.0f
+        if (guiRenderer.toasts !== this) return@observeRendering // the layer of the menus is not drawn in a world
+        val volume = audio.volume.master * audio.volume.music
         pending += { nowPlaying.option(option, volume, System.currentTimeMillis(), ToastSpec.duration(multiplier)) }
     }
 

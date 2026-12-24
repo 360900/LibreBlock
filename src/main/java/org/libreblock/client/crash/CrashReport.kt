@@ -74,14 +74,14 @@ class CrashReport(val title: String, val error: Throwable) {
 
     fun headFrames(): Array<StackTraceElement> = head ?: sections.firstOrNull()?.frames?.take(1)?.toTypedArray() ?: emptyArray()
 
-    fun text(time: LocalDateTime = LocalDateTime.now(), comment: String = comment(System.nanoTime())): String {
+    fun text(time: LocalDateTime = LocalDateTime.now(), comment: String = comment(System.nanoTime()), kind: String = "Crash Report"): String {
         val timestamp = TIME.format(time)
         val primaryTrace = stackTrace(error, title)
         val errorType = error.javaClass.name.takeIf { primaryTrace.startsWith(it) }.orEmpty()
         val head = headFrames()
         val thread = Thread.currentThread().name
         return ReportText().build {
-            heading("---- $PRODUCT Crash Report ----\n// ")
+            heading("---- $PRODUCT $kind ----\n// ")
             detail(comment)
             heading("\n\nTime: ", timestamp, "\nDescription: ")
             detail(title)

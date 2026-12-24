@@ -102,7 +102,7 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
     }
 
     override fun collect(drawer: EntityDrawer) {
-        if (mesh != null) super.collect(drawer)
+        if (mesh != null && renderer.showsLeash) super.collect(drawer)
     }
 
     override fun draw(mesh: Mesh) {

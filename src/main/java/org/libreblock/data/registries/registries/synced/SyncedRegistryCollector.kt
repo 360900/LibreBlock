@@ -14,6 +14,7 @@
 package org.libreblock.data.registries.registries.synced
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.client.crash.CrashReportSection
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -24,6 +25,7 @@ import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.ResourceLocationRegistry
+import org.libreblock.data.registries.registries.synced.RegistryLoadErrors.Companion.lines
 import org.libreblock.data.world.environment.Timeline
 import org.libreblock.data.world.environment.Timelines
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
@@ -31,6 +33,10 @@ import org.libreblock.protocol.protocol.buffers.RegistryLookups.tagIds
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.nbt.Snbt
 
 /** Registry entries and tags received during one configuration session, assembled on finish configuration. */
 class SyncedRegistryCollector {
@@ -53,35 +59,51 @@ class SyncedRegistryCollector {
     fun finish(registries: Registries, tags: TagManager, repository: KnownPackRepository, builtIn: Set<ResourceLocation>, strict: Boolean = true): TagManager {
         if (!received) return tags.with(bind(registries, this.tags, builtIn, strict), ids(registries, this.tags)).also { bindTimelineTags(registries, this.tags) }
 
-        val references = SyncedReferences()
         for (id in SyncedRegistries.IDS) {
-            build(id, registries, repository, references, strict)
-            if (id == TIMELINE) prepareTimelines(registries, this.tags)
+            val names = HashSet<ResourceLocation>()
+            for ((name, _) in entries[id].orEmpty()) if (!names.add(name)) throw RegistryLoadException("Network Registry Load", "Adding duplicate key 'ResourceKey[$id / $name]' to registry", listOf(received(builtIn)))
         }
+        val references = SyncedReferences()
+        val errors = RegistryLoadErrors()
+        for (id in SyncedRegistries.IDS) {
+            build(id, registries, repository, references, strict, errors)
+            if (id == TIMELINE && errors.empty) prepareTimelines(registries, this.tags)
+        }
+        errors.check { received(builtIn) }
         val cleared = SyncedRegistries.IDS.associateWith { TagList<RegistryItem>() }
         val bound = this.tags.filterValues { it.isNotEmpty() }
         val result = tags.with(cleared, SyncedRegistries.IDS.associateWith { emptyMap() }).with(bind(registries, bound, builtIn, strict), ids(registries, bound))
         if (!strict) return result
         references.check(registries, result)
         for (id in SyncedRegistries.NON_EMPTY) {
-            check(registries.syncedRegistry(id)!!.size > 0) { "Synchronized registry $id is empty" }
+            if (registries.syncedRegistry(id)!!.size == 0) errors.registry(id, "Registry must be non-empty: $id")
         }
+        errors.check { received(builtIn) }
         return result
     }
 
-    private fun build(id: ResourceLocation, registries: Registries, repository: KnownPackRepository, references: SyncedReferences, strict: Boolean) {
+    private fun build(id: ResourceLocation, registries: Registries, repository: KnownPackRepository, references: SyncedReferences, strict: Boolean, errors: RegistryLoadErrors) {
         val registry = registries.syncedRegistry(id) ?: throw IllegalStateException("Missing synchronized registry $id")
         val entries = this.entries[id].orEmpty()
-        val names = HashSet<ResourceLocation>()
-        for ((name, _) in entries) check(names.add(name)) { "Duplicate entry $name in $id" }
 
         registry.clear()
         if (registry !== registries.messageType) registry.parent = null // the client's own system and game message types stay reachable
-        val decoded = entries.mapIndexed { index, (name, nbt) ->
-            val raw = nbt ?: repository.read(packs, id, name)
-            val data = requireNotNull(if (strict) SyncedSchemas.decode(id, raw, references, registries, name) else raw) { "Empty $id entry $name" }
-            Triple(index, name, data)
+        val decoded = entries.mapIndexedNotNull { index, (name, nbt) ->
+            var pack: KnownPack? = null
+            try {
+                val raw = nbt ?: repository.find(packs, id, name) { pack = it }
+                if (raw == null) {
+                    errors.entry(id, name, "Failed to find resource ${name.namespace}:${id.path}/${name.path}.json for element $name")
+                    return@mapIndexedNotNull null
+                }
+                Triple(index, name, requireNotNull(if (strict) SyncedSchemas.decode(id, raw, references, registries, name) else raw) { "Empty entry" })
+            } catch (error: Exception) {
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not read $name of $id: $error" }
+                errors.entry(id, name, pack?.let { "Failed to parse $name from pack ${it.namespace}:${it.id}" } ?: "Failed to parse value ${text(nbt)} for key $name from server")
+                null
+            }
         }
+        if (!errors.empty) return
         registries.putSynced(id, decoded.map { (_, name, data) -> name to data })
         if (registry is Registry<*> && registry.codec == SyncedEntry) {
             @Suppress("UNCHECKED_CAST")
@@ -91,7 +113,23 @@ class SyncedRegistryCollector {
         registry.updateNbt(decoded.map { (index, name, data) -> mapOf("name" to name.toString(), "id" to index, "element" to data) }, registries.version, registries)
     }
 
+    private fun received(builtIn: Set<ResourceLocation>): CrashReportSection {
+        val ids = (entries.keys + tags.keys).sortedWith(RegistryLoadErrors.ID)
+        val (static, dynamic) = ids.partition { it in builtIn }
+        fun tags(id: ResourceLocation) = tags[id]?.size ?: 0
+        val section = CrashReportSection("Received Elements and Tags")
+        section["Dynamic Registries"] = dynamic.filter { entries[it].orEmpty().isNotEmpty() || tags(it) > 0 }.lines { "$it: elements=${entries[it]?.size ?: 0} tags=${tags(it)}" }
+        section["Static Registries"] = static.filter { tags(it) > 0 }.lines { "$it: tags=${tags(it)}" }
+        return section
+    }
+
     companion object {
+        private fun text(data: Any?) = try {
+            Snbt.write(data)
+        } catch (_: Exception) {
+            data.toString()
+        }
+
         private val TIMELINE = minecraft("timeline")
 
         private fun prepareTimelines(registries: Registries, tags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>) {

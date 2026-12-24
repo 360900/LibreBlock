@@ -89,9 +89,6 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.util.resetWorld()
         session.world.maps.clearRecords()
         session.player.totemActivation.reset()
-        session.advancements.reset()
-        session.scoreboard.clear()
-        session.tabList.clear()
         session.player.forgetListEntry()
         session.player.statistics = StatisticsCounter()
         session.world.view.serverViewDistance = viewDistance

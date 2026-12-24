@@ -56,7 +56,8 @@ class PacketReceiver(
         packet.handle(session)
     }
 
-    private fun handleError(type: PacketType, error: Throwable) {
+    private fun handleError(type: PacketType, error: PacketHandleException, state: ProtocolStates?) {
+        error.packet = type.name to state
         if (type.extra != null) {
             type.extra.onError(error, session)
         }
@@ -77,14 +78,15 @@ class PacketReceiver(
     private fun tryHandle(type: PacketType, packet: S2CPacket): Boolean {
         if (!eligible(packet)) return true
 
+        val state = network.connection.state
         try {
             handle(packet)
             return true
         } catch (exception: PacketHandleException) {
-            handleError(type, exception)
+            handleError(type, exception, state)
         } catch (error: Throwable) {
             if (ClientCrashes.enabled && crash(type, error)) return false
-            handleError(type, PacketHandleException(error))
+            handleError(type, PacketHandleException(error), state)
         }
         return false
     }

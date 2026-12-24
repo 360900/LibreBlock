@@ -121,7 +121,7 @@ class WorldEnvironment(private val world: World) {
 
     fun bossDarkening(partial: Float) = boss.at(partial)
 
-    /** Level replacement: the camera's [sampler] keeps the previous level's samples until the next camera tick drops them. */
+    /** Level replacement: the camera's [sampler] keeps the previous level's samples until the next camera tick drops them, and the darkening by boss bars its value. */
     fun reset() {
         sampler.invalidate()
         sampledSources = null
@@ -132,7 +132,11 @@ class WorldEnvironment(private val world: World) {
         skyDarkening = 0
         endFlash = EndFlash()
         splashes = RainSplashes(world)
-        boss = BossDarkening()
+    }
+
+    /** The darkening by boss bars goes on from the session before a transfer. */
+    fun follow(previous: WorldEnvironment) {
+        boss = previous.boss
     }
 
     private fun tickBoss() {

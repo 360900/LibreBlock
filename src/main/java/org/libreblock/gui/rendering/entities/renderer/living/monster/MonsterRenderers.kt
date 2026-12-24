@@ -621,7 +621,7 @@ class VexRenderer(renderer: EntitiesRenderer, entity: Vex) : LivingModelRenderer
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        MonsterAnimation.vex(pose, state.headYaw, state.headPitch, state.age, entity.isAttacking, state.hand(Arms.RIGHT) != null, state.hand(Arms.LEFT) != null)
+        MonsterAnimation.vex(pose, state.headYaw, state.headPitch, state.age, entity.isAttacking, HeldItems.hasLayers(this, state.hand(Arms.RIGHT), Arms.RIGHT), HeldItems.hasLayers(this, state.hand(Arms.LEFT), Arms.LEFT))
         val model = if (entity.isAttacking) CHARGING else NORMAL
         submitBase(model.name, model.mesh, pose, base, translucent = true)
         held.submit(entity, state, base) { matrix, arm -> HeldItems.vex(matrix, pose, arm) }
