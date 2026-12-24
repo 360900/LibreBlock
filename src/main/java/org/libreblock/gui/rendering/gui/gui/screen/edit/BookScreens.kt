@@ -229,7 +229,7 @@ open class BookViewScreen(guiRenderer: GUIRenderer, pages: List<ChatComponent>, 
         text.ignoreDisplaySize = true
         text.prefMaxSize = Vec2f(EditScreenSpec.PAGE_WIDTH.toFloat(), (EditScreenSpec.MAX_LINES * EditScreenSpec.LINE_HEIGHT).toFloat())
         controls(width)
-        update()
+        show()
         initialFocus()
     }
 
@@ -250,13 +250,19 @@ open class BookViewScreen(guiRenderer: GUIRenderer, pages: List<ChatComponent>, 
         update()
     }
 
-    protected fun update() {
-        if (!::back.isInitialized) return
+    private fun show() {
         back.visible = model.backVisible
         forward.visible = model.forwardVisible
         if (focused?.visible == false) focus(null)
         text.text = pages.getOrNull(model.page) ?: ChatComponent.EMPTY
         cacheUpToDate = false
+    }
+
+    /** Shows the current page and hovers what it has below the resting pointer. */
+    protected fun update() {
+        if (!::back.isInitialized) return
+        show()
+        guiRenderer.hover()
     }
 
     protected open fun previous() {
