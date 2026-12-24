@@ -22,6 +22,7 @@ import org.libreblock.client.server.ServerData
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.status.StatusPingException
 import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.protocol.ProtocolDefinition
@@ -38,16 +39,14 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
 
     private fun create(account: Account): PlaySession {
         val latch = SimpleLatch(1)
-        var error: Throwable? = null
 
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Pinging server $address to get version..." }
         val ping = StatusSession(address)
         ping::state.observe(this) { if (it == StatusSessionStates.PING_DONE || it == StatusSessionStates.ERROR) latch.dec() }
-        ping::error.observe(this) { error = it }
         ping.ping()
 
         latch.await()
-        error?.let { throw it }
+        ping.error?.let { throw StatusPingException(address, it) }
 
         val protocol = ping.status?.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION
         return PlaySession(

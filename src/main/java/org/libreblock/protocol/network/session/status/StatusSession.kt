@@ -86,7 +86,7 @@ class StatusSession(
                     send(StatusRequestC2SP())
                 }
 
-                null -> if (this@StatusSession.state != StatusSessionStates.PING_DONE && error == null) error = IllegalStateException("Connection closed")
+                null -> if (this@StatusSession.state != StatusSessionStates.PING_DONE && error == null) error = StatusClosedException()
 
                 else -> throw IllegalStateException("Illegal status state: $it")
             }

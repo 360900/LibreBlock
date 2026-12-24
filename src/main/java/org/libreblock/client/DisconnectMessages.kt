@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
+import org.libreblock.protocol.network.session.status.StatusPingException
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import io.netty.channel.ConnectTimeoutException
 import io.netty.handler.codec.DecoderException
@@ -68,6 +69,8 @@ object DisconnectMessages {
     private fun connectFailed(error: Throwable, context: RenderContext?, strip: (String) -> String): ChatComponent {
         val cause = error.cause ?: error
         if (cause is UnknownHostException || error is UnknownHostException) return context.translate("disconnect.genericReason", context.translate("disconnect.unknownHost"))
+        if (cause is ClosedChannelException) return context.translate("disconnect.endOfStream")
+        if (cause is TimeoutException) return context.translate("disconnect.timeout")
         return context.translate("disconnect.genericReason", strip(plain(cause.message ?: cause.toString())))
     }
 
@@ -117,6 +120,9 @@ object DisconnectMessages {
         val cause = causes.lastOrNull { it is ConnectException || it is NoRouteToHostException } ?: return null
         return plain(cause.message ?: cause.toString())
     }
+
+    /** The log text when a join ended before its session existed because the network did, null when [error] is anything else. */
+    fun joinFailed(error: Throwable): String? = unreachable(error) ?: if (error is StatusPingException) expected(error.cause, connection = true) else null
 
     /** Whether [error] is a packet handling error or an internal exception, which get a disconnection report. */
     fun reportable(error: Throwable?): Boolean = when (cause(error)) {

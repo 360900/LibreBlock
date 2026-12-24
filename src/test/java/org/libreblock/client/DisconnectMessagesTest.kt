@@ -33,6 +33,8 @@ import java.io.EOFException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.nio.channels.ClosedChannelException
+import java.util.concurrent.TimeoutException
 
 class DisconnectMessagesTest {
 
@@ -75,6 +77,12 @@ class DisconnectMessagesTest {
         assertEquals("Connection refused: ", DisconnectMessages.connectFailed(ConnectException("Connection refused: /127.0.0.1:25565"), ServerAddress("127.0.0.1")).message)
         assertEquals("Connection refused: ", DisconnectMessages.connectFailed(ConnectException("Connection refused: localhost/127.0.0.1:25565"), ServerAddress("localhost")).message)
         assertEquals("timed out: ", DisconnectMessages.connectFailed(ConnectException("timed out: example.org:25700"), ServerAddress("example.org", 25700)).message)
+    }
+
+    @Test
+    fun `a connection lost before the login has the reason of a lost connection`() {
+        assertEquals("The server closed the connection", DisconnectMessages.connectFailed(ClosedChannelException()).message)
+        assertEquals("The connection timed out", DisconnectMessages.connectFailed(TimeoutException("Session timed out after 30s")).message)
     }
 
     @Test
