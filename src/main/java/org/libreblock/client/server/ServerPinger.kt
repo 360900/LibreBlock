@@ -251,10 +251,10 @@ class ServerPinger {
             val protocol = status.protocolId
             if (brand != null && protocol != null) {
                 server.version = ChatComponent.plain(brand, null, restricted = true)
-                server.protocol = protocol
+                server.answered(protocol)
             } else {
                 server.version = translate("multiplayer.status.old")
-                server.protocol = 0
+                server.answered(0)
             }
             val online = status.usedSlots
             val max = status.slots

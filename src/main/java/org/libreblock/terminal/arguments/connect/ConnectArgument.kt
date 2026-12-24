@@ -27,6 +27,7 @@ import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.DNSUtil
@@ -53,8 +54,10 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
             connection = NetworkConnection(ping.address!!, true, DNSUtil.fixAddress(address), serverProtocol = protocol), // TODO: native network (from config)
             account = account,
             version = Versions[VersionLoader.VANILLA]!!,
-        ).apply { server = ServerData(address, address).also { it.protocol = protocol } }
+        ).apply { server = ServerData(address, address).also { it.answered(protocol) } }
     }
+
+    override fun version(name: String) = ViaTranslation.version(name)
 
     override fun create(version: Version, account: Account): PlaySession {
         if (version == Versions.AUTOMATIC) {
@@ -62,9 +65,9 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
         }
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Connecting to $address, with version $version using account $account..." }
         return PlaySession(
-            connection = NetworkConnection(DNSUtil.resolve(address).first(), true, DNSUtil.fixAddress(address)), // TODO: native network (from config)
+            connection = NetworkConnection(DNSUtil.resolve(address).first(), true, DNSUtil.fixAddress(address), serverProtocol = version.protocolId), // TODO: native network (from config)
             account = account,
-            version = version,
-        ).apply { server = ServerData(address, address) }
+            version = Versions[VersionLoader.VANILLA]!!,
+        ).apply { server = ServerData(address, address).also { it.answered(version.protocolId) } }
     }
 }

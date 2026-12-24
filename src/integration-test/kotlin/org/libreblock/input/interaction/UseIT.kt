@@ -28,6 +28,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.HealthCondition
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -43,6 +44,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.action
 import org.libreblock.input.interaction.InteractionSpecUtil.bytes
 import org.libreblock.input.interaction.InteractionSpecUtil.clientTick
 import org.libreblock.input.interaction.InteractionSpecUtil.create
+import org.libreblock.input.interaction.InteractionSpecUtil.creative
 import org.libreblock.input.interaction.InteractionSpecUtil.encode
 import org.libreblock.input.interaction.InteractionSpecUtil.entity
 import org.libreblock.input.interaction.InteractionSpecUtil.hold
@@ -51,12 +53,16 @@ import org.libreblock.input.interaction.InteractionSpecUtil.packets
 import org.libreblock.input.interaction.InteractionSpecUtil.press
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.input.interaction.use.UseHandler
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
+import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityInteractPositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP.Actions
 import org.libreblock.protocol.packets.c2s.play.item.ItemPickC2SP
+import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.testng.Assert.assertEquals
@@ -169,6 +175,57 @@ class UseIT {
         assertEquals((target.target as BlockTarget).blockPosition, BlockPosition(0, 65, 2))
         session.camera.interactions.pick.pick(false)
         assertEquals((session.packets().single() as ItemPickC2SP).position, BlockPosition(0, 63, 0))
+    }
+
+    /** A player looking down at stone, on a server that does not pick for the client. */
+    private fun picking() = create(pitch = 90.0f).apply {
+        session.world[BlockPosition(0, 63, 0)] = stone(session)
+        (session.connection as TestNetwork).serverProtocol = 47
+    }
+
+    private fun LocalPlayerEntity.stack(name: String) = ItemStack(session.registries.item[minecraft(name)]!!)
+
+    /** Every packet, also the container ones that [packets] leaves out. */
+    private fun PlaySession.sent() = generateSequence { (connection as TestNetwork).take() }.toList()
+
+    fun `pick on an old server selects the hotbar slot`() {
+        val player = picking()
+        player.items.inventory.setHotbarSlot(4, player.stack("stone"))
+        player.press(Keys.PICK)
+        val packets = player.clientTick() + player.clientTick()
+        assertEquals(player.items.hotbar, 4)
+        assertTrue(packets.none { it is ItemPickC2SP })
+        assertEquals(packets.filterIsInstance<HotbarSlotC2SP>().size, 1)
+    }
+
+    fun `pick on an old server swaps the item into a free hotbar slot`() {
+        val player = picking()
+        player.items.inventory.setHotbarSlot(0, player.stack("dirt"))
+        player.items.inventory.setInventoryItem(20, player.stack("stone"))
+        player.clientTick()
+        player.session.camera.interactions.pick.pick(false)
+        assertEquals(player.items.hotbar, 1)
+        assertEquals(player.items.inventory.getHotbarSlot(1), player.stack("stone"))
+        assertNull(player.items.inventory.getInventoryItem(20))
+        val click = player.session.sent().filterIsInstance<ContainerClickC2SP>().single()
+        assertEquals(listOf(click.containerId, click.slot, click.button, click.mode), listOf(0, 20, 1, 2))
+    }
+
+    fun `pick on an old server creates the item in creative mode only`() {
+        val survival = picking()
+        survival.clientTick()
+        survival.session.camera.interactions.pick.pick(false)
+        assertEquals(survival.session.sent(), emptyList<Any>())
+        assertNull(survival.items.inventory.getHotbarSlot(0))
+
+        val creative = picking()
+        creative.creative()
+        creative.clientTick()
+        creative.session.camera.interactions.pick.pick(false)
+        val packet = creative.session.sent().filterIsInstance<ItemStackCreateC2SP>().single()
+        assertEquals(packet.slot, 36)
+        assertEquals(packet.item, creative.stack("stone"))
+        assertEquals(creative.items.inventory.getHotbarSlot(0), creative.stack("stone"))
     }
 
     fun `pick nothing on a miss`() {

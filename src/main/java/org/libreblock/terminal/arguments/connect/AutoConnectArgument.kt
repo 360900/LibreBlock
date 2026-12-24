@@ -65,9 +65,9 @@ class AutoConnectArgument(
 
     /** Starts the join once the startup assets are loaded, with the account's cached token: login never waits on the account service. */
     fun connect() {
-        val version = Versions[version] ?: throw UsageError("no such protocol version: $version", "--protocol-version")
-
-        val connect = connect.invoke() ?: return
+        val connect = connect.invoke()
+        val version = (if (connect == null) Versions[version] else connect.version(version)) ?: throw UsageError("no such protocol version: $version", "--protocol-version")
+        if (connect == null) return
         val profile = AccountProfileManager.selected
         val account = getAccount(profile)
         watch(account, profile)

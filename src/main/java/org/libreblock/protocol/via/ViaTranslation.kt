@@ -19,18 +19,27 @@ import com.viaversion.viaversion.api.connection.StorableObject
 import com.viaversion.viaversion.api.connection.UserConnection
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import com.viaversion.viaversion.api.protocol.version.VersionType
+import com.viaversion.viaversion.api.type.Types
 import com.viaversion.viaversion.commands.ViaCommandHandler
 import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl
+import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
+import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
+import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
 import io.netty.channel.Channel
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketEncoder
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.VersionTypes
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -51,6 +60,28 @@ object ViaTranslation {
         if (version.olderThan(ProtocolVersion.v1_8) || !version.olderThan(CLIENT)) return false
         load()
         return Via.getManager().protocolManager.getProtocolPath(CLIENT, version) != null
+    }
+
+    /** Whether the server behind [connection] is joined through the translation and older than [release]. */
+    fun older(connection: ServerConnection, release: ProtocolVersion): Boolean {
+        val protocol = connection.serverProtocol
+        return supports(protocol) && ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(release)
+    }
+
+    /** The protocol of the release called [name] (1.8.9, 1.20.4), this client's own included; null when it can not be joined. */
+    fun protocol(name: String): Int? {
+        if (name == VersionLoader.VANILLA) return ProtocolDefinition.PROTOCOL_VERSION
+        val version: ProtocolVersion = ProtocolVersion.getClosest(name) ?: return null
+        if (version.versionType != VersionType.RELEASE) return null
+        return version.version.takeIf { supports(it) }
+    }
+
+    /** The version called [name], also an older release that only the translation knows; it then speaks this client's packets. */
+    fun version(name: String): Version? {
+        Versions[name]?.let { return it }
+        val protocol = protocol(name.lowercase()) ?: return null
+        val own = Versions[VersionLoader.VANILLA] ?: return null
+        return Version(name.lowercase(), protocol, protocol, VersionTypes.RELEASE, lazy { own.s2c to own.c2s })
     }
 
     /**
@@ -83,8 +114,23 @@ object ViaTranslation {
         manager.protocolManager.setMaxProtocolPathSize(Int.MAX_VALUE)
         manager.protocolManager.setMaxPathDeltaIncrease(-1)
         (manager.protocolManager as ProtocolManagerImpl).refreshVersions()
+        updateAcknowledgedDigging()
         loaded = true
         Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "ViaVersion ${Via.getPlatform().pluginVersion} loaded in ${(System.nanoTime() - start) / 1_000_000} ms" }
+    }
+
+    /**
+     * Servers from 1.14.4 to 1.18.2 name the block left after digging only in their digging acknowledgement, which the translation drops: it becomes a block update.
+     * The success flag does not tell a refusal: refused digging that ends is flagged successful, with the block still there.
+     */
+    private fun updateAcknowledgedDigging() {
+        val protocol = Via.getManager().protocolManager.getProtocol(Protocol1_18_2To1_19::class.java) ?: throw IllegalStateException("No translation from 1.18.2 to 1.19")
+        protocol.registerClientbound(ClientboundPackets1_18.BLOCK_BREAK_ACK, ClientboundPackets1_19.BLOCK_UPDATE, { packet ->
+            packet.passthrough(Types.BLOCK_POSITION1_14)
+            packet.write(Types.VAR_INT, protocol.mappingData!!.getNewBlockStateId(packet.read(Types.VAR_INT)))
+            packet.read(Types.VAR_INT) // action
+            packet.read(Types.BOOLEAN) // successful
+        }, true)
     }
 
     /** Puts the translation to a server speaking [protocol] between the framing and the packet codec of [channel]; [client] answers an old server's key exchange. */

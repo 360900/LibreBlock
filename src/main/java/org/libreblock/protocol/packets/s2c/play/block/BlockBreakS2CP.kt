@@ -12,9 +12,11 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -23,6 +25,8 @@ class BlockBreakS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val sequence = buffer.readVarInt()
 
     override fun handle(session: PlaySession) {
+        // before 1.19 servers do not acknowledge: the translation answers itself, before the server has seen the action
+        if (ViaTranslation.older(session.connection, ProtocolVersion.v1_19)) return session.predictions.accept(sequence)
         session.predictions.acknowledge(sequence)
     }
 

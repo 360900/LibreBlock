@@ -14,8 +14,18 @@
 package org.libreblock.protocol.via
 
 import com.viaversion.viaversion.api.Via
+import com.viaversion.viaversion.api.minecraft.BlockPosition
+import com.viaversion.viaversion.api.protocol.packet.Direction
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper
+import com.viaversion.viaversion.api.protocol.packet.State
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import com.viaversion.viaversion.api.protocol.version.VersionType
+import com.viaversion.viaversion.api.type.Types
+import com.viaversion.viaversion.connection.UserConnectionImpl
+import com.viaversion.viaversion.exception.CancelException
+import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
+import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
+import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import io.netty.buffer.Unpooled
 import io.netty.channel.ChannelHandlerContext
@@ -23,6 +33,7 @@ import io.netty.channel.ChannelInboundHandlerAdapter
 import io.netty.channel.ChannelOutboundHandlerAdapter
 import io.netty.channel.embedded.EmbeddedChannel
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketEncoder
@@ -87,9 +98,20 @@ class ViaTranslationTest {
         for (release in releases - ProtocolVersion.v1_9_1) assertNotNull(Via.getManager().protocolManager.getProtocolPath(ViaTranslation.CLIENT, release), "No path to ${release.name}")
     }
 
+    @Test
+    fun `releases are found by name`() {
+        assertEquals(47, ViaTranslation.protocol("1.8.9"))
+        assertEquals(47, ViaTranslation.protocol("1.8"))
+        assertEquals(340, ViaTranslation.protocol("1.12.2"))
+        assertEquals(765, ViaTranslation.protocol("1.20.4"))
+        assertEquals(778, ViaTranslation.protocol("26.4"))
+        for (name in listOf("1.7.10", "1.9.1", "nope", "")) assertNull(ViaTranslation.protocol(name), name)
+    }
+
     /** data/core-pack-variants 5: temperate (model normal) and warm (model warm, coral texture). */
     @Test
     fun `zombie nautilus variants made up for a server before 1_21_11 are the core pack's`() {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
         val registry = minecraft("zombie_nautilus_variant")
         val placeholder = listOf(minecraft("pale") to mapOf("asset_id" to "entity/zombie_nautilus/temperate", "spawn_conditions" to emptyList<Any>()))
         val entries = ViaTranslation.registryEntries(ProtocolVersion.v1_21_4.version, registry, placeholder)
@@ -151,5 +173,44 @@ class ViaTranslationTest {
         channel.writeInbound(Unpooled.wrappedBuffer(byteArrayOf(1)))
         channel.writeInbound(Unpooled.wrappedBuffer(byteArrayOf(3)))
         assertEquals(listOf("read 1", "handled 1", "read 2", "handled 2", "read 3", "handled 3"), events)
+    }
+
+    /** The digging acknowledgement of a 1.18.2 server after the step to 1.19, null when it is dropped. */
+    private fun acknowledge(state: Int, action: Int, successful: Boolean): PacketWrapper? {
+        ViaTranslation.prepare(758)
+        val buffer = Unpooled.buffer()
+        Types.BLOCK_POSITION1_14.write(buffer, BlockPosition(11, 100, 2))
+        Types.VAR_INT.writePrimitive(buffer, state)
+        Types.VAR_INT.writePrimitive(buffer, action)
+        buffer.writeBoolean(successful)
+        val packet = PacketWrapper.create(ClientboundPackets1_18.BLOCK_BREAK_ACK, buffer, UserConnectionImpl(EmbeddedChannel(), true))
+        try {
+            Via.getManager().protocolManager.getProtocol(Protocol1_18_2To1_19::class.java)!!.transform(Direction.CLIENTBOUND, State.PLAY, packet)
+        } catch (_: CancelException) {
+            return null
+        }
+        return packet
+    }
+
+    private fun assertUpdate(state: Int, packet: PacketWrapper?) {
+        assertNotNull(packet)
+        assertEquals(ClientboundPackets1_19.BLOCK_UPDATE, packet.packetType)
+        assertEquals(BlockPosition(11, 100, 2), packet.get(Types.BLOCK_POSITION1_14, 0))
+        assertEquals(state, packet.get(Types.VAR_INT, 0))
+        val out = Unpooled.buffer()
+        packet.writeToBuffer(out)
+        assertEquals(10, out.readableBytes()) // packet id, position, state
+    }
+
+    /** As a 1.16.5 server answers digging in its spawn protection. */
+    @Test
+    fun `digging an old server refuses puts the block back`() {
+        assertUpdate(1, acknowledge(1, 0, false))
+        assertUpdate(1, acknowledge(1, 2, true))
+    }
+
+    @Test
+    fun `digging an old server accepts leaves air`() {
+        assertUpdate(0, acknowledge(0, 2, true))
     }
 }

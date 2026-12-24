@@ -35,6 +35,10 @@ class ServerData(
     @Volatile var status: ChatComponent = ChatComponent.EMPTY
     @Volatile var version: ChatComponent = ChatComponent.EMPTY
     @Volatile var protocol = PROTOCOL
+
+    /** Whether [protocol] is what the server said, or was chosen for it, and not only this client's own. */
+    @Volatile var protocolKnown = false
+        private set
     @Volatile var ping = -1L
     @Volatile var players: List<ChatComponent> = emptyList()
 
@@ -49,6 +53,11 @@ class ServerData(
 
     val isLan get() = kind == Kinds.LAN
     val isRealm get() = kind == Kinds.REALM
+
+    fun answered(protocol: Int) {
+        this.protocol = protocol
+        protocolKnown = true
+    }
 
     fun toNbt(): Map<String, Any> = linkedMapOf<String, Any>().apply {
         put("name", name)

@@ -31,7 +31,7 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.protocol.ProtocolDefinition
-import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.DNSUtil
@@ -40,14 +40,14 @@ object ConnectCommand : Command {
     override var node = LiteralNode("connect")
         .addChild(ArgumentNode("address", StringParser(StringParser.StringModes.QUOTED), allowArguments = true) { stack ->
             val address = stack.get<String>("address")!!
-            val version = stack.get<String>("version")?.let { Versions[it] ?: throw CommandException("Unknown version $it") }
+            val version = stack.get<String>("version")?.let { ViaTranslation.version(it) ?: throw CommandException("Unknown version $it") }
             val account = AccountProfileManager.selected.selected ?: throw CommandException("No account selected!")
             connected()?.let { throw CommandException(it) }
             DefaultThreadPool += add@{
                 if (version == null) {
                     stack.print.print("Pinging server to get version...")
                     val ping = StatusSession(address)
-                    ping::status.observe(this) { if (it == null) return@observe; connect(stack.print, address, ping.connection!!.address, Versions[VersionLoader.VANILLA]!!, account, it.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION) }
+                    ping::status.observe(this) { if (it == null) return@observe; connect(stack.print, address, ping.connection!!.address, account, it.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION) }
                     ping::error.observe(this) { if (it != null) stack.print.print("Could not ping $address: ${it.message ?: it}") }
                     ping.ping()
                     return@add
@@ -59,17 +59,17 @@ object ConnectCommand : Command {
                     stack.print.print("Invalid address $address: ${error.message}")
                     return@add
                 }
-                connect(stack.print, address, resolved, version, account)
+                connect(stack.print, address, resolved, account, version.protocolId)
             }
         }.addChild(ArgumentNode("version", StringParser(StringParser.StringModes.QUOTED), executable = true)))
 
 
-    private fun connect(print: PrintTarget, typed: String, address: ServerAddress, version: Version, account: Account, protocol: Int = ProtocolDefinition.PROTOCOL_VERSION) {
+    private fun connect(print: PrintTarget, typed: String, address: ServerAddress, account: Account, protocol: Int) {
         print.print("Connecting to $address")
 
         val create = {
-            PlaySession(NetworkConnection(address, true, DNSUtil.fixAddress(typed), serverProtocol = protocol), account, version).apply {
-                server = ServerData(address.toString(), address.toString()).also { it.protocol = protocol }
+            PlaySession(NetworkConnection(address, true, DNSUtil.fixAddress(typed), serverProtocol = protocol), account, Versions[VersionLoader.VANILLA]!!).apply {
+                server = ServerData(address.toString(), address.toString()).also { it.answered(protocol) }
             }
         } // TODO: native network
         if (RenderingOptions.disabled) {

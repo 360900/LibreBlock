@@ -103,6 +103,14 @@ class ServerPingTest {
         }
     }
 
+    fun `a join without a ping asks for the protocol`() {
+        FakeStatusServer(online = 0, slots = 20, protocol = 47, version = "1.8.9").use { assertEquals(ServerConnector.protocol(ServerData("Old", "127.0.0.1:${it.port}")), 47) }
+        FakeStatusServer(online = 0, slots = 20, protocol = 47, version = "1.8.9", pong = false).use { assertEquals(ServerConnector.protocol(ServerData("Hangs up", "127.0.0.1:${it.port}")), 47) }
+        val port = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { it.localPort }
+        assertEquals(ServerConnector.protocol(ServerData("Gone", "127.0.0.1:$port")), 778)
+        assertEquals(ServerConnector.protocol(ServerData("Pinged", "127.0.0.1:$port").also { it.answered(765) }), 765)
+    }
+
     fun `reports a refused connection`() {
         val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port = socket.localPort
@@ -411,6 +419,7 @@ class ServerPingTest {
         private val sample: String = "",
         private val version: String = "1.20.1",
         private val description: String = "Test server",
+        private val pong: Boolean = true,
     ) : AutoCloseable {
         private val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port get() = socket.localPort
@@ -434,6 +443,7 @@ class ServerPingTest {
                     writeString(status, json)
                     output.writePacket(status.toByteArray())
 
+                    if (!pong) return
                     val ping = input.readPacket()
                     val payload = ByteArrayOutputStream()
                     writeVarInt(payload, 1)

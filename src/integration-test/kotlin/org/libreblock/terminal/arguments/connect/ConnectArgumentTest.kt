@@ -19,13 +19,39 @@ import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.LibreBlockSIT
+import org.libreblock.config.profile.profiles.account.AccountProfile
+import org.libreblock.config.profile.profiles.account.AccountProfileManager
+import org.libreblock.config.profile.profiles.audio.AudioProfile
+import org.libreblock.config.profile.profiles.audio.AudioProfileManager
+import org.libreblock.config.profile.profiles.block.BlockProfile
+import org.libreblock.config.profile.profiles.block.BlockProfileManager
+import org.libreblock.config.profile.profiles.controls.ControlsProfile
+import org.libreblock.config.profile.profiles.controls.ControlsProfileManager
+import org.libreblock.config.profile.profiles.entity.EntityProfile
+import org.libreblock.config.profile.profiles.entity.EntityProfileManager
+import org.libreblock.config.profile.profiles.eros.ErosProfile
+import org.libreblock.config.profile.profiles.eros.ErosProfileManager
+import org.libreblock.config.profile.profiles.gui.GUIProfile
+import org.libreblock.config.profile.profiles.gui.GUIProfileManager
+import org.libreblock.config.profile.profiles.particle.ParticleProfile
+import org.libreblock.config.profile.profiles.particle.ParticleProfileManager
+import org.libreblock.config.profile.profiles.rendering.RenderingProfile
+import org.libreblock.config.profile.profiles.rendering.RenderingProfileManager
+import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.config.profile.profiles.resources.ResourcesProfileManager
+import org.libreblock.config.profile.profiles.session.SessionProfile
+import org.libreblock.config.profile.profiles.session.SessionProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.modding.event.events.session.status.StatusSessionCreateEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.modding.event.master.GlobalEventMaster
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.BeforeMethod
@@ -76,5 +102,28 @@ class ConnectArgumentTest {
         val port = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { it.localPort }
         val error = failure(port)
         assertTrue(generateSequence(error) { it.cause }.any { it is ConnectException }, "$error")
+    }
+
+    fun `a release chosen by hand is joined through the translation`() {
+        ErosProfileManager.selected = ErosProfile()
+        AccountProfileManager.selected = AccountProfile()
+        ParticleProfileManager.selected = ParticleProfile()
+        AudioProfileManager.selected = AudioProfile()
+        EntityProfileManager.selected = EntityProfile()
+        ResourcesProfileManager.selected = ResourcesProfile()
+        RenderingProfileManager.selected = RenderingProfile()
+        BlockProfileManager.selected = BlockProfile()
+        SessionProfileManager.selected = SessionProfile()
+        GUIProfileManager.selected = GUIProfile()
+        ControlsProfileManager.selected = ControlsProfile()
+        val command = Command().apply { parse(listOf("--address", "127.0.0.1:25999")) }
+        for ((name, protocol) in mapOf("1.8.9" to 47, "1.20.4" to 765, VersionLoader.VANILLA to 778)) {
+            val session = command.connect.create(command.connect.version(name)!!, OfflineAccount("Tester", null))
+            assertEquals((session.connection as NetworkConnection).serverProtocol, protocol, name)
+            assertEquals(session.version.name, VersionLoader.VANILLA)
+            assertEquals(session.server!!.protocol, protocol)
+        }
+        assertNull(command.connect.version("1.7.10"))
+        assertNull(command.connect.version("nope"))
     }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.data.chat.signature
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.client.server.ServerData
 import org.libreblock.data.chat.signature.ChatDisconnectException.Companion.BAD_CHAT_INDEX
 import org.libreblock.data.chat.signature.ChatDisconnectException.Companion.GENERIC_REASON
@@ -36,6 +37,7 @@ import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.MessageAcknowledgementC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.SignedChatMessageC2SP
 import org.libreblock.protocol.packets.s2c.play.chat.SignedChatMessageS2CP
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -218,7 +220,7 @@ class SecureChat(
 
     /** The kick [reason], with a note naming the option when chat or a command went out unsigned and the reason may be about that. */
     fun kickReason(reason: ChatComponent): ChatComponent {
-        if (!sentUnsigned || unrelated(reason)) return reason
+        if (!sentUnsigned || unrelated(reason) || ViaTranslation.older(session.connection, ProtocolVersion.v1_19)) return reason
         return BaseComponent(reason, "\n\n", text("chat.signing.kicked"))
     }
 

@@ -48,6 +48,7 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.PlayerPublicKey
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -505,6 +506,15 @@ class SignChatTest {
         assertTrue(kick(command, "Kicked").endsWith(kicked))
         val reason = TextComponent("Kicked")
         assertTrue(command.secureChat.kickReason(reason).message.startsWith("Kicked"))
+    }
+
+    fun `a server older than signed chat gets no kick note`() {
+        val session = setup().session
+        (session.connection as TestNetwork).serverProtocol = 758
+        session.type("hello")
+        session.assertPacket(SignedChatMessageC2SP::class.java)
+        val reason = TextComponent("Kicked")
+        assertSame(session.secureChat.kickReason(reason), reason)
     }
 
     fun `the kick note stays after turning the option on`() {

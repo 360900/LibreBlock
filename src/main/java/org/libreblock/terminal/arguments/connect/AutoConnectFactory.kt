@@ -16,7 +16,11 @@ package org.libreblock.terminal.arguments.connect
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.versions.Versions
 
 interface AutoConnectFactory {
+    /** The version called [name] when this can join with it. */
+    fun version(name: String): Version? = Versions[name]
+
     fun create(version: Version, account: Account): PlaySession
 }

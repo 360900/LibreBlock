@@ -15,11 +15,15 @@ package org.libreblock.protocol
 
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.protocol.ProtocolDefinition
 
 interface ServerConnection {
     val identifier: String
 
     val active: Boolean
+
+    /** The protocol the server speaks; an older release than ours is translated. */
+    val serverProtocol: Int get() = ProtocolDefinition.PROTOCOL_VERSION
 
     fun connect(session: Session)
     fun disconnect()

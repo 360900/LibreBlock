@@ -18,13 +18,13 @@ import org.libreblock.commands.nodes.ArgumentNode
 import org.libreblock.commands.nodes.LiteralNode
 import org.libreblock.commands.parser.brigadier.string.StringParser
 import org.libreblock.protocol.network.session.status.StatusSession
-import org.libreblock.protocol.versions.Versions
+import org.libreblock.protocol.via.ViaTranslation
 
 object PingCommand : Command {
     override var node = LiteralNode("ping")
         .addChild(ArgumentNode("address", StringParser(StringParser.StringModes.QUOTED), allowArguments = true) { stack ->
             val address = stack.get<String>("address")!!
-            val version = stack.get<String>("version")?.let { Versions[it] ?: throw CommandException("Unknown version $it") }
+            val version = stack.get<String>("version")?.let { ViaTranslation.version(it) ?: throw CommandException("Unknown version $it") }
             val session = StatusSession(address, version)
             session::status.observe(PingCommand) { if (it == null) return@observe; stack.print.print("Received status of §e$address§r: online=§c${it.usedSlots}§r/§a${it.slots}:\n ${it.motd}") }
             session::error.observe(PingCommand) { if (it != null) stack.print.print("Could not ping $address: ${it.message ?: it}") }

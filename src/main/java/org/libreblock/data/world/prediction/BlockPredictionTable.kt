@@ -29,6 +29,7 @@ class BlockPredictionTable(private val world: World) {
         var state: BlockState?,
         val position: Vec3d,
         var unknown: Boolean = false,
+        var updated: Boolean = false,
     )
 
     var sequence: Int = 0
@@ -75,11 +76,18 @@ class BlockPredictionTable(private val world: World) {
         val existing = entries[position] ?: return false
         existing.state = state
         existing.unknown = unknown
+        existing.updated = true
         return true
     }
 
     fun teleport() = synchronized(this) {
         lastTeleport = sequence
+    }
+
+    /** For a server that never acknowledges: the predictions stay until it sends the block, except where it already did. */
+    fun accept(sequence: Int) {
+        synchronized(this) { entries.values.removeIf { it.sequence <= sequence && !it.updated } }
+        acknowledge(sequence)
     }
 
     fun acknowledge(ackSequence: Int) {

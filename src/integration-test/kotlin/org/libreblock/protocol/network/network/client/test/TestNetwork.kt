@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.network.client.test
 import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import java.util.concurrent.ConcurrentLinkedQueue
 
 class TestNetwork(
@@ -24,6 +25,7 @@ class TestNetwork(
     override val identifier: String
         get() = "test"
     override var active = false
+    override var serverProtocol = ProtocolDefinition.PROTOCOL_VERSION
     private var queue = ConcurrentLinkedQueue<C2SPacket>()
 
     override fun connect(session: Session) {

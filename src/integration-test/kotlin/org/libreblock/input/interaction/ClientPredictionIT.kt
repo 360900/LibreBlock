@@ -57,6 +57,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.state
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.input.interaction.InteractionSpecUtil.tags
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
@@ -458,6 +459,30 @@ class ClientPredictionIT {
             assertEquals(session.world[position], stone(session))
             assertEquals(player.physics.position, if (snapped) Vec3d(0.5, 64.0, 0.5) else Vec3d(0.5, 64.0, 1.5), "ack $ack")
         }
+    }
+
+    fun `a server without acknowledgements keeps the prediction until it sends the block`() {
+        val session = create().session
+        (session.connection as TestNetwork).serverProtocol = 47
+        val predictions = session.predictions
+        val position = BlockPosition(0, 64, 1)
+        predictions.predict { predictions.set(position, stone(session)) }
+        session.ack(1)
+        assertEquals(session.world[position], stone(session))
+        assertNull(predictions[position])
+        session.blockUpdate(position, 0)
+        assertNull(session.world[position])
+    }
+
+    fun `a block an old server already sent replaces the prediction`() {
+        val session = create().session
+        (session.connection as TestNetwork).serverProtocol = 47
+        val predictions = session.predictions
+        val position = BlockPosition(0, 64, 1)
+        predictions.predict { predictions.set(position, stone(session)) }
+        session.blockUpdate(position, session.id("dirt"))
+        session.ack(1)
+        assertEquals(session.world[position], state(session, "dirt"))
     }
 
     fun `acknowledgements below and above the pending sequences`() {
