@@ -155,6 +155,7 @@ object PackService {
         }
 
         override fun crash(error: Throwable) = ClientCrashes.reloadFailed(error)
+        override fun outOfMemory(error: OutOfMemoryError) = ClientCrashes.forward(error)
         override fun recoverServerPacks() = manager.recover()
         override fun serverRecoveryFailed() = manager.recoveryFailed()
 

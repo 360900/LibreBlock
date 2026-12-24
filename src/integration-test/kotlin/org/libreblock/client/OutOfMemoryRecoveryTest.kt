@@ -13,13 +13,17 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.AssetsManager
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIElement
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -34,7 +38,10 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.FileNotFoundException
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -74,6 +81,52 @@ class OutOfMemoryRecoveryTest {
         assertNull(client.session)
         assertNull(context.session)
         assertEquals(client.state, ClientStates.TITLE)
+    }
+
+    fun `out of memory while the atlases are built at the join recovers to the out-of-memory screen`() = client { client, context, guiRenderer ->
+        val joining = createPlaySession()
+        val exhausted = Exhausted().apply { armed = true }
+        joining.assets.add(exhausted)
+        recover(context, guiRenderer) { client.connect({ joining }, starter = { it.state = PlaySessionStates.PLAYING }) }
+        assertTrue(exhausted.reads.get() > 0)
+        assertNull(client.session)
+        assertNull(context.session)
+        assertNull(context.preparing)
+        assertEquals(client.state, ClientStates.TITLE)
+    }
+
+    fun `out of memory while the atlases are built by a pack reload recovers to the out-of-memory screen`() = client { client, context, guiRenderer ->
+        val exhausted = Exhausted()
+        context.environment.assets.add(exhausted)
+        val toasts = AtomicInteger()
+        PackService.toast = { _, _ -> toasts.incrementAndGet() }
+        recover(context, guiRenderer) {
+            exhausted.armed = true
+            PackService.reloads.reload()
+        }
+        assertTrue(exhausted.reads.get() > 0)
+        assertEquals(toasts.get(), 0)
+        assertNull(guiRenderer.overlay)
+        assertEquals(client.state, ClientStates.TITLE)
+    }
+
+    /** Runs out of memory reading an atlas definition once [armed] */
+    private class Exhausted : AssetsManager {
+        @Volatile
+        var armed = false
+        val reads = AtomicInteger()
+        override val loaded get() = true
+
+        override fun getOrNull(path: ResourceLocation): InputStream? {
+            if (!armed || !path.path.startsWith("atlases/")) return null
+            reads.incrementAndGet()
+            throw OutOfMemoryError("atlas")
+        }
+
+        override fun get(path: ResourceLocation) = getOrNull(path) ?: throw FileNotFoundException(path.toString())
+        override fun load(latch: AbstractLatch?) = Unit
+        override fun unload() = Unit
+        override fun getAssetsManager(path: ResourceLocation): AssetsManager? = null
     }
 
     /** A fresh client per case: after one recovery, a second out-of-memory error crashes. */

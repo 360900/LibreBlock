@@ -54,6 +54,12 @@ class DynamicTextureArrayTest {
         /** Runs between the bulk write and publishing the storage */
         var beforePublish = {}
 
+        /** How many of the next bulk uploads run out of memory */
+        var failures = 0
+
+        /** The layer size of each bulk upload that succeeded */
+        val sizes = mutableListOf<Int>()
+
         /** Runs in each single layer write, after the ownership check */
         var onWrite = {}
 
@@ -72,6 +78,8 @@ class DynamicTextureArrayTest {
         override fun createTexture(identifier: Any, index: Int) = DummyDynamicTexture(identifier)
         override fun upload() {
             check(storage < 0) { "not unloaded" }
+            if (failures-- > 0) throw OutOfMemoryError("bulk")
+            sizes += resolution
             val textures = this.textures
             val written = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { it.data != null }?.let { index to it } }
             bulk += written.map { (index, texture) -> index to texture.identifier }
@@ -79,7 +87,11 @@ class DynamicTextureArrayTest {
             uploaded(textures.size, written)
         }
 
-        override fun unload() = unloaded()
+        override fun unload() {
+            check(storage >= 0) { "not loaded" }
+            unloaded()
+        }
+
         override fun unsafeUse(shader: TextureShader, name: String) = Unit
     }
 
@@ -298,6 +310,92 @@ class DynamicTextureArrayTest {
         assertEquals(array.layers[2]!![0].getRGBA(15, 15).rgb, RED)
         assertEquals(array.layers[2]!![0].getRGBA(14, 15).rgb, BLUE)
         assertEquals(array.covered(large.data!!.buffer), Vec2i(4, 4))
+    }
+
+    fun `the layers shrink again on a reload once the large image is gone`() {
+        val context = context()
+        val array = DummyDynamicTextureArray(context, initialSize = 3, resolution = 4)
+        var size = 16
+        val small = array.pushStandalone("small", loader { TextureLoaderResult(buffer(4, BLUE).apply { setRGBA(3, 3, 255, 0, 0, 255) }) }, async = false)
+        val pack = array.pushStandalone("pack", loader { TextureLoaderResult(buffer(size, RED)) }, async = false)
+        context.queue.work()
+        array.reload()
+        assertEquals(array.resolution, 16) // still in use
+
+        size = 8
+        array.reload()
+        assertEquals(array.resolution, 8)
+        size = 2
+        array.reload()
+        assertEquals(array.resolution, 4)
+        for (layer in 0 until 2) assertEquals(array.layers[layer]!![0].size, Vec2i(4, 4))
+        assertEquals(array.layers[0]!![0].getRGBA(3, 3).rgb, RED)
+        assertEquals(array.layers[0]!![0].getRGBA(2, 3).rgb, BLUE)
+        for (texture in listOf(small, pack)) assertEquals(texture.state, DynamicTextureState.LOADED)
+
+        size = 16
+        array.reload()
+        assertEquals(array.resolution, 16)
+        assertEquals(array.layers[1]!![0].size, Vec2i(16, 16))
+        context.queue.work()
+        assertEquals(array.resolution, 16)
+    }
+
+    fun `the layers shrink again when the array grows once the large image is gone`() {
+        val context = context()
+        val array = uploaded(context)
+        array.pushOrUpdate("A", buffer(64))
+        context.queue.work()
+        array.pushOrUpdate("A", buffer(16)) // the player changed the skin
+        assertEquals(array.resolution, 64)
+        val grown = array.pushOrUpdate("B", buffer(16))
+        context.queue.work()
+        assertEquals(array.sizes, listOf(16, 64, 16))
+        assertEquals(array.resolution, 16)
+        assertEquals(grown.state, DynamicTextureState.LOADED)
+        assertEquals(array.pushOrUpdate("A", buffer(16)).state, DynamicTextureState.LOADED)
+        assertEquals(array.writes.last(), 0 to "A")
+    }
+
+    fun `a failed bulk upload is tried again on the next upload`() {
+        val array = uploaded(context())
+        val first = array.pushOrUpdate("A", buffer())
+        array.failures = 2
+        expectThrows(OutOfMemoryError::class.java) { array.reload() }
+        assertEquals(array.storage, -1)
+        expectThrows(OutOfMemoryError::class.java) { array.pushOrUpdate("A", buffer()) }
+
+        array.pushOrUpdate("A", buffer())
+        assertEquals(array.storage, 1)
+        assertEquals(array.bulk, listOf(emptyList(), listOf(0 to "A")))
+        assertEquals(first.state, DynamicTextureState.LOADED)
+        array.pushOrUpdate("A", buffer())
+        assertEquals(array.bulk.size, 2) // only once
+        assertEquals(array.writes, listOf(0 to "A", 0 to "A"))
+    }
+
+    fun `a reload after a failed bulk upload uploads every texture`() {
+        val array = uploaded(context())
+        val texture = array.pushOrUpdate("A", buffer())
+        array.failures = 1
+        expectThrows(OutOfMemoryError::class.java) { array.reload() }
+        array.reload()
+        assertEquals(array.bulk.last(), listOf(0 to "A"))
+        assertEquals(array.storage, 1)
+        assertEquals(texture.state, DynamicTextureState.LOADED)
+    }
+
+    fun `a failed upload of a grown array is tried again when it grows again`() {
+        val context = context()
+        val array = uploaded(context)
+        array.pushOrUpdate("A", buffer())
+        array.failures = 1
+        expectThrows(OutOfMemoryError::class.java) { array.reload() }
+        val grown = offThread { array.pushOrUpdate("B", buffer()) }
+        context.queue.work()
+        assertEquals(array.storage, 2)
+        assertEquals(array.bulk.last(), listOf(0 to "A", 1 to "B"))
+        assertEquals(grown.state, DynamicTextureState.LOADED)
     }
 
     fun `a missing standalone file is logged and drawn as the missing image on first use and on reload`() {

@@ -79,16 +79,21 @@ class OpenGlDynamicTextureArray(
         val resolution = this.resolution
         val handle = OpenGlTextureUtil.createTextureArray(index, mipmaps)
 
-        for (level in 0..mipmaps) {
-            gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA, resolution shr level, resolution shr level, textures.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
-        }
-
         val written = mutableListOf<Pair<Int, DynamicTexture>>()
-        for ((index, textureReference) in textures.withIndex()) {
-            val texture = textureReference?.get() ?: continue
-            if (texture.data == null) continue
-            unsafeUpload(index, texture, resolution)
-            written += index to texture
+        try {
+            for (level in 0..mipmaps) {
+                gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA, resolution shr level, resolution shr level, textures.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
+            }
+            for ((index, textureReference) in textures.withIndex()) {
+                val texture = textureReference?.get() ?: continue
+                if (texture.data == null) continue
+                unsafeUpload(index, texture, resolution)
+                written += index to texture
+            }
+        } catch (error: Throwable) {
+            glDeleteTextures(handle) // unchecked, only the first error counts
+            system.boundTexture = -1
+            throw error
         }
         this.handle = handle
         uploaded(textures.size, written, resolution)
@@ -99,7 +104,8 @@ class OpenGlDynamicTextureArray(
     }
 
     override fun unsafeUse(shader: TextureShader, name: String) {
-        if (handle <= 0) throw IllegalStateException("Texture array is not uploaded yet! Are you trying to load a shader in the init phase?")
+        // a failed upload is tried again; the texture unit of the shader stays the same
+        if (handle <= 0 && !failed) throw IllegalStateException("Texture array is not uploaded yet! Are you trying to load a shader in the init phase?")
         system.log { "Binding dynamic textures to $shader" }
         val native = shader.native.unsafeCast<OpenGlNativeShader>()
         shader.use()
@@ -111,6 +117,7 @@ class OpenGlDynamicTextureArray(
         if (handle < 0) throw IllegalStateException("Not loaded!")
         system.activeTexture(index)
         gl { glDeleteTextures(handle) }
+        if (system.boundTexture == handle) system.boundTexture = -1
         this.handle = -1
         unloaded()
     }

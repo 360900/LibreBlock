@@ -49,12 +49,8 @@ class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>
 
         fun build(assets: AssetsManager, requestedMipLevel: Int, filtering: TextureFiltering, anisotropy: Int, maxSide: Int): TextureAtlasRegistry {
             val start = System.nanoTime()
-            val atlases = ParallelLoad.map(TextureAtlasType.ALL) { type ->
-                try {
-                    type to BuiltTextureAtlas.build(type, assets, requestedMipLevel, filtering, anisotropy, maxSide, type.vanillaSources, composite = false)
-                } catch (error: Throwable) {
-                    throw IllegalStateException("Failed to build atlas ${type.atlasId}", error)
-                }
+            val atlases = ParallelLoad.map(TextureAtlasType.ALL, { "Failed to build atlas ${it.atlasId}" }) { type ->
+                type to BuiltTextureAtlas.build(type, assets, requestedMipLevel, filtering, anisotropy, maxSide, type.vanillaSources, composite = false)
             }.toMap()
             Log.log(LogMessageType.LOADING, LogLevels.INFO) { "Built ${atlases.size} texture atlases with ${atlases.values.sumOf { it.sprites.size }} sprites in ${(System.nanoTime() - start) / 1_000_000} ms" }
             return TextureAtlasRegistry(atlases, assets)

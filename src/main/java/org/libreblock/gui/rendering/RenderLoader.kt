@@ -121,10 +121,12 @@ object RenderLoader {
         return TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, system.maxSingleAllocationBytes))
     }
 
-    /** Atlases the selected packs can not build fail like a reload: the packs are dropped by the recovery, which starts once the join released the fence. */
+    /** Atlases the selected packs can not build fail like a reload: the packs are dropped by the recovery, which starts once the join released the fence. Running out of memory ends the join. */
     private fun RenderContext.joinAtlases(): TextureAtlasRegistry = try {
         buildAtlases()
     } catch (error: InterruptedException) {
+        throw error
+    } catch (error: OutOfMemoryError) {
         throw error
     } catch (error: Throwable) {
         Log.log(LogMessageType.LOADING, LogLevels.WARN) { error }

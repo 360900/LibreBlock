@@ -133,7 +133,7 @@ object SpriteLoader {
     fun loadAll(pending: Collection<PendingSprite>, assets: AssetsManager, readsGuiMeta: Boolean): List<LoadedSprite> {
         val result = ArrayList<LoadedSprite>(pending.size + 1)
         result += createMissingSprite()
-        ParallelLoad.map(pending) { loadSprite(it, assets, readsGuiMeta) }.filterNotNullTo(result)
+        ParallelLoad.map(pending, { "Can not load texture ${it.id}" }) { loadSprite(it, assets, readsGuiMeta) }.filterNotNullTo(result)
         return result
     }
 

@@ -53,6 +53,9 @@ interface ReloadHooks {
     fun listeners(): Int = 0
 
     fun crash(error: Throwable): Unit = throw error
+
+    /** Running out of memory is no fault of the packs: hands [error] to the main loop, which leaves the session. False if there is none, it then counts as any failure */
+    fun outOfMemory(error: OutOfMemoryError): Boolean = false
 }
 
 /** Actual progress of the running reload: its tasks, the listeners that prepared and their steps on the main thread */
@@ -140,6 +143,7 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
             if (recovered) hooks.toast(LOAD_FAIL, message)
             return
         }
+        if (failure is OutOfMemoryError && hooks.outOfMemory(failure)) return
         if (recovered) {
             hooks.serverRecoveryFailed()
             hooks.abort()
@@ -153,7 +157,9 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
     @Synchronized
     fun failed(error: Throwable) {
         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Resource reload failed: $error" }
-        if (hooks.active()) recoverOrCrash(error)
+        if (!hooks.active()) return
+        if (error is OutOfMemoryError && hooks.outOfMemory(error)) return
+        recoverOrCrash(error)
     }
 
     /** The shader system reported a failure while rendering */

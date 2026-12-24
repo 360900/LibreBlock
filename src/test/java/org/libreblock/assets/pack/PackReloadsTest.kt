@@ -14,6 +14,7 @@
 package org.libreblock.assets.pack
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -116,6 +117,35 @@ class PackReloadsTest {
         PackReloads(repository, hooks).failed(IllegalStateException("bake"))
         assertEquals(listOf("recover", "clear", "apply vanilla", "succeeded", "toast resourcePack.load_fail null"), hooks.events)
         assertEquals(listOf("vanilla"), repository.selectedIds)
+    }
+
+    @Test
+    fun `running out of memory goes to the main loop and keeps the packs`() {
+        val oom = OutOfMemoryError("atlas")
+        for (taken in listOf(true, false)) {
+            val repository = repository(vanilla, a)
+            repository.select(listOf("vanilla", "file/a.zip"))
+            val events = mutableListOf<String>()
+            val reloads = PackReloads(repository, object : ReloadHooks {
+                override fun apply(packs: List<Pack>) {
+                    if (packs.size > 1) throw oom
+                }
+
+                override fun outOfMemory(error: OutOfMemoryError): Boolean {
+                    assertSame(oom, error)
+                    events += "out of memory"
+                    return taken
+                }
+
+                override fun recoverServerPacks() {
+                    events += "recover"
+                }
+            })
+            reloads.reload()
+            if (taken) reloads.failed(oom)
+            assertEquals(if (taken) listOf("out of memory", "out of memory") else listOf("out of memory", "recover"), events)
+            assertEquals(if (taken) listOf("vanilla", "file/a.zip") else listOf("vanilla"), repository.selectedIds)
+        }
     }
 
     @Test

@@ -49,7 +49,7 @@ abstract class DynamicTextureArray(
     /** Texture coordinates address a sheet of this size, whatever the [resolution] of the layers is. */
     val base = resolution
 
-    /** The size of every layer, a multiple of [base] that grows with the largest image */
+    /** The size of every layer, a multiple of [base]: grows with the largest image, and shrinks with it once every layer is uploaded again */
     @Volatile
     var resolution = resolution
         private set
@@ -101,17 +101,29 @@ abstract class DynamicTextureArray(
 
     private fun flags(sampler: TextureSampler, buffer: TextureBuffer) = covered(buffer).let { sampler.flags(it.x, it.y, base) }
 
-    /** Makes every layer large enough for all texels of [buffer]. */
-    private fun fit(buffer: TextureBuffer) {
+    /** The layer size that keeps all texels of [buffer], up to [MAX_RESOLUTION]. */
+    private fun fitting(buffer: TextureBuffer): Int {
         val side = min(max(buffer.size.x, buffer.size.y), max(base, MAX_RESOLUTION))
-        if (side <= resolution) return
+        var size = base
+        while (size < side) size *= 2
+        return size
+    }
+
+    /** Makes every layer large enough for all texels of [buffer], which its texture holds already: a [resize] meanwhile counts it. */
+    private fun fit(buffer: TextureBuffer) {
+        val size = fitting(buffer)
         lock.lock()
-        var next = resolution
-        while (next < side) next *= 2
-        val grown = next != resolution
-        resolution = next
+        val grown = size > resolution
+        if (grown) resolution = size
         lock.unlock()
         if (grown) queueUpload()
+    }
+
+    /** Makes every layer as large as the largest image in use needs. */
+    private fun resize() {
+        lock.lock()
+        resolution = textures.maxOfOrNull { reference -> reference?.get()?.data?.let { fitting(it.buffer) } ?: base } ?: base
+        lock.unlock()
     }
 
     private fun DynamicTexture.load(index: Int, creator: () -> TextureBuffer, single: Boolean = false) {
@@ -125,7 +137,6 @@ abstract class DynamicTextureArray(
         }
 
         val data = MipmapTextureData(buffer, if (single) 0 else mipmaps)
-        fit(buffer)
         this.data = data
         this.visible = visible(buffer)
         this.transparency = data.buffer.getTransparency()
@@ -133,6 +144,7 @@ abstract class DynamicTextureArray(
             sampler = TextureSampler.STANDALONE
             samplerFlags = flags(sampler, buffer) or ShaderTextureIds.SINGLE_LEVEL
         }
+        fit(buffer)
         upload(index, this)
     }
 
@@ -149,12 +161,13 @@ abstract class DynamicTextureArray(
             val buffer = result?.buffer ?: MissingTexture.createImage()
             sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
             samplerFlags = flags(sampler, buffer) or ShaderTextureIds.SINGLE_LEVEL
-            fit(buffer)
             data = MipmapTextureData(buffer, 0)
             visible = visible(buffer)
             transparency = buffer.getTransparency()
         }
-        if (!strict) upload(index, this) // a reload uploads every layer afterwards
+        if (strict) return // a reload resizes and uploads every layer afterwards
+        fit(data!!.buffer)
+        upload(index, this)
     }
 
     fun pushRaw(identifier: Any, async: Boolean = true, creator: () -> ByteArray): DynamicTexture {
@@ -209,10 +222,10 @@ abstract class DynamicTextureArray(
             it.state = DynamicTextureState.LOADING
         }
         val data = MipmapTextureData(buffer, mipmaps)
-        fit(buffer)
         texture.data = data
         texture.visible = null // may change often
         texture.transparency = data.buffer.getTransparency()
+        fit(buffer)
         lock.unlock()
         upload(index, texture)
         return texture
@@ -228,7 +241,7 @@ abstract class DynamicTextureArray(
 
     /**
      * Runs [upload] and marks [texture] loaded, only while it still holds layer [index] (a texture that lost it fails)
-     * and the uploaded storage has that layer (else the next bulk [upload] writes and loads it).
+     * and the uploaded storage has that layer (else the next bulk [upload] writes and loads it, tried now if the last one failed).
      * Neither the upload nor the state listeners run under the array lock.
      */
     protected fun uploadOwned(index: Int, texture: DynamicTexture, upload: () -> Unit) {
@@ -236,6 +249,7 @@ abstract class DynamicTextureArray(
             texture.state = DynamicTextureState.ERROR
             return
         }
+        if (failed) return reupload()
         if (index !in 0 until allocatedLayers || allocatedResolution != resolution) return
         upload()
         texture.setStateIf(DynamicTextureState.LOADED) { owns(index, texture) }
@@ -255,6 +269,20 @@ abstract class DynamicTextureArray(
 
     /** The layer size of the uploaded storage, changed with [allocatedLayers] */
     private var allocatedResolution = resolution
+
+    /** The last bulk [upload] failed and left no storage: the next upload of any kind tries it again. */
+    @Volatile
+    protected var failed = false
+        private set
+
+    /** The bulk [upload] of every texture, replacing the uploaded storage if there is one */
+    private fun reupload() {
+        if (allocatedLayers >= 0) unload()
+        resize()
+        failed = true
+        upload()
+        failed = false
+    }
 
     /** Call once the storage of [layers] layers of [resolution] is uploaded and published: the [written] textures (by layer) are loaded now. */
     protected fun uploaded(layers: Int, written: List<Pair<Int, DynamicTexture>>, resolution: Int = this.resolution) {
@@ -315,7 +343,7 @@ abstract class DynamicTextureArray(
     }
 
     override fun load(latch: AbstractLatch?) = Unit
-    override fun upload(latch: AbstractLatch?) = upload()
+    override fun upload(latch: AbstractLatch?) = reupload()
 
     private fun grow() {
         lock.lock()
@@ -333,7 +361,7 @@ abstract class DynamicTextureArray(
     private fun queueUpload() {
         context.queue += {
             // the first upload takes the current size
-            if (allocatedLayers >= 0) context.profiler("dynamic textures") { unload(); upload() }
+            if (allocatedLayers >= 0 || failed) context.profiler("dynamic textures") { reupload() }
         }
     }
 
@@ -354,12 +382,12 @@ abstract class DynamicTextureArray(
         val standalone = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { it.source != null }?.let { index to it } }
         lock.unlock()
         for ((index, texture) in standalone) texture.loadStandalone(index, true)
-        unload()
-        upload()
+        reupload()
     }
 
 
     protected abstract fun upload(index: Int, texture: DynamicTexture)
+    /** Uploads every texture into new storage; one that throws leaves none behind. */
     protected abstract fun upload()
     protected abstract fun unload()
     protected abstract fun unsafeUse(shader: TextureShader, name: String = ShaderUniforms.TEXTURES)

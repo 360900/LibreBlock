@@ -17,12 +17,14 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.gui.screen.GuiNineSliceTestCases
 import org.libreblock.gui.rendering.gui.gui.screen.GuiNineSliceTestCases.meta
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
@@ -78,6 +80,35 @@ class SpriteLoadingAndAnimationMetaTest {
         assertTrue(ended < pending.size, "$ended")
         Thread.sleep(50)
         assertEquals(ended, reads.get())
+        assertSame(OutOfMemoryError::class.java, assertThrows(Throwable::class.java) { TextureAtlasRegistry.build(pack, 0, TextureFiltering.NONE, 1, 1024) }.javaClass)
+    }
+
+    @Test
+    fun `running out of memory in an atlas definition is no invalid definition`() {
+        val pack = object : InMemoryPack() {
+            override fun getOrNull(path: ResourceLocation): InputStream? {
+                if (path.path == "atlases/blocks.json") return object : InputStream() {
+                    override fun read() = throw OutOfMemoryError("definition")
+                }
+                return super.getOrNull(path)
+            }
+        }
+        assertThrows(OutOfMemoryError::class.java) { TextureAtlasRegistry.build(pack, 0, TextureFiltering.NONE, 1, 1024) }
+    }
+
+    @Test
+    fun `an atlas that can not be built names itself, the texture and the cause`() {
+        val broken = minecraft("textures/block/broken.png")
+        val pack = object : InMemoryPack() {
+            override fun getOrNull(path: ResourceLocation): InputStream? {
+                if (path == broken) throw IOException("bad sector")
+                return super.getOrNull(path)
+            }
+        }
+        pack.put(broken, encodePng(16, 16) { _, _ -> -1 })
+        pack.putText(minecraft("atlases/blocks.json"), """{"sources":[{"type":"single","resource":"block/broken"}]}""")
+        val message = assertThrows(IllegalStateException::class.java) { TextureAtlasRegistry.build(pack, 0, TextureFiltering.NONE, 1, 1024) }.message!!
+        for (part in listOf("Failed to build atlas ${TextureAtlasType.BLOCKS.atlasId}", "minecraft:block/broken", "bad sector")) assertTrue(part in message, message)
     }
 
     @Test

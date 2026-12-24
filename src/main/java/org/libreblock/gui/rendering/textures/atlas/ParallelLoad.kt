@@ -17,15 +17,18 @@ import java.util.concurrent.atomic.AtomicReference
 
 object ParallelLoad {
 
-    /** Maps [items] on the common pool. The first error skips the remaining items and is thrown once every running one ended, so nothing keeps loading or holding memory behind a failed load. */
-    fun <T, R> map(items: Collection<T>, action: (T) -> R): List<R> {
+    /**
+     * Maps [items] on the common pool. The first error skips the remaining items and is thrown once every running one ended, so nothing keeps loading or holding memory behind a failed load.
+     * It is wrapped to say what failed ([failed]) and why, except running out of memory: that is no fault of the item, and the main loop recovers from it.
+     */
+    fun <T, R> map(items: Collection<T>, failed: (T) -> String, action: (T) -> R): List<R> {
         val failure = AtomicReference<Throwable>()
         val results = items.toList().parallelStream().map { item ->
             if (failure.get() != null) return@map null
             try {
                 Result(action(item))
             } catch (error: Throwable) {
-                failure.compareAndSet(null, error)
+                failure.compareAndSet(null, error as? OutOfMemoryError ?: IllegalStateException("${failed(item)}: $error", error))
                 null
             }
         }.toList()

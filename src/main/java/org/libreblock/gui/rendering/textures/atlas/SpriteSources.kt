@@ -84,6 +84,8 @@ object AtlasDefinitionParser {
                 result += parseSource(obj)
             }
             result
+        } catch (error: OutOfMemoryError) {
+            throw error
         } catch (error: Throwable) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Skipping invalid atlas definition: $error" }
             null
