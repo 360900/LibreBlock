@@ -24,7 +24,7 @@ import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperty
 import org.libreblock.assets.resource.DefaultResourcePack
-import org.libreblock.assets.resource.FontlessAssets
+import org.libreblock.assets.resource.DownloadedAssetsManager
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.assets.sounds.DefaultSounds
 import org.libreblock.client.resourcepack.PackService
@@ -33,8 +33,8 @@ import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePac
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
 import org.libreblock.protocol.versions.Version
 
-internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: ResourcePack?, defaultSounds: AssetsManager?, defaults: AssetsManager? = null): List<AssetsManager> {
-    return packs.reversed().map { it.type.creator(it) } + listOfNotNull(defaults, defaultPack?.let { FontlessAssets(it.type.creator(it)) }, defaultSounds)
+internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: AssetsManager?, defaultSounds: AssetsManager?, defaults: AssetsManager? = null): List<AssetsManager> {
+    return packs.reversed().map { it.type.creator(it) } + listOfNotNull(defaults, defaultPack, defaultSounds)
 }
 
 object AssetsLoader {
@@ -50,11 +50,11 @@ object AssetsLoader {
 
     private fun PriorityAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager? = null) {
         val defaultPack = if (profile.assets.defaultResourcePack) {
-            DefaultResourcePack.path()?.let { ResourcePack(ResourcePackType.ZIP, it.toString()) }
+            DownloadedAssetsManager { DefaultResourcePack.path()?.let { ResourcePack(ResourcePackType.ZIP, it.toString()) }?.let { it.type.creator(it) } }
         } else {
             null
         }
-        val defaultSounds = if (profile.assets.defaultSounds) DefaultSounds.pack() else null
+        val defaultSounds = if (profile.assets.defaultSounds) DownloadedAssetsManager(DefaultSounds::pack) else null
         for (pack in orderedResourcePacks(emptyList(), defaultPack, defaultSounds, defaults)) {
             this += pack
         }

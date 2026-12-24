@@ -9,6 +9,7 @@ editing a motif.
 import json
 import math
 import pathlib
+import random
 
 from PIL import Image
 
@@ -849,36 +850,46 @@ def make_beam():
     save("entity/end_crystal/end_crystal_beam.png", image)
 
 
-FLASH_SHADES = ((250, 247, 235), (230, 223, 211), (204, 193, 191), (172, 158, 168), (136, 122, 142))
-FLASH_ALPHA = (255, 255, 235, 180, 110)
-FLASH_RINGS = ((6, 0), (11, 1), (17, 2), (24, 3), (31, 4))
+FLASH_CENTER = (250, 244, 255)
+FLASH_EDGE = (132, 104, 170)
+END_SKY = ((77, 49, 114), (99, 72, 138), (116, 89, 157), (137, 109, 179), (158, 130, 202))
+END_STAR = (222, 206, 240, 255)
 
 
 def make_end_flash():
+    """A soft glow with eight faint rays."""
     size = 64
     image = Image.new("RGBA", (size, size))
-    pixels = image.load()
     for y in range(size):
         for x in range(size):
-            distance = math.hypot(x - 31.5, y - 31.5)
-            for limit, key in FLASH_RINGS:
-                if distance <= limit:
-                    pixels[x, y] = (*FLASH_SHADES[key], FLASH_ALPHA[key])
-                    break
-    for step in range(1, 32):
-        key = 0 if step < 8 else 1 if step < 16 else 2 if step < 24 else 3
-        alpha = 255 if step < 16 else 190 if step < 24 else 120
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            x, y = 32 + dx * step, 32 + dy * step
-            if 0 <= x < size and 0 <= y < size:
-                pixels[x, y] = (*FLASH_SHADES[key], alpha)
-    for step in range(1, 20):
-        key = 1 if step < 10 else 2
-        for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
-            x, y = 32 + dx * step, 32 + dy * step
-            if 0 <= x < size and 0 <= y < size:
-                pixels[x, y] = (*FLASH_SHADES[key], 220 if step < 12 else 150)
+            dx, dy = x - 31.5, y - 31.5
+            distance = math.hypot(dx, dy) / 31.5
+            if distance >= 1:
+                continue
+            ray = max(0.0, math.cos(4 * math.atan2(dy, dx))) ** 6 * 0.3 * distance
+            glow = min(1.0, (1 - distance) ** 1.6 + ray * (1 - distance))
+            image.putpixel((x, y), (*blend(FLASH_EDGE, FLASH_CENTER, glow), round(255 * glow)))
     save("environment/celestial/end_flash.png", image)
+
+
+def make_end_sky():
+    """Purple noise that repeats at the edges; the game darkens it a lot."""
+    size = 128
+    rng = random.Random("end sky")
+    values = [[0.0] * size for _ in range(size)]
+    for cells, weight in ((4, 0.2), (16, 0.3), (64, 0.5)):
+        points = [[rng.random() for _ in range(cells)] for _ in range(cells)]
+        step = size // cells
+        for y in range(size):
+            for x in range(size):
+                values[y][x] += weight * points[y // step][x // step]
+    image = Image.new("RGBA", (size, size))
+    for y in range(size):
+        for x in range(size):
+            image.putpixel((x, y), (*END_SKY[min(len(END_SKY) - 1, int(values[y][x] * len(END_SKY)))], 255))
+    for _ in range(90):
+        image.putpixel((rng.randrange(size), rng.randrange(size)), END_STAR)
+    save("environment/end_sky.png", image)
 
 
 def make_soulshale():
@@ -900,6 +911,7 @@ def main():
     make_beam()
     make_end_flash()
     make_soulshale()
+    make_end_sky()
 
 
 if __name__ == "__main__":

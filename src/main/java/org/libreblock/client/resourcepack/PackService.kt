@@ -34,6 +34,7 @@ import org.libreblock.assets.pack.server.ServerPackReloads
 import org.libreblock.assets.pack.server.ServerPackSource
 import org.libreblock.assets.pack.server.ServerPackStatus
 import org.libreblock.assets.pack.server.ServerPackUi
+import org.libreblock.assets.resource.DownloadedAssetsManager
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
@@ -177,8 +178,9 @@ object PackService {
         override fun dismissProgress() = ui.dismissProgress()
     })
 
-    /** Queues a pack reload; requests made before it starts join it */
+    /** Queues a pack reload; requests made before it starts join it. A [manual] one also retries failed downloads, whose packs show with another reload. */
     fun reload(manual: Boolean = false) {
+        if (manual) DownloadedAssetsManager.retry { reload() }
         val request = Any()
         if (!pendingReload.compareAndSet(null, request)) return
         run { try { reloads.reload(manual = manual) } finally { pendingReload.compareAndSet(request, null) } }

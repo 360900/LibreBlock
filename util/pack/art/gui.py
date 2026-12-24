@@ -21,6 +21,8 @@ CREAM = (235, 210, 179, 255)
 CREAM2 = (223, 192, 162, 255)
 NAVY = (32, 34, 46, 255)
 NAVY2 = (40, 39, 54, 255)
+PAPER_LIGHT = (246, 228, 203, 255)
+PAPER_DARK = (188, 148, 116, 255)
 GOLD = dict(
     ink=INK,
     light=(234, 193, 98, 255),
@@ -664,6 +666,18 @@ def scene_upload():
     return im.resize((256, 256), Image.NEAREST)
 
 
+def paper_toast():
+    """The text of these toasts is dark, so their panel is paper."""
+    im = new(160, 32)
+    rect(im, 0, 0, 160, 32, INK)
+    rect(im, 1, 1, 159, 31, PAPER_DARK)
+    rect(im, 1, 1, 158, 30, PAPER_LIGHT)
+    rect(im, 2, 2, 158, 30, CREAM)
+    for x, y in ((0, 0), (159, 0), (0, 31), (159, 31)):
+        px(im, x, y, (0, 0, 0, 0))
+    return im
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=pathlib.Path, default=ROOT)
@@ -683,6 +697,8 @@ def main():
         save(draw(), f"gui/realms/{name}.png")
     save(loom_error(), "gui/sprites/container/loom/error.png")
     save(friends_background(True), "gui/sprites/friends/background_light.png")
+    for name in ("recipe", "tutorial"):
+        save(paper_toast(), f"gui/sprites/toast/{name}.png")
     save(checkmark(), "gui/sprites/icon/checkmark.png")
     save(music_notes(), "gui/sprites/icon/music_notes.png")
     metadata("gui/sprites/icon/music_notes.png.mcmeta", {"animation": {"frametime": 2}})

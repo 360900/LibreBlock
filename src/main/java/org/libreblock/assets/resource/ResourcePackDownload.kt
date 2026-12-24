@@ -60,7 +60,7 @@ class ResourcePackDownload(
         } catch (error: Exception) {
             if (error is CancellationException || error is InterruptedException || error is ClosedByInterruptException) throw error
             if (error is InterruptedIOException && error !is SocketTimeoutException) throw error
-            warn("Failed to download $name, the game runs without it and tries again at the next start or join: $error")
+            warn("Failed to download $name, the game runs without it and tries again at the next start, join or pack reload (F3+T): $error")
             null
         }
     }

@@ -34,12 +34,32 @@ DYE = "white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|pur
 
 # Not for parrots, the book and the hook: those originals fill the unused part of their file, which spoils the numbers.
 SKIP = re.compile(
-    r"(?!particle/).*_(n|s|e|glow|emissive|eyes\d*|palete_change)"
-    r"|(gui|painting|map|font|colormap|palettes|trims|misc|effect|mob_effect)/.*"
-    r"|(\w+/)*entity/(player|villager|zombie_villager|wandering_trader)/.*|entity/shield/(?!shield_base).*|entity/(creeper/creeper|wither/wither)_armor|entity/guardian/guardian_beam|entity/parrot/.*|entity/enchantment/.*|entity/fishing/.*|entity/warden/warden_(bio|puls|heart).*|entity/end_portal/.*"
-    r"|block/(soul_)?(fire_\d|campfire_.*)|particle/\w*flame|block/((golden_)?dandelion|sunflower_(front|back))"  # more contrast makes them pale
-    r"|block/(destroy_.*|debug\d*|sculk_and_soul_colours|.*_vegitable|empty_.*|(pink_petals|wildflowers)_stem)|item/(light_\d+|empty_.*|.*_colours|filled_map_markings)|environment/end_sky|particle/(particles|fire_colour_pallet|(explosion|sonic_boom|trial_spawner_detection)_.*|firefly)"
+    r"(?!particle/|entity/(copper_golem/copper_golem|enderdragon/dragon|phantom/phantom)_eyes).*_(n|s|e|glow|emissive|eyes\d*|palete_change)"
+    r"|(gui|painting|map|font|colormap|palettes|trims|effect)/.*|misc/(?!underwater).*"
+    r"|(\w+/)*entity/(player|villager|zombie_villager|wandering_trader)/.*|entity/shield/(?!shield_base).*|entity/wither/wither_armor|entity/guardian/guardian_beam|entity/parrot/.*|entity/enchantment/.*|entity/fishing/.*|entity/warden/warden_(bio|puls|heart).*|entity/end_portal/end_portal"
+    r"|block/(soul_)?(fire_\d|campfire_.*)|particle/\w*flame|block/(golden_dandelion|sunflower_(front|back))"  # more contrast makes them pale
+    r"|block/(destroy_.*|debug\d*|sculk_and_soul_colours|.*_vegitable|empty_.*|(pink_petals|wildflowers)_stem)|item/(empty_.*|.*_colours|filled_map_markings)|environment/end_sky|particle/(particles|fire_colour_pallet|trial_spawner_detection_.*)"
 )
+
+# Our own textures that are matched like the others.
+OWN = re.compile(
+    r"block/(bamboo_stage0|pitcher_crop_bottom|tripwire)|item/light_\d+|entity/(conduit/wind\w*|end_crystal/end_crystal_beam|wolf/wolf_armor_crackiness_\w+)"
+    r"|particle/(cherry|drip|gust|leaf|pale_oak|sculk_charge|sculk_soul|soul|sweep)_\w+"
+)
+# Textures that share their map with none: their target differs from that of the family.
+ALONE = re.compile(
+    r"block/(bamboo_stage0|cartography_table_side3|cocoa_stage\d|crafter_bottom|lightning_rod_on|pitcher_crop_\w+)"
+    r"|item/(bamboo_raft|dried_kelp|leather_horse_armor|light_\d+)|entity/llama/llama_gray_baby|mob_effect/.*"
+    r"|particle/(cherry|drip|explosion|gust|leaf|pale_oak|sculk_charge|sculk_soul|sonic_boom|soul|splash|sweep)_\w+"
+)
+# Textures that take the hue of the target as a whole, and those with next to no contrast in the target: (texture, least deviation of L).
+MONO = [(re.compile(pattern), dev) for pattern, dev in (
+    (r"particle/explosion_\d+", 0.07), (r"particle/sweep_\d", 0.05), (r"particle/(sonic_boom|soul)_\d+", 0.08),
+    (r"particle/(splash_\d|trial_omen)|item/wheat_seeds|entity/end_portal/end_gateway_beam", 0.03),
+)]
+
+# The game adds these to the sky, so their black has to stay black.
+ADDED = re.compile(r"environment/(celestial/(sun|moon/\w+)|sun|moon_phases)")
 
 # Greyscale textures that get their color in the game.
 TINTED = re.compile(
@@ -49,7 +69,7 @@ TINTED = re.compile(
     r"|item/(leather_(boots|leggings|chestplate|helmet|horse_armor)|potion_overlay|tipped_arrow_head|firework_star_overlay|wolf_armor_overlay|leaf_litter)"
     r"|entity/equipment/\w+/leather|entity/equipment/wolf_body/armadillo_scute_overlay|models/armor/leather_layer_\d"
     r"|entity/(banner/(?!banner_base)\w+|beacon/\w+|experience/\w+|fish/tropical_\w+|cat/cat_collar\w*|wolf/wolf_collar\w*|sheep/sheep_(wool|fur)\w*)"
-    r"|particle/(effect|generic|spell|big_smoke|sga|spark|glitter|splash)_\w+"
+    r"|particle/(effect|generic|spell|big_smoke|sga|spark|glitter)_\w+"
 )
 
 FACES = "top|bottom|side|sides|front|back|end|inner|outer|inside|outside|north|south|east|west|up|down|vertical|tentacles|base|round|pivot|saw|head|foot|stem|tip|middle|frustum|merge|left|right|double|pane|post|hor|extra|alt|old|mirror|corner|small|tall|short|full|item"
@@ -62,6 +82,12 @@ TOOL = "sword|pickaxe|axe|shovel|hoe|spear|spear_in_hand"
 # Pattern, family and the plain families whose maps it shares. Flags:
 # = those maps are the only ones, ? the texture shows something else than the target.
 RULES = [(re.compile(pattern), name, refs) for pattern, name, refs in (
+    (r"block/(gold|iron|diamond|emerald)_block", r"\1_block", ()),
+    (r"entity/equipment/(?:humanoid\w*|nautilus_body)/(gold|iron|diamond|chainmail|leather)", r"armor/\1", ()),
+    (r"block/dried_ghast_hydration_(\d)_\w+", r"block/dried_ghast_\1", ()),
+    (r"block/trial_spawner_top_(?:in)?active", "block/trial_spawner_top", ()),
+    (r"block/vault_side_\w+_ominous", "block/vault_side_ominous", ()),
+    (rf"block/({WOOD})_sign", r"sign/block/\1", ()),
     (rf"item/wooden_({TOOL})", "tool/wooden", ("item/stick",)),
     (rf"item/stone_({TOOL})", "tool/stone", ("item/stick",)),
     (rf"item/gold(?:en)?_({TOOL})", "tool/gold", ("=", "item/stick", "gold")),
@@ -136,7 +162,7 @@ RULES = [(re.compile(pattern), name, refs) for pattern, name, refs in (
     (r"item/(\w+)_map|item/map", "item/map", ()),
     (r"entity/banner/(?!banner_base)\w+", "entity/banner", ()),
     (r"entity/fish/(tropical_[ab])\w*", r"entity/fish/\1", ()),
-    (r"entity/horse/horse_markings_\w+", "entity/horse/markings", ()),
+    (r"entity/horse/horse_markings_(\w+?)(?:_baby)?", r"entity/horse/markings_\1", ()),
     (r"entity/(villager|zombie_villager)/profession_level/(\w+)", r"entity/villager/level/\2", ()),
     (r"entity/sheep/sheep_(wool|fur)\w*|entity/sheep/sheep\d+", "entity/sheep/wool", ()),
     (r"environment/(?:celestial/moon/\w+|moon_phases)", "environment/moon", ()),
@@ -154,12 +180,18 @@ RULES = [(re.compile(pattern), name, refs) for pattern, name, refs in (
 LIKE = {"block/dirt_path_top1": "block/dirt_path_top", "block/grass_path_top1": "block/dirt_path_top"}
 # (chroma, contrast) of the target to aim for where its full strength leaves glaring spots.
 SOFT = {r"entity/creeper/creeper": (0.9, 0.65), r"block/wheat_stage[0-3]": (0.72, 0.8)}
-# Materials within a texture that get a map of their own: (texture, colors, family whose map they take or texture whose target, its change in lightness).
+# Materials within a texture that get a map of their own: (texture, colors, family whose map they take or texture whose target or target, its change in lightness).
 PARTS = [(re.compile(pattern), colors, source, l) for pattern, colors, source, l in (
     (r"item/golden_carrot", "green", "item/carrot", None),
     (r"item/cooked_cod", "blue", "item/cooked_cod", -0.12),
     (r"item/cod_(?:bucket|spawn_egg)", "blue", "item/cod", None),
     (rf"block/((?:{DYE})_stained_glass)(?:_pane_top)?", "grey", r"block/\1", -0.05),
+    (r"item/diamond_horse_armor|entity/equipment/horse_body/diamond", "grey", (0.56, 0.0, 0.01, 0.07), 0),
+    (r"block/azure_bluet", "blue", (0.93, -0.005, 0.012, 0.04), 0),
+    (r"block/beacon", "warm", "block/beacon", 0),
+    (r"block/dandelion", "warm", (0.86, -0.02, 0.165, 0.06), 0),
+    (r"block/dandelion", "green", (0.56, -0.1, 0.1, 0.07), 0),
+    (r"entity/chest/christmas(?:_left|_right)?", "warm", (0.41, 0.125, 0.07, 0.08), 0),
 )]
 # Plain chromatic families that any texture may share colors with.
 COMMON = tuple(f"block/{wood}_planks" for wood in WOOD.split("|")) + ("item/stick", "gold", "copper", "diamond", "emerald", "redstone", "lapis", "block/dirt", "block/netherrack")
@@ -297,8 +329,28 @@ def mixed_map(colors, target, mapped):
     return lambda l, ab: (light(l), ab * (1 + (factor - 1) * ramp(abs(ab), 0.01, GREY)))
 
 
+def mono_map(colors, target, dev):
+    stats = Stats(colors)
+    goal = min(target.l, WHITE - dev)
+    light = lightness(stats, goal, max(target.dev, dev), 2)
+    return lambda l, ab: (light(l), target.ab * min(1.2, light(l) / max(goal, 0.05)))
+
+
+def icon_map(colors, target):
+    """Only the field of an effect icon takes the color, the sign on it and the frame stay dark."""
+    sign = min(colors)[0]
+    field = [(l, ab, weight) for l, ab, weight in colors if l > sign + 0.03]
+    if not field or abs(target.ab) < 0.02 and target.l < 0.7:
+        return lambda l, ab: (l, ab)
+    mean = Stats(field)
+    level = clamp(target.l, sign + 0.22, 0.85)
+    return lambda l, ab: (level + l - mean.l, target.ab * 1.15) if l > sign + 0.03 else (l, ab)
+
+
 def family(name):
     """(family, plain families it shares colors with, flags)."""
+    if ALONE.fullmatch(name) or any(pattern.fullmatch(name) for pattern, _ in MONO):
+        return "alone/" + name, (), ""
     for pattern, group, refs in RULES:
         match = pattern.fullmatch(name)
         if match:
@@ -356,9 +408,10 @@ class Recolor:
 
     def colors(self, group):
         """[(rgb, weight)] of a family; every texture with a target counts the same."""
-        known = [name for name in self.members[group] if name in self.targets and self.textures[name]]
+        members = self.members[group] + (self.members["armor/gold"] + self.members["gold_block"] if group == "gold" else [])  # the items alone are too few to tell its hue
+        known = [name for name in members if name in self.targets and self.textures[name]]
         merged = collections.Counter()
-        for name in known or self.members[group]:
+        for name in known or members:
             total = sum(self.textures[name].values())
             for color, weight in self.textures[name].items():
                 merged[color] += weight / total
@@ -400,6 +453,12 @@ class Recolor:
             stats = Stats(labs)
             light = plain_map(labs, target) if target else lambda l, ab: (l, ab)
             return lambda color: rgb(light(*lab(color))[0], 0j)
+        if target and group.startswith("alone/"):
+            name = group.removeprefix("alone/")
+            dev = next((dev for pattern, dev in MONO if pattern.fullmatch(name)), None)
+            if dev is not None or name.startswith("mob_effect/"):
+                own = icon_map(labs, target) if dev is None else mono_map(labs, target, dev)
+                return lambda color: rgb(*own(*lab(color)))
         if target and not closed and Stats(labs).plain:
             own = plain_map(labs, target)
             return lambda color: rgb(*own(*lab(color)))
@@ -457,18 +516,18 @@ class Recolor:
             match = pattern.fullmatch(name)
             if not match:
                 continue
-            source = match.expand(source)
+            source = match.expand(source) if isinstance(source, str) else source
             inside = [color for color in self.textures[name] if hue(color) == kind]
             if change is None:
                 part = self.map(source) if source in self.members else None
-            elif inside and source in self.targets:
-                l, a, b, dev, _ = self.targets[source]
+            elif inside and (source in self.targets or not isinstance(source, str)):
+                l, a, b, dev = (self.targets[source] if isinstance(source, str) else source)[:4]
                 light = plain_map([(*lab(color), self.textures[name][color]) for color in sorted(inside)], Target([[l + change, a, b, min(dev, 0.07), 0]]))
                 part = lambda color, light=light: rgb(*light(*lab(color)))
             else:
                 part = None
             if part:
-                return lambda color: part(color) if color in inside else convert(color)
+                convert = lambda color, part=part, inside=frozenset(inside), convert=convert: part(color) if color in inside else convert(color)
         return convert
 
     def lookalike(self, group, colors):
@@ -486,9 +545,9 @@ class Recolor:
         return (max(best)[1],) if best else ()
 
 
-def recolor_image(image, convert):
+def recolor_image(image, convert, keep_black=False):
     pixels = image.load()
-    cache = {}
+    cache = {(0, 0, 0): (0, 0, 0)} if keep_black else {}
     for y in range(image.height):
         for x in range(image.width):
             r, g, b, a = pixels[x, y]
@@ -505,14 +564,15 @@ def recolor(files, targets=None):
     images = {}
     for path, (data, source) in files.items():
         name = texture_name(path)
-        if name and (source in SOURCES or source == "own" and TINTED.fullmatch(name)) and not SKIP.fullmatch(name):
+        if name and (source in SOURCES or source in ("own", "generated") and (TINTED.fullmatch(name) or OWN.fullmatch(name))) and not SKIP.fullmatch(name):
             with Image.open(io.BytesIO(data)) as image:
                 images[path] = image.convert("RGBA")
     work = Recolor({texture_name(path): histogram(image) for path, image in images.items()}, targets)
     group = {name: key for key, names in work.members.items() for name in names}
     changed = []
     for path, image in sorted(images.items()):
-        if recolor_image(image, work.parts(texture_name(path), work.map(group[texture_name(path)]))):
+        name = texture_name(path)
+        if recolor_image(image, work.parts(name, work.map(group[name])), ADDED.fullmatch(name)):
             buffer = io.BytesIO()
             image.save(buffer, format="PNG", optimize=True)
             files[path] = (buffer.getvalue(), files[path][1])

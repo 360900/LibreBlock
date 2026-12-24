@@ -29,9 +29,10 @@ ORIGINS = pathlib.Path(__file__).resolve().parent / "origins.json"
 LICENSES = ROOT / "util" / "sounds" / "licenses"
 LOGO = ROOT / "doc" / "img" / "LibreBlock_logo.png"
 PACK_FORMAT_FILE = ROOT / "src" / "main" / "java" / "org" / "libreblock" / "assets" / "minecraft" / "MinecraftPackFormat.kt"
-DEFAULT_OUTPUT = ROOT / "build" / "pack" / "libreblock-pack-1.zip"
+DEFAULT_OUTPUT = ROOT / "build" / "pack" / "libreblock-pack-2.zip"
 CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME", pathlib.Path.home() / ".cache")) / "libreblock" / "pack"
 PREFIX = "assets/minecraft/"
+CLIENT_ASSETS = ROOT / "src" / "main" / "resources"
 OLD_PAINTINGS = "Pixel Perfection Legacy Old Paintings/" + PREFIX + "textures/painting/"
 # Pixel-identical matches to XSSheep's V3.6 artwork.
 LEGACY_PAINTINGS = ("alban", "aztec", "bust", "creebet", "stage", "void")
@@ -119,6 +120,36 @@ JUNK_SUFFIXES = (".lnk", ".xcf")
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 ZIP_MODE = 0o100644
 ICON_SIZE = 128
+
+
+# Texture names in the upstream models that no file has, or whose picture is a copy of one with a plain name.
+# With the plain name a resource pack that replaces it changes these models too.
+MODEL_TEXTURES = {
+    "block/block/block/iron_bars": "#0",
+    "block/block/iron_bars": "#0",
+    "block/planks_birch": "block/birch_planks",
+    "block/item_frame_border": "block/birch_planks",
+    "block/rail_normal": "block/rail",
+    "block/rail_normal_turned": "block/rail_corner",
+    "block/nether_brick_fence": "block/nether_bricks",
+    **{f"block/{wood}_fence": f"block/{wood}_planks" for wood in ("cherry", "crimson", "dark_oak", "pale_oak", "poplar", "warped")},
+    "block/dark_oak_fence_gate": "block/dark_oak_planks",
+    "block/anvil_base": "block/anvil",
+    "block/dripstone_block_side": "block/dripstone_block",
+    "block/open_eyeblossom_e": "block/open_eyeblossom_emissive",
+    "block/vault_front_of": "block/vault_front_off",
+    "block/warped_roots_3d_bottom": "block/warped_roots",
+    **{f"block/{wood}_leaves1": f"block/{wood}_leaves" for wood in ("acacia", "dark_oak", "jungle", "spruce")},
+    **{f"block/{name}1": f"block/{name}" for name in ("cobbled_deepslate", "cobblestone", "jungle_planks", "nether_gold_ore", "poplar_planks", "sculk")},
+    **{f"block/{name}2": f"block/{name}" for name in ("cobbled_deepslate", "polished_blackstone_bricks", "sculk")},
+    "block/sculk3": "block/sculk",
+    "block/sculk4": "block/sculk",
+}
+# A map does not change the wood of its frame.
+MODEL_SLOTS = {
+    f"models/block/{frame}_map.json": {"particle": "block/birch_planks", "wood": "block/birch_planks", "back": f"block/{frame}"}
+    for frame in ("item_frame", "glow_item_frame")
+}
 
 
 def summary(source):
@@ -214,6 +245,39 @@ def legacy_asset(name, data):
     return data, "pp"
 
 
+def sprite(texture):
+    """The name in a texture entry of a model, which is a name or an object with one."""
+    return (texture["sprite"] if isinstance(texture, dict) else texture).removeprefix("minecraft:")
+
+
+def upstream_model(name, model):
+    """Bring a model to the current format and to texture names that exist; true if it changed."""
+    changed = False
+    for element in model.get("elements", ()):
+        if "shade" in element:
+            changed = True
+            if element.pop("shade") is False:
+                element.setdefault("shade_direction_override", "up")
+    textures = model.get("textures", {})
+    slots = MODEL_SLOTS.get(name, {})
+    for slot, texture in textures.items():
+        target = slots.get(slot) or MODEL_TEXTURES.get(sprite(texture))
+        if target:
+            changed = True
+            textures[slot] = {**texture, "sprite": target} if isinstance(texture, dict) else target
+    return changed
+
+
+def upstream_asset(name, data, source):
+    """Bring a file of either upstream pack to the current format."""
+    if name.startswith("models/") and name.endswith(".json") and (b'"shade"' in data or b'"textures"' in data):
+        model = json.loads(data)
+        return (derive.json_bytes(model), "derived") if upstream_model(name, model) else (data, source)
+    if re.fullmatch(r"textures/entity/shield/(?!shield_base)\w+\.png", name):
+        return derive.shield_mask(data), "derived"
+    return data, source
+
+
 def read_origins(path=ORIGINS):
     """The own files that are not drawn from scratch, with their source and what the credits say about them."""
     return json.loads(pathlib.Path(path).read_text())
@@ -230,13 +294,13 @@ def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=Non
         if name in excludes or name in merged or name in fidelity_paths:
             continue
         if not junk(name) and not overlaps(name, overlap):
-            merged[name] = legacy_asset(name, data)
+            merged[name] = upstream_asset(name, *legacy_asset(name, data))
     files = zip_files(fidelity)
     for name in fidelity_paths:
         if name not in files:
             raise ValueError(f"fidelity file missing: {name}")
         if name not in merged and not overlaps(name, overlap):
-            merged[name] = (files[name], "fidelity")
+            merged[name] = upstream_asset(name, files[name], "fidelity")
     if "texts/end.txt" in merged:
         merged["texts/end.txt"] = (merged["texts/end.txt"][0], "end")
     return merged
@@ -251,6 +315,30 @@ def restore_alternates(files, legacy, fidelity):
         path = f"textures/{name}.png"
         if path not in files:
             files[path] = (fidelity.read(PREFIX + path), "fidelity")
+
+
+def client_textures(root=CLIENT_ASSETS):
+    """The texture names of the client's own assets."""
+    names = set()
+    for assets in ("assets", "assets_defaults", "assets_override"):
+        for path in pathlib.Path(root, assets).glob("*/textures/**/*.png"):
+            namespace, _, name = path.relative_to(pathlib.Path(root, assets)).as_posix().removesuffix(".png").split("/", 2)
+            names.add(f"{namespace}:{name}".removeprefix("minecraft:"))
+    return names
+
+
+def check_textures(files, client=None):
+    """Every texture a model names has to be in the pack or in the client's own assets."""
+    known = client_textures() if client is None else client
+    missing = {}
+    for name, (data, _) in files.items():
+        if not name.startswith("models/") or not name.endswith(".json"):
+            continue
+        for texture in map(sprite, json.loads(data).get("textures", {}).values()):
+            if not texture.startswith("#") and texture not in known and f"textures/{texture}.png" not in files:
+                missing.setdefault(texture, set()).add(name)
+    if missing:
+        raise ValueError("models name textures that do not exist:\n" + "\n".join(f"{texture}: {', '.join(sorted(names))}" for texture, names in sorted(missing.items())))
 
 
 def mcmeta(format):
@@ -359,6 +447,7 @@ def main():
     with zipfile.ZipFile(pixel_perfection) as pp, zipfile.ZipFile(fidelity) as fid:
         files = merge(own_files(), pp, fid, read_list(EXCLUDE), read_list(FIDELITY), derive.derive(pp, fid))
         restore_alternates(files, pp, fid)
+    check_textures(files)
     size, sha = write(files, args.output, recolored=recolor.recolor(files))
     print(f"{args.output}: {size} bytes sha256={sha}")
 

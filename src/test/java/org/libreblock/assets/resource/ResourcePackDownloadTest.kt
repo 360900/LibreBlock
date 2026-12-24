@@ -363,7 +363,7 @@ class ResourcePackDownloadTest {
         assertNull(download.path { downloads++; throw IllegalStateException("offline") })
 
         assertEquals(4, downloads)
-        val failed = "Failed to download asset, the game runs without it and tries again at the next start or join:"
+        val failed = "Failed to download asset, the game runs without it and tries again at the next start, join or pack reload (F3+T):"
         val notFound = "$failed java.io.FileNotFoundException: https://example.invalid/pack.zip"
         assertEquals(listOf(LogLevels.WARN to notFound, LogLevels.VERBOSE to notFound, LogLevels.VERBOSE to notFound, LogLevels.WARN to "$failed java.lang.IllegalStateException: offline"), logged)
         assertNotNull(download.path { ByteArrayInputStream(data) })

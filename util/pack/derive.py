@@ -16,6 +16,28 @@ DYE_COLORS = (
 )
 SNIFFER_STATES = ("not_cracked", "slightly_cracked", "very_cracked")
 SHIELD_PATTERNS = ("flow", "globe", "guster")
+# Left, top, width and height of the paper under the dark labels of the containers that have none.
+INVENTORY_STRIP = (0, 69, 87, 14)
+LOW_INVENTORY_STRIP = (0, 70, 87, 13)
+LABEL_STRIPS = {
+    "inventory": ((89, 3, 80, 14),),
+    "dispenser": ((44, 3, 87, 14), INVENTORY_STRIP),
+    "hopper": ((0, 3, 87, 14), (0, 37, 87, 13)),
+    "brewing_stand": ((44, 3, 87, 14), (0, 69, 77, 14)),
+    "enchanting_table": ((0, 3, 52, 14), INVENTORY_STRIP),
+    "anvil": ((52, 3, 100, 14), INVENTORY_STRIP),
+    "grindstone": ((0, 3, 118, 12), INVENTORY_STRIP),
+    "smithing": ((36, 12, 82, 14), INVENTORY_STRIP),
+    "stonecutter": ((0, 2, 87, 12), LOW_INVENTORY_STRIP),
+    "loom": ((0, 1, 54, 13), LOW_INVENTORY_STRIP),
+    "cartography_table": ((0, 1, 112, 13), INVENTORY_STRIP),
+    "horse": ((0, 3, 87, 14), LOW_INVENTORY_STRIP),
+    "nautilus": ((0, 3, 87, 14), LOW_INVENTORY_STRIP),
+    "villager": ((127, 3, 120, 14), (10, 3, 87, 14), (99, 69, 87, 14)),
+    "creative_inventory/tab_items": ((0, 3, 120, 14),),
+    "creative_inventory/tab_item_search": ((0, 3, 77, 14),),
+}
+PAPER = {(188, 148, 116), (208, 171, 141), (235, 210, 179), (223, 192, 162), (155, 113, 91), (89, 78, 71), (77, 65, 58)}
 
 
 def read(archives, name):
@@ -165,12 +187,71 @@ def shield_patterns(archives):
         design = banner.crop((box[0], box[1], box[0] + (box[2] - box[0]) // 2, box[3]))
         mask = design.getchannel("A").resize((10, 20), Image.Resampling.LANCZOS)
         mask = mask.point(lambda value: 255 if value > 96 else 0)
-        front = Image.new("RGBA", (10, 20), (0, 0, 0, 255))
-        front.paste(Image.new("RGBA", (10, 20), (255, 255, 255, 255)), (0, 0), mask)
         shield = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        shield.paste(front, (2, 2))
+        shield.paste((255, 255, 255, 255), (2, 2), mask)
         result[f"textures/entity/shield/{name}.png"] = png(shield)
     return result
+
+
+def shield_mask(data):
+    """The upstream patterns are white on opaque black, which would cover the shield: brightness becomes alpha."""
+    texture = Image.open(io.BytesIO(data)).convert("RGBA")
+    result = Image.new("RGBA", texture.size, (255, 255, 255, 0))
+    result.putalpha(ImageChops.multiply(texture.convert("L"), texture.getchannel("A")))
+    return png(result)
+
+
+def paper_strip(paper, width, height):
+    """The strip of the chest, resized between its roll, its torn end and its lower edge."""
+    left, right, lower = 10, 6, 7
+    row = Image.new("RGBA", (width, paper.height))
+    body = paper.crop((left, 0, paper.width - right, paper.height))
+    for x in range(left, width - right, body.width):
+        row.paste(body, (x, 0))
+    row.paste(paper.crop((0, 0, left, paper.height)), (0, 0))
+    row.paste(paper.crop((paper.width - right, 0, paper.width, paper.height)), (width - right, 0))
+    strip = row.crop((0, 0, width, height))
+    strip.paste(row.crop((0, paper.height - lower, width, paper.height)), (0, height - lower))
+    return strip
+
+
+def label_strips(archives):
+    paper = image(archives, "textures/gui/container/generic_54.png").crop((0, 3, 87, 17))
+    for y in range(paper.height):
+        for x in range(paper.width):
+            if paper.getpixel((x, y))[:3] not in PAPER:
+                paper.putpixel((x, y), (0, 0, 0, 0))
+    result = {}
+    for name, strips in LABEL_STRIPS.items():
+        path = f"textures/gui/container/{name}.png"
+        texture = image(archives, path)
+        for left, top, width, height in strips:
+            strip = paper_strip(paper, width, height)
+            texture.paste(strip, (left, top), strip)
+        result[path] = png(texture)
+    return result
+
+
+def baby_leather_overlay(archives):
+    """The baby layer has no undyed parts upstream: a belt around the waist and cuffs at the arms, as on the adult."""
+    leather = image(archives, "textures/entity/equipment/humanoid_baby/leather.png")
+    adult = image(archives, "textures/entity/equipment/humanoid_leggings/leather_overlay.png")
+    box = adult.getchannel("A").getbbox()
+    overlay = Image.new("RGBA", leather.size)
+    for left, top, width, row in ((0, 39, 18, 3), (34, 22, 5, 3), (39, 30, 1, 3)):
+        for x in range(left, left + width):
+            if leather.getpixel((x, top))[3]:
+                color = adult.getpixel((box[0] + (x - left) % (box[2] - box[0]), box[1] + row))
+                overlay.putpixel((x, top), (*color[:3], 255))
+    return {"textures/entity/equipment/humanoid_baby/leather_overlay.png": png(overlay)}
+
+
+def small_dripleaf_side(archives):
+    """The rim of the leaves, empty upstream. The game shows the first row, 8 wide: the front edge of the leaf goes there."""
+    leaf = image(archives, "textures/block/small_dripleaf_top.png")
+    side = Image.new("RGBA", (16, 16))
+    side.paste(leaf.crop((0, 7, 8, 8)), (0, 0))
+    return {"textures/block/small_dripleaf_side.png": png(side)}
 
 
 def flame_frames(source, count=5):
@@ -216,6 +297,9 @@ def derive(pixel_perfection, fidelity):
         open_eyeblossom_emissive,
         redstone_dust_overlay,
         shield_patterns,
+        label_strips,
+        baby_leather_overlay,
+        small_dripleaf_side,
         spawner_detection,
         ominous_spawning,
     ):

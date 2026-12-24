@@ -105,6 +105,56 @@ class RecolorTest(unittest.TestCase):
         self.assertEqual(light, sorted(set(light)))
         self.assertLess(light[-1], 255)
 
+    def test_black_around_the_sun_stays_black(self):
+        """The game adds the sun and the moon to the sky, so any other color shows as a square."""
+        colors = ((0, 0, 0),) * 8 + ((250, 220, 90), (255, 250, 200))
+        for name in ("environment/celestial/sun", "environment/sun", "environment/celestial/moon/full_moon", "environment/moon_phases"):
+            recolored, changed = run({name: png(colors)}, {name: [0.3, 0.0, 0.03, 0.2, 0.03]})
+            self.assertEqual(pixels(recolored[name])[0], (0, 0, 0, 255), name)
+            self.assertEqual(changed, [f"textures/{name}.png"])
+
+    def test_a_texture_on_its_own_has_its_own_target(self):
+        out, changed = run({"block/crafter_bottom": png(STONE), "block/crafter_side": png(STONE)},
+                           {"block/crafter_bottom": [0.35, 0, 0, 0.04, 0], "block/crafter_side": [0.6, 0, 0, 0.04, 0]})
+        self.assertAlmostEqual(stats(out["block/crafter_bottom"]).l, 0.35, delta=0.02)
+        self.assertAlmostEqual(stats(out["block/crafter_side"]).l, 0.6, delta=0.02)
+
+    def test_blocks_and_worn_armor_differ_from_the_ingot(self):
+        out, _ = run({name: png(STONE) for name in ("item/iron_ingot", "block/iron_block", "entity/equipment/humanoid/iron", "item/iron_sword")},
+                     {"item/iron_ingot": [0.6, 0, 0, 0.05, 0], "block/iron_block": [0.85, 0, 0, 0.05, 0], "entity/equipment/humanoid/iron": [0.8, 0, 0, 0.05, 0]})
+        self.assertEqual(out["item/iron_ingot"], out["item/iron_sword"])
+        for name, l in (("item/iron_ingot", 0.6), ("block/iron_block", 0.85), ("entity/equipment/humanoid/iron", 0.8)):
+            self.assertAlmostEqual(stats(out[name]).l, l, delta=0.02)
+
+    def test_particles_take_the_hue_but_keep_their_shades(self):
+        fire = ((250, 200, 60), (230, 90, 30), (60, 40, 35))
+        out, _ = run({"particle/explosion_4": png(fire), "particle/sonic_boom_9": png(fire)},
+                     {"particle/explosion_4": [1.0, 0, 0, 0, 0], "particle/sonic_boom_9": [0.8, -0.12, -0.04, 0.05, 0.02]})
+        for color in pixels(out["particle/explosion_4"]):
+            self.assertLessEqual(max(color[:3]) - min(color[:3]), 1)
+        for data in out.values():
+            self.assertEqual(len(set(pixels(data))), 3)
+        self.assertNotIn("warm", [recolor.hue(color[:3]) for color in pixels(out["particle/sonic_boom_9"])])
+
+    def test_effect_icons_keep_the_dark_sign(self):
+        sign, field = (60, 60, 60), (150, 90, 140)
+        out, _ = run({"mob_effect/speed": png((sign, field))}, {"mob_effect/speed": [0.75, -0.06, -0.05, 0.1, 0.02]})
+        result = pixels(out["mob_effect/speed"])
+        self.assertEqual(result[0][:3], sign)
+        self.assertEqual(recolor.hue(result[1][:3]), "blue")
+
+    def test_materials_within_a_texture(self):
+        out, _ = run({"block/dandelion": png(((60, 110, 50), (220, 150, 40)))}, {"block/dandelion": [0.71, -0.07, 0.13, 0.17, 0.07]})
+        leaf, flower = (recolor.lab(color[:3]) for color in pixels(out["block/dandelion"]))
+        self.assertAlmostEqual(leaf[0], 0.56, delta=0.03)
+        self.assertAlmostEqual(flower[0], 0.86, delta=0.03)
+
+    def test_own_textures_are_matched_only_when_listed(self):
+        target = [0.45, 0, 0, 0.05, 0]
+        _, changed = run({name: png(STONE) for name in ("particle/leaf_0", "particle/geyser_base_01", "block/stone")},
+                         {name: target for name in ("particle/leaf_0", "particle/geyser_base_01", "block/stone")}, "own")
+        self.assertEqual(changed, ["textures/particle/leaf_0.png"])
+
     def test_left_alone(self):
         target = [0.3, 0, 0.1, 0.05, 0.02]
         names = ("block/dirt_n", "block/dirt_s", "block/open_eyeblossom_emissive", "entity/spider/spider_eyes", "gui/x", "painting/x", "map/x", "font/x", "colormap/x",

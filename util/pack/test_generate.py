@@ -12,8 +12,10 @@
 """Run with: python3 util/pack/test_generate.py"""
 import io
 import json
+import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -25,6 +27,24 @@ import derive
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "art"))
 import redraws  # noqa: E402
+
+LABEL = (0x40, 0x40, 0x40)
+
+
+def luminance(color):
+    r, g, b = (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in (c / 255 for c in color[:3]))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    a, b = sorted((luminance(a), luminance(b)))
+    return (b + 0.05) / (a + 0.05)
+
+
+def average(image, box):
+    from PIL import ImageStat
+
+    return ImageStat.Stat(image.convert("RGB").crop(box)).mean
 
 
 def archive(entries):
@@ -348,12 +368,156 @@ class GeneratePackTest(unittest.TestCase):
         data = b'{"parent": "block/untinted_leaves","textures": {"all": "block/dark_oak_leaves"}}'
         self.assertEqual(pack.legacy_asset("models/block/dark_oak_leaves.json", data)[0], data.replace(b"untinted_leaves", b"leaves", 1))
 
+    def test_unshaded_elements_use_the_up_shade(self):
+        path = "models/block/template_torch.json"
+        element = {"from": [0, 0, 0], "to": [1, 1, 1], "faces": {}}
+        data = json.dumps({"elements": [{**element, "shade": False}, {**element, "shade": True}, element]})
+        expected = [{**element, "shade_direction_override": "up"}, element, element]
+        for entries, paths in ((({pack.PREFIX + path: data}, {}), set()), (({}, {pack.PREFIX + path: data}), {path})):
+            with archive(entries[0]) as pp, archive(entries[1]) as fid:
+                merged = pack.merge({}, pp, fid, set(), paths)
+            self.assertEqual(json.loads(merged[path][0])["elements"], expected)
+            self.assertEqual(merged[path][1], "derived")
+        for name, data in pack.own_files().items():
+            if name.startswith("models/") and name.endswith(".json"):
+                self.assertFalse([element for element in json.loads(data).get("elements", ()) if "shade" in element], name)
+
+    def test_models_take_textures_that_exist(self):
+        """Old names, copies of a plain picture and the wood of a frame with a map."""
+        models = {
+            "models/block/iron_bars_post.json": ({"0": "block/iron_bars", "particle": "block/block/block/iron_bars"}, {"0": "block/iron_bars", "particle": "#0"}),
+            "models/block/item_frame.json": ({"wood": "block/item_frame_border", "back": "block/item_frame"}, {"wood": "block/birch_planks", "back": "block/item_frame"}),
+            "models/block/item_frame_map.json": ({"wood": "block/oak_planks", "back": "block/itemframe_border"}, {"wood": "block/birch_planks", "back": "block/item_frame"}),
+            "models/block/glow_item_frame_map.json": ({"wood": "block/oak_planks", "back": "block/itemframe_border"}, {"wood": "block/birch_planks", "back": "block/glow_item_frame"}),
+            "models/block/skulk/1.json": ({"1": {"sprite": "minecraft:block/sculk1", "force_translucent": True}}, {"1": {"sprite": "block/sculk", "force_translucent": True}}),
+        }
+        plain = b'{"textures": {"all":"block/oak_planks"}}'
+        entries = {pack.PREFIX + name: json.dumps({"textures": old}) for name, (old, _) in models.items()}
+        with archive({**entries, pack.PREFIX + "models/block/oak_planks.json": plain}) as pp, archive({}) as fid:
+            merged = pack.merge({}, pp, fid, set(), set())
+        for name, (_, new) in models.items():
+            self.assertEqual(json.loads(merged[name][0])["textures"], new, name)
+            self.assertEqual(merged[name][1], "derived")
+        self.assertEqual(merged["models/block/oak_planks.json"], (plain, "pp"))
+
+    def test_a_texture_that_does_not_exist_fails(self):
+        files = {"models/block/stone.json": (b'{"textures": {"all": "minecraft:block/stone", "side": "#all", "top": {"sprite": "libreblock:debug"}}}', "own"),
+                 "textures/block/stone.png": (b"", "own")}
+        pack.check_textures(files, {"libreblock:debug"})
+        with self.assertRaisesRegex(ValueError, "libreblock:debug: models/block/stone.json"):
+            pack.check_textures(files, set())
+        files["models/block/stone_bricks/4.json"] = (b'{"textures": {"all": "block/stone_bricks4"}}', "pp")
+        with self.assertRaisesRegex(ValueError, "block/stone_bricks4: models/block/stone_bricks/4.json"):
+            pack.check_textures(files, {"libreblock:debug"})
+
+    def test_client_textures(self):
+        names = pack.client_textures()
+        self.assertIn("libreblock:debug", names)
+        self.assertIn("font/galmuri7_0", names)
+
+    def test_shield_patterns_are_white_on_nothing(self):
+        from PIL import Image
+
+        path = "textures/entity/shield/circle.png"
+        mask = Image.new("RGBA", (64, 64))
+        for x, value in enumerate((0, 51, 255)):
+            mask.putpixel((x, 0), (value, value, value, 255))
+        buffer = io.BytesIO()
+        mask.save(buffer, format="PNG")
+        for sources, paths in ((({pack.PREFIX + path: buffer.getvalue()}, {}), set()), (({}, {pack.PREFIX + path: buffer.getvalue()}), {path})):
+            with archive(sources[0]) as pp, archive(sources[1]) as fid:
+                data, source = pack.merge({}, pp, fid, set(), paths)[path]
+            image = Image.open(io.BytesIO(data)).convert("RGBA")
+            self.assertEqual([image.getpixel((x, 0)) for x in range(4)], [(255, 255, 255, 0), (255, 255, 255, 51), (255, 255, 255, 255), (255, 255, 255, 0)])
+            self.assertEqual(source, "derived")
+        base = "textures/entity/shield/shield_base.png"
+        with archive({pack.PREFIX + base: buffer.getvalue()}) as pp, archive({}) as fid:
+            self.assertEqual(pack.merge({}, pp, fid, set(), set())[base], (buffer.getvalue(), "pp"))
+
+    def test_sniffer_egg_sheets_stay_out(self):
+        """They are 40 by 32 and would lower the mipmap level of the whole block atlas."""
+        excludes = pack.read_list(pack.EXCLUDE)
+        for state in derive.SNIFFER_STATES:
+            self.assertIn(f"textures/block/sniffer_egg_{state}.png", excludes)
+            self.assertIn(f"models/block/sniffer_egg_{state}.json", excludes)
+        self.assertIn("models/block/sniffer_egg.json", excludes)
+
+    def test_container_labels_are_readable(self):
+        from PIL import Image
+
+        labels = {  # left, top and width of the dark labels
+            "inventory": ((97, 6, 44),),
+            "dispenser": ((62, 6, 52), (8, 72, 47)),
+            "hopper": ((8, 6, 64), (8, 39, 47)),
+            "brewing_stand": ((50, 6, 76), (8, 72, 47)),
+            "enchanting_table": ((8, 6, 38), (8, 72, 47)),
+            "anvil": ((60, 6, 74), (8, 72, 47)),
+            "grindstone": ((8, 6, 100), (8, 72, 47)),
+            "smithing": ((44, 15, 68), (8, 72, 47)),
+            "stonecutter": ((8, 5, 62), (8, 72, 47)),
+            "loom": ((8, 4, 26), (8, 72, 47)),
+            "cartography_table": ((8, 4, 92), (8, 72, 47)),
+            "horse": ((8, 6, 64), (8, 72, 47)),
+            "nautilus": ((8, 6, 64), (8, 72, 47)),
+            "villager": ((137, 6, 100), (37, 6, 34), (107, 72, 47)),
+            "creative_inventory/tab_items": ((8, 6, 100),),
+            "creative_inventory/tab_item_search": ((8, 6, 64),),
+        }
+        with archive(self.derive_sources()) as pp, archive({}) as fid:
+            derived = derive.derive(pp, fid)
+        for name, boxes in labels.items():
+            image = Image.open(io.BytesIO(derived[f"textures/gui/container/{name}.png"])).convert("RGBA")
+            for left, top, width in boxes:
+                self.assertGreater(contrast(LABEL, average(image, (left, top, left + width, top + 8))), 4.5, (name, left, top))
+
+    def test_toast_text_is_readable(self):
+        from PIL import Image
+
+        own = pack.own_files()
+        for name in ("recipe", "tutorial"):
+            image = Image.open(io.BytesIO(own[f"textures/gui/sprites/toast/{name}.png"]))
+            self.assertEqual(image.size, (160, 32))
+            for color in ((0x50, 0x00, 0x50), (0, 0, 0)):
+                self.assertGreater(contrast(color, average(image, (4, 4, 156, 28))), 4.5, name)
+
+    def test_end_sky_is_visible(self):
+        from PIL import Image
+        import recolor
+
+        target = json.loads(recolor.COLORS.read_text())["environment/end_sky"]
+        image = Image.open(io.BytesIO(pack.own_files()["textures/environment/end_sky.png"])).convert("RGB")
+        colors = [(count, *recolor.lab(color)) for count, color in image.getcolors(1 << 16)]
+        total = sum(count for count, _, _ in colors)
+        self.assertAlmostEqual(sum(count * l for count, l, _ in colors) / total, target[0], delta=0.03)
+        mean = sum(count * ab for count, _, ab in colors) / total
+        self.assertAlmostEqual(abs(mean - complex(target[1], target[2])), 0.0, delta=0.03)
+
+    def test_end_flash_fades_smoothly(self):
+        from PIL import Image
+
+        alpha = Image.open(io.BytesIO(pack.own_files()["textures/environment/celestial/end_flash.png"])).convert("RGBA").getchannel("A")
+        self.assertEqual(alpha.getpixel((0, 0)), 0)
+        self.assertGreater(alpha.getpixel((32, 32)), 200)
+        ray = [alpha.getpixel((32 + step, 32 + step // 2)) for step in range(32)]
+        self.assertLess(max(abs(a - b) for a, b in zip(ray, ray[1:])), 32)
+
+    def test_empty_upstream_textures_are_drawn(self):
+        from PIL import Image
+
+        own = pack.own_files()
+        visible = lambda name: sum(alpha > 25 for alpha in Image.open(io.BytesIO(own[f"textures/{name}.png"])).convert("RGBA").getchannel("A").tobytes())
+        low, medium, high = (visible(f"entity/wolf/wolf_armor_crackiness_{name}") for name in ("low", "medium", "high"))
+        self.assertTrue(10 < low < medium < high < 200, (low, medium, high))
+        self.assertGreater(visible("particle/flash"), 300)
+
     def test_derived_files_are_credited(self):
         files = {"models/derived.json": (b"derived", "derived")}
         self.assertIn("derived from Pixel Perfection Legacy/Fidelity", pack.credits(files))
         self.assertIn("CC BY-SA 4.0", pack.credits(files))
 
     def derive_sources(self):
+        from PIL import Image
+
         entries = {}
         prefix = "assets/minecraft/"
         add = lambda path, size, palette=None: entries.__setitem__(
@@ -372,6 +536,14 @@ class GeneratePackTest(unittest.TestCase):
         add("textures/block/redstone_dust_line_overlay.png", (16, 16), ((0, 0, 0, 0),))
         for name in derive.SHIELD_PATTERNS:
             add(f"textures/entity/banner/{name}.png", (64, 64), ((240, 240, 230, 200),))
+        for name in derive.LABEL_STRIPS:
+            add(f"textures/gui/container/{name}.png", (512 if name == "villager" else 256, 256), ((93, 88, 84, 255),))
+        paper = io.BytesIO()
+        Image.new("RGBA", (256, 256), (235, 210, 179, 255)).save(paper, format="PNG")
+        entries[prefix + "textures/gui/container/generic_54.png"] = paper.getvalue()
+        add("textures/entity/equipment/humanoid_baby/leather.png", (64, 64), ((200, 200, 200, 255),))
+        add("textures/entity/equipment/humanoid_leggings/leather_overlay.png", (64, 32), ((103, 65, 41, 255),))
+        add("textures/block/small_dripleaf_top.png", (16, 16), ((110, 150, 60, 255),))
         add("textures/particle/flame.png", (8, 8), ((240, 180, 80, 255),))
         add("textures/particle/soul_fire_flame.png", (8, 8), ((80, 180, 190, 255),))
         return entries
@@ -387,7 +559,7 @@ class GeneratePackTest(unittest.TestCase):
         for name in derived:
             self.assertEqual(derived[name], again[name], name)
 
-        self.assertEqual(len(derived), 64)
+        self.assertEqual(len(derived), 82)
         expected = {
             "textures/block/shulker_box.png": (16, 16),
             "textures/block/black_shulker_box.png": (16, 16),
@@ -409,6 +581,74 @@ class GeneratePackTest(unittest.TestCase):
         shield = Image.open(io.BytesIO(derived["textures/entity/shield/flow.png"])).convert("RGBA")
         self.assertEqual(shield.getchannel("A").getbbox(), (2, 2, 12, 22))
         self.assertEqual(shield.getpixel((2, 2)), (255, 255, 255, 255))
+        self.assertFalse([color for _, color in shield.getcolors() if color[3] and color[:3] != (255, 255, 255)])
+
+
+def cached():
+    return all(pack.verify(pack.CACHE / spec["file"], spec) for spec in (pack.PIXEL_PERFECTION, pack.PIXEL_PERFECTION_FIDELITY))
+
+
+@unittest.skipUnless(cached(), "needs both upstream packs in the cache")
+class BuiltPackTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """Two builds in processes of their own, with another hash seed each."""
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [pathlib.Path(directory, f"{seed}.zip") for seed in (1, 2)]
+            script = pathlib.Path(pack.__file__)
+            builds = [subprocess.Popen([sys.executable, str(script), "--output", str(path)], env={**os.environ, "PYTHONHASHSEED": path.stem}, stdout=subprocess.DEVNULL) for path in paths]
+            codes = [build.wait() for build in builds]
+            if any(codes):
+                raise RuntimeError(f"the build failed: {codes}")
+            cls.builds = [path.read_bytes() for path in paths]
+        cls.zip = zipfile.ZipFile(io.BytesIO(cls.builds[0]))
+
+    def test_a_second_build_is_the_same(self):
+        self.assertEqual(*map(pack.digest, self.builds))
+
+    def test_every_file_has_a_credit(self):
+        credits = self.zip.read("CREDITS.md").decode()
+        for name in self.zip.namelist():
+            if name.startswith(pack.PREFIX):
+                self.assertIn(f"- `{name[len(pack.PREFIX):]}`", credits)
+
+    def test_models_name_plain_textures(self):
+        """A copy under a name of our own would keep the old picture when a resource pack replaces the plain one."""
+        from PIL import Image
+
+        prefix = pack.PREFIX + "textures/"
+        plain, copies = set(json.loads(pack.recolor.COLORS.read_text())), {}
+
+        def picture(name):
+            image = Image.open(io.BytesIO(self.zip.read(f"{prefix}{name}.png"))).convert("RGBA")
+            visible = Image.new("RGBA", image.size)
+            visible.paste(image, (0, 0), image.getchannel("A").point(lambda alpha: 255 if alpha else 0))
+            return image.size, visible.tobytes()
+
+        for name in self.zip.namelist():
+            texture = name[len(prefix):-len(".png")]
+            if name.startswith((prefix + "block/", prefix + "item/")) and name.endswith(".png") and texture in plain:
+                copies.setdefault(picture(texture), set()).add(texture)
+        used = {pack.sprite(texture) for name in self.zip.namelist() if name.startswith(pack.PREFIX + "models/") and name.endswith(".json")
+                for texture in json.loads(self.zip.read(name)).get("textures", {}).values()}
+        # The mace may not mix block and item textures, and a plain bookshelf is not a chiseled one.
+        keep = {"item/heavy_core", "block/bookshelf_top"}
+        self.assertEqual({texture: copies[picture(texture)] for texture in used - plain - keep if not texture.startswith("#") and picture(texture) in copies}, {})
+
+    def test_no_texture_is_empty(self):
+        from PIL import Image
+
+        colors = json.loads(pack.recolor.COLORS.read_text())
+        for name in colors:
+            image = Image.open(io.BytesIO(self.zip.read(f"{pack.PREFIX}textures/{name}.png"))).convert("RGBA")
+            self.assertIsNotNone(image.getchannel("A").getbbox(), name)
+
+    def test_baby_armor_has_undyed_parts(self):
+        from PIL import Image
+
+        overlay = Image.open(io.BytesIO(self.zip.read(f"{pack.PREFIX}textures/entity/equipment/humanoid_baby/leather_overlay.png"))).convert("RGBA")
+        self.assertEqual(overlay.size, (64, 64))
+        self.assertEqual(overlay.getchannel("A").histogram()[255], 18 + 5 + 1)  # belt and cuffs
 
 
 if __name__ == "__main__":

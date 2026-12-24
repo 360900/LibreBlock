@@ -1,7 +1,7 @@
 {
   "textures": {
-    "gate": "block/dark_oak_fence_gate",
-    "particle": "block/dark_oak_fence_gate"
+    "gate": "block/dark_oak_planks",
+    "particle": "block/dark_oak_planks"
   },
   "elements": [
     {

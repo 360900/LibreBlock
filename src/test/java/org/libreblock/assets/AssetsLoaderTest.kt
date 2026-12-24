@@ -50,8 +50,8 @@ class AssetsLoaderTest {
             val default = createPack(root, "default")
             val vanilla = createPack(root, "vanilla")
 
-            assertEquals("user", read(orderedResourcePacks(listOf(user), default, null), vanilla))
-            assertEquals("default", read(orderedResourcePacks(emptyList(), default, null), vanilla))
+            assertEquals("user", read(orderedResourcePacks(listOf(user), default.type.creator(default), null), vanilla))
+            assertEquals("default", read(orderedResourcePacks(emptyList(), default.type.creator(default), null), vanilla))
             assertEquals("vanilla", read(orderedResourcePacks(emptyList(), null, null), vanilla))
         } finally {
             root.toFile().deleteRecursively()
@@ -70,9 +70,9 @@ class AssetsLoaderTest {
             val defaultsManager = defaults.type.creator(defaults)
             val soundsManager = sounds.type.creator(sounds)
 
-            assertEquals("user", read(orderedResourcePacks(listOf(user), default, soundsManager, defaultsManager), vanilla))
-            assertEquals("defaults", read(orderedResourcePacks(emptyList(), default, soundsManager, defaultsManager), vanilla))
-            assertEquals("default", read(orderedResourcePacks(emptyList(), default, soundsManager, null), vanilla))
+            assertEquals("user", read(orderedResourcePacks(listOf(user), default.type.creator(default), soundsManager, defaultsManager), vanilla))
+            assertEquals("defaults", read(orderedResourcePacks(emptyList(), default.type.creator(default), soundsManager, defaultsManager), vanilla))
+            assertEquals("default", read(orderedResourcePacks(emptyList(), default.type.creator(default), soundsManager, null), vanilla))
             assertEquals("sounds", read(orderedResourcePacks(emptyList(), null, soundsManager, null), vanilla))
         } finally {
             root.toFile().deleteRecursively()
@@ -89,39 +89,9 @@ class AssetsLoaderTest {
             val vanilla = createPack(root, "vanilla")
             val soundsManager = sounds.type.creator(sounds)
 
-            assertEquals("user", read(orderedResourcePacks(listOf(user), default, soundsManager), vanilla))
-            assertEquals("default", read(orderedResourcePacks(emptyList(), default, soundsManager), vanilla))
+            assertEquals("user", read(orderedResourcePacks(listOf(user), default.type.creator(default), soundsManager), vanilla))
+            assertEquals("default", read(orderedResourcePacks(emptyList(), default.type.creator(default), soundsManager), vanilla))
             assertEquals("sounds", read(orderedResourcePacks(emptyList(), null, soundsManager), vanilla))
-        } finally {
-            root.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `fonts of the default pack do not replace the sheets of lower definitions`() {
-        val root = Files.createTempDirectory("libreblock-pack-fonts")
-        try {
-            fun pack(name: String): ResourcePack {
-                for (path in listOf("font/include/default.json", "textures/font/nonlatin_european.png", "textures/block/stone.png")) {
-                    val asset = root.resolve(name).resolve("assets/minecraft").resolve(path)
-                    Files.createDirectories(asset.parent)
-                    Files.writeString(asset, name)
-                }
-                return createPack(root, name)
-            }
-
-            val default = pack("default")
-            val vanilla = pack("vanilla")
-            val manager = PriorityAssetsManager()
-            for (assets in orderedResourcePacks(emptyList(), default, null)) manager += assets
-            manager += vanilla.type.creator(vanilla)
-            manager.load()
-
-            fun read(path: String) = manager.getAll(ResourceLocation("minecraft", path)).map { it.readBytes().decodeToString() }
-            assertEquals(listOf("vanilla"), read("font/include/default.json"))
-            assertEquals(listOf("vanilla"), read("textures/font/nonlatin_european.png"))
-            assertEquals(listOf("default", "vanilla"), read("textures/block/stone.png"))
-            assertEquals("vanilla", manager[ResourceLocation("minecraft", "textures/font/nonlatin_european.png")].readBytes().decodeToString())
         } finally {
             root.toFile().deleteRecursively()
         }

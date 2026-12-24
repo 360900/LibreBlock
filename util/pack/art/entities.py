@@ -793,6 +793,35 @@ def layers():
     save(c.image, "bee/bee_stinger")
 
 
+def armor_cracks():
+    """Three stages of growing cracks; each one continues the stage before."""
+    rng = random.Random("cracks")
+    spots = [(x, y, face) for face in ((21, 7, 48, 12), (0, 22, 5, 26), (18, 20, 22, 28), (31, 20, 41, 26))
+             for x, y in ((rng.randrange(face[0], face[2] + 1), rng.randrange(face[1], face[3] + 1)) for _ in range(5))]
+    image = Image.new("RGBA", (64, 32))
+    for stage, length in (("low", 3), ("medium", 4), ("high", 5)):
+        chosen, spots = spots[::3] if stage != "high" else spots, [spot for index, spot in enumerate(spots) if index % 3]
+        for x, y, (left, top, right, bottom) in chosen:
+            for step in range(length):
+                if left <= x <= right and top <= y <= bottom:
+                    image.putpixel((x, y), (28, 22, 20, 210 if step < length - 1 else 140))
+                if rng.random() < 0.5:
+                    x += rng.choice((-1, 1))
+                else:
+                    y += 1
+        save(image, f"wolf/wolf_armor_crackiness_{stage}")
+
+
+def flash():
+    image = Image.new("RGBA", (32, 32))
+    for y in range(32):
+        for x in range(32):
+            distance = math.hypot(x - 15.5, y - 15.5) / 15.5
+            if distance < 1:
+                image.putpixel((x, y), (255, 255, 255, round(255 * (1 - distance ** 2) ** 0.8)))
+    save(image, "../particle/flash")
+
+
 def riptide():
     """Broken water streaks that climb around an open box; the pattern wraps after 64 pixels."""
     c = Canvas("riptide")
@@ -868,6 +897,8 @@ def main():
         fish(pp)
     ghasts()
     layers()
+    armor_cracks()
+    flash()
     riptide()
     portal()
     dragon_dissolve()
