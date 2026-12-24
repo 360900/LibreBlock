@@ -74,9 +74,9 @@ class CreativeInventory(val player: LocalPlayerEntity) {
     }
 
     /** Rule 45. */
-    fun saveHotbar(index: Int, hotbars: SavedHotbars) {
+    fun saveHotbar(index: Int, hotbars: SavedHotbars): Boolean {
         val inventory = player.items.inventory
-        hotbars.set(index, List(SavedHotbars.SLOTS) { inventory.getHotbarSlot(it) }, player.session.registries)
+        return hotbars.set(index, List(SavedHotbars.SLOTS) { inventory.getHotbarSlot(it) }, player.session.registries)
     }
 
     /** Rule 46. */

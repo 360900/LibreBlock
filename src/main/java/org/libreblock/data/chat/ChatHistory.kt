@@ -14,7 +14,9 @@
 
 package org.libreblock.data.chat
 
+import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.file.PathUtil.div
+import org.libreblock.config.KeptFiles
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,7 +25,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
-import kotlin.io.path.writeLines
 
 /** Sent chat history and the persistent command history (spec ui/chat statement 27). */
 class ChatHistory(val commands: Commands) {
@@ -62,25 +63,39 @@ class ChatHistory(val commands: Commands) {
     }
 
     class Commands(private val file: Path?) {
-        val entries: MutableList<String> = load()
+        /** The file could neither be read nor kept. */
+        private var blocked = false
 
-        private fun load(): MutableList<String> {
-            if (file == null || !file.exists()) return mutableListOf()
+        /** The entries are those of the file, as far as this client knows. */
+        private var saved = true
+        val entries: MutableList<String> = (load() ?: emptyList()).toMutableList()
+
+        private fun load(): List<String>? {
+            val source = KeptFiles.readable(file ?: return null)
+            if (!source.exists()) return null
             return try {
-                file.readLines(Charsets.UTF_8).toMutableList()
+                source.readLines(Charsets.UTF_8).also { blocked = false }
             } catch (error: Throwable) {
-                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read command history: $error" }
-                mutableListOf()
+                val kept = catchAll { KeptFiles.copy(file, ".corrupt") }
+                blocked = kept == null
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read command history. ${if (kept == null) "It is not saved" else "It was kept as $kept"}: $error" }
+                null
             }
         }
 
-        fun add(text: String) {
+        /** The file is read, changed and written without another save between. */
+        fun add(text: String) = if (file == null) write(text) else KeptFiles.exclusive(file) { write(text) }
+
+        private fun write(text: String) {
+            if (saved || blocked) load()?.takeIf { it != entries }?.let { entries.clear(); entries += it } // of another client
             if (!entries.addBounded(text, MAX_COMMANDS)) return
-            file ?: return
+            if (file == null || blocked) return
             try {
                 file.parent?.let { Files.createDirectories(it) }
-                file.writeLines(entries, Charsets.UTF_8)
+                KeptFiles.replace(file, entries.joinToString("") { it + System.lineSeparator() }.toByteArray(Charsets.UTF_8))
+                saved = true
             } catch (error: Throwable) {
+                saved = false
                 Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not save command history: $error" }
             }
         }

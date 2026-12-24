@@ -18,6 +18,7 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.file.PathUtil.div
+import org.libreblock.config.KeptFiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -36,6 +37,7 @@ import org.libreblock.singleplayer.SingleplayerState
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Path
 import java.time.LocalDateTime
@@ -122,6 +124,7 @@ class ScreenshotTaker(
                     encodePng(file, image)
                     postSystemMessage { successMessage(it, file) }
                 } catch (exception: Exception) {
+                    if (file.length() == 0L) file.delete()
                     fail(exception)
                 }
             }
@@ -197,15 +200,10 @@ class ScreenshotTaker(
 
         fun thumbnailDue(done: Boolean, lastAttemptMs: Long, nowMs: Long) = !done && nowMs - lastAttemptMs >= THUMBNAIL_INTERVAL
 
+        /** Creates the file at once: the image is written later, when the next screenshot may already look for its name. */
         fun nextFile(directory: Path, time: LocalDateTime): File {
             val timestamp = DATE_FORMATTER.format(time)
-            var count = 1
-            while (true) {
-                val name = if (count == 1) "$timestamp.png" else "${timestamp}_$count.png"
-                val file = (directory / name).toFile()
-                if (!file.exists()) return file
-                count++
-            }
+            return KeptFiles.create { directory / if (it == 1) "$timestamp.png" else "${timestamp}_$it.png" }.toFile()
         }
 
         fun clampedEncodedHeight(width: Int, height: Int): Int {
@@ -266,9 +264,11 @@ class ScreenshotTaker(
 
         fun encodePng(file: File, image: BufferedImage) {
             file.parentFile?.mkdir()
-            if (!ImageIO.write(image, "png", file)) {
+            val bytes = ByteArrayOutputStream()
+            if (!ImageIO.write(image, "png", bytes)) {
                 throw IllegalStateException("No PNG writer available")
             }
+            KeptFiles.replace(file.toPath(), bytes.toByteArray())
         }
 
         fun createThumbnail(source: BufferedImage): BufferedImage {

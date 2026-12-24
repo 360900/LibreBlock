@@ -59,6 +59,17 @@ object OperatorFile {
         return entries.values.toList()
     }
 
+    /** Whether [read] keeps every entry of [text]. */
+    fun complete(text: String): Boolean {
+        if (text.isBlank()) return true
+        val root = try {
+            Jackson.MAPPER.readTree(text)
+        } catch (_: Exception) {
+            return false
+        }
+        return root.isArray && read(text).size == root.size()
+    }
+
     fun write(entries: List<OperatorEntry>): String {
         if (entries.isEmpty()) return "[]\n"
         val array = JsonNodeFactory.instance.arrayNode()

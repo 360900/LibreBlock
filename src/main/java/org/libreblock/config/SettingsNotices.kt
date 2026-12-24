@@ -46,6 +46,8 @@ object SettingsNotices {
 
     const val BROKEN = "settings.broken"
     const val NEWER = "settings.newer"
+    const val OLDER = "settings.older"
+    const val DROPPED = "settings.dropped"
     const val PARTIAL = "settings.partial"
     const val UNREADABLE = "settings.unreadable"
     const val PACK = "settings.pack"

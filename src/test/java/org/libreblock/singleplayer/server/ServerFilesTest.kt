@@ -20,6 +20,7 @@ import org.libreblock.util.json.Jackson
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -354,5 +355,29 @@ class ServerFilesTest {
         ServerFiles.time(source, target)
 
         assertEquals(Files.getLastModifiedTime(source), Files.getLastModifiedTime(target))
+    }
+
+    @Test
+    fun `an operator list that can not be read completely is kept`() {
+        val file = root.resolve(ServerFiles.OPERATORS)
+        val friend = """{"uuid":"00000000-0000-3000-8000-000000000001","name":"Friend","level":2,"bypassesPlayerLimit":true}"""
+        for ((index, damaged) in listOf("[$friend,", "[$friend,5,$friend]", "{}").withIndex()) {
+            Files.writeString(file, damaged)
+            ServerFiles.operators(root, "Player", true)
+            assertEquals(damaged, Files.readString(root.resolve("ops.json.corrupt${if (index == 0) "" else ".$index"}")))
+        }
+        Files.writeString(file, "[$friend]")
+        ServerFiles.operators(root, "Player", true)
+        assertFalse(Files.exists(root.resolve("ops.json.corrupt.3")))
+    }
+
+    @Test
+    fun `a rewritten file has the permissions of the old one`() {
+        val file = root.resolve(ServerFiles.OPERATORS)
+        Files.writeString(file, "[]")
+        val closed = PosixFilePermissions.fromString("rw-------")
+        Files.setPosixFilePermissions(file, closed)
+        ServerFiles.operators(root, "Player", true)
+        assertEquals(closed, Files.getPosixFilePermissions(file))
     }
 }

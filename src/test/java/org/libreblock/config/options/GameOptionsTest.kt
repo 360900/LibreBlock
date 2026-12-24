@@ -18,11 +18,12 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.libreblock.config.KeptFiles
+import org.libreblock.test.FailingDisk
 import org.libreblock.config.SettingsNotices
 import java.nio.file.Files
 import java.nio.file.Path
@@ -401,14 +402,15 @@ class GameOptionsTest {
         val options = GameOptions(file)
         options.load()
         val before = Files.readString(file)
-        val blocker = Files.createDirectory(KeptFiles.temporary(file)) // fails like a full disk, not like a read-only folder
         val shown = ArrayList<SettingsNotices.Notice>()
         SettingsNotices.attach { shown += it }
         try {
             shown.clear()
-            Files.createFile(blocker.resolve("keep"))
-            assertFalse(options.save())
-            assertFalse(options.save())
+            FailingDisk(dir).use {
+                it.left = 3
+                assertFalse(options.save())
+                assertFalse(options.save())
+            }
         } finally {
             SettingsNotices.attach(null)
         }
@@ -429,8 +431,10 @@ class GameOptionsTest {
         Files.writeString(file, "fov:0.5\n")
         val options = GameOptions(file)
         options.load()
-        Files.createDirectory(KeptFiles.temporary(file)) // the new file can not be written, the folder and the old one can
-        assertFalse(options.save())
+        FailingDisk(dir).use {
+            it.left = 3
+            assertFalse(options.save())
+        }
         assertEquals("fov:0.5\n", Files.readString(file))
     }
 
@@ -565,5 +569,63 @@ class GameOptionsTest {
         options.soundDevice.set("OpenAL Soft on \"Speakers\"")
         val again = options().apply { load(options.lines()) }
         assertEquals(options.lines(), again.lines())
+    }
+
+    @Test
+    fun `a file with lines or values that are left out is kept`(@TempDir dir: Path) {
+        for ((index, damaged) in listOf("fov:0.5\n\u0000\u0000\u0000\n", "fov:0.5\nguiScale:\"x\"\n", "fov:0.5\nresourcePacks:[\"a\",\"b\n").withIndex()) {
+            val file = Files.createDirectory(dir.resolve("$index")).resolve("options.txt")
+            Files.writeString(file, "version:5136\n$damaged")
+            GameOptions(file).apply {
+                load()
+                beginStartup()
+                fov.set(80)
+                save()
+            }
+            assertEquals("version:5136\n$damaged", Files.readString(file.resolveSibling("options.txt.corrupt")))
+        }
+    }
+
+    @Test
+    fun `a healthy file is not kept`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        GameOptions(file).save()
+        GameOptions(file).apply { assertTrue(load()); save() }
+        assertEquals(listOf("options.txt"), Files.list(dir).use { files -> files.map { it.fileName.toString() }.toList() })
+    }
+
+    @Test
+    fun `a read-only file is not replaced`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "fov:0.5\n")
+        assumeTrue(file.toFile().setWritable(false) && !Files.isWritable(file))
+        val options = GameOptions(file)
+        options.load()
+        assertFalse(options.save())
+        assertEquals("fov:0.5\n", Files.readString(file))
+    }
+
+    @Test
+    fun `options cut off while they were written in place are read from the unfinished file`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        val options = GameOptions(file)
+        options.save()
+        options.fov.set(90)
+        FailingDisk(dir).use {
+            it.mounted = file
+            it.killed = file
+            assertFalse(options.save())
+        }
+        assertEquals(90, GameOptions(file).apply { assertTrue(load()) }.fov.value)
+        assertEquals(options.lines(), Files.readAllLines(file))
+        assertEquals(listOf("options.txt"), FailingDisk.names(dir))
+    }
+
+    @Test
+    fun `errors never quote the options`() {
+        for (text in listOf("[secret]", "[\"secret\"", "{\"secret\"}", "[\"a\"] secret")) {
+            val error = assertThrows(OptionsSyntaxException::class.java) { OptionsJson.strict(text) }
+            assertFalse("secret" in error.message!!, error.message)
+        }
     }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.data.container.creative
 
+import org.libreblock.config.SettingsNotices
 import org.libreblock.data.container.creative.CreativeTestUtil.id
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
 import org.libreblock.data.container.stack.ItemStack
@@ -24,9 +25,11 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
+import org.testng.SkipException
 import org.testng.annotations.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 
 /** ui/creative-inventory: saved hotbars (rules 40 to 46). */
 @Test(groups = ["creative"])
@@ -173,5 +176,103 @@ class SavedHotbarsTest {
         )
         write(path, mapOf("DataVersion" to 5136, "0" to stacks + List(3) { emptyMap<String, Any>() }))
         assertEquals(SavedHotbars(path).get(0, registries).map { it != null }, listOf(true, false, false, false, false, true, false, false, false))
+    }
+
+    /** The notices [action] gives, also those an earlier test gave. */
+    private fun notices(action: () -> Unit): List<SettingsNotices.Notice> {
+        for (name in listOf("known", "waiting")) (SettingsNotices::class.java.getDeclaredField(name).apply { isAccessible = true }.get(SettingsNotices) as MutableCollection<*>).clear()
+        val shown = ArrayList<SettingsNotices.Notice>()
+        SettingsNotices.attach { shown += it }
+        try {
+            action()
+        } finally {
+            SettingsNotices.attach(null)
+        }
+        return shown
+    }
+
+    fun `the player is told about damaged hotbars and every damaged file is kept`() {
+        val path = file()
+        val damages = listOf(byteArrayOf(1, 2, 3), byteArrayOf(10, 0, 0, 9))
+        for (damaged in damages) {
+            Files.write(path, damaged)
+            val shown = notices { SavedHotbars(path).apply { isEmpty(0); set(1, listOf(registries.stack("dirt")), registries) } }
+            assertEquals(shown.map { it.key }, listOf(SettingsNotices.BROKEN))
+        }
+        val files = Files.list(path.parent).use { it.toList() }
+        for (damaged in damages) assertTrue(files.any { Files.readAllBytes(it).contentEquals(damaged) })
+    }
+
+    fun `a hotbar that is left out is kept with the file`() {
+        val path = file()
+        write(path, mapOf("DataVersion" to 5136, "4" to List(8) { stone }))
+        val before = Files.readAllBytes(path)
+        val shown = notices { SavedHotbars(path).set(1, listOf(registries.stack("dirt")), registries) }
+        assertEquals(Files.readAllBytes(path.resolveSibling("hotbar.nbt.bak")), before)
+        assertEquals(shown.map { it.detail }, listOf("hotbar.nbt.bak"))
+    }
+
+    fun `hotbars of old versions are all kept`() {
+        val path = file()
+        for (name in listOf("minecraft:stone", "minecraft:dirt")) {
+            write(path, mapOf("DataVersion" to 3600, "0" to List(9) { mapOf("id" to name, "Count" to 1.toByte()) }))
+            assertEquals(notices { SavedHotbars(path).isEmpty(0) }.size, 1)
+        }
+        assertEquals(Files.list(path.parent).use { it.toList() }.size, 2)
+    }
+
+    fun `two clients keep each other's hotbars`() {
+        val path = file()
+        val first = SavedHotbars(path).apply { isEmpty(0) }
+        val second = SavedHotbars(path).apply { isEmpty(0) }
+        first.set(1, listOf(registries.stack("dirt")), registries)
+        second.set(2, listOf(registries.stack("stone")), registries)
+        val loaded = SavedHotbars(path)
+        assertFalse(loaded.isEmpty(1))
+        assertFalse(loaded.isEmpty(2))
+    }
+
+    fun `hotbars that can not be read or written stay as they are`() {
+        val path = file()
+        write(path, mapOf("DataVersion" to 5136, "0" to List(9) { stone }))
+        val before = Files.readAllBytes(path)
+        for (permissions in listOf("---------", "r--r--r--")) {
+            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(permissions))
+            if (Files.isWritable(path)) throw SkipException("File permissions are not enforced")
+            val shown = notices { SavedHotbars(path).set(1, listOf(registries.stack("dirt")), registries) }
+            assertEquals(shown.size, 1, permissions)
+            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
+            assertEquals(Files.readAllBytes(path), before, permissions)
+        }
+    }
+
+    fun `damaged hotbars are reported at the first start only`() {
+        val path = file()
+        Files.write(path, byteArrayOf(1, 2, 3))
+        assertEquals(notices { SavedHotbars(path).isEmpty(0) }.map { it.detail }, listOf("hotbar.nbt.bak"))
+        assertEquals(notices { SavedHotbars(path).isEmpty(0) }, emptyList<Any>())
+
+        write(path, mapOf("DataVersion" to 5136, "3" to List(9) { stone }, "4" to List(8) { stone }))
+        assertEquals(notices { assertFalse(SavedHotbars(path).isEmpty(3)) }.map { it.detail }, listOf("hotbar.nbt.bak.1"))
+        assertEquals(notices { assertFalse(SavedHotbars(path).isEmpty(3)) }, emptyList<Any>())
+    }
+
+    fun `hotbars the disk can not read any more are not replaced`() {
+        val path = file()
+        val here = SavedHotbars(path).apply { set(1, listOf(registries.stack("dirt")), registries) }
+        SavedHotbars(path).set(2, listOf(registries.stack("dirt")), registries)
+        val saved = Files.readAllBytes(path)
+        val previous = Files.getPosixFilePermissions(path)
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("-w-------"))
+        try {
+            if (Files.isReadable(path)) throw SkipException("File permissions are not enforced")
+            assertEquals(notices { assertFalse(here.set(3, listOf(registries.stack("stone")), registries)) }.map { it.key }, listOf(SettingsNotices.UNREADABLE))
+        } finally {
+            Files.setPosixFilePermissions(path, previous)
+        }
+        assertEquals(Files.readAllBytes(path), saved)
+        assertTrue(here.set(4, listOf(registries.stack("stone")), registries))
+        val loaded = SavedHotbars(path)
+        assertEquals((0 until 9).filter { !loaded.isEmpty(it) }, listOf(1, 2, 4))
     }
 }

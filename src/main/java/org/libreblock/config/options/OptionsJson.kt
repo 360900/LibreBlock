@@ -14,13 +14,14 @@
 
 package org.libreblock.config.options
 
+/** The message is for the log and never quotes the options. */
 class OptionsSyntaxException(message: String) : RuntimeException(message)
 
 /** Small JSON reader and writer for option values; lenient mode also takes unquoted and single quoted strings. */
 class OptionsJson private constructor(private val text: String, private val lenient: Boolean) {
     private var index = 0
 
-    private fun fail(message: String): Nothing = throw OptionsSyntaxException("$message at $index in '$text'")
+    private fun fail(message: String): Nothing = throw OptionsSyntaxException("$message at $index")
 
     private fun skip() {
         while (index < text.length && text[index].isWhitespace()) index++
@@ -116,12 +117,12 @@ class OptionsJson private constructor(private val text: String, private val leni
         val start = index
         while (index < text.length && !text[index].isWhitespace() && text[index] !in "{}[]:,;=#/\\") index++
         val token = text.substring(start, index)
-        if (token.isEmpty()) fail("Unexpected '${text[index]}'")
+        if (token.isEmpty()) fail("Unexpected character")
         return when (token) {
             "true" -> true
             "false" -> false
             "null" -> null
-            else -> if (lenient) token else fail("Unexpected '$token'")
+            else -> if (lenient) token else fail("Unexpected text")
         }
     }
 

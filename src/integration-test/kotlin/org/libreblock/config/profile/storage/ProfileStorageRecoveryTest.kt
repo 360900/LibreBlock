@@ -17,12 +17,15 @@ import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import org.libreblock.config.KeptFiles
 import org.libreblock.config.SettingsNotices
 import org.libreblock.config.profile.ProfileOptions
+import org.libreblock.config.profile.test.TestProfile
 import org.libreblock.config.profile.test.TestProfileManager
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.singleplayer.SingleplayerProfileManager
+import org.libreblock.config.profile.profiles.account.AccountProfileManager
+import org.libreblock.test.FailingDisk
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -57,6 +60,10 @@ class ProfileStorageRecoveryTest {
         ProfileOptions.path = temp
         ProfileOptions.hotReloading = false
         ProfileOptions.saving = true
+        restart()
+    }
+
+    private fun restart() {
         for (name in listOf("known", "waiting")) { // each is shown once, also over several tests
             (SettingsNotices::class.java.getDeclaredField(name).apply { isAccessible = true }.get(SettingsNotices) as MutableCollection<*>).clear()
         }
@@ -362,10 +369,8 @@ class ProfileStorageRecoveryTest {
         manager.load()
         val other = manager.create("Other")
         flushProfileIO()
-        val blocker = Files.createDirectory(KeptFiles.temporary(testRoot.resolve("Other.json")))
-        Files.writeString(blocker.resolve("keep"), "keep")
         other.key = 5
-        flushProfileIO()
+        FailingDisk(temp).use { it.left = 3; flushProfileIO() }
         manager.delete(other)
         val delete = ProfileIOManager::class.java.getDeclaredMethod("delete").apply { isAccessible = true }
         delete.invoke(ProfileIOManager)
@@ -392,22 +397,16 @@ class ProfileStorageRecoveryTest {
         manager.load()
         flushProfileIO()
         val default = testRoot.resolve("Default.json")
-        val blocker = Files.createDirectory(KeptFiles.temporary(default)) // every write fails
-        Files.writeString(blocker.resolve("keep"), "keep")
         manager.selected.key = 5
-        flushProfileIO()
+        FailingDisk(temp).use { it.left = 3; flushProfileIO() }
         assertFalse(String(bytes(default)).contains("5"))
-        blocker.toFile().deleteRecursively()
 
         manager.selected.key = 6
         flushProfileIO()
         assertEquals(TestProfileManager().apply { load() }.selected.key, 6)
 
-        Files.createDirectory(blocker)
-        Files.writeString(blocker.resolve("keep"), "keep")
         manager.selected.key = 7
-        flushProfileIO()
-        blocker.toFile().deleteRecursively()
+        FailingDisk(temp).use { it.left = 3; flushProfileIO() }
         ProfileIOManager.flush()
         assertEquals(TestProfileManager().apply { load() }.selected.key, 7)
     }
@@ -548,5 +547,365 @@ class ProfileStorageRecoveryTest {
         saves.join()
         assertEquals(lost, 0)
         assertEquals(profile.key, 200)
+    }
+
+    fun `a file with a value that is left out is kept`() {
+        val default = testRoot.resolve("Default.json")
+        val damaged = """{"version": 2, "key": {"a": 1}, "config": {"normal": "abc"}}""".encodeNetwork()
+        writeBytes(default, damaged)
+        writeSelected(testRoot, "Default")
+        val manager = TestProfileManager()
+        manager.load()
+        assertEquals(manager.selected.config.normal, "abc")
+        manager.selected.key = 5
+        flushProfileIO()
+        assertBytes(damaged, testRoot.resolve("Default.json.corrupt"))
+        assertEquals(shown().map { it.detail }, listOf("test/Default.json.corrupt"))
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 5)
+    }
+
+    fun `a world entry that is left out is kept with the file`() {
+        val default = singleplayerRoot.resolve("Default.json")
+        val damaged = """{"version": 1, "worlds": [5, {"id": "00000000-0000-3000-8000-000000000001", "name": "Here"}]}""".encodeNetwork()
+        writeBytes(default, damaged)
+        writeSelected(singleplayerRoot, "Default")
+        val manager = SingleplayerProfileManager()
+        manager.load()
+        assertEquals(manager.selected.worlds.map { it.name }, listOf("Here"))
+        flushProfileIO()
+        assertBytes(damaged, singleplayerRoot.resolve("Default.json.corrupt"))
+        assertEquals(shown().map { it.detail }, listOf("singleplayer/Default.json.corrupt"))
+        restart()
+        assertEquals(SingleplayerProfileManager().apply { load() }.selected.worlds.map { it.name }, listOf("Here"))
+        assertEquals(shown(), emptyList<Any>())
+    }
+
+    fun `a file with a left out value that can not be kept is not saved`() {
+        val default = testRoot.resolve("Default.json")
+        val damaged = """{"version": 2, "key": {"a": 1}}""".encodeNetwork()
+        writeBytes(default, damaged)
+        writeSelected(testRoot, "Default")
+        val previous = Files.getPosixFilePermissions(testRoot)
+        Files.setPosixFilePermissions(testRoot, PosixFilePermissions.fromString("r-x------"))
+        val manager = TestProfileManager()
+        try {
+            if (Files.isWritable(testRoot)) throw SkipException("Directory permissions are not enforced")
+            manager.load()
+            ProfileIOManager.reload(manager.selected.storage as FileStorage)
+            flushProfileIOReload()
+        } finally {
+            Files.setPosixFilePermissions(testRoot, previous)
+        }
+        manager.selected.key = 5
+        flushProfileIO()
+        assertBytes(damaged, default)
+        assertEquals(shown(), listOf(SettingsNotices.Notice(SettingsNotices.UNREADABLE, "test/Default.json")))
+    }
+
+    fun `an edit that can not be read is kept by the next save`() {
+        val default = testRoot.resolve("Default.json")
+        write(default, """{"version": 2, "key": 11}""")
+        writeSelected(testRoot, "Default")
+        val manager = TestProfileManager()
+        manager.load()
+        val edit = """{"version": 2, "key": 12,,}""".encodeNetwork()
+        writeBytes(default, edit)
+        ProfileIOManager.reload(manager.selected.storage as FileStorage)
+        flushProfileIOReload()
+        assertFalse(Files.exists(testRoot.resolve("Default.json.corrupt"))) // may be half written
+        manager.selected.key = 13
+        flushProfileIO()
+        assertBytes(edit, testRoot.resolve("Default.json.corrupt"))
+        assertEquals(shown().map { it.detail }, listOf("test/Default.json.corrupt"))
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 13)
+    }
+
+    fun `a read-only profile and a linked one stay what they are`() {
+        val default = testRoot.resolve("Default.json")
+        val target = temp.resolve("mine.json")
+        write(target, """{"version": 2, "key": 11}""")
+        Files.createDirectories(testRoot)
+        Files.createSymbolicLink(default, target)
+        writeSelected(testRoot, "Default")
+        val manager = TestProfileManager()
+        manager.load()
+        manager.selected.key = 12
+        flushProfileIO()
+        assertTrue(Files.isSymbolicLink(default))
+        val before = bytes(target)
+        assertTrue(String(before).contains("12"))
+        Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("r--------"))
+        if (Files.isWritable(target)) throw SkipException("File permissions are not enforced")
+        manager.selected.key = 13
+        flushProfileIO()
+        assertBytes(before, target)
+        assertEquals(shown().map { it.key }, listOf(SettingsNotices.DENIED))
+    }
+
+    fun `a value that is left out is reported once`() {
+        val default = testRoot.resolve("Default.json")
+        write(default, """{"version": 2, "key": {"a": 1}, "config": {"normal": "abc"}}""")
+        writeSelected(testRoot, "Default")
+        val manager = TestProfileManager().apply { load() }
+        flushProfileIO()
+        assertEquals(shown().map { it.detail }, listOf("test/Default.json.corrupt"))
+        restart()
+        assertEquals(TestProfileManager().apply { load() }.selected.config.normal, "abc")
+        assertEquals(shown(), emptyList<Any>())
+
+        // and the same for an edit while the client runs
+        write(default, """{"version": 2, "key": {"b": 1}, "config": {"normal": "def"}}""")
+        ProfileIOManager.reload(manager.selected.storage as FileStorage)
+        flushProfileIOReload()
+        flushProfileIO()
+        assertEquals(manager.selected.config.normal, "def")
+        assertEquals(shown().map { it.detail }, listOf("test/Default.json.corrupt.1"))
+        restart()
+        TestProfileManager().load()
+        assertEquals(shown(), emptyList<Any>())
+    }
+
+    fun `an edit that was undone is not kept`() {
+        val default = testRoot.resolve("Default.json")
+        val manager = TestProfileManager().apply { load() }
+        val storage = manager.selected.storage as FileStorage
+        manager.selected.key = 11
+        flushProfileIO()
+        val saved = bytes(default)
+        for (content in listOf("{,".encodeNetwork(), saved)) {
+            writeBytes(default, content)
+            ProfileIOManager.reload(storage)
+            flushProfileIOReload()
+        }
+        manager.selected.key = 12
+        flushProfileIO()
+        assertEquals(shown(), emptyList<Any>())
+        assertEquals(FailingDisk.names(testRoot), listOf("Default.json"))
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 12)
+    }
+
+    fun `a locked file whose edit was undone takes the changes made since`() {
+        val default = testRoot.resolve("Default.json")
+        val manager = TestProfileManager().apply { load() }
+        val storage = manager.selected.storage as FileStorage
+        flushProfileIO()
+        val saved = bytes(default)
+        writeBytes(default, "{,".encodeNetwork())
+        ProfileIOManager.reload(storage)
+        flushProfileIOReload()
+        val previous = Files.getPosixFilePermissions(testRoot)
+        Files.setPosixFilePermissions(testRoot, PosixFilePermissions.fromString("r-x------"))
+        try {
+            if (Files.isWritable(testRoot)) throw SkipException("Directory permissions are not enforced")
+            manager.selected.key = 12
+            flushProfileIO()
+        } finally {
+            Files.setPosixFilePermissions(testRoot, previous)
+        }
+        assertTrue(storage.locked)
+        writeBytes(default, saved)
+        ProfileIOManager.reload(storage)
+        flushProfileIOReload()
+        flushProfileIO()
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 12)
+    }
+
+    fun `the log never quotes a damaged profile`() {
+        val default = testRoot.resolve("Default.json")
+        writeSelected(testRoot, "Default")
+        val warnings = LogCapture.warnings {
+            for (content in listOf("""{"version": 2, "key": secret}""", """{"version": 2, "key": "secret"}""", """{"version": "secret"}""")) {
+                write(default, content)
+                val manager = TestProfileManager().apply { load() }
+                write(default, content)
+                ProfileIOManager.reload(manager.selected.storage as FileStorage)
+                flushProfileIOReload()
+            }
+        }
+        assertTrue(warnings.any { "JsonParseException at line 1, column" in it }, "$warnings")
+        assertFalse(warnings.any { "secret" in it }, "$warnings")
+    }
+
+    fun `a profile cut off while it was written in place is read from the unfinished file`() {
+        val default = testRoot.resolve("Default.json")
+        val manager = TestProfileManager().apply { load() }
+        flushProfileIO()
+        manager.selected.key = 12345
+        FailingDisk(temp).use {
+            it.mounted = default
+            it.killed = default
+            flushProfileIO()
+        }
+        assertTrue(Files.exists(testRoot.resolve("Default.json.unsaved")))
+        restart()
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 12345)
+        assertEquals(shown(), emptyList<Any>())
+
+        Files.move(default, testRoot.resolve("Default.json.unsaved")) // killed between the two steps of a plain move
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 12345)
+    }
+
+    fun `a read-only folder on a full disk keeps the saved profile`() {
+        val default = testRoot.resolve("Default.json")
+        val manager = TestProfileManager().apply { load() }
+        flushProfileIO()
+        val saved = bytes(default)
+        val previous = Files.getPosixFilePermissions(testRoot)
+        Files.setPosixFilePermissions(testRoot, PosixFilePermissions.fromString("r-x------"))
+        try {
+            if (Files.isWritable(testRoot)) throw SkipException("Directory permissions are not enforced")
+            manager.selected.key = 1234567
+            FailingDisk(temp).use { it.left = 2; flushProfileIO() }
+            assertBytes(saved, default)
+            assertEquals(shown().map { it.key }, listOf(SettingsNotices.NOT_SAVED))
+            ProfileIOManager.flush() // there is space again
+        } finally {
+            Files.setPosixFilePermissions(testRoot, previous)
+        }
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 1234567)
+    }
+
+    private fun permissions(path: Path) = PosixFilePermissions.toString(Files.getPosixFilePermissions(path))
+
+    fun `a profile stays closed to other users`() {
+        val default = testRoot.resolve("Default.json")
+        val manager = TestProfileManager().apply { load() }
+        flushProfileIO()
+        Files.setPosixFilePermissions(default, PosixFilePermissions.fromString("rw-------"))
+        manager.selected.key = 5
+        flushProfileIO()
+        assertEquals(permissions(default), "rw-------")
+
+        write(default, "{")
+        TestProfileManager().load()
+        flushProfileIO()
+        assertEquals(permissions(testRoot.resolve("Default.json.corrupt")), "rw-------")
+        assertEquals(permissions(default), "rw-------")
+    }
+
+    fun `new accounts are closed to other users`() {
+        val name = "ClosedToOthers"
+        val profile = AccountProfileManager.create(name)
+        try {
+            flushProfileIO()
+            assertEquals(permissions(temp.resolve("libreblock/account/$name.json")), "rw-------")
+        } finally {
+            AccountProfileManager.profiles.remove(name)
+            profile.storage = null
+        }
+    }
+
+    private fun delete() = ProfileIOManager::class.java.getDeclaredMethod("delete").apply { isAccessible = true }.invoke(ProfileIOManager)
+
+    fun `a deleted profile does not come back from its unfinished file`() {
+        val manager = TestProfileManager().apply { load() }
+        val other = manager.create("Other")
+        flushProfileIO()
+        write(testRoot.resolve("Other.json.unsaved"), """{"version": 2, "key": 5}""")
+        manager.delete(other)
+        delete()
+        assertNull(TestProfileManager().apply { load() }["Other"])
+        assertEquals(FailingDisk.names(testRoot).filter { it.startsWith("Other") }, emptyList<String>())
+    }
+
+    private fun secrets() = object : StorageProfileManager<TestProfile>() {
+        override val latestVersion get() = 2
+        override val type get() = TestProfile
+        override val private get() = true
+    }
+
+    fun `a file with secrets that is open to others is closed at the start and at every save`() {
+        val default = testRoot.resolve("Default.json")
+        val open = PosixFilePermissions.fromString("rw-r--r--")
+        write(default, """{"version": 2, "key": 11}""")
+        write(testRoot.resolve("Default.json.corrupt"), "{")
+        for (file in listOf(default, testRoot.resolve("Default.json.corrupt"))) Files.setPosixFilePermissions(file, open)
+        val manager = secrets().apply { load() }
+        assertEquals(permissions(default), "rw-------")
+        assertEquals(permissions(testRoot.resolve("Default.json.corrupt")), "rw-------")
+        Files.setPosixFilePermissions(default, open)
+        manager.selected.key = 5
+        flushProfileIO()
+        assertEquals(permissions(default), "rw-------")
+    }
+
+    fun `one damaged copy of a file with secrets is kept, the newest`() {
+        val default = testRoot.resolve("Default.json")
+        fun copies() = Files.list(testRoot).use { it.toList() }.filter { ".corrupt" in "$it" }
+        for (content in listOf("{,", "{,,", """{"version": 2, "key": {"a": 1}}""", """{"version": 2, "key": {"b": 1}}""")) {
+            write(default, content)
+            Files.setPosixFilePermissions(default, PosixFilePermissions.fromString("rw-r--r--"))
+            secrets().load()
+            flushProfileIO()
+            assertEquals(copies().map { Files.readString(it) }, listOf(content))
+            assertEquals(copies().map(::permissions), listOf("rw-------"))
+        }
+    }
+
+    /** Reloads the file of [manager] while the disk can not read it. */
+    private fun unreadable(manager: TestProfileManager) {
+        val default = testRoot.resolve("Default.json")
+        val previous = Files.getPosixFilePermissions(default)
+        Files.setPosixFilePermissions(default, emptySet())
+        try {
+            if (Files.isReadable(default)) throw SkipException("File permissions are not enforced")
+            ProfileIOManager.reload(manager.selected.storage as FileStorage)
+            flushProfileIOReload()
+        } finally {
+            Files.setPosixFilePermissions(default, previous)
+        }
+    }
+
+    fun `a healthy file that was held during a reload is not kept as damaged`() {
+        val default = testRoot.resolve("Default.json")
+        write(default, """{"version": 2, "key": 11}""")
+        writeSelected(testRoot, "Default")
+        val manager = TestProfileManager().apply { load() }
+        for (key in 12..13) { // as it was loaded, and as it was saved
+            unreadable(manager)
+            manager.selected.key = key
+            flushProfileIO()
+            assertEquals(TestProfileManager().apply { load() }.selected.key, key)
+        }
+
+        write(default, """{"version": 2, "key": 42, "config": {"normal": "edited"}}""")
+        unreadable(manager)
+        manager.selected.key = 14
+        flushProfileIO()
+        assertEquals(manager.selected.config.normal, "edited")
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 42)
+
+        assertEquals(shown(), emptyList<Any>())
+        assertEquals(FailingDisk.names(testRoot), listOf("Default.json", "selected"))
+
+        writeBytes(default, "{,".encodeNetwork())
+        unreadable(manager)
+        manager.selected.key = 15
+        flushProfileIO()
+        assertBytes("{,".encodeNetwork(), testRoot.resolve("Default.json.corrupt"))
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 15)
+    }
+
+    fun `a file the disk still can not read is not replaced`() {
+        val default = testRoot.resolve("Default.json")
+        write(default, """{"version": 2, "key": 11}""")
+        writeSelected(testRoot, "Default")
+        val healthy = bytes(default)
+        val previous = Files.getPosixFilePermissions(default)
+        Files.setPosixFilePermissions(default, PosixFilePermissions.fromString("-w-------"))
+        val manager = try {
+            if (Files.isReadable(default)) throw SkipException("File permissions are not enforced")
+            TestProfileManager().apply { load(); selected.key = 5; flushProfileIO() }
+        } finally {
+            Files.setPosixFilePermissions(default, previous)
+        }
+        assertBytes(healthy, default)
+        manager.selected.key = 6
+        flushProfileIO() // the first save that can read it takes what is there
+        assertEquals(manager.selected.key, 11)
+        manager.selected.key = 7
+        flushProfileIO()
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 7)
+        assertEquals(FailingDisk.names(testRoot), listOf("Default.json", "selected"))
     }
 }

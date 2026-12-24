@@ -197,8 +197,13 @@ class Client(
         } else {
             GameOptionsManager.finishStartup()
         }
-        afterStartup { SettingsNotices.attach(::showNotice) }
+        watchNotices()
     }
+
+    /** A second try to load missing assets unloads the toasts: with that still to come, [leaveStartup] shows the notices. */
+    private fun watchNotices() = afterStartup { if (state != ClientStates.TITLE || environment.assets.missing == null) showNotices() }
+
+    private fun showNotices() = SettingsNotices.attach(::showNotice)
 
     private fun loadAssets(progress: AssetsProgress) {
         val initial = environment
@@ -840,8 +845,8 @@ class Client(
     private fun finishStartup(gui: GUIRenderer, assets: AssetsProgress?) {
         // Only a startup still owning the title goes on from it.
         if (state != ClientStates.TITLE || startup !== assets || context.assetsProgress !== assets) return
-        if ((gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout !is TitleScreen) return
         if (startupFinished) return
+        if ((gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout !is TitleScreen) return showNotices()
         startupFinished = true
         val missing = environment.assets.missing ?: return leaveStartup(gui)
         gui.gui.open(MissingAssetsScreen(gui, missing, retry = { context.queue += { retryAssets() } }) { leaveStartup(gui) })
@@ -859,9 +864,11 @@ class Client(
         openTitle()
         startupOverlay(null, progress)
         loadAssets(progress)
+        watchNotices()
     }
 
     private fun leaveStartup(gui: GUIRenderer) {
+        showNotices()
         if (GameOptionsManager.options.onboardAccessibility.value) {
             AccessibilityOnboardingScreen.openOrNext(gui) {
                 if (!QuickPlayJoin.run(gui, QuickPlay.requested)) {

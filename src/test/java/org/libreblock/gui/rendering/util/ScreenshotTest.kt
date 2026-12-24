@@ -22,9 +22,12 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,11 +43,9 @@ class ScreenshotTest {
         val first = ScreenshotTaker.nextFile(dir, time)
         assertEquals("2026-12-11_02.35.58.png", first.name)
 
-        Files.createFile(first.toPath())
         val second = ScreenshotTaker.nextFile(dir, time)
         assertEquals("2026-12-11_02.35.58_2.png", second.name)
 
-        Files.createFile(second.toPath())
         val third = ScreenshotTaker.nextFile(dir, time)
         assertEquals("2026-12-11_02.35.58_3.png", third.name)
     }
@@ -155,5 +156,20 @@ class ScreenshotTest {
         assertTrue(line in 1..254, "line $line")
         assertTrue(beside in 1..254, "beside $beside")
         assertEquals(255, (thumb.getRGB(31, 10) ushr 24) and 0xFF)
+    }
+
+    @Test
+    fun `an image is complete at every moment`(@TempDir dir: Path) {
+        val file = dir.resolve("icon.png")
+        val image = BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB)
+        ScreenshotTaker.encodePng(file.toFile(), image)
+        val size = Files.size(file)
+        val writing = AtomicBoolean(true)
+        val incomplete = AtomicInteger()
+        val reader = Thread { while (writing.get()) if (file.toFile().length() != size) incomplete.incrementAndGet() }.apply { start() }
+        repeat(500) { ScreenshotTaker.encodePng(file.toFile(), image) }
+        writing.set(false)
+        reader.join()
+        assertEquals(0, incomplete.get())
     }
 }

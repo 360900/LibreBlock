@@ -14,6 +14,7 @@
 package org.libreblock.singleplayer
 
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
@@ -25,6 +26,8 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.time.LocalDateTime
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipFile
 import javax.imageio.ImageIO
@@ -825,5 +828,19 @@ class WorldFilesTest {
         Files.delete(pack)
         Files.writeString(pack, "zip")
         assertEquals(pack, WorldFiles.worldPack(save))
+    }
+
+    @Test
+    fun `an unfinished backup does not have the name of a backup`() {
+        level()
+        val pipe = save / "pipe"
+        assumeTrue(runCatching { ProcessBuilder("mkfifo", pipe.toString()).start().waitFor() == 0 }.getOrDefault(false))
+        val backup = CompletableFuture.supplyAsync { WorldFiles.backup(save, "My.World", backups, time) }
+        Files.newOutputStream(pipe).use { // opens once the backup reads it
+            assertEquals(emptyList(), Files.list(backups).use { files -> files.map { it.fileName.toString() }.filter { it.endsWith(".zip") }.toList() })
+            it.write(1)
+        }
+        backup.get(10, TimeUnit.SECONDS)
+        assertEquals(listOf("2026-12-12_09-05-07_My_World.zip"), Files.list(backups).use { files -> files.map { it.fileName.toString() }.toList() })
     }
 }

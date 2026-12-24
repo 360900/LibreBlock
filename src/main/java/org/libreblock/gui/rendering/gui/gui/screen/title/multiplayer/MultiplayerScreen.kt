@@ -49,6 +49,7 @@ class MultiplayerScreen(
     private val list = ScrollListElement(guiRenderer, ServerListEntry.ROW_HEIGHT, ServerListEntry.ROW_WIDTH)
     private val header = LANHeaderElement(guiRenderer, this)
     private var initialized = false
+    private var open = false
 
     var entries: List<ServerListEntry> = emptyList()
         private set
@@ -87,6 +88,7 @@ class MultiplayerScreen(
 
     /** The list is filled before the initial focus, which can then land on its first row. */
     override fun onOpen() {
+        open = true
         relabel()
         if (!initialized) refresh() else rebuild()
         super.onOpen()
@@ -114,6 +116,7 @@ class MultiplayerScreen(
     private fun button(key: String, onSubmit: () -> Unit) = ButtonElement(guiRenderer, tr(key), onSubmit = onSubmit).also { relabels += { it.textElement.text = tr(key) } }
 
     private fun leave() {
+        open = false
         lan.stop()
         pinger.cancel()
         for (entry in entries) (entry as? ServerEntryElement)?.release()
@@ -123,6 +126,7 @@ class MultiplayerScreen(
     fun refresh() {
         leave()
         initialized = true
+        open = true
         servers.load()
         lan = LANServerListener()
         lan.start()
@@ -203,7 +207,11 @@ class MultiplayerScreen(
         join.invoke(server)
     }
 
-    fun save() = servers.save()
+    /** Saves the list; the rows follow what another client changed in it. */
+    fun save() {
+        servers.save()
+        if (open && entries.mapNotNull { (it as? ServerEntryElement)?.server } != servers.visible) rebuild()
+    }
 
     fun swap(from: Int, to: Int) {
         if (from !in 0 until servers.size || to !in 0 until servers.size) return
@@ -232,6 +240,7 @@ class MultiplayerScreen(
             server.ip = it.ip
             server.resourcePackPolicy = it.resourcePackPolicy
             server.resetPing()
+            if (server !in servers.visible) servers.add(server, false) // another client deleted it meanwhile
             servers.save()
             changed()
         }

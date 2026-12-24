@@ -17,16 +17,15 @@ package org.libreblock.config.options
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.KeptFiles
+import org.libreblock.config.ParseErrors
 import org.libreblock.config.SettingsNotices
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
-import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.*
 
 /** The vanilla option set persisted in `options.txt` (ui/options-video). */
@@ -50,6 +49,9 @@ class GameOptions(
     private var saveFailed = false
 
     private var fileFromNewerVersion = false
+
+    /** The load left out a line or a value, which the next save would lose. */
+    internal var dropped = false
 
     /** The upgraded lines behind the one that aborted the load, by key, until their option changes; null after a complete load. */
     private var unread: MutableMap<String, String>? = null
@@ -269,10 +271,12 @@ class GameOptions(
 
     private fun load(lines: List<String>, fromDisk: Boolean): Boolean {
         val raw = LinkedHashMap<String, String>()
-        for (line in lines) {
+        dropped = false
+        for ((index, line) in lines.withIndex()) {
             val colon = line.indexOf(':')
             if (colon < 0) {
-                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping bad option: $line" }
+                if (line.isNotBlank()) dropped = true
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping bad option in line ${index + 1}" }
                 continue
             }
             raw[line.substring(0, colon)] = line.substring(colon + 1)
@@ -284,7 +288,8 @@ class GameOptions(
         try {
             OptionsFixer.upgrade(raw, version)
         } catch (exception: Exception) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to upgrade options: $exception" }
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to upgrade options: ${ParseErrors.describe(exception)}" }
+            dropped = true
             return false
         }
         val previousKeys = keys.mapValues { (_, option) -> keyForBinding(option) }
@@ -301,7 +306,7 @@ class GameOptions(
             // startup keeps the line that aborts the load, so these lines behind it must count at every start
             if (fromDisk) for (option in listOf(startedCleanly, controlsProfile)) unread.remove(option.key)?.let { option.read(it) }
             this.unread = unread
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: ${exception.message}" }
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: ${(exception as? OptionsSyntaxException)?.message ?: ParseErrors.describe(exception)} in ${ordered[current].key}" }
             if (fromDisk) SettingsNotices += SettingsNotices.Notice(SettingsNotices.PARTIAL, file?.fileName.toString())
             return false
         }
@@ -331,8 +336,9 @@ class GameOptions(
     fun load(): Boolean {
         val file = file ?: return true
         val lines = try {
+            val source = KeptFiles.readable(file)
             // A dangling link is unreadable, not absent.
-            if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) null else Files.readAllLines(file, Charsets.UTF_8)
+            if (Files.notExists(source, LinkOption.NOFOLLOW_LINKS)) null else Files.readAllLines(source, Charsets.UTF_8)
         } catch (exception: IOException) {
             fileReadFailed = true
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options, saving disabled until reload: $exception" }
@@ -340,10 +346,24 @@ class GameOptions(
             return false
         }
         fileReadFailed = false
-        if (lines != null) return load(lines, fromDisk = true)
+        if (lines != null) return load(lines, fromDisk = true).also { if (dropped || unread != null) keep(file) }
         unread = null
         fileFromNewerVersion = false
         return true
+    }
+
+    /** Copies the damaged [file] before a save drops what could not be read; [save] leaves it alone where that fails. */
+    private fun keep(file: Path) {
+        val kept = try {
+            KeptFiles.copy(file, ".corrupt")
+        } catch (exception: IOException) {
+            fileReadFailed = true
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not keep a copy of the damaged options, saving disabled until reload: $exception" }
+            SettingsNotices += SettingsNotices.Notice(SettingsNotices.UNREADABLE, file.fileName.toString())
+            return
+        }
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "The damaged options were kept as $kept" }
+        if (unread == null) SettingsNotices += SettingsNotices.Notice(SettingsNotices.DROPPED, kept.fileName.toString()) // else told as partial
     }
 
     /**
@@ -362,8 +382,9 @@ class GameOptions(
             file.parent?.let { Files.createDirectories(it) }
             val newer = readNewer(file)
             fileFromNewerVersion = newer != null
-            val kept = newer ?: if (unread != null && changed !== ordered) Files.readString(file, Charsets.UTF_8) else null
-            replace(file, if (kept != null) update(kept, changed) else lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()))
+            val kept = newer ?: if (unread != null && changed !== ordered) Files.readString(KeptFiles.readable(file), Charsets.UTF_8) else null
+            val text = if (kept != null) update(kept, changed) else lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator())
+            KeptFiles.replace(file, text.toByteArray(Charsets.UTF_8))
         } catch (exception: Exception) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $exception" }
             if (!saveFailed) SettingsNotices += SettingsNotices.notSaved(exception)
@@ -374,31 +395,12 @@ class GameOptions(
         return true
     }
 
-    /** Replaces the content in one step, so a crash while saving never leaves half a file; a linked file stays linked. */
-    private fun replace(file: Path, text: String) {
-        val target = if (Files.exists(file)) file.toRealPath() else file
-        val temporary = KeptFiles.temporary(target)
-        try {
-            Files.writeString(temporary, text, Charsets.UTF_8)
-        } catch (error: IOException) {
-            Files.deleteIfExists(temporary)
-            if (error !is AccessDeniedException) throw error // on a full disk, writing in place would leave the file empty
-            Files.writeString(target, text, Charsets.UTF_8) // read-only folder
-            return
-        }
-        try {
-            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: IOException) { // a file system without atomic moves
-            Files.deleteIfExists(temporary)
-            Files.writeString(target, text, Charsets.UTF_8)
-        }
-    }
-
     /** The text of [file] if a newer version wrote it. */
     private fun readNewer(file: Path): String? {
-        if (Files.notExists(file)) return null
+        val source = KeptFiles.readable(file)
+        if (Files.notExists(source)) return null
         val text = try {
-            Files.readString(file, Charsets.UTF_8)
+            Files.readString(source, Charsets.UTF_8)
         } catch (exception: IOException) {
             if (fileFromNewerVersion) throw exception
             return null

@@ -19,6 +19,7 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.optionalValue
 import org.libreblock.client.quickplay.QuickPlay
 import org.libreblock.client.quickplay.QuickPlayLog
+import org.libreblock.config.KeptFiles
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.AppliedArgument
 import org.libreblock.util.crash.CrashReportUtil
@@ -47,9 +48,8 @@ class QuickPlayArgument : OptionGroup(), AppliedArgument {
     private fun crash(error: Throwable): Nothing {
         error.printStackTrace()
         val saved = try {
-            val folder = RunConfiguration.home.resolve("crash-reports")
-            Files.createDirectories(folder)
-            Files.writeString(folder.resolve("crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format(Date())}.txt"), CrashReportUtil.createCrashReport(error, "Failed to parse the quick play options"))
+            val file = KeptFiles.report(RunConfiguration.home.resolve("crash-reports"), "crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format(Date())}")
+            Files.writeString(file, CrashReportUtil.createCrashReport(error, "Failed to parse the quick play options"))
             true
         } catch (failure: Throwable) {
             failure.printStackTrace()

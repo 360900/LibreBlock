@@ -20,6 +20,8 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.time.TimeUtil.sleep
+import org.libreblock.config.KeptFiles
+import org.libreblock.config.ParseErrors
 import org.libreblock.config.SettingsNotices
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileOptions
@@ -28,7 +30,9 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import kotlin.time.Duration.Companion.milliseconds
 
 object ProfileIOManager {
@@ -77,8 +81,12 @@ object ProfileIOManager {
 
     private fun delete() {
         delete.work { profile, storage, manager ->
-            storage.path.delete()
             storage.profile = null
+            try {
+                KeptFiles.delete(storage.path.toPath())
+            } catch (error: IOException) {
+                Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not delete $storage: $error" }
+            }
         }
     }
 
@@ -88,8 +96,10 @@ object ProfileIOManager {
         for (storage in retry) storage.invalid = true
         save += retry
         failed.clear()
+        for (storage in save.filter { it.unchecked != null }) recheck(storage)
         save.work { profile, storage, manager ->
             try {
+                if (!storage.locked) storage.unchecked?.let { throw it }
                 manager.save(profile)
             } catch (error: Exception) {
                 storage.invalid = false // or no later change would be saved
@@ -116,18 +126,72 @@ object ProfileIOManager {
 
     private fun reload() {
         reload.work { profile, storage, manager ->
-            val content = synchronized(storage) { // not in the middle of a save
-                val bytes = Files.readAllBytes(storage.path.toPath())
-                if (bytes.contentEquals(storage.written)) return@work
-                Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Reloading profile $storage" }
-                Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>().also { storage.written = null }
-            }
-            GameOptionsManager.reloaded(profile) { manager.update(profile, content) }
-            if (storage.locked) { // the file can be read again
-                storage.invalid = false
-                storage.locked = false
+            try {
+                read(profile, storage, manager)
+            } catch (error: IOException) { // may be healthy
+                storage.unchecked = error
+                Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not reload $storage: $error" }
             }
         }
+    }
+
+    /** Tries again to read a file that the disk could not read, before a save replaces it. What something else wrote there wins over changes made here since; the same content as before does not. */
+    private fun recheck(storage: FileStorage) {
+        val profile = storage.profile ?: return
+        try {
+            read(profile, storage, storage.manager.unsafeCast(), saving = true)
+        } catch (_: NoSuchFileException) {
+            storage.unchecked = null
+        } catch (error: IOException) {
+            storage.unchecked = error
+            if (storage.locked) storage.invalid = false // the player knows; the next change tries again
+            return
+        }
+        if (!storage.unkept) storage.locked = false // it was locked for the disk; a damaged file is kept first
+    }
+
+    /** Updates [profile] from its file; throws when the disk can not read it, content that can not be read is kept by the next save. */
+    private fun read(profile: Profile, storage: FileStorage, manager: StorageProfileManager<Profile>, saving: Boolean = false) {
+        val file = storage.path.toPath()
+        val bytes: ByteArray
+        val content = synchronized(storage) { // not in the middle of a save
+            bytes = Files.readAllBytes(KeptFiles.readable(file, manager.private))
+            storage.unchecked = null
+            if (bytes.contentEquals(storage.written) || saving && !storage.locked && bytes.contentEquals(storage.loaded)) return healthy(storage)
+            Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Reloading profile $storage" }
+            try {
+                Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>().also { storage.written = null }
+            } catch (error: Exception) {
+                return unread(storage, error)
+            }
+        }
+        try {
+            GameOptionsManager.reloaded(profile) { manager.update(profile, content) }
+        } catch (error: Exception) {
+            return unread(storage, error)
+        }
+        storage.loaded = bytes
+        storage.unread = false
+        if (storage.locked && !storage.unkept) { // the file can be read again
+            storage.invalid = false
+            storage.locked = false
+        }
+    }
+
+    private fun unread(storage: FileStorage, error: Exception) {
+        storage.unread = true
+        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not reload $storage: ${ParseErrors.describe(error)}" }
+    }
+
+    /** An edit that could not be read was undone: nothing of the file is to be kept, and what a locked one did not take is saved. */
+    private fun healthy(storage: FileStorage) {
+        storage.unread = false
+        if (!storage.locked) return
+        storage.unkept = false
+        storage.locked = false
+        if (!storage.invalid) return
+        storage.invalid = false
+        storage.invalidate()
     }
 
     private fun selected() {

@@ -14,6 +14,7 @@
 package org.libreblock.client
 
 import de.bixilon.kutil.file.PathUtil.div
+import org.libreblock.config.KeptFiles
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.ServerLink
@@ -62,8 +63,7 @@ object DisconnectReport {
 
     fun save(session: PlaySession, error: Throwable): File? {
         return try {
-            val file = (RunConfiguration.home / "debug").toFile().resolve("disconnect-${SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(Date())}-client.txt")
-            file.parentFile.mkdirs()
+            val file = KeptFiles.report(RunConfiguration.home / "debug", "disconnect-${SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(Date())}-client").toFile()
             file.writeText(build(session, error))
             Log.log(LogMessageType.NETWORK, LogLevels.INFO) { "Saved disconnect report to $file" }
             file

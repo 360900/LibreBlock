@@ -24,6 +24,7 @@ import de.bixilon.kutil.shutdown.ShutdownReason
 import org.libreblock.client.Client
 import org.libreblock.client.DisconnectReport
 import org.libreblock.client.ShutdownWatchdog
+import org.libreblock.config.KeptFiles
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
@@ -539,8 +540,7 @@ object ClientCrashes {
     fun save(report: CrashReport, folder: File = folder(), time: LocalDateTime = LocalDateTime.now()): File? {
         report.file?.let { return it }
         return try {
-            Files.createDirectories(folder.toPath())
-            val file = File(folder, fileName(time))
+            val file = KeptFiles.report(folder.toPath(), fileName(time).removeSuffix(".txt")).toFile()
             Files.writeString(file.toPath(), report.text(), StandardCharsets.UTF_8)
             report.file = file
             file

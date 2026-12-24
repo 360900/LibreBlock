@@ -19,6 +19,7 @@ import org.libreblock.config.profile.storage.StorageProfileManager
 object AccountProfileManager : StorageProfileManager<AccountProfile>() {
     override val type get() = AccountProfile
     override val latestVersion get() = 2
+    override val private get() = true
 
 
     override fun migrate(version: Int, data: ObjectNode) = when (version) {

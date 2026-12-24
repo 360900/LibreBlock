@@ -20,12 +20,12 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
-import de.bixilon.kutil.file.FileUtil.div
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.reflection.ReflectionUtil.static
 import de.bixilon.kutil.time.TimeUtil.format1
+import org.libreblock.config.KeptFiles
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.terminal.RunConfiguration
 import java.io.File
@@ -88,10 +88,7 @@ object FreezeDumpUtil {
 
         var path: File?
         try {
-            val crashReportFolder = (RunConfiguration.home / "dumps" / "freeze").toFile()
-            crashReportFolder.mkdirs()
-
-            path = crashReportFolder / "freeze-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format1(Clock.System.now())}.txt"
+            path = KeptFiles.report(RunConfiguration.home / "dumps" / "freeze", "freeze-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format1(Clock.System.now())}").toFile()
 
             val stream = FileOutputStream(path)
 

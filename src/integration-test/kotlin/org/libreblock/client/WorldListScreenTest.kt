@@ -642,8 +642,10 @@ class WorldListScreenTest {
         await { !screen.model.loading }
         fire(context) { screen.open(screen.model.entries.single()) }
         await { screen<DataPackFailureScreen>(gui) != null }
+        val listed = screen.model.entries.single()
         fire(context) { screen<DataPackFailureScreen>(gui)!!.back.onSubmit() }
-        await { screen<SelectWorldScreen>(gui) === screen && !screen.model.loading }
+        // The rows stay until the reload has ended: the lock taken below would show it a world in use, which does not open.
+        await { screen<SelectWorldScreen>(gui) === screen && screen.model.entries.single() !== listed }
         store.lock(alpha).close()
         fire(context) { screen.open(screen.model.entries.single()) }
         await { screen<DataPackFailureScreen>(gui) != null }

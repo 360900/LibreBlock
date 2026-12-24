@@ -39,7 +39,7 @@ class SymlinkAllowList(private val entries: List<(Path) -> Boolean>?) {
 
         fun parse(lines: List<String>): SymlinkAllowList {
             val entries = mutableListOf<(Path) -> Boolean>()
-            for (line in lines) {
+            for ((index, line) in lines.withIndex()) {
                 if (line.isBlank() || line.startsWith("#")) continue
                 var type = "prefix"
                 var pattern = line
@@ -54,7 +54,7 @@ class SymlinkAllowList(private val entries: List<(Path) -> Boolean>?) {
                     "glob", "regex" -> try {
                         FileSystems.getDefault().getPathMatcher("$type:$pattern").let { matcher -> { path: Path -> matcher.matches(path) } }
                     } catch (error: Exception) {
-                        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Invalid entry in $FILE: $line" }
+                        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Invalid entry in line ${index + 1} of $FILE" }
                         return NONE
                     }
 

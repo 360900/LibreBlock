@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.SettingsNotices
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
@@ -26,12 +27,14 @@ import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.MissingAssetsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.file.Files
+import java.util.Queue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -115,6 +118,36 @@ class MissingAssetsTest {
         val second = notice(gui)
         client.context.queue += { second.yesButton.onSubmit() }
         await("the title") { client.environment.assets.missing == null && gui.overlay == null && gui.gui.screens.singleOrNull() is TitleScreen }
+    }
+
+    /** The titles of the toasts over the menus, shown or waiting. */
+    private fun toasts(client: Client, gui: GUIRenderer): List<String> {
+        val titles = ArrayList<String>()
+        client.rendering.runOnRenderThread {
+            val layer = gui.toasts ?: return@runOnRenderThread
+            fun field(name: String) = ToastsElement::class.java.getDeclaredField(name).apply { isAccessible = true }.get(layer)
+            (field("pending") as Queue<*>).let { pending -> while (true) @Suppress("UNCHECKED_CAST") (pending.poll() as (() -> Unit)? ?: break)() }
+            val visible = (field("visible") as List<*>).map { shown -> shown!!.javaClass.getDeclaredField("toast").apply { isAccessible = true }.get(shown) }
+            (visible + field("queue") as List<*>).filterIsInstance<ToastsElement.SystemToast>().mapTo(titles) { it.title.message }
+        }
+        return titles
+    }
+
+    private fun waiting() = (SettingsNotices::class.java.getDeclaredField("known").apply { isAccessible = true }.get(SettingsNotices) as MutableCollection<*>).clear()
+
+    fun `a notice about damaged settings waits until the start is over`() {
+        for (again in listOf(true, false)) {
+            waiting()
+            SettingsNotices += SettingsNotices.Notice(SettingsNotices.BROKEN, "test.json")
+            run { client, gui ->
+                val notice = notice(gui)
+                assertEquals(toasts(client, gui), listOf<String>())
+                if (again) client.environment.profiles.resources.assets.disableJarAssets = true
+                client.context.queue += { (if (again) notice.yesButton else notice.noButton).onSubmit() }
+                await("the title") { gui.overlay == null && gui.gui.screens.singleOrNull() is TitleScreen && (!again || client.environment.assets.missing == null) }
+                await("the notice about the settings") { toasts(client, gui) == listOf("Damaged settings file") }
+            }
+        }
     }
 
     fun `the player can go on without them`() = run { client, gui ->

@@ -122,7 +122,7 @@ class InteractionManagerKeys(
             player.items.creative.loadHotbar(index, SavedHotbars.DEFAULT)
             return true
         }
-        player.items.creative.saveHotbar(index, SavedHotbars.DEFAULT)
+        if (!player.items.creative.saveHotbar(index, SavedHotbars.DEFAULT)) return true
         val text = CreativeTooltip.translate(session, CreativeInventory.HOTBAR_SAVED, CreativeScreen.keyName(session, CreativeScreen.LOAD_ACTIVATOR), CreativeScreen.keyName(session, CreativeScreen.hotbarKey(index)))
         session.chat.overlay(text, true, now = true)
         return true

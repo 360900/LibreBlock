@@ -615,6 +615,28 @@ class MultiplayerScreenTest {
         assertEquals(3, screen.entries.size)
     }
 
+    fun `the rows follow a server another client deleted, and an edit of it is kept`() = withRendering(environment()) { guiRenderer, _ ->
+        val servers = servers("A", "B", "C")
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers)
+        guiRenderer.gui.push(screen)
+        fun rows() = screen.entries.mapNotNull { (it as? ServerEntryElement)?.server?.name }
+        fun delete(name: String) = ServerList(servers.directory).apply { load(); remove(visible.first { it.name == name }); save() }
+
+        delete("A")
+        screen.save()
+        assertEquals(listOf("B", "C"), rows())
+
+        screen.select(screen.entries.first { it is ServerEntryElement && it.server.name == "B" })
+        screen.editButton.submit()
+        delete("B")
+        screen.save()
+        val edit = top<ServerEditScreen>(guiRenderer)!!
+        edit.name.value = "Renamed"
+        edit.done.submit()
+        assertEquals(listOf("C", "Renamed"), rows())
+        assertEquals(listOf("C", "Renamed"), ServerList(servers.directory).apply { load() }.visible.map { it.name })
+    }
+
     fun `direct connection remembers the address and hides new servers`() = withRendering(environment()) { guiRenderer, _ ->
         val servers = servers("Saved")
         val connected = ArrayList<ServerData>()

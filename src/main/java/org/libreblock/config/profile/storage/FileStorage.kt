@@ -15,6 +15,8 @@ package org.libreblock.config.profile.storage
 
 import org.libreblock.config.profile.profiles.Profile
 import java.io.File
+import java.io.IOException
+import java.nio.file.Path
 
 class FileStorage(
     override val name: String,
@@ -30,9 +32,32 @@ class FileStorage(
     @Volatile
     var locked = false
 
+    /** The last read left something out and the file could not be kept, which locked it. */
+    @Volatile
+    var unkept = false
+
+    /** The last read left something out, and the file was kept. */
+    @Volatile
+    var dropped = false
+
+    /** The file was changed to something that can not be read: the next save keeps it first. */
+    @Volatile
+    var unread = false
+
+    /** Why the disk could not read the file: the next save tries again first. */
+    @Volatile
+    var unchecked: IOException? = null
+
+    /** The file as it was read last, until a save replaces it. */
+    @Volatile
+    var loaded: ByteArray? = null
+
     /** What the last save wrote: a change event that finds it is the program's own. */
     @Volatile
     var written: ByteArray? = null
+
+    /** The damaged or newer file this one replaces, set aside under its own name. */
+    var replaced: Path? = null
 
     override val url = path.toURI()
 

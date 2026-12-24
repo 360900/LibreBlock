@@ -14,7 +14,11 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
+import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import org.libreblock.config.KeptFiles
+import org.libreblock.config.ParseErrors
+import org.libreblock.config.SettingsNotices
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.EnvironmentAttribute
@@ -25,6 +29,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
+import java.io.IOException
 
 enum class DebugEntryStatus(val serialized: String) {
     ALWAYS_ON("alwaysOn"),
@@ -109,6 +114,9 @@ object DebugEntries {
 
 /** Entry statuses, presets and `debug-profile.json` of spec ui/debug-overlay, Behavior 1. */
 class DebugEntryOptions(private val file: File? = null) {
+    /** The file could not be read, or was damaged and could not be kept. */
+    private var blocked = false
+    private var damaged = false
     private val statuses: MutableMap<ResourceLocation, DebugEntryStatus> = mutableMapOf()
     var profile: String? = null
         private set
@@ -121,7 +129,7 @@ class DebugEntryOptions(private val file: File? = null) {
         private set
 
     init {
-        if (file == null || !read(file)) load("default", save = false)
+        if (file == null || !read(file)) load("default", save = damaged) // or the next start finds and reports the same file
     }
 
     operator fun get(entry: ResourceLocation) = statuses[entry]
@@ -197,21 +205,35 @@ class DebugEntryOptions(private val file: File? = null) {
     }
 
     private fun read(file: File): Boolean {
-        if (!file.isFile) return false
+        val source = KeptFiles.readable(file.toPath()).toFile()
+        if (!source.isFile) return false
+        val bytes = try {
+            source.readBytes()
+        } catch (error: IOException) { // may be healthy
+            blocked = true
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read $file, changes to it are not saved: $error" }
+            SettingsNotices += SettingsNotices.Notice(SettingsNotices.UNREADABLE, file.name)
+            return false
+        }
         try {
-            read(Jackson.MAPPER.readValue(file, Map::class.java).entries.associateTo(LinkedHashMap<String, Any?>()) { it.key.toString() to it.value }.also { DebugProfileFixer.upgrade(it) })
+            read(Jackson.MAPPER.readValue(bytes, Map::class.java).entries.associateTo(LinkedHashMap<String, Any?>()) { it.key.toString() to it.value }.also { DebugProfileFixer.upgrade(it) })
             return true
         } catch (error: Throwable) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read $file: $error" }
+            val kept = catchAll { KeptFiles.copy(file.toPath(), ".corrupt") }
+            blocked = kept == null
+            damaged = kept != null
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read $file. ${if (kept == null) "Changes to it are not saved" else "It was kept as $kept"}: ${ParseErrors.describe(error)}" }
+            SettingsNotices += SettingsNotices.Notice(if (kept == null) SettingsNotices.UNREADABLE else SettingsNotices.BROKEN, (kept ?: file.toPath()).fileName.toString())
             return false
         }
     }
 
     fun save() {
         val file = file ?: return
+        if (blocked) return
         try {
             file.parentFile?.mkdirs()
-            Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValue(file, json())
+            KeptFiles.replace(file.toPath(), Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(json()))
         } catch (error: Throwable) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not save $file: $error" }
         }

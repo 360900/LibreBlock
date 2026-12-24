@@ -454,4 +454,12 @@ class CrashReportTest {
         assertEquals(CrashReport.COMMENTS[2], CrashReport.comment(36))
         assertEquals(CrashReport.FALLBACK, CrashReport.comment(-1))
     }
+
+    @Test
+    fun `two reports of one second are both kept`(@TempDir folder: File) {
+        val files = listOf("First", "Second").map { ClientCrashes.save(CrashReport(it, RuntimeException()), folder, time)!! }
+        assertEquals(2, files.toSet().size)
+        assertTrue("First" in files[0].readText())
+        assertTrue("Second" in files[1].readText())
+    }
 }

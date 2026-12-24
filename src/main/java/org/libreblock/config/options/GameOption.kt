@@ -22,6 +22,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sqrt
 
+/** The message is for the log and never quotes the value. */
 class OptionDecodeException(message: String) : RuntimeException(message)
 
 /** One `options.txt` entry; [read] parses the raw text after the first colon, [write] gives the saved text. */
@@ -58,6 +59,7 @@ abstract class GameOption<T>(val key: String, val initial: T) {
     abstract fun write(): String
 
     protected fun error(message: String) {
+        owner?.dropped = true
         Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Invalid option $key: $message" }
     }
 
@@ -68,7 +70,7 @@ abstract class CodecOption<T>(key: String, initial: T) : GameOption<T>(key, init
     abstract fun decode(json: Any?): T
     abstract fun encode(value: T): Any?
 
-    protected fun invalid(json: Any?): Nothing = throw OptionDecodeException("Can not decode $json")
+    protected fun invalid(json: Any?): Nothing = throw OptionDecodeException("Can not decode the ${when (json) { null -> "null"; is String -> "text"; is Number -> "number"; is Boolean -> "boolean"; is List<*> -> "list"; else -> "object" }}")
 
     override fun read(raw: String) {
         val json = OptionsJson.lenient(raw.ifEmpty { "\"\"" })
@@ -77,7 +79,7 @@ abstract class CodecOption<T>(key: String, initial: T) : GameOption<T>(key, init
         } catch (exception: OptionDecodeException) {
             return error(exception.message ?: "")
         }
-        if (!accepts(decoded)) error("$decoded is not valid")
+        if (!accepts(decoded)) error("Not a valid value")
         value = validate(decoded)
     }
 
@@ -217,7 +219,7 @@ class RawBoolOption(key: String, initial: Boolean) : GameOption<Boolean>(key, in
 
 class RawIntOption(key: String, initial: Int) : GameOption<Int>(key, initial) {
     override fun read(raw: String) {
-        value = raw.toIntOrNull() ?: return error("$raw is not an integer")
+        value = raw.toIntOrNull() ?: return error("Not an integer")
     }
 
     override fun write() = value.toString()
@@ -247,8 +249,8 @@ class StringListOption(key: String) : GameOption<List<String>>(key, emptyList())
         val json = OptionsJson.strict(raw)
         value = when (json) {
             null -> emptyList()
-            is List<*> -> json.map { it as? String ?: throw OptionsSyntaxException("Expected a string in $key, got $it") }
-            else -> throw OptionsSyntaxException("Expected an array in $key")
+            is List<*> -> json.map { it as? String ?: throw OptionsSyntaxException("Expected a string") }
+            else -> throw OptionsSyntaxException("Expected an array")
         }
     }
 

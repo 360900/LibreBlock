@@ -15,6 +15,7 @@ package org.libreblock.client.server
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import org.libreblock.config.KeptFiles
+import org.libreblock.config.ParseErrors
 import org.libreblock.config.SettingsNotices
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
@@ -26,7 +27,6 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.Future
 
 /** The saved servers in `servers.dat` (spec ui/multiplayer-realms section 1). */
@@ -34,8 +34,15 @@ class ServerList(val directory: Path = RunConfiguration.home) {
     private val servers: MutableList<ServerData> = ArrayList()
     private val hidden: MutableList<ServerData> = ArrayList()
 
-    /** The file could neither be read nor kept: saving would lose it, until a load works. */
+    /** The file could not be read, or was damaged and could not be kept: saving would lose it, until a later save can read it. */
     private var blocked = false
+
+    /** The backup is better than the damaged file: it stays until the file is replaced. */
+    private var damaged = false
+
+    /** The file as it was loaded or saved last, and its entries. */
+    private var content: ByteArray? = null
+    private var known: Map<Key, Entry> = emptyMap()
 
     val file: Path get() = directory.resolve(FILE)
     val size get() = servers.size
@@ -44,43 +51,187 @@ class ServerList(val directory: Path = RunConfiguration.home) {
 
     operator fun get(index: Int) = servers[index]
 
+    private class Content(val visible: List<ServerData>, val hidden: List<ServerData>, val complete: Boolean)
+
+    private fun parse(bytes: ByteArray): Content {
+        val root = InByteBuffer(bytes).readNBTTag(false, true) as? Map<*, *> ?: throw IOException("Not a server list")
+        val entries = root["servers"].let { it as? List<*> ?: if (it == null) emptyList<Any>() else throw IOException("The servers are not a list") }
+        val visible = ArrayList<ServerData>()
+        val hidden = ArrayList<ServerData>()
+        for (entry in entries) {
+            @Suppress("UNCHECKED_CAST")
+            val nbt = entry as? Map<String, Any> ?: continue
+            val server = ServerData.fromNbt(nbt)
+            if ((nbt["hidden"] as? Number)?.toInt() ?: 0 != 0) hidden += server else visible += server
+        }
+        return Content(visible, hidden, visible.size + hidden.size == entries.size)
+    }
+
+    private fun use(content: Content) {
+        servers += content.visible
+        hidden += content.hidden
+    }
+
     fun load() {
         servers.clear()
         hidden.clear()
-        try {
-            blocked = false
-            if (Files.notExists(file)) return // not for a file that only can not be reached
-            val root = InByteBuffer(Files.readAllBytes(file)).readNBTTag(false, true) as? Map<*, *> ?: throw IOException("Not a server list")
-            for (entry in root["servers"] as? List<*> ?: return) {
-                @Suppress("UNCHECKED_CAST")
-                val nbt = entry as? Map<String, Any> ?: continue
-                val server = ServerData.fromNbt(nbt)
-                if ((nbt["hidden"] as? Number)?.toInt() ?: 0 != 0) hidden += server else servers += server
-            }
-        } catch (error: Throwable) {
-            val kept = catchAll { KeptFiles.copy(file, ".corrupt") } // two saves would replace the backup too
-            blocked = kept == null
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not load the server list: $error. ${if (kept == null) "Changes to it are not saved" else "The file was kept as $kept"}" }
-            SettingsNotices += if (kept == null) SettingsNotices.Notice(SettingsNotices.UNREADABLE, FILE) else SettingsNotices.Notice(SettingsNotices.BROKEN, kept.fileName.toString())
+        blocked = false
+        damaged = false
+        content = null
+        known = emptyMap()
+        val backup = directory.resolve(BACKUP)
+        val file = KeptFiles.readable(file)
+        val source = if (Files.notExists(file)) backup else file // not for a file that only can not be reached
+        if (Files.notExists(source)) return
+        val bytes = try {
+            Files.readAllBytes(source)
+        } catch (error: IOException) { // may be healthy
+            unreadable(source, error)
+            catchAll { parse(Files.readAllBytes(backup)) }?.let(::use)
+            known = snapshot()
+            return
         }
+        if (source == file) content = bytes
+        try {
+            val parsed = parse(bytes)
+            use(parsed)
+            if (!parsed.complete) keep(source, IOException("Some entries are no servers"), SettingsNotices.DROPPED)
+        } catch (error: Throwable) {
+            if (source == file) catchAll { parse(Files.readAllBytes(backup)) }?.let(::use)
+            keep(source, error, if (size + hidden.size > 0) SettingsNotices.DROPPED else SettingsNotices.BROKEN)
+        }
+        known = snapshot()
+        if (damaged && !blocked) save() // or the next start finds and reports the same file
     }
 
-    fun save() {
-        if (blocked) return Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Not saving the server list: $file could not be read" }
+    private fun unreadable(file: Path, error: IOException) {
+        blocked = true
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read the server list, changes to it are not saved: $error" }
+        SettingsNotices += SettingsNotices.Notice(SettingsNotices.UNREADABLE, file.fileName.toString())
+    }
+
+    private fun keep(file: Path, error: Throwable, notice: String) {
+        val kept = catchAll { KeptFiles.copy(file, ".corrupt") } // two saves would replace the backup too
+        if (kept == null) blocked = true
+        damaged = true
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not load the server list: ${ParseErrors.describe(error)}. ${if (kept == null) "Changes to it are not saved" else "The file was kept as $kept"}" }
+        SettingsNotices += if (kept == null) SettingsNotices.Notice(SettingsNotices.UNREADABLE, file.fileName.toString()) else SettingsNotices.Notice(notice, kept.fileName.toString())
+    }
+
+    /** An entry by its name and address; [number] tells apart entries that share both. */
+    private data class Key(val name: String, val ip: String, val number: Int)
+
+    private class Entry(val server: ServerData, val nbt: Map<String, Any>, val hidden: Boolean)
+
+    private fun entries(visible: List<ServerData>, hidden: List<ServerData>): Map<Key, Entry> {
+        val entries = LinkedHashMap<Key, Entry>()
+        fun add(server: ServerData, hidden: Boolean) {
+            var number = 0
+            while (Key(server.name, server.ip, number) in entries) number++
+            entries[Key(server.name, server.ip, number)] = Entry(server, server.toNbt(), hidden)
+        }
+        for (server in visible) add(server, false)
+        for (server in hidden) add(server, true)
+        return entries
+    }
+
+    private fun snapshot() = entries(servers, hidden)
+
+    /** Takes over what another client saved since the load: each field, place and entry that is as it was loaded here becomes what it is there. */
+    private fun merge() {
+        val source = KeptFiles.readable(file)
+        if (Files.notExists(source)) return
+        val bytes = try {
+            Files.readAllBytes(source)
+        } catch (error: IOException) {
+            return unreadable(file, error)
+        }
+        if (bytes.contentEquals(content)) return
+        val parsed = catchAll { parse(bytes) } ?: return keep(file, IOException("Damaged since it was loaded"), SettingsNotices.DROPPED)
+        if (!parsed.complete) keep(file, IOException("Some entries are no servers"), SettingsNotices.DROPPED)
+        val own = snapshot()
+        val other = entries(parsed.visible, parsed.hidden)
+        val merged = HashMap<Key, Entry>()
+        for ((key, entry) in own) {
+            val known = known[key]
+            val there = other[key]
+            merged[key] = when {
+                there != null -> {
+                    entry.server.copyFrom(ServerData.fromNbt(merge(entry.nbt, known?.nbt, there.nbt)))
+                    Entry(entry.server, entry.nbt, when {
+                        known == null -> entry.hidden && there.hidden // a joined server is added hidden, but one the player added stays in sight
+                        entry.hidden == known.hidden -> there.hidden
+                        else -> entry.hidden
+                    })
+                }
+                // Deleted or renamed there; a ping changes the icon by itself.
+                known != null && entry.hidden == known.hidden && entry.nbt - ICON == known.nbt - ICON -> continue
+                else -> entry
+            }
+        }
+        for ((key, entry) in other) if (key !in own && key !in known) merged[key] = entry
+        for ((list, hidden) in listOf(servers to false, this.hidden to true)) {
+            fun Map<Key, Entry>.order() = filterValues { it.hidden == hidden }.keys.toList()
+            val order = order(own.order(), known.order(), other.order()) { merged[it]?.hidden == hidden }
+            list.clear()
+            order.mapTo(list) { merged.getValue(it).server }
+        }
+        trim()
+        content = bytes // also when the save fails: the next one compares with what was taken over
+        known = other
+    }
+
+    /** The fields of [own], but those that are as they were [known] from [other]. */
+    private fun merge(own: Map<String, Any>, known: Map<String, Any>?, other: Map<String, Any>): Map<String, Any> {
+        val merged = LinkedHashMap(own)
+        for (field in own.keys + other.keys) {
+            if (own[field] != known?.get(field)) continue
+            other[field]?.let { merged[field] = it } ?: merged.remove(field)
+        }
+        return merged
+    }
+
+    /** The keys to [keep] of both lists: in the order of [other] unless this client moved some, each one that only the second list has next to its neighbour there. */
+    private fun order(own: List<Key>, known: List<Key>, other: List<Key>, keep: (Key) -> Boolean): List<Key> {
+        val moved = own.filter { it in known } != known.filter { it in own }
+        val order = (if (moved) own else other).filterTo(ArrayList(), keep)
+        val second = (if (moved) other else own).filter(keep)
+        // Behind the last common one are the entries added at the end.
+        val end = second.indexOfLast { it in order }
+        for ((index, key) in second.withIndex()) {
+            if (key in order) continue
+            if (index > end) order += key else order.add(if (index == 0) 0 else order.indexOf(second[index - 1]) + 1, key)
+        }
+        return order
+    }
+
+    private fun trim() {
+        while (hidden.size > MAX_HIDDEN) hidden.removeAt(hidden.lastIndex)
+    }
+
+    /** One save after the other, also of the lists of other threads: each starts from what the one before wrote. */
+    fun save() = KeptFiles.exclusive(file, ::write)
+
+    private fun write() {
+        if (blocked) { // read and kept again below
+            blocked = false
+            content = null
+        }
         try {
+            merge()
+            if (blocked) return
             val list = ArrayList<Map<String, Any>>()
             for (server in servers) list += server.toNbt() + ("hidden" to 0.toByte())
             for (server in hidden) list += server.toNbt() + ("hidden" to 1.toByte())
             val buffer = OutByteBuffer()
             buffer.writeNBT(mapOf("servers" to list), compressed = false, named = true)
+            val bytes = buffer.toArray()
             Files.createDirectories(directory)
-            val temp = KeptFiles.temporary(file)
-            try {
-                Files.write(temp, buffer.toArray())
-                safeReplace(file, temp, directory.resolve(BACKUP))
-            } finally {
-                Files.deleteIfExists(temp)
-            }
+            if (Files.exists(file) && !damaged) retry { KeptFiles.copy(KeptFiles.readable(file), directory.resolve(BACKUP)) }
+            KeptFiles.replace(file, bytes)
+            damaged = false
+            content = bytes
+            known = snapshot()
         } catch (error: Throwable) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not save the server list: $error" }
             SettingsNotices += SettingsNotices.notSaved(error)
@@ -93,7 +244,7 @@ class ServerList(val directory: Path = RunConfiguration.home) {
             return
         }
         this.hidden.add(0, server)
-        while (this.hidden.size > MAX_HIDDEN) this.hidden.removeAt(this.hidden.lastIndex)
+        trim()
     }
 
     operator fun get(ip: String): ServerData? = servers.firstOrNull { it.ip == ip } ?: hidden.firstOrNull { it.ip == ip }
@@ -129,6 +280,7 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         const val BACKUP = "servers.dat_old"
         const val MAX_HIDDEN = 16
         private const val RETRIES = 10
+        private const val ICON = "icon"
 
         private val IO = ProfilingSources.newSingleThreadExecutor("Server list IO") { Thread(it, "Server list IO").apply { isDaemon = true } }
 
@@ -137,27 +289,16 @@ class ServerList(val directory: Path = RunConfiguration.home) {
             val copy = ServerData(server.name, server.ip).apply { copyFrom(server) }
             return IO.submit {
                 val list = ServerList(directory)
-                list.load()
-                list.replace(copy)
+                KeptFiles.exclusive(list.file) {
+                    list.load()
+                    list.replace(copy)
+                }
             }
         }
 
-        private fun retry(action: () -> Boolean): Boolean {
-            repeat(RETRIES) {
-                if (runCatching(action).getOrDefault(false)) return true
-            }
-            return false
-        }
-
-        fun safeReplace(target: Path, temp: Path, backup: Path) {
-            if (Files.exists(target)) {
-                check(retry { Files.deleteIfExists(backup); true }) { "Could not delete $backup" }
-                check(retry { Files.move(target, backup, StandardCopyOption.REPLACE_EXISTING); Files.exists(backup) }) { "Could not move $target to $backup" }
-            }
-            check(retry { Files.deleteIfExists(target); !Files.exists(target) }) { "Could not delete $target" }
-            if (retry { Files.move(temp, target); Files.exists(target) }) return
-            retry { Files.move(backup, target); Files.exists(target) }
-            error("Could not move $temp to $target")
+        private fun retry(action: () -> Unit) {
+            repeat(RETRIES - 1) { if (runCatching(action).isSuccess) return }
+            action()
         }
     }
 }

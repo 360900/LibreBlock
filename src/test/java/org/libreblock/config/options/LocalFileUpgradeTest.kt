@@ -16,6 +16,7 @@ package org.libreblock.config.options
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.config.SettingsNotices
 import org.libreblock.data.container.creative.HotbarFixer
 import org.libreblock.data.container.creative.SavedHotbars
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
@@ -163,5 +164,42 @@ class LocalFileUpgradeTest {
         write(path, mapOf("DataVersion" to 6000, "0" to hotbar(stack("minecraft:chain"))))
         assertFalse(SavedHotbars(path).isEmpty(0))
         assertTrue(Files.exists(path))
+    }
+
+    @Test
+    fun `a damaged debug profile is kept`(@TempDir directory: File) {
+        val file = File(directory, "debug-profile.json")
+        file.writeText("""{"custom": {""")
+        val options = DebugEntryOptions(file)
+        options.save()
+        assertEquals("""{"custom": {""", File(directory, "debug-profile.json.corrupt").readText())
+        assertEquals(DebugEntries.PRESETS["default"], DebugEntryOptions(file).statuses())
+    }
+
+    @Test
+    fun `a debug profile is replaced in one step`(@TempDir directory: Path) {
+        val file = Files.writeString(directory.resolve("debug-profile.json"), "{}")
+        val earlier = Files.createLink(directory.resolve("earlier"), file) // sees every write into the old file
+        DebugEntryOptions(file.toFile()).save()
+        assertEquals("{}", Files.readString(earlier))
+    }
+
+    @Test
+    fun `a damaged debug profile is reported at the first start only`(@TempDir directory: File) {
+        val file = File(directory, "debug-profile.json")
+        file.writeText("""{"custom": {""")
+        fun notices(): List<String> {
+            for (name in listOf("known", "waiting")) (SettingsNotices::class.java.getDeclaredField(name).apply { isAccessible = true }.get(SettingsNotices) as MutableCollection<*>).clear()
+            val shown = ArrayList<String>()
+            SettingsNotices.attach { shown += it.detail }
+            try {
+                DebugEntryOptions(file)
+            } finally {
+                SettingsNotices.attach(null)
+            }
+            return shown
+        }
+        assertEquals(listOf("debug-profile.json.corrupt"), notices())
+        assertEquals(emptyList(), notices())
     }
 }

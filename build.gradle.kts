@@ -610,6 +610,11 @@ tasks.named<Copy>("processResources") {
     // ToDo: verify and minify jsons
 }
 
+// The integration tests see what is internal, like the unit tests do; only to compile, their runtime classpath stays as it is.
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileIntegrationTestKotlin") {
+    friendPaths.from(sourceSets.main.get().output.classesDirs, tasks.named("jar"))
+}
+
 kotlin {
     jvmToolchain(JAVA_VERSION)
     compilerOptions {

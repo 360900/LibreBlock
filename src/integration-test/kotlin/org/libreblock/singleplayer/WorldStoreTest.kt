@@ -16,7 +16,7 @@ package org.libreblock.singleplayer
 import java.util.concurrent.CyclicBarrier
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
-import org.libreblock.config.KeptFiles
+import org.libreblock.test.FailingDisk
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.storage.StorageProfileManager
@@ -92,7 +92,7 @@ class WorldStoreTest {
         assertTrue(Files.isDirectory(store.directory(world)))
         assertEquals(world, store.get(world.id))
         assertTrue(Files.isRegularFile(profileFile()))
-        assertFalse(Files.exists(KeptFiles.temporary(profileFile())))
+        assertEquals(listOf("Default.json"), FailingDisk.names(profileFile().parent) - "selected")
 
         val node = Jackson.MAPPER.readTree(Files.readString(profileFile()))
         assertEquals(1, node["version"].asInt())
@@ -245,11 +245,9 @@ class WorldStoreTest {
         val world = store.create(SingleplayerWorld(name = "Old"))
         val save = Files.createDirectories(store.saveFolder(world))
         writeLevel(save, "Old")
-        val temporary = Files.createDirectory(KeptFiles.temporary(profileFile()))
-        try {
+        FailingDisk(config).use {
+            it.left = 3
             store.access(world).use { access -> assertThrows(IOException::class.java) { access.rename("New") } }
-        } finally {
-            Files.deleteIfExists(temporary)
         }
         assertEquals(WorldFiles.parse(WorldFiles.read(save.resolve(WorldFiles.LEVEL)), WorldSummary(world, world.directoryName, store.directory(world), save)).levelName, "New")
         assertEquals(world.name, "New")

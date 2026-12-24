@@ -35,6 +35,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.map.bi.BiMapObserver.Companion.observedBiMap
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
 import org.libreblock.config.KeptFiles
+import org.libreblock.config.ParseErrors
 import org.libreblock.config.SettingsNotices
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileType
@@ -49,12 +50,8 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
 import java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY
 
@@ -68,6 +65,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
     abstract val latestVersion: Int
     abstract val type: ProfileType<P>
+
+    /** The profiles hold secrets: their files are closed to other users. */
+    open val private get() = false
 
 
     private val lock = RWLock.rwlock()
@@ -99,12 +99,12 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     private fun load(name: String, path: File): P {
         Log.log(LogMessageType.PROFILES, LogLevels.VERBOSE) { "Loading profile from $path" }
         val bytes = try {
-            Files.readAllBytes(path.toPath())
+            Files.readAllBytes(KeptFiles.readable(path.toPath(), private))
         } catch (error: IOException) {
-            return defaults(name, path, error, null) // may be healthy
+            return defaults(name, path, error, null).also { it.storage?.nullCast<FileStorage>()?.unchecked = error } // may be healthy
         }
         return try {
-            load(FileStorage(name, this, path), Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>())
+            load(FileStorage(name, this, path).apply { loaded = bytes }, Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>())
         } catch (error: Exception) {
             defaults(name, path, error, keep(path, error))
         }
@@ -114,7 +114,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         val file = root / SELECTED
         if (!file.isFile) return null
         return try {
-            FileInputStream(file).use { stream -> stream.readAsString() }
+            FileInputStream(KeptFiles.readable(file.toPath()).toFile()).use { stream -> stream.readAsString() }
         } catch (error: IOException) {
             Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not read $file, using $DEFAULT_NAME: $error" }
             DEFAULT_NAME
@@ -124,7 +124,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     fun saveSelected(name: String? = this.selected.storage?.nullCast<FileStorage>()?.name) {
         val file = root / SELECTED
         file.mkdirParent()
-        write(file.toPath(), name?.encodeNetwork() ?: ByteArray(0))
+        KeptFiles.replace(file.toPath(), name?.encodeNetwork() ?: ByteArray(0), sync = true)
     }
 
     open fun load() {
@@ -136,7 +136,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             return observe()
         }
         // Fails on an unreadable or non-directory path rather than replacing what may be there.
-        val files = Files.newDirectoryStream(path).use { it.map(Path::toFile) }
+        val unfinished = KeptFiles.unfinished(path, private)
+        if (private) Files.newDirectoryStream(path) { Files.isRegularFile(it) }.use { it.forEach(KeptFiles::restrict) }
+        val files = (Files.newDirectoryStream(path).use { it.toList() } + unfinished).distinct().map(Path::toFile)
 
         var selected = loadSelected(root)
         if (selected == null) {
@@ -154,6 +156,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             }
             lock.lock()
             try {
+                if (private) prune(file, null)
                 profiles[name] = load(name, file)
             } finally {
                 lock.unlock()
@@ -164,9 +167,14 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         observe()
     }
 
+    /** Damaged copies of secrets do not pile up: only the [newest] stays. */
+    private fun prune(file: File, newest: Path?) {
+        ignoreAll { KeptFiles.prune(file.toPath(), CORRUPT, newest) }
+    }
+
     /** Sets the damaged or newer [file] aside; null where that fails. */
     private fun keep(file: File, error: Exception): Path? = try {
-        KeptFiles.move(file.toPath(), if (error is NewerProfileException) ".newer" else ".corrupt")
+        if (error is NewerProfileException) KeptFiles.move(file.toPath(), ".newer", private) else KeptFiles.move(file.toPath(), CORRUPT, private).also { if (private) prune(file, it) }
     } catch (failure: IOException) {
         Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not rename $file: $failure" }
         null
@@ -174,7 +182,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
     /** Defaults for the [file] that can not be loaded; unless it was [kept] under another name it stays as it is and the profile is not saved. */
     private fun defaults(name: String, file: File, error: Exception, kept: Path?): P {
-        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not load profile $file, using defaults. ${if (kept == null) "Changes to it are not saved" else "The file was kept as $kept"}: ${error.toString().lineSequence().first()}" }
+        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not load profile $file, using defaults. ${if (kept == null) "Changes to it are not saved" else "The file was kept as $kept"}: ${ParseErrors.describe(error)}" }
         val key = when {
             kept == null -> SettingsNotices.UNREADABLE
             error is NewerProfileException -> SettingsNotices.NEWER
@@ -185,6 +193,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         val storage = FileStorage(name, this, file)
         val profile = type.create(storage)
         storage.profile = profile
+        storage.replaced = kept
         if (kept == null) storage.locked = true else storage.invalidate()
         return profile
     }
@@ -231,6 +240,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             // storage.invalid = false
             profile.lock.unlock()
         }
+        if (storage.dropped) storage.invalidate() // or the same file is kept and reported again at every start
     }
 
     fun unsafeUpdate(profile: P, data: ObjectNode) {
@@ -250,8 +260,30 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             .readValue<P>(data)
     }
 
+    /** Something in the file of [storage] can not be read: keeps a copy before a save drops it for good. */
+    private fun keepDropped(storage: FileStorage) {
+        val file = storage.path.toPath()
+        if (Files.notExists(file)) return
+        val kept = try {
+            KeptFiles.copy(file, CORRUPT, private).also { if (private) prune(storage.path, it) }
+        } catch (error: IOException) {
+            Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not keep a copy of $file, changes to it are not saved: $error" }
+            null
+        }
+        if (kept == null) {
+            storage.unkept = true
+            storage.locked = true
+        }
+        storage.dropped = kept != null
+        SettingsNotices += SettingsNotices.Notice(if (kept == null) SettingsNotices.UNREADABLE else SettingsNotices.DROPPED, "${identifier.path}/${(kept ?: file).fileName}")
+    }
+
     /** Removes each value that fails to read (a wrong type, for example) with a warning, or its entry when the value is missing, so the rest of the profile still loads. */
     private fun sanitize(storage: ProfileStorage?, data: ObjectNode) {
+        val file = storage?.nullCast<FileStorage>()
+        file?.unkept = false
+        file?.dropped = false
+        var kept = false
         while (true) {
             val error = try {
                 read(type.create(null), data)
@@ -269,7 +301,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
                     else -> false
                 }
             } ?: throw error
-            Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Profile $storage: skipping ${path.subList(0, end).joinToString("") { if (it.index >= 0) "[${it.index}]" else ".${it.fieldName}" }.removePrefix(".")}: ${error.originalMessage}" }
+            if (!kept) file?.let(::keepDropped)
+            kept = true
+            Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Profile $storage: skipping ${path.subList(0, end).joinToString("") { if (it.index >= 0) "[${it.index}]" else ".${it.fieldName}" }.removePrefix(".")}: ${ParseErrors.describe(error)}" }
         }
     }
 
@@ -297,6 +331,11 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         if (!storage.invalid || storage.locked) return
         val path = storage.path
         path.mkdirParent()
+        if (storage.unread) {
+            keepDropped(storage)
+            storage.unread = false
+            if (storage.locked) return
+        }
 
         Log.log(LogMessageType.PROFILES, LogLevels.VERBOSE) { "Saving profile to $path" }
         profile.lock.acquire()
@@ -309,33 +348,14 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             val string = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node)
             val bytes = string.encodeNetwork()
             storage.written = bytes
-            write(path.toPath(), bytes)
+            KeptFiles.replace(path.toPath(), bytes, sync = true, private = private, like = storage.replaced)
+            storage.loaded = null
         } catch (error: Throwable) {
             storage.written = previous
             storage.invalid = true
             throw error
         } finally {
             profile.lock.release()
-        }
-    }
-
-    /** Replaces [target] in one step: a failed write leaves the old content. */
-    private fun write(target: Path, bytes: ByteArray) {
-        val temporary = KeptFiles.temporary(target)
-        try {
-            FileChannel.open(temporary, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { channel ->
-                val buffer = ByteBuffer.wrap(bytes)
-                while (buffer.hasRemaining()) channel.write(buffer)
-                channel.force(true)
-            }
-            try {
-                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: IOException) {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
-            }
-        } catch (error: Throwable) {
-            ignoreAll { Files.deleteIfExists(temporary) }
-            throw error
         }
     }
 
@@ -372,5 +392,6 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         const val SELECTED = "selected"
         const val VERSION = "version"
         const val FILE_SUFFIX = ".json"
+        private const val CORRUPT = ".corrupt"
     }
 }

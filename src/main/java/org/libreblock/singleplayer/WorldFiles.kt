@@ -14,6 +14,7 @@
 package org.libreblock.singleplayer
 
 import org.libreblock.assets.pack.SymlinkAllowList
+import org.libreblock.config.KeptFiles
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.server.ServerConfig
@@ -25,6 +26,7 @@ import java.io.InputStream
 import java.nio.channels.FileChannel
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.AccessDeniedException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -35,6 +37,7 @@ import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
@@ -473,9 +476,27 @@ object WorldFiles {
     /** Statement 44: zips every non-directory entry of [save] except `session.lock` files under [folder]; returns the zip size in bytes. */
     fun backup(save: Path?, folder: String, backups: Path, time: LocalDateTime): Long {
         Files.createDirectories(backups)
-        val file = backupFile(backups, folder, time)
-        ZipOutputStream(Files.newOutputStream(file)).use { zip ->
-            if (save == null || !Files.exists(save, LinkOption.NOFOLLOW_LINKS)) return@use
+        lateinit var file: Path
+        // Named like a backup only once nothing is written any more: a killed client must not leave half a zip that looks like one.
+        val temporary = KeptFiles.temporary(backups.resolve(UUID.randomUUID().toString()))
+        try {
+            zip(save, folder, temporary)
+        } finally {
+            if (Files.exists(temporary)) file = publish(temporary, backups, folder, time)
+        }
+        return Files.size(file)
+    }
+
+    private fun publish(temporary: Path, backups: Path, folder: String, time: LocalDateTime): Path {
+        while (true) try {
+            return Files.move(temporary, backupFile(backups, folder, time))
+        } catch (_: FileAlreadyExistsException) { // another client was faster
+        }
+    }
+
+    private fun zip(save: Path?, folder: String, target: Path) {
+        ZipOutputStream(Files.newOutputStream(target)).use { zip ->
+            if (save == null || !Files.exists(save, LinkOption.NOFOLLOW_LINKS)) return
             Files.walkFileTree(save, object : SimpleFileVisitor<Path>() {
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                     if (file.fileName?.toString() == SESSION_LOCK && file != save) return FileVisitResult.CONTINUE
@@ -489,7 +510,6 @@ object WorldFiles {
                 override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = throw exc
             })
         }
-        return Files.size(file)
     }
 
     /** Statement 45: the size shown in the backup toast, in mebibytes rounded up. */

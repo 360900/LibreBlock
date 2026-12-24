@@ -13,8 +13,13 @@
 
 package org.libreblock.singleplayer.server
 
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.config.KeptFiles
+import org.libreblock.config.SettingsNotices
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.io.StringReader
 import java.nio.ByteBuffer
@@ -75,9 +80,20 @@ object ServerFiles {
 
     /** Writes `ops.json` with the local player at level 4 when commands are allowed, keeping the other entries the server would read; [uuid] is the id the server gives the player at login. */
     fun operators(directory: Path, player: String, operator: Boolean, uuid: UUID = ResolvableProfile.offline(player)) {
+        if (!keep(directory.resolve(OPERATORS))) return
         val entries = operators(directory).filter { it.uuid != uuid }.toMutableList()
         if (operator) entries += OperatorEntry(uuid, player, 4, false)
         write(directory.resolve(OPERATORS), OperatorFile.write(entries))
+    }
+
+    /** Copies an operator list that can not be read completely; false where that fails, and the list must stay as it is. */
+    private fun keep(file: Path): Boolean {
+        if (Files.notExists(file) || ignoreAll { OperatorFile.complete(Files.readString(file)) } == true) return true
+        val kept = ignoreAll { KeptFiles.copy(file, ".corrupt") }
+        val notice = if (kept == null) SettingsNotices.UNREADABLE else SettingsNotices.DROPPED
+        SettingsNotices += SettingsNotices.Notice(notice, "${file.parent.fileName}/${(kept ?: file).fileName}")
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read all of $file. ${if (kept == null) "It is left as it is" else "It was kept as $kept"}" }
+        return kept != null
     }
 
     /** The saved operators; none while `ops.json` is missing or unreadable. */
@@ -181,7 +197,7 @@ object ServerFiles {
         Files.createDirectories(file.parent)
         val part = KeptFiles.temporary(file)
         try {
-            Files.write(part, content)
+            KeptFiles.write(part, content, file)
             move(part, file)
         } finally {
             Files.deleteIfExists(part)

@@ -15,6 +15,7 @@
 package org.libreblock.data.chat
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.chat.ChatNarrator.Kind
 import org.libreblock.data.language.placeholder.PlaceholderUtil
@@ -31,6 +32,7 @@ import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.util.KUtil.toResourceLocation
 import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Instant
 import java.util.*
 import kotlin.test.assertEquals
@@ -333,5 +335,22 @@ class ChatSpecTest {
             assertTrue(part.clickEvent is OpenURLClickEvent)
             assertEquals("Tip", (part.hoverEvent as TextHoverEvent).text.message)
         }
+    }
+
+    @Test
+    fun `the command history survives damage, a kill and a second client`(@TempDir directory: Path) {
+        val file = directory.resolve("command_history.txt")
+        val damaged = "/a\n".toByteArray() + 0xFF.toByte()
+        Files.write(file, damaged)
+        ChatHistory.Commands(file).add("/b")
+        assertEquals(damaged.toList(), Files.readAllBytes(directory.resolve("command_history.txt.corrupt")).toList())
+
+        val earlier = Files.createLink(directory.resolve("earlier"), file) // sees every write into the old file
+        val first = ChatHistory.Commands(file)
+        val second = ChatHistory.Commands(file)
+        first.add("/c")
+        assertEquals(listOf("/b"), Files.readAllLines(earlier))
+        second.add("/d")
+        assertEquals(listOf("/b", "/c", "/d"), Files.readAllLines(file))
     }
 }
