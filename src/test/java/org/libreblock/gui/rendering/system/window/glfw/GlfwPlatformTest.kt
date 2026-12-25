@@ -34,8 +34,43 @@ class GlfwPlatformTest {
     }
 
     @Test
+    fun `the monitor on wayland is the one the window was shown on`() {
+        val outputs = mapOf(1L to 11L, 2L to 22L)
+        fun monitor(vararg shown: Long) = GlfwUtil.waylandMonitor(shown.toSet(), listOf(1L, 2L), 1L, outputs::getValue)
+        assertEquals(2L, monitor(22L))
+        assertEquals(1L, monitor(11L))
+        assertEquals(2L, monitor(22L, 99L)) // another library's object for the same output
+        assertEquals(1L, monitor())
+        assertEquals(1L, monitor(33L)) // removed
+    }
+
+    @Test
     fun `a missing display ends with one line instead of a crash report`() {
         val error = GlfwWindow.unavailable(IllegalStateException("X11: The DISPLAY environment variable is missing"))
         assertEquals("Can not open a window: X11: The DISPLAY environment variable is missing", WindowCreationException.find(IllegalStateException("Window initialization failed", error))?.message)
+    }
+
+    /** Follows GLFW on Wayland: showing is ignored with a monitor, and a monitor does not show the window. */
+    private class WaylandLike(var monitor: Long) {
+        var visible = false
+
+        fun show() {
+            val own = monitor
+            GlfwUtil.showWindow({ visible }, { if (monitor == 0L) visible = true }, own, { monitor = 0L }, { monitor = own })
+        }
+    }
+
+    @Test
+    fun `a fullscreen window is shown on wayland and stays fullscreen`() {
+        val window = WaylandLike(monitor = 7L)
+        window.show()
+        assertEquals(true, window.visible)
+        assertEquals(7L, window.monitor)
+    }
+
+    @Test
+    fun `a window that is visible already keeps its monitor all the time`() {
+        GlfwUtil.showWindow({ true }, {}, 7L, { error("detached") }, { error("attached") })
+        GlfwUtil.showWindow({ false }, {}, 0L, { error("detached") }, { error("attached") })
     }
 }

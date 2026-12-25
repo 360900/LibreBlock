@@ -177,6 +177,21 @@ object GlfwUtil {
         return name(key)
     }
 
+    /** GLFW shows no window that has a monitor, and on Wayland getting one does not show it either: such a window is shown without its monitor and gets it back. */
+    fun showWindow(visible: () -> Boolean, show: () -> Unit, monitor: Long, detach: () -> Unit, attach: () -> Unit) {
+        show()
+        if (monitor == 0L || visible()) return
+        detach()
+        show()
+        attach()
+    }
+
+    /** The monitor whose `wl_output` is in [outputs]; Wayland tells no window position, so without one it can only be the [primary]. */
+    fun waylandMonitor(outputs: Set<Long>, monitors: List<Long>, primary: Long, outputOf: (Long) -> Long): Long {
+        if (outputs.isEmpty()) return primary
+        return monitors.firstOrNull { outputOf(it) in outputs } ?: primary
+    }
+
     val CursorModes.glfw: Int
         get() = when (this) {
                 CursorModes.NORMAL -> GLFW_CURSOR_NORMAL

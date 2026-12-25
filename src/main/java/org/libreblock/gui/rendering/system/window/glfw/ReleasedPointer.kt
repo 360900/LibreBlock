@@ -22,9 +22,11 @@ import de.bixilon.kmath.vec.vec2.d.Vec2d
 class ReleasedPointer(private val actual: () -> Vec2d) {
     private var settling = false
 
-    fun release() {
-        actual() // waits for the window system: the next poll sees every event of the release
+    /** Returns where the pointer is now: in the [centre], or wherever it was if that is null because the platform lets no window move it. */
+    fun release(centre: Vec2d?): Vec2d {
+        val position = actual() // waits for the window system: the next poll sees every event of the release
         settling = true
+        return centre ?: position
     }
 
     fun capture() {

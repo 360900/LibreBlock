@@ -19,26 +19,39 @@ import org.junit.jupiter.api.Test
 
 class ReleasedPointerTest {
     private var actual = Vec2d(640.0, 360.0)
+    private val centre = Vec2d(640.0, 360.0)
     private val pointer = ReleasedPointer { actual }
 
     @Test
     fun `the outdated centre reported after a release in a resized window is not taken`() {
-        pointer.release()
+        pointer.release(centre)
         assertEquals(Vec2d(640.0, 360.0), pointer.position(427.0, 240.0))
         actual = Vec2d(650.0, 365.0)
         assertEquals(Vec2d(650.0, 365.0), pointer.position(427.0, 240.0))
     }
 
     @Test
+    fun `a release tells where the pointer is when the platform left it there`() {
+        actual = Vec2d(428.0, 181.0)
+        assertEquals(Vec2d(428.0, 181.0), pointer.release(null))
+    }
+
+    @Test
+    fun `a release is at the centre where the window can move the pointer, even before it has`() {
+        actual = Vec2d(428.0, 181.0)
+        assertEquals(centre, pointer.release(centre))
+    }
+
+    @Test
     fun `moves count as reported once the release was polled`() {
-        pointer.release()
+        pointer.release(centre)
         pointer.polled()
         assertEquals(Vec2d(427.0, 240.0), pointer.position(427.0, 240.0))
     }
 
     @Test
     fun `moves of a captured pointer count as reported`() {
-        pointer.release()
+        pointer.release(centre)
         pointer.capture()
         assertEquals(Vec2d(-20.0, 900.0), pointer.position(-20.0, 900.0))
     }

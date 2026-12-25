@@ -21,8 +21,10 @@ import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
+import org.libreblock.gui.rendering.system.window.glfw.wayland.LibC
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 @EnabledOnOs(OS.LINUX)
 @Timeout(20)
@@ -47,6 +49,22 @@ class WaylandClipboardTest {
         val text = "aä€\uD83D\uDE00".repeat(50_000)
         thread { write(text); close() }
         assertEquals(text, WaylandClipboard.read(pipe[0]))
+    }
+
+    @Test
+    fun `without a pipe there is no text`() {
+        assertNull(LibC.pipe(-1)) // the system refuses it
+        assertNull(WaylandClipboard.receive(null) { error("asked") }.join())
+    }
+
+    @Test
+    fun `the text comes through the pipe the owner was given`() {
+        val pipe = checkNotNull(LibC.pipe())
+        val text = WaylandClipboard.receive(pipe) { writer ->
+            val memory = Memory(2).apply { write(0, "ab".toByteArray(), 0, 2) }
+            c.getFunction("write").invoke(NativeLong::class.java, arrayOf(writer, memory, NativeLong(2)))
+        }
+        assertEquals("ab", text.join())
     }
 
     @Test

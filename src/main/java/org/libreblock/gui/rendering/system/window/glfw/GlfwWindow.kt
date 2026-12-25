@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.system.window.glfw
 
-import com.sun.jna.Pointer
 import de.bixilon.kmath.vec.vec2.d.Vec2d
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
@@ -40,6 +39,7 @@ import org.libreblock.gui.rendering.events.input.MouseEnterEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
@@ -62,19 +62,20 @@ import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.glfw
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.scalePosition
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.standardCursor
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.unscalePosition
+import org.libreblock.gui.rendering.system.window.glfw.wayland.WaylandClient
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
-import org.libreblock.util.system.clipboard.WaylandClipboard
-import org.lwjgl.glfw.GLFWNativeWayland
 import org.lwjgl.glfw.Callbacks.glfwFreeCallbacks
 import org.lwjgl.glfw.GLFW.*
 import org.lwjgl.glfw.GLFWDropCallback
 import org.lwjgl.glfw.GLFWErrorCallback
 import org.lwjgl.glfw.GLFWImage
+import org.lwjgl.glfw.GLFWNativeWayland
+import org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Display
 import org.lwjgl.glfw.GLFWVidMode
 import org.lwjgl.system.Configuration
 import org.lwjgl.system.MemoryUtil
@@ -96,6 +97,13 @@ class GlfwWindow(
     private var keymapPoll = 0L
     override val keymap get() = keyNames.revision
     private val events = WindowEventOrder<RenderEvent> { it.context.events.fire(it) }
+    private var wayland: WaylandClient? = null
+    private val preeditRepeats by lazy { if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) PreeditRepeats() else null }
+    private val composingKeys by lazy {
+        val name = ComposingKeys.inputMethodName(System.getenv())
+        if (glfwGetPlatform() != GLFW_PLATFORM_X11 || name == null) return@lazy null
+        ComposingKeys(server = { X11InputMethod.server(glfwGetX11Display(), name) }) { code, change -> fire(KeyInputEvent(context, code = code, change = change)) }
+    }
 
 
     // TODO: on poll events get correct window and fire event there
@@ -113,8 +121,8 @@ class GlfwWindow(
             field = value
             skipMouse = true
             if (released) {
-                releasedPointer.release()
-                onMouseMove(window, _size.x / 2.0, _size.y / 2.0)
+                val centre = Vec2d(_size.x / 2.0, _size.y / 2.0)
+                releasedPointer.release(if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) null else centre).let { onMouseMove(window, it.x, it.y) }
             } else if (value == CursorModes.DISABLED) {
                 releasedPointer.capture()
             }
@@ -180,7 +188,10 @@ class GlfwWindow(
                 return
             }
             when (value) {
-                true -> glfwShowWindow(window)
+                true -> {
+                    show()
+                    wayland?.shown()
+                }
                 false -> glfwHideWindow(window)
             }
             field = value
@@ -232,6 +243,17 @@ class GlfwWindow(
             fireSizeEvents()
             if (fullscreenValue != value) GameOptionsManager.options.fullscreen.set(fullscreenValue)
         }
+
+    private fun show() {
+        val monitor = glfwGetWindowMonitor(window)
+        GlfwUtil.showWindow(
+            visible = { glfwGetPlatform() != GLFW_PLATFORM_WAYLAND || glfwGetWindowAttrib(window, GLFW_VISIBLE) == GLFW_TRUE }, // elsewhere the monitor shows it
+            show = { glfwShowWindow(window) },
+            monitor = monitor,
+            detach = { glfwSetWindowMonitor(window, MemoryUtil.NULL, 0, 0, windowedSize.x, windowedSize.y, GLFW_DONT_CARE) },
+            attach = { desktopMode(monitor)?.let { attachMonitor(monitor, it) } },
+        )
+    }
 
     private fun centerCursor() {
         // without a pointer in the window, moving it ends the connection to the Wayland compositor
@@ -336,7 +358,15 @@ class GlfwWindow(
 
     private fun GLFWVidMode.toVideoMode() = WindowStartup.VideoMode(width(), height(), redBits(), greenBits(), blueBits(), refreshRate())
 
+    private fun waylandMonitor(): Long {
+        val fullscreen = glfwGetWindowMonitor(window)
+        if (fullscreen != MemoryUtil.NULL) return fullscreen
+        val monitors = glfwGetMonitors()
+        return GlfwUtil.waylandMonitor(wayland?.outputs ?: emptySet(), List(monitors?.limit() ?: 0) { monitors!![it] }, glfwGetPrimaryMonitor(), GLFWNativeWayland::glfwGetWaylandMonitor)
+    }
+
     private fun currentMonitor(): Long {
+        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) return waylandMonitor()
         val x = IntArray(1)
         val y = IntArray(1)
         glfwGetWindowPos(window, x, y)
@@ -376,9 +406,12 @@ class GlfwWindow(
             // want more fps? flexing? enable exper*imental f|p|s.
             // want to benchmark, yes. understandable. search in the config and set it to 0
             // if you want to compare this with minecraft? not needed.
-            glfwSwapInterval(value)
             field = value
+            applySwapInterval()
         }
+
+    /** See [end]; Wayland does not tear unless asked to, which neither Mesa nor NVIDIA does for EGL. */
+    private fun applySwapInterval() = glfwSwapInterval(if (wayland == null) swapInterval else 0)
 
     override var title: String = RunConfiguration.APPLICATION_NAME
         set(value) {
@@ -439,9 +472,9 @@ class GlfwWindow(
         }
 
         log { "Created window (window=$window)" }
-        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) followClipboard()
 
         glfwMakeContextCurrent(window)
+        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) openWayland()
 
         this::size.observeRendering(this) {
             if (_size == size) return@observeRendering
@@ -467,6 +500,15 @@ class GlfwWindow(
         trackedMode = if (trackedMonitor != MemoryUtil.NULL) glfwGetVideoMode(trackedMonitor)?.toVideoMode() else null
         fireSizeEvents()
         onWindowScale(window, getWindowScale())
+    }
+
+    /** Without it (an old library) a hidden window stops the game and pasting falls back to GLFW, which waits for the owner. */
+    private fun openWayland() {
+        try {
+            wayland = WaylandClient(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window))
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not use Wayland directly: $error" }
+        }
     }
 
     private fun pollDisplayState() {
@@ -525,18 +567,8 @@ class GlfwWindow(
         }
     }
 
-    /** Without it (an old library) pasting falls back to GLFW, which waits for the owner. */
-    private fun followClipboard() {
-        try {
-            WaylandClipboard.current = WaylandClipboard(Pointer(GLFWNativeWayland.glfwGetWaylandDisplay()))
-        } catch (error: Throwable) {
-            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not follow the clipboard: $error" }
-        }
-    }
-
     override fun destroy() {
         if (initLatch.count > 0 || initFailure != null) return
-        WaylandClipboard.current = null
         if (created) {
             for (cursor in standardCursors.values) {
                 if (cursor != MemoryUtil.NULL) glfwDestroyCursor(cursor)
@@ -544,6 +576,8 @@ class GlfwWindow(
             standardCursors.clear()
             glfwFreeCallbacks(window)
             glfwSetMonitorCallback(null)?.free()
+            wayland?.close()
+            wayland = null
             if (sharedContexts.isEmpty()) {
                 glfwDestroyWindow(window)
                 window = MemoryUtil.NULL
@@ -588,14 +622,25 @@ class GlfwWindow(
 
     override fun begin() = applyTextInput()
 
+    /** The connection is gone: GLFW notices that itself and closes the window. */
+    private fun closeWayland() {
+        wayland?.close()
+        wayland = null
+        applySwapInterval()
+    }
+
     override fun end() {
+        if (wayland?.lost == true) closeWayland()
+        if (visible) wayland?.frame(swapInterval, refreshRate)
         glfwSwapBuffers(window)
     }
 
     override fun pollEvents() {
         applyTextInput()
         glfwPollEvents()
+        wayland?.dispatch()
         releasedPointer.polled()
+        composingKeys?.polled()
         events.flush()
         pollDisplayState()
         val time = System.nanoTime()
@@ -660,6 +705,7 @@ class GlfwWindow(
         log { "Focus (window=$window, focused=$focused)" }
         if (window != this.window) return
         this.focused = focused
+        if (focused) wayland?.shown() else if (composingKeys?.focusLost() == true || preeditRepeats?.focusLost() == true) fire(PreeditInputEvent(context, null))
     }
 
     override var iconified by observed(false)
@@ -747,19 +793,36 @@ class GlfwWindow(
             }
         }
 
+        if (key >= GLFW_KEY_SPACE && composing(code, action, char, modifierKey)) return // lower numbers are mouse buttons
         fire(KeyInputEvent(context, code = code, change = action))
     }
 
     private fun onCharInput(windowId: Long, char: Int) {
         log { "Char input (window=$window, char=${char.toHex()})" }
         if (windowId != window) return
+        composingKeys?.char(char)
+        preeditRepeats?.char()
         fire(CharInputEvent(context, char = char))
+    }
+
+    /** Whether the key belongs to the input method, or waits until that is known. [modifiers] are those of the event: a paste holds back what the input manager knows. */
+    private fun composing(code: KeyCodes, change: KeyChangeTypes, scancode: Int, modifiers: Int): Boolean {
+        if (change != KeyChangeTypes.RELEASE && ModifierKeys.of(code) == null && preeditRepeats?.key() == true) fire(PreeditInputEvent(context, null))
+        val keys = composingKeys ?: return false
+        val types = change != KeyChangeTypes.RELEASE && (code == KeyCodes.KEY_SPACE || keyName(code) != null)
+        if (textInputAreaRequested == null) return keys.outside(code, change, types)
+        return keys.key(code, change, types, modifiers and (GLFW_MOD_CONTROL or GLFW_MOD_ALT or GLFW_MOD_SUPER) != 0) { X11InputMethod.startsSequence(glfwGetX11Display(), scancode) }
     }
 
     /** A pre-edit update, converted before the window check (spec other/gaps-8 statement 7). */
     private fun onPreedit(windowId: Long, count: Int, string: Long, blockCount: Int, blockSizes: Long, focusedBlock: Int, caret: Int) {
+        if (preeditRepeats?.repeated(count, string) == true) return
         val composition = Composition.of(IntArray(count) { MemoryUtil.memGetInt(string + 4L * it) }, IntArray(blockCount) { MemoryUtil.memGetInt(blockSizes + 4L * it) }, focusedBlock, caret)
+        preeditRepeats?.handled(count, string)
         if (windowId != window) return
+        if (composingKeys?.preedit(composition != null) == true) textInputReset = true
+        if (preeditRepeats?.preedit(composition) == false) return
+        log { "Pre-edit (window=$window, composition=$composition)" }
         fire(PreeditInputEvent(context, composition))
     }
 
@@ -787,6 +850,7 @@ class GlfwWindow(
 
     @Volatile
     private var textInputStopped = false
+    private var textInputReset = false
     private var textInputFailureLogged = false
 
     private data class TextInputArea(val x: Int, val y: Int, val width: Int, val height: Int)
@@ -803,6 +867,7 @@ class GlfwWindow(
     /** Applies the latest text-input requests on the render thread, which owns the window. */
     private fun applyTextInput() {
         if (Thread.currentThread() !== context.thread || !created) return
+        if (textInputReset) resetPreedit() // not while the input method reports it
         val previous = textInputAreaApplied
         val stopped = textInputStopped
         textInputStopped = false
@@ -816,6 +881,12 @@ class GlfwWindow(
         }
         if (previous != null && !stopped) return
         textInputStatus(true)
+        resetPreedit()
+    }
+
+    /** GLFW does nothing here on Wayland: there the composition goes on in the next text field. */
+    private fun resetPreedit() {
+        textInputReset = false
         textInputCall { if (Functions.ResetPreeditText != MemoryUtil.NULL) glfwResetPreeditText(window) }
     }
 
@@ -903,7 +974,10 @@ class GlfwWindow(
                         if (initLatch.count > 0) reason = MemoryUtil.memUTF8Safe(description) else if (GlfwUtil.isFatal(error) && !naming) print.invoke(error, description)
                     }.set()
                     if (PlatformInfo.OS == OSTypes.LINUX) {
-                        glfwInitHint(GLFW_PLATFORM, GlfwUtil.linuxPlatform(System.getenv()))
+                        val platform = GlfwUtil.linuxPlatform(System.getenv())
+                        glfwInitHint(GLFW_PLATFORM, platform)
+                        // without it the input method shows its text itself and tells nothing
+                        if (platform == GLFW_PLATFORM_X11 && ComposingKeys.inputMethod(System.getenv()) && X11InputMethod.hasCallbacks()) glfwInitHint(GLFW_X11_ONTHESPOT, GLFW_TRUE)
                     }
                     check(glfwInit()) { reason ?: "Unable to initialize GLFW" }
                     if (ShutdownWatchdog.enabled && glfwGetPlatform() == GLFW_PLATFORM_X11) DisplayLoss.follow()

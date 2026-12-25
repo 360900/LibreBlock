@@ -390,6 +390,7 @@ class WorldListScreenTest {
             assertTrue(screen.play.disabled)
             server.close()
             await { screen.model.entries.singleOrNull()?.state == WorldSummary.State.NORMAL }
+            fire(context) {} // the buttons follow the entries within the same frame
             assertEquals(screen.model.selected?.folder, "Alpha")
             assertFalse(screen.play.disabled)
         } finally {
