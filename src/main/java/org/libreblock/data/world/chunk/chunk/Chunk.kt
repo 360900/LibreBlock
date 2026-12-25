@@ -146,12 +146,6 @@ class Chunk(
     @Deprecated("sections.create")
     fun getOrPut(height: Int) = sections.create(height)
 
-    val hasBlockEntities: Boolean
-        get() {
-            sections.forEach { if (!it.entities.isEmpty) return true }
-            return false
-        }
-
     override fun toString() = "Chunk($position)"
 }
 

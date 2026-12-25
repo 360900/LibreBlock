@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.heightmap.ChunkHeightmaps
 import org.libreblock.data.world.container.palette.ArraySectionStorage
 import org.libreblock.data.world.container.palette.SectionStorage
@@ -39,6 +40,9 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.management.ManagementFactory
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** How much of a section is read by work that runs for every tick, block change or meshed section. */
 @Test(groups = ["chunk"])
@@ -126,11 +130,76 @@ class SectionWorkTest {
         val second = BlockPosition(-20, 80, 20)
         session.place(first, ticks)
         session.place(second, ticks)
-        assertEquals(session.world.chunks.ticker.due().map { it.position }.toSet(), setOf(first.chunkPosition, second.chunkPosition))
+        assertEquals(session.world.chunks.ticker.due().map { it.chunk.position }.toSet(), setOf(first.chunkPosition, second.chunkPosition))
         synchronized(session.world.chunks) { session.world.chunks.tick() } // inline
         assertEquals(ticks.toSet(), setOf(first, second))
         session.world[first] = null
-        assertEquals(session.world.chunks.ticker.due().map { it.position }, listOf(second.chunkPosition))
+        assertEquals(session.world.chunks.ticker.due().map { it.chunk.position }, listOf(second.chunkPosition))
+    }
+
+    fun `a tick does not walk the chunks, so it does not wait for a thread that changes them`() {
+        val session = SessionTestUtil.createSession(worldSize = 2, light = true)
+        val ticks = ArrayList<BlockPosition>()
+        val position = BlockPosition(1, 65, 2)
+        session.place(position, ticks)
+        session.world.lock.lock()
+        try {
+            val tick = CompletableFuture.runAsync { session.world.chunks.tick() }
+            tick.get(10, TimeUnit.SECONDS)
+        } finally {
+            session.world.lock.unlock()
+        }
+        assertEquals(ticks, listOf(position))
+    }
+
+    fun `block entities stop with their chunk and start with the one that replaces it`() {
+        val session = SessionTestUtil.createSession(worldSize = 2, light = true)
+        val chunks = session.world.chunks
+        val ticks = ArrayList<BlockPosition>()
+        val position = BlockPosition(1, 65, 2)
+        val other = BlockPosition(20, 65, 2)
+        session.place(position, ticks)
+        session.place(other, ticks)
+        chunks.unload(position.chunkPosition)
+        assertEquals(chunks.ticker.due().map { it.chunk.position }, listOf(other.chunkPosition))
+        chunks[position.chunkPosition] = ChunkData()
+        chunks.tick()
+        assertEquals(ticks, listOf(other))
+        ticks.clear()
+        session.place(position, ticks)
+        chunks.tick()
+        assertEquals(ticks, listOf(other, position))
+        chunks.clear()
+        assertEquals(chunks.ticker.due().size, 0)
+    }
+
+    fun `block entities placed and removed by other threads all tick`() {
+        val session = SessionTestUtil.createSession(worldSize = 2, light = true)
+        val chunks = session.world.chunks
+        val positions = (0 until 8).map { BlockPosition((it % 4 - 2) * 16 + it, 64 + it * 16 % 64, (it / 4) * 16) }
+        val done = AtomicBoolean()
+        val ticker = CompletableFuture.runAsync { while (!done.get()) chunks.ticker.due() }
+        val ticks = ArrayList<BlockPosition>()
+        try {
+            repeat(500) { round ->
+                for (position in positions) {
+                    if (round > 0) session.world[position] = null
+                    session.place(position, ticks)
+                }
+                assertEquals(chunks.ticker.due().size, positions.size, "round $round")
+            }
+        } finally {
+            done.set(true)
+            ticker.join()
+        }
+    }
+
+    fun `a section snapshot does not tick`() {
+        val session = session()
+        val position = BlockPosition(8, 72, 8)
+        session.place(position, ArrayList())
+        SectionSnapshot.of(session.world, position.sectionPosition)
+        assertEquals(session.world.chunks.ticker.due().size, 1)
     }
 
     fun `block entities of all chunks tick in the order they were created`() {

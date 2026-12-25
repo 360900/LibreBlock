@@ -14,8 +14,9 @@
 package org.libreblock.data.world.chunk.light.engine
 
 /** Set of packed positions without boxing, see [LongMap]; iteration order is unspecified. */
-class LongSet(capacity: Int = 16) {
-    @PublishedApi internal val map = LongMap<Unit>(capacity)
+class LongSet private constructor(@PublishedApi internal val map: LongMap<Unit>) {
+
+    constructor(capacity: Int = 16) : this(LongMap(capacity))
 
     val size get() = map.size
 
@@ -38,6 +39,8 @@ class LongSet(capacity: Int = 16) {
     fun addAll(other: LongSet) = other.forEach { map[it] = Unit }
 
     fun clear() = map.clear()
+
+    fun copy() = LongSet(map.copy())
 
     fun toArray() = map.keys
 

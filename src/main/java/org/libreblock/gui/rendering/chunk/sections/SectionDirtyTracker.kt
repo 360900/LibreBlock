@@ -46,6 +46,7 @@ class SectionDirtyTracker(
     /** Moves the window to [center]; every slot whose column changes becomes dirty, [discarded] gets the column it held. */
     @Synchronized
     fun recenter(center: ChunkPosition, discarded: (ChunkPosition) -> Unit) {
+        if (center == this.center) return
         this.center = center
         for (x in center.x - distance..center.x + distance) {
             for (z in center.z - distance..center.z + distance) {

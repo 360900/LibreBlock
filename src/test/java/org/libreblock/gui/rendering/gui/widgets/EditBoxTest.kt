@@ -208,12 +208,12 @@ class EditBoxTest {
 
         val paste = box("ab")
         paste.maxLength = 4
-        paste.clipboard = { "c😀d" }
+        paste.clipboard = { it("c😀d") }
         paste.key(WidgetKeys.KC_V, WidgetKeys.MOD_CTRL)
         assertEquals("abc", paste.value)
 
         val filtered = box()
-        filtered.clipboard = { "a\nb§c\uD800d\u007F" }
+        filtered.clipboard = { it("a\nb§c\uD800d\u007F") }
         filtered.key(WidgetKeys.KC_V, WidgetKeys.MOD_CTRL)
         assertEquals("abcd", filtered.value)
         assertFalse(filtered.onChar(0xA7))

@@ -14,7 +14,7 @@
 package org.libreblock.util.system
 
 import java.io.File
-import java.util.concurrent.Future
+import java.util.concurrent.CompletableFuture
 
 interface SystemAPI {
 
@@ -24,7 +24,7 @@ interface SystemAPI {
     // TODO: mime support
     fun getClipboard(): String?
 
-    /** Starts reading the clipboard for the next [getClipboard]; null when that never waits. */
-    fun fetchClipboard(): Future<*>? = null
+    /** The text of the clipboard once its owner has sent it; does not wait. */
+    fun requestClipboard(): CompletableFuture<String?> = CompletableFuture.completedFuture(getClipboard())
     fun setClipboard(data: String)
 }

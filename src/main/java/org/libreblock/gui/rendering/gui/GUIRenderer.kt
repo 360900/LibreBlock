@@ -156,7 +156,7 @@ class GUIRenderer(
     override fun init(latch: AbstractLatch) {
         context.events.listen<FileDropEvent> { onFileDrop(it.paths, it.rejected) }
         context.events.listen<MouseEnterEvent> { widgetInput.onMouseEnter() }
-        context.events.listen<PreeditInputEvent> { preedit.route(it.composition) }
+        context.events.listen<PreeditInputEvent> { event -> context.input.pendingPaste.input { preedit.route(event.composition) } }
         context.narrator.toast = { title, message -> systemToast(ScreenText.tr(context, title), message.firstOrNull()?.let { ScreenText.tr(context, it) }, ToastsElement.Kinds.NARRATOR) }
         gui.init()
         popper.init()

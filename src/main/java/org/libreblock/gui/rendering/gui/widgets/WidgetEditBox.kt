@@ -175,7 +175,8 @@ class EditBoxModel(
     var maxPixelWidth: Int? = null
     var suggestion: String? = null
     var listener: (String) -> Unit = {}
-    var clipboard: () -> String = { SystemUtil.api?.getClipboard() ?: "" }
+    /** Hands over the text to paste, at once or later. */
+    var clipboard: ((String) -> Unit) -> Unit = SystemUtil::paste
     var setClipboard: (String) -> Unit = { if (it.isNotEmpty()) SystemUtil.api?.setClipboard(it) }
     private var focusTime = 0L
     private var extending = false
@@ -288,7 +289,7 @@ class EditBoxModel(
                     setAnchor(0)
                 }
                 event.isCopy -> if (selected.isNotEmpty()) setClipboard(selected)
-                event.isPaste -> if (editable) insert(EditText.stripUnpairedSurrogates(clipboard()))
+                event.isPaste -> if (editable) clipboard { if (editable) insert(EditText.stripUnpairedSurrogates(it)) }
                 event.isCut -> {
                     if (selected.isNotEmpty()) setClipboard(selected)
                     if (editable) insert("")

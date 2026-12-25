@@ -22,8 +22,7 @@ abstract class LightStorage(protected val engine: LightEngine) {
     val layers = LongMap<LightLayer>()
     val pending = LongMap<LightLayer>()
     private val removing = LongSet()
-    private val nonEmpty = LongSet()
-    private val counts = LongMap<Int>()
+    private val status = SectionStatus()
     private var changed = false
     private val written = LongSet()
     private var marks = LongSet()
@@ -41,7 +40,7 @@ abstract class LightStorage(protected val engine: LightEngine) {
     private var cachedLayer: LightLayer? = null
 
     open fun reset() {
-        layers.clear(); pending.clear(); removing.clear(); nonEmpty.clear(); counts.clear()
+        layers.clear(); pending.clear(); removing.clear(); status.clear()
         changed = false
         written.clear(); marks.clear(); checks.clear()
         darkening.clear(); brightening.clear()
@@ -67,8 +66,8 @@ abstract class LightStorage(protected val engine: LightEngine) {
 
     fun stored(key: Long) = key in layers && key !in removing
 
-    fun nonEmpty(key: Long) = key in nonEmpty
-    fun count(key: Long) = counts[key] ?: 0
+    fun nonEmpty(key: Long) = status[x(key), y(key), z(key)]
+    fun count(key: Long) = status.count(x(key), y(key), z(key))
 
     fun handoff(key: Long, layer: LightLayer) {
         pending[key] = layer
@@ -83,28 +82,32 @@ abstract class LightStorage(protected val engine: LightEngine) {
 
     /** Section status call, 3.1 and 3.2. */
     fun setEmpty(sx: Int, sy: Int, sz: Int, empty: Boolean) {
-        val key = key(sx, sy, sz)
-        if (empty == (key !in nonEmpty)) return
-        if (empty) nonEmpty -= key else nonEmpty += key
-        evaluate(key, sx, sy, sz)
-        val delta = if (empty) -1 else 1
-        for (dx in -1..1) for (dy in -1..1) for (dz in -1..1) {
-            if (dx == 0 && dy == 0 && dz == 0) continue
-            val neighbour = key(sx + dx, sy + dy, sz + dz)
-            val count = (counts[neighbour] ?: 0) + delta
-            if (count == 0) counts.remove(neighbour) else counts[neighbour] = count
-            if (count == (if (empty) 0 else 1)) evaluate(neighbour, sx + dx, sy + dy, sz + dz) // any other count keeps it stored
-        }
+        status.select(sx, sz)
+        setSelected(sy, empty)
     }
 
-    private fun evaluate(key: Long, sx: Int, sy: Int, sz: Int) {
-        val should = key in nonEmpty || (counts[key] ?: 0) > 0
-        if (should == stored(key)) return
-        if (!should) {
-            removing += key
-            changed = true
-            return
-        }
+    /** [setEmpty] for the sections of a column from [bottom] up, one after another. */
+    fun setEmpty(sx: Int, bottom: Int, sz: Int, empty: BooleanArray) {
+        status.select(sx, sz)
+        for (index in empty.indices) setSelected(bottom + index, empty[index])
+    }
+
+    private fun setSelected(sy: Int, empty: Boolean) {
+        if (empty != status.selected(sy)) return
+        status.set(sy, !empty) { x, y, z -> if (empty) unstore(key(x, y, z)) else store(x, y, z) }
+    }
+
+    /** [setEmpty] for all sections of a column. */
+    fun setEmpty(sx: Int, sz: Int) = status.clear(sx, sz) { x, y, z -> unstore(key(x, y, z)) }
+
+    /** Its layer stays until the next apply step. */
+    private fun unstore(key: Long) {
+        removing += key
+        changed = true
+    }
+
+    private fun store(sx: Int, sy: Int, sz: Int) {
+        val key = key(sx, sy, sz)
         if (removing.remove(key)) return
         layers[key] = pending[key] ?: create(sx, sy, sz)
         invalidate()
@@ -154,7 +157,7 @@ abstract class LightStorage(protected val engine: LightEngine) {
         removing.forEach { key ->
             layers.remove(key)
             pending.remove(key)
-            written += key
+            published.remove(key)
             onRemoved(x(key), y(key), z(key))
         }
         removing.clear()

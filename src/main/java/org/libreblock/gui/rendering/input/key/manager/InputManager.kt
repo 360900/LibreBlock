@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugOverlayToggle
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.input.CameraInput
+import org.libreblock.gui.rendering.input.PendingPaste
 import org.libreblock.gui.rendering.input.interaction.InteractionManagerKeys
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
@@ -59,6 +60,7 @@ class InputManager(
     lateinit var cameraInput: CameraInput
     val bindings = BindingsManager(this)
     val handler = InputHandlerManager(this)
+    val pendingPaste = PendingPaste({ MonotonicClock.millis }) { if (handler.handler == null) null else context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull() }
     lateinit var interaction: InteractionManagerKeys
 
 
@@ -133,10 +135,13 @@ class InputManager(
     private val overlayShown get() = context.overlayActive
 
     fun init() {
-        context.events.listen<CharInputEvent> { onChar(it.char) }
-        context.events.listen<KeyInputEvent> { onKey(it.code, it.change) }
-        context.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { scroll(it.offset) }
-        context.events.listen<MouseMoveEvent> { onMouse(it.delta, it.position) }
+        context.events.listen<CharInputEvent> { event -> pendingPaste.input { onChar(event.char) } }
+        context.events.listen<KeyInputEvent> { event ->
+            if (event.code == KeyCodes.KEY_ESCAPE && event.change == KeyChangeTypes.PRESS) pendingPaste.cancel()
+            pendingPaste.input(release = event.change == KeyChangeTypes.RELEASE) { onKey(event.code, event.change) }
+        }
+        context.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { event -> pendingPaste.input { scroll(event.offset) } }
+        context.events.listen<MouseMoveEvent> { pendingPaste.move(it.delta, it.position, ::onMouse) }
         context.events.listen<FileDropEvent> { input() }
     }
 
@@ -342,6 +347,7 @@ class InputManager(
     fun areModifiersDown(keys: Collection<KeyCodes>) = keys.all { isModifierDown(it) }
 
     fun draw() {
+        pendingPaste.update()
         pauseOnLostFocus()
         bindings.runOverlayHeld()
         if (context.session == null) return

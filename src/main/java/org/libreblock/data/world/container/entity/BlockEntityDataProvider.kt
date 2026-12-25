@@ -106,25 +106,31 @@ class BlockEntityDataProvider(
     private val occupiedLock = Any()
     private var changes = 0
     @Volatile
-    private var occupied: IntArray? = null
+    private var indices: IntArray? = null
 
-    override fun entriesChanged() = synchronized(occupiedLock) {
-        changes++
-        occupied = null
+    /** Whether the section has block entities; unlike the count it is published with the entries. */
+    val occupied get() = data != null
+
+    override fun entriesChanged() {
+        synchronized(occupiedLock) {
+            changes++
+            indices = null
+        }
+        if (occupied && section.chunk.sections[section.height] === section) section.chunk.world.chunks?.ticker?.track(section) // a snapshot does not tick
     }
 
     /** The indices that hold an entity, ascending; kept until an entry changes, so a tick does not walk the whole section */
-    private fun occupied(): IntArray {
-        occupied?.let { return it }
+    private fun indices(): IntArray {
+        indices?.let { return it }
         val before = synchronized(occupiedLock) { changes }
         val data = data
         val indices = if (data == null) IntArray(0) else IntStream.range(0, ChunkSize.BLOCKS_PER_SECTION).filter { data[it] != null }.toArray()
-        synchronized(occupiedLock) { if (changes == before) occupied = indices }
+        synchronized(occupiedLock) { if (changes == before) this.indices = indices }
         return indices
     }
 
     fun collect(target: MutableList<BlockEntity>) {
         if (isEmpty) return
-        for (index in occupied()) target += this[InSectionPosition(index)] ?: continue
+        for (index in indices()) target += this[InSectionPosition(index)] ?: continue
     }
 }

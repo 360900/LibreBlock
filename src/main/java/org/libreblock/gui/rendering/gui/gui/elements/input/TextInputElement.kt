@@ -445,7 +445,10 @@ open class TextInputElement(
         when (guiRenderer.context.window.layoutKey(key)) {
             KeyCodes.KEY_V -> {
                 if (!shortcut) return false
-                SystemUtil.api?.getClipboard()?.let { insert(EditText.stripUnpairedSurrogates(it)) }
+                SystemUtil.paste {
+                    insert(EditText.stripUnpairedSurrogates(it))
+                    forceApply()
+                }
             }
             KeyCodes.KEY_X -> {
                 if (!shortcut) return false

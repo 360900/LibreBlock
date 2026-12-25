@@ -19,6 +19,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.light.engine.LongSet
 import org.libreblock.data.world.chunk.manager.size.WorldSizeManager
 import org.libreblock.data.world.chunk.neighbours.ChunkNeighbourUtil
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
@@ -31,7 +32,6 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import java.lang.Math.floorMod
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /** Its monitor serializes block, block entity and column mutations; take it before world, chunk and light locks. */
@@ -40,9 +40,9 @@ class ChunkManager(
     chunkCapacity: Int = 0,
 ) {
     val chunks: LockMap<ChunkPosition, Chunk> = LockMap(ConcurrentHashMap(chunkCapacity), world.lock)
-    private val ticking = ConcurrentHashMap.newKeySet<ChunkPosition>()
-    private val tickingChanges = AtomicInteger()
-    @Volatile private var tickingView = TickingView(-1, emptySet())
+    private val ticking = LongSet()
+    /** A copy of [ticking] that never changes; null once [ticking] changed. */
+    private var tickingView: LongSet? = null
     val size = WorldSizeManager(world)
     val ticker = ChunkTicker(this)
     var revision by observed(0)
@@ -60,7 +60,7 @@ class ChunkManager(
     /** Storage slots holding a chunk, stale ones outside the window included (other/gaps-11 statement 20). */
     val held get() = storage?.slots?.count { it != null } ?: chunks.unsafe.size
 
-    val tickingCount get() = ticking.size
+    val tickingCount get() = synchronized(ticking) { ticking.size }
 
     @Volatile var center = ChunkPosition.EMPTY
         private set
@@ -91,26 +91,21 @@ class ChunkManager(
     /** A chunk kept in storage, even when it is outside the current window and therefore not loaded. */
     fun stored(position: ChunkPosition): Chunk? = chunks[position]
 
-    fun enableTicking(position: ChunkPosition) {
-        ticking += position
-        tickingChanges.incrementAndGet()
+    /** [stored] without the world lock. The slots come first: many positions share a hash in the map. */
+    internal fun placed(position: ChunkPosition): Chunk? = storage?.get(position)?.takeIf { it.position == position } ?: chunks.unsafe[position]
+
+    fun enableTicking(position: ChunkPosition) = synchronized(ticking) {
+        if (ticking.add(position.raw)) tickingView = null
     }
 
-    private fun disableTicking(position: ChunkPosition) {
-        ticking -= position
-        tickingChanges.incrementAndGet()
+    private fun disableTicking(position: ChunkPosition) = synchronized(ticking) {
+        if (ticking.remove(position.raw)) tickingView = null
     }
 
-    fun isTicking(position: ChunkPosition) = position in ticking
+    fun isTicking(position: ChunkPosition) = synchronized(ticking) { position.raw in ticking }
 
     /** The ticking chunks as they are now; later loads and unloads leave it alone, so one entity traversal decides with the same chunks for roots and riders. */
-    fun tickingSnapshot(): Set<ChunkPosition> {
-        val changes = tickingChanges.get()
-        val view = tickingView
-        if (view.changes == changes) return view.positions
-        // A change made while copying bumps the counter again, so this copy is not reused after it.
-        return HashSet(ticking).also { tickingView = TickingView(changes, it) }
-    }
+    fun tickingSnapshot(): LongSet = synchronized(ticking) { tickingView ?: ticking.copy().also { tickingView = it } }
 
     fun isInWindow(position: ChunkPosition) = storage?.inWindow(position, center) ?: true
 
@@ -207,8 +202,11 @@ class ChunkManager(
     fun clear() {
         world.lock.locked {
             chunks.unsafe.clear()
-            ticking.clear()
-            tickingChanges.incrementAndGet()
+            ticker.clear()
+            synchronized(ticking) {
+                ticking.clear()
+                tickingView = null
+            }
             center = ChunkPosition.EMPTY
             storage = storage?.let { Storage(it.radius) }
         }
@@ -314,8 +312,6 @@ class ChunkManager(
             consumer.invoke(chunk)
         }
     }
-
-    private class TickingView(val changes: Int, val positions: Set<ChunkPosition>)
 
     /** The slots of one storage radius (protocol/chunk-format 8.2); radius and slots are replaced together, lookups run on other threads. */
     private class Storage(val radius: Int) {

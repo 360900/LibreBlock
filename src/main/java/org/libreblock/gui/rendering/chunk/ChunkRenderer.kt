@@ -25,6 +25,7 @@ import org.libreblock.config.profile.profiles.rendering.textures.TextureFilterin
 import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
+import org.libreblock.data.world.chunk.light.engine.LongSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
@@ -211,10 +212,10 @@ class ChunkRenderer(
         context.profiler("unloading") { unloadingQueue.work() }
     }
 
-    /** Drops the meshes of a column that left the mesh grid. */
-    fun discard(column: ChunkPosition) {
-        loadingQueue -= column
-        loaded -= column
+    /** Drops the meshes of the [columns] that left the mesh grid, the sections for which [dropped] holds. */
+    fun discard(columns: LongSet, dropped: (SectionPosition) -> Boolean) {
+        loadingQueue.removeIf(dropped)
+        columns.forEach { loaded -= ChunkPosition(it) }
     }
 
     /** Marks the sections of block entities marked by [World.invalidate], so a created or changed entity gets drawn. */

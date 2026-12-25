@@ -60,9 +60,7 @@ class LightTaskQueue(private val world: World) {
             val chunk = world.chunks[position] ?: return
             val dimension = world.dimension
             synchronized(world.light) { // a block change on another thread sets the status of its section too: emptiness is read and set between two of them
-                for (height in dimension.minSection..dimension.maxSection) {
-                    world.light.setEmpty(position.x, height, position.z, chunk[height]?.blocks?.isEmpty != false)
-                }
+                world.light.setEmpty(position.x, dimension.minSection, position.z, BooleanArray(dimension.sections) { chunk[dimension.minSection + it]?.blocks?.isEmpty != false })
             }
             world.chunks.markForRender(position)
         }
@@ -80,10 +78,7 @@ class LightTaskQueue(private val world: World) {
         override fun run() {
             world.light.setLit(position, false)
             world.light.forget(position)
-            val dimension = world.dimension
-            for (height in dimension.minSection..dimension.maxSection) {
-                world.light.setEmpty(position.x, height, position.z, true)
-            }
+            world.light.setEmpty(position.x, position.z)
         }
     }
 

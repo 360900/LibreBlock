@@ -64,6 +64,7 @@ import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
+import org.libreblock.data.world.chunk.light.engine.LongSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
@@ -1231,7 +1232,7 @@ class ChunkRendererTest {
             for (z in camera.z - 2..camera.z + 2) renderer.world.chunks.unload(ChunkPosition(x - 12, z))
             renderer.frame()
         }
-        val sets = SectionMeshManager::class.java.getDeclaredField("emptySections").apply { isAccessible = true }[renderer.sections] as Set<*>
+        val sets = SectionMeshManager::class.java.getDeclaredField("emptySections").apply { isAccessible = true }[renderer.sections] as LongSet
         assertTrue(sets.size <= 25 * 5 * renderer.world.dimension.sections, "${sets.size} empty sections")
     }
 
@@ -1552,7 +1553,7 @@ class ChunkRendererTest {
         renderer.loaded += second
         assertEquals(second.fadeStart, 0L)
 
-        renderer.discard(position.chunkPosition)
+        renderer.discard(LongSet().also { it += position.chunkPosition.raw }) { it.chunkPosition == position.chunkPosition }
         val third = renderer.blockEntityMesh(position).first
         renderer.loaded += third
         assertTrue(third.fadeStart > 0L)
@@ -1585,7 +1586,7 @@ class ChunkRendererTest {
         assertEquals(remeshed.fadeStart, 0L)
         assertTrue(VisibilityManager.sectionGate(false, true, renderer.getSectionVisibility(position)))
 
-        renderer.discard(position.chunkPosition)
+        renderer.discard(LongSet().also { it += position.chunkPosition.raw }) { it.chunkPosition == position.chunkPosition }
         assertNull(renderer.loaded.fadeStart(section))
     }
 
@@ -1627,7 +1628,7 @@ class ChunkRendererTest {
             override fun iterator() = throw AssertionError("went through every section")
             override fun removeIf(filter: java.util.function.Predicate<in Any>) = throw AssertionError("went through every section")
         }
-        SectionMeshManager::class.java.declaredMethods.single { it.name.startsWith("discard") && it.parameterTypes.contentEquals(arrayOf(Long::class.javaPrimitiveType)) }.apply { isAccessible = true }(sections, ChunkPosition(0, 0).raw)
+        SectionMeshManager::class.java.getDeclaredMethod("discard", LongSet::class.java).apply { isAccessible = true }(sections, LongSet().also { it += ChunkPosition(0, 0).raw })
         assertFalse(sections.hasMesh(left))
         assertTrue(sections.hasMesh(kept))
     }
@@ -1639,8 +1640,8 @@ class ChunkRendererTest {
         renderer.frame()
         val sections = renderer.sections
         val reset = SectionMeshManager::class.java.getDeclaredMethod("reset", Boolean::class.javaPrimitiveType).apply { isAccessible = true }
-        val discard = SectionMeshManager::class.java.declaredMethods.single { it.name.startsWith("discard") && it.parameterTypes.contentEquals(arrayOf(Long::class.javaPrimitiveType)) }.apply { isAccessible = true }
-        val calls = listOf<() -> Unit>({ reset(sections, false) }, { discard(sections, ChunkPosition(0, 0).raw) })
+        val discard = SectionMeshManager::class.java.getDeclaredMethod("discard", LongSet::class.java).apply { isAccessible = true }
+        val calls = listOf<() -> Unit>({ reset(sections, false) }, { discard(sections, LongSet().also { it += ChunkPosition(0, 0).raw }) })
         for (call in calls) {
             val task = sections.queue.add(SectionPosition(0, 4, 0), false, 0L)
             val entered = CountDownLatch(1)

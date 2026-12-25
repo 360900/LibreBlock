@@ -78,6 +78,35 @@ class LightStorageVectorTest {
         }
     }
 
+    /** Whole columns at once do what the calls for their sections do one after another, sky layers copied from above included. */
+    fun `columns set at once equal their sections one by one`() {
+        val single = world()
+        val columns = world()
+        val random = java.util.Random(11)
+        val light = LightEngineTestUtil.DIMENSION
+        repeat(300) { step ->
+            val x = random.nextInt(5) - 2
+            val z = random.nextInt(5) - 2
+            val bound = random.nextInt(4) + 1
+            val empty = BooleanArray(light.sections) { random.nextInt(bound) != 0 }
+            if (random.nextInt(3) == 0) {
+                for (y in light.minSection..light.maxSection) single.light.setEmpty(x, y, z, true)
+                columns.light.setEmpty(x, z)
+            } else {
+                for ((index, value) in empty.withIndex()) single.light.setEmpty(x, light.minSection + index, z, value)
+                columns.light.setEmpty(x, light.minSection, z, empty)
+            }
+            if (random.nextInt(4) == 0) for (world in listOf(single, columns)) world.light.run()
+            for ((expected, actual) in listOf(single.light.block to columns.light.block, single.light.sky to columns.light.sky)) {
+                assertEquals(stored(actual), stored(expected), "step $step")
+                assertEquals(actual.layers.keys.toSet(), expected.layers.keys.toSet(), "step $step")
+                assertEquals(actual.published.size, expected.published.size, "step $step")
+                assertEquals(actual.issued.toSet(), expected.issued.toSet(), "step $step")
+            }
+            assertEquals(columns.light.sky.tops.keys.associateWith { columns.light.sky.tops[it] }, single.light.sky.tops.keys.associateWith { single.light.sky.tops[it] }, "step $step")
+        }
+    }
+
     /** Sections far from the origin over many columns, whose keys share hash buckets under [Long.hashCode]. */
     fun `a large far region stores, publishes and removes like one section`() {
         val world = world()

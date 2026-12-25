@@ -14,15 +14,15 @@
 package org.libreblock.data.world.entities
 
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.chunk.light.engine.LongSet
 
 /** Ticks the entities one after another on the ticking thread; entity ticks and their discards only run there. */
 class EntityTicker(val entities: WorldEntities) {
     /** The ticking chunks of the running traversal, null between traversals. */
-    private var ticking: Set<ChunkPosition>? = null
+    private var ticking: LongSet? = null
     private val discarded = ArrayList<Entity>()
 
-    private fun tickEntity(entity: Entity, ticking: Set<ChunkPosition>) {
+    private fun tickEntity(entity: Entity, ticking: LongSet) {
         if (entity.removed || entity.isFrozen) return
         entity.forceTick()
 
@@ -32,12 +32,12 @@ class EntityTicker(val entities: WorldEntities) {
     }
 
     /** Passenger recursion (entity/interpolation-tracking 8c). */
-    private fun tickPassenger(vehicle: Entity, entity: Entity, ticking: Set<ChunkPosition>) {
+    private fun tickPassenger(vehicle: Entity, entity: Entity, ticking: LongSet) {
         if (entity.removed || entity.attachment.vehicle !== vehicle) {
             if (entity.attachment.vehicle === vehicle) entity.attachment.dismount()
             return
         }
-        if (!entities.isTicking(entity) { it in ticking }) return
+        if (!entities.isTicking(entity) { it.raw in ticking }) return
 
         entity.tickRiding()
 
@@ -58,7 +58,7 @@ class EntityTicker(val entities: WorldEntities) {
         this.ticking = ticking
         try {
             for (entity in snapshot) {
-                if (entity.attachment.vehicle != null || !entities.isTicking(entity) { it in ticking }) continue
+                if (entity.attachment.vehicle != null || !entities.isTicking(entity) { it.raw in ticking }) continue
                 tickEntity(entity, ticking)
             }
         } finally {

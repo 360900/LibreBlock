@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.window.glfw
 
+import com.sun.jna.Pointer
 import de.bixilon.kmath.vec.vec2.d.Vec2d
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
@@ -38,7 +39,6 @@ import org.libreblock.gui.rendering.events.input.MouseEnterEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
-import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
@@ -68,7 +68,8 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
-import org.libreblock.util.system.SystemUtil
+import org.libreblock.util.system.clipboard.WaylandClipboard
+import org.lwjgl.glfw.GLFWNativeWayland
 import org.lwjgl.glfw.Callbacks.glfwFreeCallbacks
 import org.lwjgl.glfw.GLFW.*
 import org.lwjgl.glfw.GLFWDropCallback
@@ -94,7 +95,7 @@ class GlfwWindow(
     private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode, ::layoutKeyName) }
     private var keymapPoll = 0L
     override val keymap get() = keyNames.revision
-    private val events = WindowEventOrder<RenderEvent>(::fetchClipboard) { it.context.events.fire(it) }
+    private val events = WindowEventOrder<RenderEvent> { it.context.events.fire(it) }
     private val buttons = HeldButtons()
 
 
@@ -439,6 +440,7 @@ class GlfwWindow(
         }
 
         log { "Created window (window=$window)" }
+        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) followClipboard()
 
         glfwMakeContextCurrent(window)
 
@@ -524,8 +526,18 @@ class GlfwWindow(
         }
     }
 
+    /** Without it (an old library) pasting falls back to GLFW, which waits for the owner. */
+    private fun followClipboard() {
+        try {
+            WaylandClipboard.current = WaylandClipboard(Pointer(GLFWNativeWayland.glfwGetWaylandDisplay()))
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not follow the clipboard: $error" }
+        }
+    }
+
     override fun destroy() {
         if (initLatch.count > 0 || initFailure != null) return
+        WaylandClipboard.current = null
         if (created) {
             for (cursor in standardCursors.values) {
                 if (cursor != MemoryUtil.NULL) glfwDestroyCursor(cursor)
@@ -839,20 +851,13 @@ class GlfwWindow(
         images.free()
     }
 
-    /** A paste key waits for the clipboard, which another program hands out, while the frames go on. */
-    private fun fetchClipboard(event: RenderEvent): (() -> Boolean)? {
-        if (event !is KeyInputEvent || event.change != KeyChangeTypes.PRESS || layoutKey(event.code) != KeyCodes.KEY_V) return null
-        if (context.input.handler.handler == null || !context.input.isKeyDown(ModifierKeys.shortcut())) return null
-        return SystemUtil.api?.fetchClipboard()?.let { it::isDone }
-    }
-
     private fun fire(event: RenderEvent): Boolean {
         // It looks like glfwPollEvents is mixing threads
         if (Rendering.currentContext != event.context) {
             events.defer(event)
             return false
         }
-        return if (event is WindowCloseEvent) events.pass(event) else events.fire(event)
+        return events.fire(event)
     }
 
     companion object {

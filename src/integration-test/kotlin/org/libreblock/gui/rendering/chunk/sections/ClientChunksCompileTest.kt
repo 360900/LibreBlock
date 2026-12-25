@@ -144,6 +144,22 @@ class ClientChunksCompileTest {
         assertEquals(queue.poll(camera)!!.payload, "first")
     }
 
+    fun `a section queued again after its column was dropped builds once`() {
+        val queue = SectionCompileQueue<String>()
+        val left = SectionPosition(1, 4, 0)
+        val other = SectionPosition(3, 4, 0)
+        val dropped = queue.add(left, true, "dropped")
+        queue.resort(left, "dropped sort") {}
+        queue.add(other, true, "other")
+        queue.cancelIf { it == left }
+        assertTrue(dropped.cancelled)
+        queue.add(left, true, "again")
+        queue.resort(left, "sort") {}
+        assertEquals(List(3) { queue.poll(camera)!!.payload }.toSet(), setOf("again", "sort", "other"))
+        assertNull(queue.poll(camera))
+        assertNotNull(queue.resort(left, "next sort") {}) // the last one was taken
+    }
+
     fun `a cancelled build never commits`() {
         val queue = SectionCompileQueue<Unit>()
         val old = queue.add(SectionPosition(1, 4, 0), false, Unit)

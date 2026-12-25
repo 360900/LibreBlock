@@ -25,6 +25,19 @@ class LongMapTest {
 
     private fun LongMap<Int>.entries() = HashMap<Long, Int>().also { result -> forEach { key, value -> result[key] = value } }
 
+    @Test
+    fun `a copy keeps its entries when the original changes`() {
+        val set = LongSet()
+        for (key in 0L until 100L) set += key * 3
+        val copy = set.copy()
+        set -= 0L
+        set -= 3L
+        set += 1000L
+        copy += 2000L
+        assertEquals((0L until 100L).map { it * 3 }.toSet() + 2000L, copy.toSet())
+        assertEquals((2L until 100L).map { it * 3 }.toSet() + 1000L, set.toSet())
+    }
+
     private fun random(seed: Long, keys: LongArray, operations: Int) {
         val random = Random(seed)
         val map = LongMap<Int>()

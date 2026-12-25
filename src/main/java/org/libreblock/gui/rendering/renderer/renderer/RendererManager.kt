@@ -222,7 +222,7 @@ class RendererManager(
     private fun prepare() {
         if (context.applyingReload) return prepare(listOfNotNull(get(GUIRenderer)))
         prepare(list.filter { it in base })
-        context.updateLevelLighting()
+        context.profiler("lighting") { context.updateLevelLighting() }
         context.extractFirstPerson()
         prepare(list.filter { it !in base })
     }

@@ -15,12 +15,16 @@
 package org.libreblock.gui.rendering.chunk.sections
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.world.chunk.light.engine.LongMap
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 
 /** Pending section builds and translucency resorts, polled by each worker as it frees: nearest rebuilds first, but at most [QUOTA] in a row ahead of a nearer initial build. */
 class SectionCompileQueue<T> {
     private val tasks = ArrayList<Task<T>>()
+    /** The live tasks of a section: a far view queues thousands at once, so none of them may search [tasks]. */
+    private val builds = LongMap<Task<T>>()
+    private val sorts = LongMap<Task<T>>()
     private val commits = Any()
     private var order = 0L
     var quota = QUOTA
@@ -35,29 +39,32 @@ class SectionCompileQueue<T> {
     @Synchronized
     fun add(position: SectionPosition, initial: Boolean, payload: T): Task<T> {
         cancel(position)
-        return Task(position, initial, payload, order++).also { tasks += it }
+        return Task(position, initial, payload, order++).also { tasks += it; builds[position.raw] = it }
     }
 
     /** Queues a translucency resort, taken like a rebuild, unless the section already has one pending. */
     @Synchronized
     fun resort(position: SectionPosition, payload: T, sort: () -> Unit): Task<T>? {
-        if (tasks.any { it.position == position && it.sort != null && !it.cancelled }) return null
-        return Task(position, false, payload, order++, sort).also { tasks += it }
+        if (sorts[position.raw]?.cancelled == false) return null
+        return Task(position, false, payload, order++, sort).also { tasks += it; sorts[position.raw] = it }
     }
 
     @Synchronized
     fun cancel(position: SectionPosition) {
-        for (task in tasks) if (task.position == position) task.cancelled = true
+        builds.remove(position.raw)?.cancelled = true
+        sorts.remove(position.raw)?.cancelled = true
     }
 
     @Synchronized
     fun cancelIf(predicate: (SectionPosition) -> Boolean) {
-        for (task in tasks) if (predicate(task.position)) task.cancelled = true
+        for (task in tasks) if (predicate(task.position)) cancel(task.position)
     }
 
     @Synchronized
     fun clear() {
         tasks.clear()
+        builds.clear()
+        sorts.clear()
     }
 
     @Synchronized
@@ -82,7 +89,10 @@ class SectionCompileQueue<T> {
             quota = QUOTA
             initial
         }
-        taken?.let { tasks -= it }
+        taken?.let {
+            tasks -= it
+            (if (it.sort == null) builds else sorts).remove(it.position.raw)
+        }
         return taken
     }
 

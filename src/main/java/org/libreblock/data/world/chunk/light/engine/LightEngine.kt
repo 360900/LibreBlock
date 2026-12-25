@@ -84,6 +84,20 @@ class LightEngine(val world: World) {
         if (hasSky) sky.setEmpty(sx, sy, sz, empty)
     }
 
+    /** [setEmpty] for the sections of a column from [bottom] up, one after another. */
+    @Synchronized
+    fun setEmpty(sx: Int, bottom: Int, sz: Int, empty: BooleanArray) {
+        block.setEmpty(sx, bottom, sz, empty)
+        if (hasSky) sky.setEmpty(sx, bottom, sz, empty)
+    }
+
+    /** [setEmpty] for all sections of a column. */
+    @Synchronized
+    fun setEmpty(sx: Int, sz: Int) {
+        block.setEmpty(sx, sz)
+        sky.setEmpty(sx, sz)
+    }
+
     /** Drops the pending layers of a column's light sections. */
     @Synchronized
     fun forget(position: ChunkPosition) {

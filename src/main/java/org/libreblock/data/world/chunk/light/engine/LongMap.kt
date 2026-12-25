@@ -32,6 +32,16 @@ class LongMap<V : Any>(capacity: Int = 16) {
 
     fun isEmpty() = size == 0
 
+    /** A map with the same entries, without hashing them again. */
+    fun copy(): LongMap<V> {
+        val copy = LongMap<V>(2)
+        copy.table = table.clone()
+        copy.items = items.clone()
+        copy.zero = zero
+        copy.size = size
+        return copy
+    }
+
     /** The slot of [key], or −(insertion slot) − 1 if absent; [key] is not 0. */
     private fun find(key: Long): Int {
         val mask = table.size - 1
@@ -85,6 +95,7 @@ class LongMap<V : Any>(capacity: Int = 16) {
             size--
             return previous
         }
+        if (size == 0) return null // a table grown once is slow to look at
         val slot = find(key)
         if (slot < 0) return null
         val previous = items[slot]

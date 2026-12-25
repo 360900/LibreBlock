@@ -42,26 +42,6 @@ class WindowEventOrderTest {
     }
 
     @Test
-    fun `an event that is not ready holds the later ones back`() {
-        val seen = ArrayList<String>()
-        var ready = false
-        var prepared = 0
-        val order = WindowEventOrder<String>({ event -> if (event == "paste") { prepared++; { ready } } else null }) { seen += it; true }
-        order.fire("control")
-        assertEquals(false, order.fire("paste"))
-        order.fire("char a")
-        order.flush()
-        assertEquals(listOf("control"), seen)
-        assertEquals(true, order.pass("close"))
-
-        ready = true
-        order.flush()
-        assertEquals(listOf("control", "close", "paste", "char a"), seen)
-        assertEquals(1, prepared)
-        assertEquals(true, order.fire("char b"))
-    }
-
-    @Test
     fun `flush dispatches what waits, once`() {
         val seen = ArrayList<String>()
         val order = WindowEventOrder<String> { seen += it; false }

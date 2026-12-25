@@ -20,6 +20,9 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.system.clipboard.ClipboardReader
+import org.libreblock.util.system.clipboard.WaylandClipboard
+import org.libreblock.util.system.clipboard.X11Clipboard
 import org.lwjgl.glfw.GLFW.glfwGetClipboardString
 import org.lwjgl.glfw.GLFW.glfwSetClipboardString
 import org.lwjgl.system.MemoryUtil
@@ -32,10 +35,9 @@ import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.Future
+import java.util.concurrent.CompletableFuture
 
 open class DesktopAPI : SystemAPI {
-    private val clipboard = ClipboardReader { text(Toolkit.getDefaultToolkit().systemClipboard) }
 
     init {
         setTaskbarIcon()
@@ -59,17 +61,41 @@ open class DesktopAPI : SystemAPI {
         }
     }
 
-    override fun getClipboard(): String? {
-        if (GraphicsEnvironment.isHeadless()) return glfwGetClipboardString(MemoryUtil.NULL)
-        return clipboard.get()
+    /** The last copy still on its way to the system; a paste after it reads it. */
+    @Volatile
+    private var copy: CompletableFuture<*> = CompletableFuture.completedFuture(null)
+
+    override fun getClipboard(): String? = requestClipboard().join()
+
+    /** Never asks the owner on the calling thread: it may answer late or not at all. */
+    override fun requestClipboard(): CompletableFuture<String?> {
+        if (PlatformInfo.OS == OSTypes.LINUX) {
+            if (!GraphicsEnvironment.isHeadless()) return X11Clipboard.request()
+            return WaylandClipboard.current?.request() ?: CompletableFuture.completedFuture(glfwGetClipboardString(MemoryUtil.NULL))
+        }
+        val copy = copy
+        return ClipboardReader.background { copy.join(); text(Toolkit.getDefaultToolkit().systemClipboard) }
     }
 
-    override fun fetchClipboard(): Future<*>? = if (GraphicsEnvironment.isHeadless()) null else clipboard.fetch()
-
     override fun setClipboard(data: String) {
-        if (GraphicsEnvironment.isHeadless()) return glfwSetClipboardString(MemoryUtil.NULL, data)
-        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(data), null)
-        clipboard.forget()
+        if (PlatformInfo.OS == OSTypes.LINUX) { // the window answers those who paste it
+            val text = MemoryUtil.memUTF8(data) // the stack of lwjgl is too small for long ones
+            try {
+                return glfwSetClipboardString(MemoryUtil.NULL, text)
+            } finally {
+                MemoryUtil.memFree(text)
+            }
+        }
+        val previous = copy
+        copy = ClipboardReader.background {
+            previous.join()
+            try {
+                Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(data), null)
+            } catch (error: Exception) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not copy to the clipboard: $error" }
+            }
+            null
+        }
     }
 
     private fun Taskbar.setDockIcon() {
@@ -84,15 +110,13 @@ open class DesktopAPI : SystemAPI {
 
     private fun setTaskbarIcon() {
         System.setProperty("java.awt.headless", headless(PlatformInfo.OS, System.getenv()).toString())
-        if (System.getProperty(CLIPBOARD_TIMEOUT) == null) System.setProperty(CLIPBOARD_TIMEOUT, "1000") // 10 s by default, per request
+        if (PlatformInfo.OS != OSTypes.MAC) return // only its dock takes an icon, and the question alone starts the toolkit
         if (Taskbar.isTaskbarSupported()) {
             Taskbar.getTaskbar().initialize()
         }
     }
 
     companion object {
-        private const val CLIPBOARD_TIMEOUT = "sun.awt.datatransfer.timeout"
-
         /** The desktop classes of Java only know X11 on Linux and fail in a pure Wayland session. */
         fun headless(os: OSTypes, environment: Map<String, String>) = os == OSTypes.LINUX && environment["DISPLAY"].isNullOrEmpty()
 

@@ -28,6 +28,7 @@ import org.libreblock.data.world.chunk.manager.ChunkLoadingRecord
 import org.libreblock.data.world.container.block.occlusion.FaceVisibility
 import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer
 import org.libreblock.data.world.World
+import org.libreblock.data.world.chunk.light.engine.LongSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
@@ -56,8 +57,9 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     var tracker = SectionDirtyTracker(0, 0, 0)
         private set
     private val empty: MutableSet<SectionPosition> = ConcurrentHashMap.newKeySet()
-    private val loadedColumns = HashSet<ChunkPosition>()
-    private val emptySections = HashSet<SectionPosition>()
+    /** By packed position: a rebuild copies both on the render thread, and a far view has many thousands of empty sections. */
+    private val loadedColumns = LongSet()
+    private val emptySections = LongSet()
     private var generation = -1
     private val records = ArrayList<ChunkLoadingRecord>()
     private val selection = ArrayList<SelectedSection>()
@@ -143,18 +145,22 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         snapshots.clear()
     }
 
-    /** Drops a column that left the mesh grid; commits wait until it is done, so none of its cancelled builds publishes after it. */
-    private fun discard(column: ChunkPosition) = queue.paused {
-        renderer.discard(column)
-        for (y in minSection until minSection + sections) { // by key: a far view has many thousands of sections and drops a whole row of columns in one frame
-            val position = SectionPosition.of(column, y)
-            empty -= position
-            snapshots -= position
+    /** Drops the columns that left the mesh grid; commits wait until it is done, so none of their cancelled builds publishes after it. A teleport drops all at once: each queue is searched once, not once per column. */
+    private fun discard(columns: LongSet) = queue.paused {
+        val dropped = { position: SectionPosition -> position.chunkPosition.raw in columns }
+        renderer.discard(columns, dropped)
+        columns.forEach {
+            val column = ChunkPosition(it)
+            for (y in minSection until minSection + sections) { // by key: a far view has many thousands of sections
+                val position = SectionPosition.of(column, y)
+                empty -= position
+                snapshots -= position
+            }
+            if (it !in loadedColumns) forget(column)
         }
-        if (column !in loadedColumns) forget(column)
-        queue.cancelIf { it.chunkPosition == column }
-        selection.removeIf { it.position.chunkPosition == column }
-        for ((position, task) in running) if (position.chunkPosition == column) task.cancelled = true
+        queue.cancelIf(dropped)
+        selection.removeIf { dropped(it.position) }
+        for ((position, task) in running) if (dropped(position)) task.cancelled = true
         changed = true
     }
 
@@ -178,7 +184,9 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             resetRequested = false
             reset(newWorld)
         }
-        tracker.recenter(cameraBlock.sectionPosition.chunkPosition, this::discard)
+        val left = LongSet()
+        tracker.recenter(cameraBlock.sectionPosition.chunkPosition) { left += it.raw }
+        if (!left.isEmpty()) discard(left)
 
         if (view.updateFrustum && !renderer.context.camera.frustum.capturing) {
             val rotation = view.rotation
@@ -353,14 +361,14 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     /** Graph update after the frame's uploads (6.8 step 3). */
     fun update() {
         for (record in records) {
-            loadedColumns += record.columnsAdded
-            loadedColumns -= record.columnsRemoved
-            emptySections += record.sectionsEmpty
-            for (position in record.sectionsNonEmpty) if (emptySections.remove(position)) {
+            for (column in record.columnsAdded) loadedColumns += column.raw
+            for (column in record.columnsRemoved) loadedColumns -= column.raw
+            for (position in record.sectionsEmpty) emptySections += position.raw
+            for (position in record.sectionsNonEmpty) if (emptySections.remove(position.raw)) {
                 propagation += position
                 TransientBlocks.of(renderer.context).remove(position, compileStart(position))
             }
-            for (column in record.columnsRemoved) if (column !in loadedColumns && SectionPosition.of(column, minSection) !in tracker) forget(column)
+            for (column in record.columnsRemoved) if (column.raw !in loadedColumns && SectionPosition.of(column, minSection) !in tracker) forget(column)
         }
         records.clear()
 
@@ -389,7 +397,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
 
     /** Drops the empty set entries of a column neither loaded nor in the mesh grid: the graph never reads them, a column that loads again records all its sections, and kept they grew with every column the camera passed. */
     private fun forget(column: ChunkPosition) {
-        for (y in minSection until minSection + sections) emptySections -= SectionPosition.of(column, y)
+        for (y in minSection until minSection + sections) emptySections -= SectionPosition.of(column, y).raw
     }
 
     private fun onAdded(position: SectionPosition) {
@@ -419,7 +427,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         rebuildDue = false
         rebuilding = true
         val epoch = epoch
-        val source = Snapshot(HashSet(loadedColumns), HashSet(emptySections))
+        val source = Snapshot(loadedColumns.copy(), emptySections.copy())
         val camera = camera
         val distance = distance
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.HIGH) {
@@ -440,8 +448,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         return true
     }
 
-    override fun isLoaded(column: ChunkPosition) = column in loadedColumns
-    override fun isEmpty(position: SectionPosition) = position in emptySections
+    override fun isLoaded(column: ChunkPosition) = column.raw in loadedColumns
+    override fun isEmpty(position: SectionPosition) = position.raw in emptySections
     override fun inGrid(position: SectionPosition) = position in tracker
     override fun visibility(position: SectionPosition): FaceVisibility? = if (position in empty) FaceVisibility.ALL else renderer.loaded[position]?.visibility
     /** The graph found a section without blocks and without a mesh: it gets the empty mesh, which starts its fade. */
@@ -455,11 +463,11 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private class Rebuild(val graph: SectionGraph, val epoch: Int, val discovered: Set<SectionPosition>)
 
     /** The graph build's view of the loaded and empty sets as of its start; the empty meshes it finds are staged instead of set, the build itself already sees through them. */
-    private inner class Snapshot(private val loaded: Set<ChunkPosition>, private val empty: Set<SectionPosition>) : SectionGraph.Source by this {
+    private inner class Snapshot(private val loaded: LongSet, private val empty: LongSet) : SectionGraph.Source by this {
         val discovered = LinkedHashSet<SectionPosition>()
 
-        override fun isLoaded(column: ChunkPosition) = column in loaded
-        override fun isEmpty(position: SectionPosition) = position in empty
+        override fun isLoaded(column: ChunkPosition) = column.raw in loaded
+        override fun isEmpty(position: SectionPosition) = position.raw in empty
         override fun visibility(position: SectionPosition) = if (position in discovered) FaceVisibility.ALL else this@SectionMeshManager.visibility(position)
         override fun setEmptyMesh(position: SectionPosition) {
             discovered += position
