@@ -82,12 +82,12 @@ class RenamedFiles private constructor(private val steps: List<Step>) {
         })
     }
 
-    /** The JSON file [path] (its name of today) with today's names of the models and textures it uses. */
+    /** The JSON file [path] (its name of today) with today's names of the models and textures it uses; [has] knows the files of its pack. */
     @Suppress("UNCHECKED_CAST")
-    fun content(path: String, json: JsonObject): JsonObject = when {
+    fun content(path: String, json: JsonObject, has: (String) -> Boolean = { false }): JsonObject = when {
         path.startsWith("models/") -> model(json)
         path.startsWith("font/") -> each(json, "providers") { provider -> listOf(if (provider["type"] == "bitmap") rename(provider, "file") else provider) }
-        path.startsWith("atlases/") -> each(json, "sources", ::source)
+        path.startsWith("atlases/") -> each(json, "sources") { source(it, has) }
         path.startsWith("items/") || path.startsWith("blockstates/") -> definition(null, json) as JsonObject
         else -> json
     }
@@ -110,13 +110,28 @@ class RenamedFiles private constructor(private val steps: List<Step>) {
     private fun rename(json: Map<*, *>, vararg keys: String) = json.mapValues { (key, value) -> if (key in keys) reference(value, TEXTURES) else value }
 
     /** The sprites get the names the models then ask for. */
-    private fun source(source: Map<*, *>): List<Map<*, *>> = when (source["type"].toString().removePrefix("minecraft:")) {
+    private fun source(source: Map<*, *>, has: (String) -> Boolean): List<Map<*, *>> = when (source["type"].toString().removePrefix("minecraft:")) {
         "single" -> listOf(rename(source, "resource", "sprite"))
         "unstitch" -> listOf(rename(source, "resource") + ("regions" to (source["regions"] as? List<*>)?.map { if (it is Map<*, *>) rename(it, "sprite") else it }))
         // Its sprites are named after the texture, models ask for those by the old name.
         "paletted_permutations" -> listOf(source + ("textures" to (source["textures"] as? List<*>)?.flatMap { listOf(reference(it, TEXTURES), it).distinct() }))
+        "directory" -> listOf(source) + moved(source, has)
         "filter" -> listOfNotNull(source, hidden(source["pattern"] as? Map<*, *>)?.let { mapOf("type" to "minecraft:filter", "pattern" to mapOf("namespace" to MINECRAFT, "path" to it)) })
         else -> listOf(source)
+    }
+
+    /** The files of a directory whose sprites get renamed names only from its prefix, once more under the names of today. */
+    private fun moved(source: Map<*, *>, has: (String) -> Boolean): List<Map<*, *>> {
+        val directory = "${source["source"] as? String ?: return emptyList()}/"
+        val prefix = source["prefix"] as? String ?: return emptyList()
+        if (prefix == directory) return emptyList()
+        fun file(sprite: String) = sprite.startsWith(prefix) && has("$TEXTURES$directory${sprite.removePrefix(prefix)}.png")
+        return files.mapNotNull { (old, new) ->
+            if (!old.startsWith(TEXTURES)) return@mapNotNull null
+            val sprite = old.removePrefix(TEXTURES)
+            val today = new.removePrefix(TEXTURES)
+            if (file(sprite) && !file(today)) mapOf("type" to "minecraft:single", "resource" to directory + sprite.removePrefix(prefix), "sprite" to today) else null
+        }
     }
 
     private fun hidden(pattern: Map<*, *>?): String? {

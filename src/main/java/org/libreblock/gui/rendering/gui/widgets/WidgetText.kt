@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.widgets
 
+import org.libreblock.gui.rendering.RenderContext
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -62,6 +63,9 @@ fun interface GlyphWidths {
     fun ellipsize(text: String, limit: Int): String = text.substring(0, prefixLength(text, limit - width(ELLIPSIS))) + ELLIPSIS
 
     companion object {
+        /** In the default font of [context], as it is when they are asked for. */
+        fun of(context: RenderContext) = GlyphWidths { context.font.default[it]?.advance ?: 0.0f }
+
         const val ELLIPSIS = "..."
         const val LINE_HEIGHT = 9
     }
@@ -72,6 +76,7 @@ data class TextLine(val begin: Int, val end: Int) {
 }
 
 object TextWrap {
+    fun lines(text: String, width: Int, glyphs: GlyphWidths): List<String> = wrap(text, width, glyphs).map { text.substring(it.begin, it.end) }
 
     fun wrap(text: String, width: Int, glyphs: GlyphWidths): List<TextLine> {
         val lines: MutableList<TextLine> = mutableListOf()

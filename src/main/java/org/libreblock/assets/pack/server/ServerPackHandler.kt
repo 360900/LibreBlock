@@ -47,6 +47,9 @@ interface ServerPackUi {
     /** Returns to the screen before the prompt */
     fun closePrompt()
 
+    /** The connection is gone: its question and progress go although they are still the open ones. Never waits for the renderer, which may wait for the caller. */
+    fun dropConnection() = Unit
+
     /** Closes the connection synchronously with the given reason key */
     fun disconnect(reason: String)
 

@@ -178,7 +178,7 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) 
 class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<AnvilMenu>(gui, container) {
     override val narratesOnResize get() = true
     override val titleX get() = 60
-    val field = AnvilField(container, GlyphWidths { gui.context.font.default[it]?.advance ?: 0.0f }).apply { box.model.compositions = gui.preedit }
+    val field = AnvilField(container, GlyphWidths.of(gui.context)).apply { box.model.compositions = gui.preedit }
 
     val fieldText get() = field.text
     override val editBoxes get() = listOf(field.box)

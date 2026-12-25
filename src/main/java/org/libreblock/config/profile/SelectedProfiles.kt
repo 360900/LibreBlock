@@ -13,7 +13,9 @@
 
 package org.libreblock.config.profile
 
-import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.observer.DataObserver
+import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.config.profile.profiles.audio.AudioProfile
@@ -58,28 +60,19 @@ class SelectedProfiles(
     controls: ControlsProfile = overrides[ControlsProfile]?.let { ControlsProfileManager[it] } ?: ControlsProfileManager.selected,
     other: OtherProfile = overrides[OtherProfile]?.let { OtherProfileManager[it] } ?: OtherProfileManager.selected,
 ) {
-    var account: AccountProfile by observed(account)
-        private set
-    var particle: ParticleProfile by observed(particle)
-        private set
-    var audio: AudioProfile by observed(audio)
-        private set
-    var entity: EntityProfile by observed(entity)
-        private set
-    var resources: ResourcesProfile by observed(resources)
-        private set
-    var rendering: RenderingProfile by observed(rendering)
-        private set
-    var block: BlockProfile by observed(block)
-        private set
-    var session: SessionProfile by observed(session)
-        private set
-    var gui: GUIProfile by observed(gui)
-        private set
-    var controls: ControlsProfile by observed(controls)
-        private set
-    var other: OtherProfile by observed(other)
-        private set
+    private val pins: MutableMap<ProfileType<*>, Pin<*>> = HashMap()
+
+    val account: AccountProfile by pin(AccountProfile, account)
+    val particle: ParticleProfile by pin(ParticleProfile, particle)
+    val audio: AudioProfile by pin(AudioProfile, audio)
+    val entity: EntityProfile by pin(EntityProfile, entity)
+    val resources: ResourcesProfile by pin(ResourcesProfile, resources)
+    val rendering: RenderingProfile by pin(RenderingProfile, rendering)
+    val block: BlockProfile by pin(BlockProfile, block)
+    val session: SessionProfile by pin(SessionProfile, session)
+    val gui: GUIProfile by pin(GUIProfile, gui)
+    val controls: ControlsProfile by pin(ControlsProfile, controls)
+    val other: OtherProfile by pin(OtherProfile, other)
 
     init {
         if (overrides.isNotEmpty()) synchronized(PINNED) { PINNED += this }
@@ -101,20 +94,33 @@ class SelectedProfiles(
         other = overrides[OtherProfile]?.let { OtherProfileManager[it] } ?: other,
     )
 
-    /** Takes the profile that has the pinned name of [manager] now. */
-    private fun resolve(manager: StorageProfileManager<*>) {
-        when (val profile = manager[overrides[manager.type] ?: return] ?: return) {
-            is AccountProfile -> account = profile
-            is ParticleProfile -> particle = profile
-            is AudioProfile -> audio = profile
-            is EntityProfile -> entity = profile
-            is ResourcesProfile -> resources = profile
-            is RenderingProfile -> rendering = profile
-            is BlockProfile -> block = profile
-            is SessionProfile -> session = profile
-            is GUIProfile -> gui = profile
-            is ControlsProfile -> controls = profile
-            is OtherProfile -> other = profile
+    private fun <P : Profile> pin(type: ProfileType<P>, profile: P) = Pin(profile).also { pins[type] = it }
+
+    /** Points at the profile that has the pinned name of [manager] once [a] and [b] changed places. */
+    private fun <P : Profile> move(manager: StorageProfileManager<P>, a: P, b: P): Pin<P>? {
+        val profile = when (val named = manager[overrides[manager.type] ?: return null] ?: return null) {
+            a -> b
+            b -> a
+            else -> named
+        }
+        return pins[manager.type]?.unsafeCast<Pin<P>>()?.takeIf { it.move(profile) }
+    }
+
+    /** A profile that can be replaced before its observers hear of it. */
+    private class Pin<P : Profile>(profile: P) : DataObserver<P>(profile) {
+        fun move(profile: P): Boolean {
+            if (value === profile) return false
+            value = profile
+            return true
+        }
+
+        fun fire() {
+            lock.lock()
+            try {
+                unsafeSet(value)
+            } finally {
+                lock.unlock()
+            }
         }
     }
 
@@ -122,9 +128,17 @@ class SelectedProfiles(
         /** Those with overrides, as long as something uses them. */
         private val PINNED: MutableSet<SelectedProfiles> = Collections.newSetFromMap(WeakHashMap())
 
-        /** Two profiles of [manager] changed places: what is pinned to a name follows the name, not the object. */
-        fun resolve(manager: StorageProfileManager<*>) {
-            for (profiles in synchronized(PINNED) { PINNED.toList() }) profiles.resolve(manager)
+        /**
+         * Runs [exchange], in which [a] and [b] of [manager] change places: what is pinned to a name follows the name, not the object.
+         * It points at the other object before the first value changes, and its observers hear of it once, when all have.
+         */
+        fun <P : Profile> exchange(manager: StorageProfileManager<P>, a: P, b: P, exchange: () -> Unit) {
+            val moved = synchronized(PINNED) { PINNED.toList() }.mapNotNull { it.move(manager, a, b) }
+            try {
+                exchange()
+            } finally {
+                for (pin in moved) pin.fire()
+            }
         }
     }
 }

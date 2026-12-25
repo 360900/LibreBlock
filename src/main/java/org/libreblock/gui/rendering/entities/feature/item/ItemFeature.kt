@@ -92,6 +92,8 @@ open class ItemFeature(
     /** When set, the camera-relative entity matrix used instead of the renderer matrix. */
     var transform: MMat4f? = null
 
+    /** The model has layers but nothing to draw, so it gets no mesh. */
+    private var blank = false
     private var resolved = false
     private var translucent = true
     private var blended = true
@@ -107,10 +109,11 @@ open class ItemFeature(
         super.update(delta)
 
         val state = updateState()
+        if (unload) blank = false
         enqueueUnload()
         if (this.mesh == null) {
             val stack = this.stack ?: return unload()
-            createMesh(stack, state)
+            if (!blank) createMesh(stack, state)
         }
         updateMatrix()
     }
@@ -159,7 +162,8 @@ open class ItemFeature(
         }
         endCubes = mesh.endCubes.toList()
 
-        this.mesh = mesh.bake()
+        this.mesh = mesh.bakeOrNull()
+        blank = this.mesh == null
     }
 
     private fun createResolvedMesh(stack: ItemStack, state: ItemRenderState) {
@@ -180,7 +184,8 @@ open class ItemFeature(
         endCubes = mesh.endCubes.toList()
         clearOutline()
         identity = state.identity
-        this.mesh = mesh.bake()
+        this.mesh = mesh.bakeOrNull()
+        blank = this.mesh == null
     }
 
     private fun updateMatrix() {
@@ -230,6 +235,7 @@ open class ItemFeature(
 
     override fun unload() {
         super.unload()
+        blank = false
         endCubes = emptyList()
         clearOutline()
     }

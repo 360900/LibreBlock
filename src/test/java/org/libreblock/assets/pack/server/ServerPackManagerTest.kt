@@ -566,4 +566,38 @@ class ServerPackManagerTest {
         assertEquals(listOf(false), results)
         assertEquals(emptyList<Any>(), source.packs)
     }
+
+    @Test
+    fun `a fenced manager starts no batch until the next connection`() {
+        val current = mutableListOf<() -> Boolean>()
+        var cancels = 0
+        val stored = object : ServerPackDownloads {
+            override fun download(requests: List<DownloadRequest>, live: () -> Boolean, callback: (BatchResult) -> Unit) {
+                current += live
+            }
+
+            override fun cancel() {
+                cancels++
+            }
+        }
+        manager = ServerPackManager(stored, ServerPackReloads(source) { tasks += { manager.reloadSucceeded() } }) { tasks += it }
+        handler = ServerPackHandler(manager, ui)
+        handler.connect({ id, response -> replies += Pair(id, response) }, ServerPackStatus.ENABLED)
+        drain()
+        push(a)
+        assertTrue(current.single()())
+        val before = cancels
+
+        manager.fence()
+        assertFalse(current.single()())
+        assertEquals(before + 1, cancels)
+        push(b)
+        assertEquals(1, current.size)
+
+        handler.leave(true)
+        handler.connect({ id, response -> replies += Pair(id, response) }, ServerPackStatus.ENABLED)
+        drain()
+        assertTrue(current.last()())
+        assertEquals(listOf(a, b), manager.entries.map { it.id })
+    }
 }

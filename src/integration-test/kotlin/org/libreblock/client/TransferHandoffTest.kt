@@ -48,6 +48,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
+import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.modding.event.events.session.play.PlaySessionCreateEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.modding.event.listener.EventListener
@@ -157,6 +158,50 @@ class TransferHandoffTest {
             assertEquals(source.read()!!.id, CONFIGURATION_ACKNOWLEDGED)
             source.send(STORE[ProtocolStates.CONFIGURATION]!!) { store(byteArrayOf(2)) }
             source.send(TRANSFER[ProtocolStates.CONFIGURATION]!!) { transfer(destination.port) }
+        }
+    }
+
+    fun `a transfer keeps the spectator menu`() = withClient { client, gui ->
+        val menu = client.context.spectatorMenu
+        try {
+            handoff(client, gui, ProtocolStates.PLAY) { source, destination, _ ->
+                menu.hotbarKey(0, System.nanoTime() / 1_000_000, { SpectatorMenu.Category(emptyList(), SpectatorMenu.TELEPORT_PROMPT) }) {}
+                source.send(STORE[ProtocolStates.PLAY]!!) { store(byteArrayOf(2)) }
+                source.send(TRANSFER[ProtocolStates.PLAY]!!) { transfer(destination.port) }
+            }
+            assertTrue(menu.open)
+        } finally {
+            menu.close()
+        }
+    }
+
+    /** A pack kept over a transfer can finish while the next connection still logs in, which has no packet for its status. */
+    fun `pack statuses wait for the end of the login`() = withClient { _, _ ->
+        FakeServer().use { source ->
+            val session = live(source)
+            session.network.state = ProtocolStates.LOGIN
+            val id = UUID.randomUUID()
+            try {
+                PackService.run {
+                    PackService.bind(session)
+                    PackService.handler.push(id, "ftp://127.0.0.1/a.zip", "", false, null)
+                }
+                awaitPacks()
+                val written = CountDownLatch(1)
+                session.network.client!!.execute { written.countDown() }
+                assertTrue(written.await(10, SECONDS))
+                session.network.state = ProtocolStates.CONFIGURATION
+                val status = source.next(session)
+                assertEquals(status.id, CONFIGURATION_PACK_STATUS)
+                assertEquals(status.body.toList(), OutByteBuffer().apply { writeUUID(id); writeVarInt(5) }.toArray().toList())
+                session.network.state = ProtocolStates.PLAY
+                PackService.push(session, id, "ftp://127.0.0.1/a.zip", "", false, null)
+                assertEquals(source.next(session).id, PLAY_PACK_STATUS)
+            } finally {
+                PackService.leave(session, false)
+                awaitPacks()
+                session.terminate()
+            }
         }
     }
 
@@ -506,7 +551,7 @@ class TransferHandoffTest {
         source.send(FINISH_CONFIGURATION)
         source.send(PLAY_KEEP_ALIVE) { writeLong(1L) }
         assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
-        assertEquals(session.network.state, ProtocolStates.PLAY)
+        until("play") { session.network.state == ProtocolStates.PLAY } // switched right after the answer is written
         source.send(PLAY_KEEP_ALIVE) { writeLong(2L) }
         Thread.sleep(500)
         assertEquals(source.pending, 0)
@@ -543,7 +588,10 @@ class TransferHandoffTest {
     }
 
     fun `compressed packets behind a finished configuration are read in order`() = held { source, session, hold ->
-        session.network.client!!.setupCompression(64)
+        // As in the game on the receiving thread: from another one the first frames may pass before the handlers are in place.
+        val ready = CountDownLatch(1)
+        session.network.client!!.execute { session.network.client!!.setupCompression(64); ready.countDown() }
+        assertTrue(ready.await(30, SECONDS))
         source.compressed = true
         source.send(FINISH_CONFIGURATION)
         source.send(PLAY_KEEP_ALIVE) { writeLong(1L) }

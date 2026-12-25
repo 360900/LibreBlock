@@ -337,10 +337,11 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             selected = profile
             return@exclusive profile
         }
-        synchronized(storage) { // some saves do not go through the queue
-            synchronized(next) { exchange(current, storage, profile, next) }
+        SelectedProfiles.exchange(this, current, profile) {
+            synchronized(storage) { // some saves do not go through the queue
+                synchronized(next) { exchange(current, storage, profile, next) }
+            }
         }
-        SelectedProfiles.resolve(this)
         for (changed in arrayOf(storage, next)) if (changed.invalid) ProfileIOManager.save(changed) // a save that was due looked for the other profile
         ProfileIOManager.saveSelected(this)
         current

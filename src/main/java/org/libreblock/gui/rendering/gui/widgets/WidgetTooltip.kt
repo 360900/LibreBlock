@@ -159,7 +159,7 @@ object TextWidgets {
     fun stringWidth(textWidth: Int, maxWidth: Int?) = maxWidth?.let { min(it, textWidth) } ?: textWidth
 
     fun multiLine(text: String, glyphs: GlyphWidths, maxWidth: Int = Int.MAX_VALUE, maxRows: Int? = null): List<String> {
-        val lines = TextWrap.wrap(text, maxWidth, glyphs).map { text.substring(it.begin, it.end) }
+        val lines = TextWrap.lines(text, maxWidth, glyphs)
         if (maxRows == null || lines.size <= maxRows) return lines
         val last = lines[maxRows - 1]
         return lines.subList(0, maxRows - 1) + glyphs.ellipsize(last, glyphs.width(last))

@@ -35,6 +35,7 @@ import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.DustParticleData
+import org.libreblock.data.registries.particle.data.ParticleDataFactories
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.environment.EnvironmentAttributes
@@ -484,7 +485,7 @@ object BlockEmitters {
         val (particle, source) = LevelEventHandler.dripstoneDrip(session, position, state!!) ?: return
         if (f >= 0.02f && !source) return
         val point = LevelEventHandler.dripstonePoint(position, state)
-        particle(particle, point.x, point.y, point.z)
+        particle(particle.type, point.x, point.y, point.z) { ParticleDataFactories.fromOptions(session, it, particle.options) }
     }
 
     private fun icicle(emit: AmbientEmit) = with(emit) {

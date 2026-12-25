@@ -128,9 +128,10 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), titleY + ScreenSpec.FONT_HEIGHT + 2, ScreenSpec.WARNING_COLOR)
     }
 
-    /** LibreBlock's own child screens (clouds, profiles) change options shown here, so a return re-reads every row. */
+    /** LibreBlock's own child screens (clouds, profiles) change options shown here, so a return re-reads every row; the monitor or its modes may have changed too. */
     override fun onOpen() {
         super.onOpen()
+        if (window.monitor != monitor || window.videoModes != modes) return reread()
         refresh()
     }
 
@@ -141,6 +142,10 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     override fun relayoutKeep() {
         super.relayoutKeep()
         if (window.monitor == monitor) return update { it === guiScale }
+        reread()
+    }
+
+    private fun reread() {
         flush()
         rebuildList {
             refreshers.clear()

@@ -55,8 +55,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
             ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true)
             identity = ArrayList(state.identity)
             endCubes = builder.endCubes.toList()
-            if (builder.data.isEmpty && builder.endCubes.isEmpty()) return builder.drop()
-            mesh = builder.bake().apply { load() }
+            mesh = builder.bakeOrNull()?.apply { load() } ?: return
         }
         val mesh = mesh ?: return
         val size = Vec2f(context.window.size)

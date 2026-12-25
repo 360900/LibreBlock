@@ -58,7 +58,7 @@ class OldPackResources(private val pack: PackResources, private val renamed: Ren
         if (renamed.isEmpty || !path.endsWith(JSON) || REFERRING.none(path::startsWith)) return data
         return try {
             val json = data.inputStream().readJsonObject()
-            val content = renamed.content(path, json)
+            val content = renamed.content(path, json) { pack.has(namespace, it) }
             if (content == json) data else Jackson.MAPPER.writeValueAsBytes(content)
         } catch (_: Exception) {
             data // the loader reports it

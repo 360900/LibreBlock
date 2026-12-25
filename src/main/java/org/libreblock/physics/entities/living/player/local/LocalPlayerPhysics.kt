@@ -22,6 +22,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.primitive.d
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.controls.ControlsProfile
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.LivingEntity
@@ -60,6 +61,8 @@ import org.libreblock.physics.parts.elytra.ElytraPhysics.tickElytra
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
+import java.util.Collections
+import java.util.IdentityHashMap
 
 class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerEntity>(entity), SneakAdjuster, ClimbablePhysics, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -90,10 +93,14 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     init {
         @Suppress("USELESS_CAST")
         (entity.session.profiles as SelectedProfiles?)?.let { profiles ->
+            val observed = Collections.newSetFromMap(IdentityHashMap<ControlsProfile, Boolean>()) // a pinned profile can come back
             profiles::controls.observe(this, true) { controls ->
                 autoJump = controls.autoJump
-                controls::sprintWindow.observe(this, true) { if (profiles.controls === controls) sprintWindow = it }
-                controls::rotateWithMinecart.observe(this, true) { if (profiles.controls === controls) entity.rotateWithMinecart = it }
+                sprintWindow = controls.sprintWindow
+                entity.rotateWithMinecart = controls.rotateWithMinecart
+                if (!observed.add(controls)) return@observe
+                controls::sprintWindow.observe(this) { if (profiles.controls === controls) sprintWindow = it }
+                controls::rotateWithMinecart.observe(this) { if (profiles.controls === controls) entity.rotateWithMinecart = it }
             }
         }
     }

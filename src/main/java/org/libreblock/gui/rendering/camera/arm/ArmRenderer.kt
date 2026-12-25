@@ -335,8 +335,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val builder = BlockMeshBuilder(context, emission = true)
         build(builder)
         endCubes[hand.ordinal] = builder.endCubes.toList()
-        if (builder.data.isEmpty && builder.endCubes.isEmpty()) return builder.drop().let { null }
-        val mesh = builder.bake()
+        val mesh = builder.bakeOrNull() ?: return null
         mesh.load()
         meshes[hand.ordinal] = mesh
         meshKeys[hand.ordinal] = key

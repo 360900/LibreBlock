@@ -86,7 +86,7 @@ class CheckboxLayout(label: String, glyphs: GlyphWidths, maxWidth: Int? = null, 
     init {
         val natural = width(glyphs.width(label))
         width = minOf(natural, maxWidth ?: natural)
-        val wrapped = TextWrap.wrap(label, width, glyphs).map { label.substring(it.begin, it.end) }
+        val wrapped = TextWrap.lines(label, width, glyphs)
         lines = if (wrapped.size > MAX_LINES) listOf(wrapped[0], glyphs.ellipsize(wrapped[1], glyphs.width(wrapped[1]))) else wrapped
         height = height(lines.size)
         this.tooltip = if (wrapped.size > MAX_LINES) tooltip else null

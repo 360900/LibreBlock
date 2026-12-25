@@ -38,6 +38,7 @@ class DummyVertexBuffer(
 
     override fun init() {
         // TODO: memFree buffer
+        system.onUpload?.invoke(this)
     }
 
     override fun unload() {

@@ -106,11 +106,23 @@ class ServerPackManager(
     var binding = Any()
         private set
 
+    /** The connection of [binding] is gone, the next one did not [rebind] yet */
+    @Volatile
+    private var fenced = false
+
     val activationPending get() = activation != null
+
+    /** Ends the batches of the connection that is gone, on any thread: the main thread may be busy with a reload. New ones wait for [rebind]: the main thread leaving, or the next connection. */
+    fun fence() {
+        fenced = true
+        binding = Any()
+        downloads.cancel()
+    }
 
     /** A new connection owns replies and batches; kept packs whose download the previous one had not finished download again */
     fun rebind() {
         binding = Any()
+        fenced = false
         downloads.cancel()
         for (entry in entries) if (entry.download == DownloadState.PENDING) entry.download = DownloadState.REQUESTED
         scheduleUpdate()
@@ -180,19 +192,19 @@ class ServerPackManager(
     }
 
     fun update() {
+        val binding = binding // before [fenced]: a batch of the connection that is gone never gets the next binding
         var downloading = false
         val batch = ArrayList<ServerPackEntry>()
         for (entry in entries) {
             if (entry.removed || !entry.accepted || entry.download == DownloadState.DONE) continue
             downloading = true
-            if (entry.download == DownloadState.REQUESTED) {
+            if (entry.download == DownloadState.REQUESTED && !fenced) {
                 entry.download = DownloadState.PENDING
                 batch += entry
             }
         }
         if (batch.isNotEmpty()) {
             val requests = batch.map { DownloadRequest(it.id, it.url!!, it.hash) }
-            val binding = binding
             downloads.download(requests, { this.binding === binding }) { result -> executor { if (this.binding === binding) onBatch(batch, result) } }
         }
         val activated = !downloading && checkActivation()

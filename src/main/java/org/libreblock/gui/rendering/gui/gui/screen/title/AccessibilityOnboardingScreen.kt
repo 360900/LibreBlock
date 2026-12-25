@@ -160,7 +160,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
             size = Vec2f(PANEL_WIDTH, panelHeight(lines.size))
         }
 
-        private fun lines(): List<String> = TextWrap.wrap(text.message, WRAP, GlyphWidths { context.font.default[it]?.advance ?: 0.0f }).map { text.message.substring(it.begin, it.end) }
+        private fun lines(): List<String> = TextWrap.lines(text.message, WRAP, GlyphWidths.of(context))
 
         fun refresh() {
             text = source()

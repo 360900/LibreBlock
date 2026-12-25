@@ -58,7 +58,7 @@ open class TextBoxElement(
     private val hint: ChatComponent? = null,
 ) : Element(guiRenderer), MouseCapturing, NarratableWidget {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
-    private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths { guiRenderer.context.font.default[it]?.advance ?: 0.0f }, System::currentTimeMillis)
+    private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths.of(guiRenderer.context), System::currentTimeMillis)
     private var hovered = false
     private var dragging = false
     override val isCapturingMouse get() = dragging

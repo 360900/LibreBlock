@@ -17,6 +17,12 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.data.ParticleDataFactories
 import org.libreblock.data.registries.sound.SoundEvents
 
+/** A particle type with the options it is configured with. */
+data class ConfiguredParticle(
+    val type: ResourceLocation,
+    val options: Map<String, Any?> = emptyMap(),
+)
+
 data class AmbientParticleEntry(
     val particle: ResourceLocation,
     val probability: Float,
@@ -61,6 +67,13 @@ internal object AmbientAttributeParser {
         else -> null
     }
 
+    fun particle(value: Any?): ConfiguredParticle? = when (value) {
+        is ConfiguredParticle -> value
+        else -> particleId(value)?.let { ConfiguredParticle(it, options(value)) }
+    }
+
+    private fun options(value: Any?): Map<String, Any?> = (value as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> k?.toString()?.takeIf { it != "type" }?.let { it to v } }?.toMap() ?: emptyMap()
+
     private fun blockState(value: Any?) = ((if (value is Map<*, *>) value["id"] else value) as? String)?.let { runCatching { ResourceLocation.of(SoundEvents.identifier(it)) }.isSuccess } == true
 
     fun float(value: Any?): Float? = (value as? Number)?.toFloat()
@@ -76,11 +89,9 @@ internal object AmbientAttributeParser {
         val list = value as? List<*> ?: return null
         return list.map { entry ->
             val map = entry as? Map<*, *> ?: return null
-            val raw = map["particle"]
-            val id = particleId(raw) ?: return null
+            val particle = particle(map["particle"]) ?: return null
             val probability = float(map["probability"])?.coerceIn(0.0f, 1.0f) ?: return null
-            val options = (raw as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> k?.toString()?.takeIf { it != "type" }?.let { it to v } }?.toMap() ?: emptyMap()
-            AmbientParticleEntry(id, probability, options)
+            AmbientParticleEntry(particle.type, probability, particle.options)
         }
     }
 

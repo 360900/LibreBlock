@@ -136,7 +136,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 frameMeshMapVariant = showingMap
                 val baked = getFrameModel(frameRenderer.isGlow, showingMap)
                 if (baked != null) {
-                    frameMesh = BlockMeshBuilder(frameRenderer.renderer.context).apply { frame(this, baked) }.bake()
+                    frameMesh = BlockMeshBuilder(frameRenderer.renderer.context).apply { frame(this, baked) }.bakeOrNull()
                 }
             } else if (invisible && frameMesh != null) {
                 unloadFrameMesh()
@@ -161,7 +161,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                     if (!state.empty) {
                         val builder = BlockMeshBuilder(frameRenderer.renderer.context, emission = true)
                         ItemStackDrawer.world(frameRenderer.renderer.context, state, itemStack, Vec3f.EMPTY, builder, diffuse = true)
-                        itemMesh = builder.bake()
+                        itemMesh = builder.bakeOrNull()
                         itemEndCubes = builder.endCubes.toList()
                     }
                 } else if (itemStack != null) {
@@ -171,7 +171,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                         val builder = BlockMeshBuilder(frameRenderer.renderer.context)
                         val tint = frameRenderer.renderer.context.tints.getItemTint(itemStack)
                         model.render(Vec3f.EMPTY, builder.glint(model.glint(itemStack, frameRenderer.renderer.session.tags)), itemStack, tint)
-                        itemMesh = builder.bake()
+                        itemMesh = builder.bakeOrNull()
                         itemEndCubes = builder.endCubes.toList()
                     }
                 }

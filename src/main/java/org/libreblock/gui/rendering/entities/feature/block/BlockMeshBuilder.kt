@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.models.item.SortedItemMesh
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
+import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -135,8 +136,15 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         sortCount = index + 1
     }
 
+    /** The mesh, or null without anything to draw; the builder is freed either way. */
+    fun bakeOrNull(): Mesh? {
+        if (quads == 0 && overlay == null && endCubes.isEmpty()) return drop().let { null }
+        return bake()
+    }
+
     override fun bake(): Mesh {
         val count = quads
+        if (count == 0 && overlay == null && endCubes.isNotEmpty()) return CubesOnlyMesh(createVertexBuffer())
         val centres = sortCentres
         if (centres != null) check(sortCount == count) { "Item quad sort data ($sortCount) does not match the $count quads of the mesh" }
         val flags = sortTranslucent
@@ -174,6 +182,22 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
 
         /** [tint] with [emission] in bits 24 to 27, as the held item shader reads it. */
         fun emissive(tint: RGBColor, emission: Int) = RGBColor((tint.rgb and 0xFFFFFF) or ((emission and 0x0F) shl 24))
+    }
+
+    /** Stands for a model of end cubes only, which draw on their own: nothing is uploaded. */
+    private class CubesOnlyMesh(buffer: VertexBuffer) : Mesh(buffer) {
+        override fun load() {
+            assert(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }
+            state = MeshStates.LOADED
+        }
+
+        override fun unload() {
+            assert(state == MeshStates.LOADED) { "Invalid mesh state: $state" }
+            state = MeshStates.UNLOADED
+            buffer.drop()
+        }
+
+        override fun draw() = Unit
     }
 
     private class GlintOverlayMesh(base: Mesh, private val overlay: Mesh, private val context: RenderContext) : Mesh(base.buffer) {

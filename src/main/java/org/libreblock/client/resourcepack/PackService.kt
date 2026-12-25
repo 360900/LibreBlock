@@ -173,7 +173,10 @@ object PackService {
 
     val manager: ServerPackManager = ServerPackManager(downloader, ServerPackReloads(server) { reloads.reload() }) { task -> run(task) }
     val handler: ServerPackHandler = ServerPackHandler(manager, object : ServerPackUi {
-        override fun prompt(prompt: PackPrompt) = ui.prompt(prompt)
+        override fun prompt(prompt: PackPrompt) {
+            if (leaving == null) ui.prompt(prompt)
+        }
+
         override fun closePrompt() = ui.closePrompt()
         override fun disconnect(reason: String) = ui.disconnect(reason)
         override fun saveStatus(status: ServerPackStatus?) = ui.saveStatus(status)
@@ -206,27 +209,49 @@ object PackService {
     var session: PlaySession? = null
         private set
 
+    /** The bound connection while it is gone but its leave still waits for the pack thread */
+    @Volatile
+    private var leaving: PlaySession? = null
+
+    /** Between [bind] and [end]: the next connection may bind while the previous one ends. Nothing in it waits. */
+    private val switch = Any()
+
     /** Binds the server pack manager to a connection (on connect) */
     fun bind(session: PlaySession) {
         if (this.session === session) return
-        this.session = session
+        synchronized(switch) {
+            this.session = session
+            leaving = null
+        }
         headers = { ServerPackDownload.headers(session.account.username, session.account.uuid, session.version.name, session.version.name) }
-        handler.connect({ id, response ->
-            try {
-                session.connection.send(ResourcepackC2SP(id, ResourcepackC2SP.ResourcePackStates.of(response.ordinal)))
-            } catch (error: Throwable) {
-                Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Can not send server pack response: $error" }
-            }
-        }, ServerPackStatus.of(session.server?.resourcePackPolicy?.accept), realms = session.server?.isRealm == true)
+        val statuses = PackStatuses(session.connection)
+        handler.connect({ id, response -> statuses.send(ResourcepackC2SP(id, ResourcepackC2SP.ResourcePackStates.of(response.ordinal))) }, ServerPackStatus.of(session.server?.resourcePackPolicy?.accept), realms = session.server?.isRealm == true)
     }
 
     /** Leaving: packs are kept only for a transfer during play */
-    fun leave(session: PlaySession, keep: Boolean) = run {
-        if (this.session !== session) return@run
-        this.session = null
-        headers = { emptyMap() }
-        handler.leave(keep)
-        if (!keep) server.world = false
+    fun leave(session: PlaySession, keep: Boolean) {
+        end(session)
+        run {
+            if (this.session !== session) return@run
+            this.session = null
+            headers = { emptyMap() }
+            try {
+                handler.leave(keep)
+            } finally {
+                leaving = null
+            }
+            if (!keep) server.world = false
+        }
+    }
+
+    /** What shows and loads for [session] ends now: the pack thread may still apply packs for long. */
+    private fun end(session: PlaySession) {
+        synchronized(switch) {
+            if (this.session !== session) return
+            leaving = session
+            manager.fence()
+            ui.dropConnection()
+        }
     }
 
     /** A reconfiguration takes the question screen: its packs are neither accepted nor declined, and only asked for again when the server sends them. */

@@ -163,6 +163,16 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         if (PackService.handler.prompt !== screen?.prompt) close()
     }
 
+    override fun dropConnection() {
+        val screen = screen
+        val binding = PackService.manager.binding
+        client.queueScreen {
+            // The next connection may show its own by now.
+            if (screen != null && this.screen === screen) close()
+            if (active && PackService.manager.binding === binding) it.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD)
+        }
+    }
+
     override fun disconnect(reason: String) {
         val session = PackService.session ?: return
         if (!active) return

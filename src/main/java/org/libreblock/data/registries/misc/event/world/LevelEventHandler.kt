@@ -46,6 +46,7 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.data.registries.particle.data.ParticleDataFactories
 import org.libreblock.data.registries.particle.data.SculkChargeParticleData
 import org.libreblock.data.registries.particle.data.ShriekParticleData
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -54,6 +55,7 @@ import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
+import org.libreblock.data.world.environment.ConfiguredParticle
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
@@ -388,12 +390,12 @@ object LevelEventHandler {
         val state = session.world[position] ?: return
         if (state.block.identifier !in DOWN_SPELEOTHEMS || state.getOrNull(BlockProperties.VERTICAL_DIRECTION) != VerticalDirections.DOWN) return
         val (particle, _) = dripstoneDrip(session, position, state) ?: return
-        val type = type(session, particle) ?: return
-        insert(session, type, dripstonePoint(position, state), MVec3d())
+        val type = type(session, particle.type) ?: return
+        insert(session, type, dripstonePoint(position, state), MVec3d(), ParticleDataFactories.fromOptions(session, type, particle.options))
     }
 
     /** The drip particle of a hanging speleothem tip and whether the fluid above its root is a source, or `null` without a root. */
-    internal fun dripstoneDrip(session: PlaySession, position: BlockPosition, state: BlockState): Pair<ResourceLocation, Boolean>? {
+    internal fun dripstoneDrip(session: PlaySession, position: BlockPosition, state: BlockState): Pair<ConfiguredParticle, Boolean>? {
         var root: BlockPosition? = null
         for (offset in 1..10) {
             val above = BlockPosition(position.x, position.y + offset, position.z)
@@ -418,8 +420,8 @@ object LevelEventHandler {
         }
         val source = fluid != FluidKind.NONE && (aboveState?.block?.identifier == minecraft("mud") || content?.source == true)
         val particle = when (fluid) {
-            FluidKind.LAVA -> minecraft("dripping_dripstone_lava")
-            FluidKind.WATER -> minecraft("dripping_dripstone_water")
+            FluidKind.LAVA -> ConfiguredParticle(minecraft("dripping_dripstone_lava"))
+            FluidKind.WATER -> ConfiguredParticle(minecraft("dripping_dripstone_water"))
             FluidKind.NONE, FluidKind.OTHER -> defaultDripstoneParticle(session, above)
         }
         return particle to source

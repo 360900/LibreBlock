@@ -20,6 +20,7 @@ import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.RenderEvent
+import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
@@ -54,6 +55,7 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     override var cursorShape: CursorShapes = CursorShapes.ARROW
     override var title: String = ""
     override var monitor: Long = 0L
+    override var videoModes: List<WindowStartup.VideoMode> = emptyList()
     /** Framebuffer pixels per window unit, for text-input coordinates on scaled displays. */
     var pixelDensity: Vec2f = Vec2f(1.0f, 1.0f)
 

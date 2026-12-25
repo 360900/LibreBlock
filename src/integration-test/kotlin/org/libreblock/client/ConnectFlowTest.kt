@@ -23,6 +23,8 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import java.net.InetAddress
+import java.net.ServerSocket
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.MemoryAssetsManager
@@ -1818,6 +1820,153 @@ class ConnectFlowTest {
         } finally {
             PackService.run { PackService.handler.leave(false) }
             awaitPacks()
+        }
+    }
+
+    /** Leaves [session] by a transfer while a pack is applied; [test] runs before that ended. */
+    private fun transferWhileApplying(session: PlaySession, before: () -> Unit = {}, test: () -> Unit) {
+        val blocked = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        PackService.run {
+            blocked.countDown()
+            check(resume.await(60, SECONDS))
+        }
+        try {
+            assertTrue(blocked.await(30, SECONDS))
+            before()
+            PackService.leave(session, true)
+            test()
+        } finally {
+            resume.countDown()
+        }
+        awaitPacks()
+    }
+
+    private fun packSession(name: String, policy: ServerData.ResourcePackPolicy) = createPlaySession().apply { server = ServerData(name, "127.0.0.1").apply { resourcePackPolicy = policy } }
+
+    fun `a connection bound before the previous one left still gets its pack question`() = withClient { client, gui ->
+        awaitPacks()
+        val a = packSession("A", ServerData.ResourcePackPolicy.PROMPT)
+        val b = packSession("B", ServerData.ResourcePackPolicy.PROMPT)
+        try {
+            PackService.run { PackService.bind(a) }
+            awaitPacks()
+            transferWhileApplying(a, { PackService.run { PackService.bind(b) } }) {}
+            resourcePackPacket(b, UUID.randomUUID()).handle(b)
+            awaitPacks()
+            awaitFrames(client.context, 2)
+            assertNotNull(screen<ResourcePackScreen>(gui))
+        } finally {
+            PackService.leave(b, false)
+            PackService.run { PackService.handler.leave(false) }
+            awaitPacks()
+        }
+    }
+
+    fun `a pack question closes at once at a transfer while another pack is applied`() = withClient { client, gui ->
+        awaitPacks()
+        val a = packSession("A", ServerData.ResourcePackPolicy.PROMPT)
+        val b = packSession("B", ServerData.ResourcePackPolicy.PROMPT)
+        try {
+            PackService.run { PackService.bind(a) }
+            resourcePackPacket(a, UUID.randomUUID()).handle(a)
+            awaitPacks()
+            awaitFrames(client.context, 2)
+            assertNotNull(screen<ResourcePackScreen>(gui))
+            transferWhileApplying(a, { resourcePackPacket(a, UUID.randomUUID()).handle(a) }) {
+                awaitFrames(client.context, 2)
+                assertNull(screen<ResourcePackScreen>(gui))
+            }
+            awaitFrames(client.context, 2)
+            assertNull(screen<ResourcePackScreen>(gui))
+            assertNull(PackService.handler.prompt)
+            assertTrue(PackService.manager.entries.isEmpty())
+            assertEquals(a.server!!.resourcePackPolicy, ServerData.ResourcePackPolicy.PROMPT)
+
+            PackService.run { PackService.bind(b) }
+            resourcePackPacket(b, UUID.randomUUID()).handle(b)
+            awaitPacks()
+            awaitFrames(client.context, 2)
+            assertNotNull(screen<ResourcePackScreen>(gui))
+        } finally {
+            PackService.leave(b, false)
+            PackService.run { PackService.handler.leave(false) }
+            awaitPacks()
+        }
+    }
+
+    fun `a pack question answered before the transfer keeps its answer while another pack is applied`() = withClient { client, _ ->
+        awaitPacks()
+        val home = RunConfiguration.home
+        val temporary = Files.createTempDirectory("pack-answer")
+        RunConfiguration.home = temporary
+        val a = packSession("A", ServerData.ResourcePackPolicy.PROMPT)
+        val id = UUID.randomUUID()
+        try {
+            PackService.run { PackService.bind(a) }
+            resourcePackPacket(a, id).handle(a)
+            awaitPacks()
+            transferWhileApplying(a, { PackService.answerPrompt(PackService.handler.prompt!!, true) }) { awaitFrames(client.context, 1) }
+            assertEquals(PackService.manager.entries.single().id, id)
+            assertTrue(PackService.manager.entries.single().accepted)
+            assertEquals(a.server!!.resourcePackPolicy, ServerData.ResourcePackPolicy.ENABLED)
+        } finally {
+            PackService.run { PackService.handler.leave(false) }
+            awaitPacks()
+            RunConfiguration.home = home
+            temporary.toFile().deleteRecursively()
+        }
+    }
+
+    fun `a pack download toast goes at once at a transfer while another pack is applied`() = withClient { client, gui ->
+        awaitPacks()
+        val a = packSession("A", ServerData.ResourcePackPolicy.ENABLED)
+        try {
+            PackService.run { PackService.bind(a) }
+            awaitPacks()
+            val progress = PackService.progress()
+            progress.title("download.pack.title", 1, 1)
+            awaitFrames(client.context, 2)
+            val toasts = packToasts(gui)
+            assertTrue(toasts.isNotEmpty())
+            transferWhileApplying(a) {
+                awaitFrames(client.context, 2)
+                assertTrue(toasts.all { toastDismissed(gui, it) })
+                progress.message("download.pack.progress.percent", 50)
+                awaitFrames(client.context, 2)
+                assertTrue(packToasts(gui).all { toastDismissed(gui, it) })
+            }
+        } finally {
+            PackService.run { PackService.handler.leave(false) }
+            awaitPacks()
+        }
+    }
+
+    fun `a pack download ends at once at a transfer while another pack is applied and starts over for the next server`() = withClient { _, _ ->
+        awaitPacks()
+        val a = packSession("A", ServerData.ResourcePackPolicy.ENABLED)
+        val b = packSession("B", ServerData.ResourcePackPolicy.ENABLED)
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
+            server.soTimeout = 30_000
+            val id = UUID.randomUUID()
+            try {
+                PackService.run { PackService.bind(a) }
+                resourcePackPacket(a, id, "http://127.0.0.1:${server.localPort}/a.zip").handle(a)
+                server.accept().use { download ->
+                    download.soTimeout = 10_000
+                    val input = download.getInputStream()
+                    transferWhileApplying(a) {
+                        while (input.read() >= 0) continue // the client hangs up
+                        PackService.run { PackService.bind(b) } // before the update the leave schedules
+                    }
+                }
+                server.accept().close()
+                awaitPacks()
+                assertSame(PackService.session, b)
+            } finally {
+                PackService.run { PackService.handler.leave(false) }
+                awaitPacks()
+            }
         }
     }
 

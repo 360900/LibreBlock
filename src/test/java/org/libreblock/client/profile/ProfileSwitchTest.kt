@@ -179,6 +179,30 @@ class ProfileSwitchTest {
         assertEquals(60.0f, other.rendering.camera.fov)
     }
 
+    @Test
+    fun `what observes a pinned profile sees one change, with its values`() {
+        val default = manager.selected
+        val second = manager.create("Second")
+        second.camera.fov = 90.0f
+        val session = pinned("Second")
+        val events = mutableListOf<Pair<String?, Float>>()
+        val wrong = mutableListOf<Float>()
+        for (profile in listOf(default, second)) profile.camera::fov.observe(this) { if (session.rendering === profile && it != 90.0f) wrong += it }
+        session::rendering.observe(this) { events += it.storage?.name to it.camera.fov }
+        var current = session.rendering
+
+        for (name in listOf("Second", "Default")) {
+            ProfileService.select(manager, manager[name]!!)
+            assertEquals(listOf<Pair<String?, Float>>("Second" to 90.0f), events)
+            assertFalse(current === session.rendering)
+            current = session.rendering
+            events.clear()
+        }
+        ProfileService.select(manager, manager.create("Third"))
+        assertEquals(emptyList<Pair<String?, Float>>(), events)
+        assertEquals(emptyList<Float>(), wrong)
+    }
+
     private val work = ProfileIOManager::class.java.getDeclaredMethod("work").apply { isAccessible = true }
 
     @Test

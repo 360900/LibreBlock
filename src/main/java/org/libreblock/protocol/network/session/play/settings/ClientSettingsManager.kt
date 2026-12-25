@@ -17,6 +17,7 @@ import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.client.Client
+import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.block.BlockProfile
 import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.config.options.OptionsSpec
@@ -29,6 +30,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
+import java.util.Collections
+import java.util.IdentityHashMap
 
 class ClientSettingsManager(
     private val session: PlaySession,
@@ -42,6 +45,9 @@ class ClientSettingsManager(
 
     @Volatile
     private var sent: Information? = null
+
+    /** A pinned profile can come back. */
+    private val observed: MutableSet<Profile> = Collections.synchronizedSet(Collections.newSetFromMap(IdentityHashMap()))
 
     data class Information(
         val locale: String,
@@ -71,12 +77,14 @@ class ClientSettingsManager(
     }
 
     private fun observe(blocks: BlockProfile) {
+        if (!observed.add(blocks)) return
         blocks::viewDistance.observe(this) { if (session.profiles.block === blocks) session.world.view.viewDistance = it }
         blocks::simulationDistance.observe(this) { if (session.profiles.block === blocks) session.world.view.simulationDistance = it }
     }
 
     private fun observe(profile: SessionProfile) {
-        profile::language.observe(this) { sendLanguage() }
+        if (!observed.add(profile)) return
+        profile::language.observe(this) { if (session.profiles.session === profile) sendLanguage() }
     }
 
     /** The profiles outlive the session and its observers last until it is collected: an ended session, whose assets are unloaded, ignores option changes */

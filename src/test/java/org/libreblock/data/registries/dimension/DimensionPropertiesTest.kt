@@ -16,6 +16,7 @@ package org.libreblock.data.registries.dimension
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.ConfiguredParticle
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.junit.jupiter.api.Test
 
@@ -60,6 +61,6 @@ class DimensionPropertiesTest {
     @Test
     fun `dripstone particle sent as a particle compound`() {
         val properties = DimensionProperties.deserialize(null, mapOf("attributes" to mapOf("minecraft:visual/default_dripstone_particle" to mapOf("type" to "minecraft:dripping_dripstone_water"))))
-        assertEquals(AttributeModifier.Override(minecraft("dripping_dripstone_water")), properties.environment.attributes[EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE])
+        assertEquals(AttributeModifier.Override(ConfiguredParticle(minecraft("dripping_dripstone_water"))), properties.environment.attributes[EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE])
     }
 }

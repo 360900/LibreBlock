@@ -23,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.libreblock.data.world.environment.ConfiguredParticle
 import org.libreblock.data.world.environment.EnvironmentAttributes as A
 
 class AmbientAttributesTest {
@@ -57,7 +58,7 @@ class AmbientAttributesTest {
         assertEquals(AmbientMood(minecraft("ambient.cave"), 6000, 8, 2.0), Environment.evaluate(A.AMBIENT_SOUNDS, evalAt(end), Vec3d.EMPTY).mood)
 
         assertTrue(Environment.evaluate(A.WATER_EVAPORATES, evalAt(nether), Vec3d.EMPTY))
-        assertEquals(minecraft("dripping_dripstone_lava"), Environment.evaluate(A.DEFAULT_DRIPSTONE_PARTICLE, evalAt(nether), Vec3d.EMPTY))
+        assertEquals(ConfiguredParticle(minecraft("dripping_dripstone_lava")), Environment.evaluate(A.DEFAULT_DRIPSTONE_PARTICLE, evalAt(nether), Vec3d.EMPTY))
         assertEquals(BackgroundMusic.EMPTY, Environment.evaluate(A.BACKGROUND_MUSIC, evalAt(nether), Vec3d.EMPTY))
         assertEquals(AmbientSounds.EMPTY, Environment.evaluate(A.AMBIENT_SOUNDS, evalAt(nether), Vec3d.EMPTY))
     }

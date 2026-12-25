@@ -52,6 +52,7 @@ import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.hud.HudCarry
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatLog
 import org.libreblock.client.ClientTestUtil.asActive
+import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.s2c.configuration.ResetChatS2CP
@@ -262,6 +263,35 @@ class ScreenInterruptionTest {
                 context.camera.view.perspective = 0
                 next.unload()
             }
+        }
+    }
+
+    fun `a new connection keeps the spectator menu, which ends by the clock`() = play {
+        val menu = context.spectatorMenu
+        val root = { SpectatorMenu.Category(emptyList(), SpectatorMenu.TELEPORT_PROMPT) }
+        val now = System.nanoTime() / 1_000_000
+        menu.hotbarKey(0, now, root) {}
+        val next = createSession()
+        try {
+            next::assets.forceSet(AssetsLoader.create(next.profiles.resources, next.version))
+            next.assets.load()
+            next::error.forceSet(DataObserver(null))
+            next.state = PlaySessionStates.LOADING
+            client.leavePlay()
+            await { client.state == ClientStates.TITLE }
+            client.connect({ next }, starter = {})
+            next.state = PlaySessionStates.PLAYING
+            await { context.session === next && client.state == ClientStates.PLAYING }
+            awaitFrames(context)
+            assertTrue(menu.open)
+            assertSame(next.camera.interactions.spectatorMenu.menu, menu)
+            assertEquals(menu.lastSelection, now)
+            assertTrue(menu.frame(now + 1000) > 0.0f)
+            assertEquals(menu.frame(now + 5000), 0.0f)
+            assertFalse(menu.open)
+        } finally {
+            menu.close()
+            next.assets.unload()
         }
     }
 

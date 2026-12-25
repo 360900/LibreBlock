@@ -14,6 +14,7 @@
 package org.libreblock.data.registries.misc.event.world
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.Axes
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
 import org.libreblock.data.direction.Directions
@@ -23,10 +24,14 @@ import org.libreblock.data.registries.blocks.properties.VerticalDirections
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.jukebox.JukeboxSong
+import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.ambient.AmbientEmit
+import org.libreblock.data.world.ambient.BlockEmitters
 import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.ConfiguredParticle
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
@@ -374,7 +379,7 @@ class LevelEventsTest {
         for (y in 64..73) session.world[BlockPosition(0, y, 0)] = drip
         session.world[BlockPosition(0, 75, 0)] = null
         val environment = session.world.dimension.environment
-        session.world.dimension = session.world.dimension.copy(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE to AttributeModifier.Override(minecraft("ash")))))
+        session.world.dimension = session.world.dimension.copy(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE to AttributeModifier.Override(ConfiguredParticle(minecraft("ash"))))))
         sound(session, 1504)
         assertEquals(particles.counts[minecraft("ash")], 1)
         particles.counts.clear(); particles.spawns.clear()
@@ -402,11 +407,33 @@ class LevelEventsTest {
         assertEquals(particles.counts.size, 0)
     }
 
+    fun `a default dripstone particle keeps its block state`() {
+        val session = util.session(DimensionProperties(minY = -64, height = 384))
+        val (particles, _) = util.setup(session)
+        session.camera(0.5, 64.5, 0.5)
+        session.world[BlockPosition(0, 64, 0)] = util.state(session, "pointed_dripstone", BlockProperties.VERTICAL_DIRECTION to VerticalDirections.DOWN)
+        val sand = session.registries.block[minecraft("sand")]!!.states.default
+        val log = LevelEventTestUtil.state(session, "oak_log", BlockProperties.AXIS to Axes.X)
+        for ((state, expected) in listOf("minecraft:sand" to sand, mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "x")) to log)) {
+            val data = mapOf("minecraft:visual/default_dripstone_particle" to mapOf("type" to "minecraft:falling_dust", "block_state" to state))
+            session.world.dimension = session.world.dimension.copy(environment = DimensionProperties.deserialize(null, mapOf("attributes" to data)).environment)
+            sound(session, 1504)
+            val spawn = particles.spawns.last()
+            assertEquals(spawn.type, minecraft("falling_dust"))
+            assertEquals((spawn.data as BlockParticleData).blockState, expected)
+
+            particles.spawns.clear()
+            BlockEmitters.emit(AmbientEmit(session, BlockPosition(0, 64, 0), session.world[BlockPosition(0, 64, 0)], Scripted(0.01f)))
+            assertEquals((particles.spawns.single().data as BlockParticleData).blockState, expected)
+            particles.spawns.clear()
+        }
+    }
+
     fun `1504 dripstone biome attributes`() {
         val session = util.session(DimensionProperties(minY = -64, height = 384))
         val (particles, _) = util.setup(session)
         session.camera(0.5, 64.5, 0.5)
-        val biome = Biome(minecraft("evaporating"), 0.5f, 0.5f, attributes = mapOf(EnvironmentAttributes.WATER_EVAPORATES to AttributeModifier.Override(true), EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE to AttributeModifier.Override(minecraft("ash"))))
+        val biome = Biome(minecraft("evaporating"), 0.5f, 0.5f, attributes = mapOf(EnvironmentAttributes.WATER_EVAPORATES to AttributeModifier.Override(true), EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE to AttributeModifier.Override(ConfiguredParticle(minecraft("ash")))))
         session.registries.biome.add(0, biome)
         session.world.initialize(1) { DummyBiomeSource(biome) }
         val drip = util.state(session, "pointed_dripstone", BlockProperties.VERTICAL_DIRECTION to VerticalDirections.DOWN)

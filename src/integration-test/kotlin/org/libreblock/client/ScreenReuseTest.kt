@@ -22,10 +22,12 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
+import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
@@ -210,6 +212,31 @@ class ScreenReuseTest {
         assertNotSame(video.widgets[1], widgets[1])
         assertTrue(video.focusedElement is OptionsListScreen.HeaderElement)
         assertNotSame(video.focusedElement, header)
+    }
+
+    fun `video settings reads the display modes each time it shows`() = run { context, gui ->
+        val window = context.window as DummyWindow
+        val small = WindowStartup.VideoMode(1280, 720, 8, 8, 8, 60)
+        val large = WindowStartup.VideoMode(1920, 1080, 8, 8, 8, 60)
+        fun choices(video: VideoSettingsMenu) = (VideoSettingsMenu::class.java.getDeclaredField("modes").apply { isAccessible = true }.get(video) as List<*>) to video.widgets.firstNotNullOf { it as? SliderElement }.disabled
+        fire(context) { gui.gui.push(VideoSettingsMenu(gui)) }
+        awaitFrames(context, 2)
+        val video = screen<VideoSettingsMenu>(gui)!!
+        assertEquals(choices(video), emptyList<Any>() to true)
+        for ((monitor, modes) in listOf(1L to listOf(small), 1L to listOf(small, large), 2L to listOf(large))) {
+            fire(context) { gui.gui.push(PauseMenu(gui)) }
+            awaitFrames(context, 2)
+            window.monitor = monitor
+            window.videoModes = modes
+            fire(context) { gui.gui.pop() }
+            awaitFrames(context, 2)
+            assertSame(screen<VideoSettingsMenu>(gui), video)
+            assertEquals(choices(video), modes to false)
+        }
+        val widgets = video.widgets.toList()
+        fire(context) { gui.gui.push(PauseMenu(gui)); gui.gui.pop() }
+        awaitFrames(context, 2)
+        assertEquals(video.widgets, widgets)
     }
 
     fun `a key binding waiting for a key stays waiting across a resize`() = run { context, gui ->

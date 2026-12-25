@@ -265,8 +265,8 @@ class OldPackResourcesTest {
     }
 
     /** The sprites of an items atlas with these [sources] of a pack with the texture `item/chain`, and their files. */
-    private fun sprites(sources: String): Map<String, String?> {
-        val assets = join(770, mapOf("assets/minecraft/atlases/items.json" to """{"sources":[$sources]}""", "assets/minecraft/textures/item/chain.png" to "", "assets/minecraft/textures/item/apple.png" to "", "assets/minecraft/textures/custom/own.png" to ""))
+    private fun sprites(sources: String, vararg files: Pair<String, String>): Map<String, String?> {
+        val assets = join(770, mapOf("assets/minecraft/atlases/items.json" to """{"sources":[$sources]}""", "assets/minecraft/textures/item/chain.png" to "", "assets/minecraft/textures/item/apple.png" to "", "assets/minecraft/textures/custom/own.png" to "") + files)
         val pending = SpriteSourceRunner.run(AtlasDefinitionParser.parse(assets[TextureAtlasType.ITEMS.definitionPath].use { it.readBytes() })!!, assets)
         assets.unload()
         return pending.entries.associate { (id, sprite) -> id.path to (sprite as? PendingSprite.File)?.file?.path }
@@ -287,6 +287,15 @@ class OldPackResourcesTest {
         val items = """{"type":"directory","source":"item","prefix":"item/"}"""
         for (path in listOf("^item/chain$", "/ch")) assertEquals(setOf("item/apple"), sprites("""$items,{"type":"filter","pattern":{"path":"$path"}}""").keys)
         assertEquals(3, sprites("""$items,{"type":"filter","pattern":{"namespace":"test","path":"item/chain"}}""").size)
+    }
+
+    @Test
+    fun `a directory mapped to renamed names gives its sprites those of today`() {
+        val chain = "assets/minecraft/textures/custom/chain.png" to ""
+        fun files(vararg files: Pair<String, String>) = sprites("""{"type":"directory","source":"custom","prefix":"item/"}""", *files)
+        assertEquals(mapOf("item/own" to "textures/custom/own.png", "item/chain" to "textures/custom/chain.png", "item/iron_chain" to "textures/custom/chain.png"), files(chain))
+        assertEquals("textures/custom/iron_chain.png", files(chain, "assets/minecraft/textures/custom/iron_chain.png" to "")["item/iron_chain"])
+        assertEquals(setOf("item/own"), files().keys)
     }
 
     @Test

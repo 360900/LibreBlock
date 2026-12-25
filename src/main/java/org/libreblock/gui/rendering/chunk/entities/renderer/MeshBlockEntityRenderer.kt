@@ -126,14 +126,16 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
             val builder = BlockMeshBuilder(context, emission = true)
             ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true)
             val bounds = state.bounds()
-            item = ItemMesh(builder.bake(), Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, blended = ItemFeature.blended(state), culled = ItemFeature.culled(state), zOffset = ItemFeature.zOffset(state), endCubes = builder.endCubes.toList())
+            val mesh = builder.bakeOrNull() ?: return@mesh null
+            item = ItemMesh(mesh, Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, blended = ItemFeature.blended(state), culled = ItemFeature.culled(state), zOffset = ItemFeature.zOffset(state), endCubes = builder.endCubes.toList())
             item.mesh
-        } ?: run { items -= slot; return null }
-        items[slot] = Pair(key, item!!)
+        }
+        items[slot] = Pair(key, item)
         return item
     }
 
-    private val items = HashMap<Any, Pair<Any, ItemMesh>>()
+    /** The items by slot, null for one that draws nothing */
+    private val items = HashMap<Any, Pair<Any, ItemMesh?>>()
 
     /** Draws [item] with the item shader: blended only when it has translucent layers or patterns, its light raised by each quad's emission and, for resolved models, shaded by the level lights. */
     protected fun drawItem(item: ItemMesh, matrix: Mat4f, light: LightLevel) {
