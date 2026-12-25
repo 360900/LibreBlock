@@ -13,20 +13,34 @@
 
 package org.libreblock.protocol.via
 
+import com.viaversion.nbt.tag.CompoundTag
+import com.viaversion.nbt.tag.StringTag
 import com.viaversion.viaversion.api.Via
+import com.viaversion.viaversion.api.connection.UserConnection
+import com.viaversion.viaversion.api.data.entity.EntityTracker
 import com.viaversion.viaversion.api.minecraft.BlockPosition
+import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity
+import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntityImpl
+import com.viaversion.viaversion.api.minecraft.chunks.Chunk1_18
+import com.viaversion.viaversion.api.minecraft.chunks.ChunkSection
+import com.viaversion.viaversion.api.minecraft.chunks.ChunkSectionImpl
+import com.viaversion.viaversion.api.minecraft.chunks.DataPaletteImpl
+import com.viaversion.viaversion.api.minecraft.chunks.PaletteType
 import com.viaversion.viaversion.api.protocol.packet.Direction
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper
 import com.viaversion.viaversion.api.protocol.packet.State
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import com.viaversion.viaversion.api.protocol.version.VersionType
 import com.viaversion.viaversion.api.type.Types
+import com.viaversion.viaversion.api.type.types.chunk.ChunkType1_18
+import com.viaversion.viaversion.api.type.types.chunk.ChunkType26_4
 import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.exception.CancelException
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
+import com.viaversion.viaversion.protocols.v1_19_3to1_19_4.packet.ClientboundPackets1_19_4
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import io.netty.buffer.Unpooled
 import io.netty.channel.ChannelHandlerContext
@@ -280,5 +294,74 @@ class ViaTranslationTest {
         manager.completeMappingDataLoading(protocol.javaClass)
         assertEquals(false, early)
         assertTrue(protocol.hasRegisteredClientbound(acknowledgement))
+    }
+
+    private fun sign(vararg lines: String): CompoundTag {
+        val tag = CompoundTag()
+        tag.putString("id", "minecraft:sign")
+        for ((index, line) in lines.withIndex()) tag.putString("Text${index + 1}", line)
+        return tag
+    }
+
+    private fun lines(sign: CompoundTag) = sign.getCompoundTag("front_text")!!.getListTag("messages")!!.map { line ->
+        if (line !is CompoundTag) return@map (line as StringTag).value
+        line.getString("text")!! + line.getListTag("extra")?.joinToString("") { (it as StringTag).value }.orEmpty()
+    }
+
+    /** Takes [packet] of a 1.19.4 server through each step up to this client. */
+    private fun translate(user: UserConnection, packet: PacketWrapper) {
+        for (entry in Via.getManager().protocolManager.getProtocolPath(ViaTranslation.CLIENT, ProtocolVersion.v1_19_4)!!.asReversed()) {
+            packet.resetReader()
+            entry.protocol().transform(Direction.CLIENTBOUND, State.PLAY, packet)
+        }
+        packet.resetReader()
+    }
+
+    private fun user(): UserConnection {
+        ViaTranslation.prepare(762)
+        val user = UserConnectionImpl(EmbeddedChannel(), true)
+        for (entry in Via.getManager().protocolManager.getProtocolPath(ViaTranslation.CLIENT, ProtocolVersion.v1_19_4)!!.asReversed()) {
+            entry.protocol().init(user)
+            val tracker = user.getEntityTracker<EntityTracker>(entry.protocol().javaClass) ?: continue
+            tracker.setCurrentWorldSectionHeight(1)
+            tracker.setBiomesSent(1)
+        }
+        return user
+    }
+
+    /** Commands leave lines out; the server then stores and sends `null` for them. */
+    @Test
+    fun `lines behind one that an old server's sign never got keep their place`() {
+        val user = user()
+        val buffer = Unpooled.buffer()
+        Types.BLOCK_POSITION1_14.write(buffer, BlockPosition(0, 5, 4))
+        Types.VAR_INT.writePrimitive(buffer, 7)
+        Types.NAMED_COMPOUND_TAG.write(buffer, sign("null", "{\"text\":\"two\"}", "null", "{\"text\":\"four\"}"))
+        val packet = PacketWrapper.create(ClientboundPackets1_19_4.BLOCK_ENTITY_DATA, buffer, user)
+        translate(user, packet)
+        packet.read(Types.BLOCK_POSITION1_14)
+        packet.read(Types.VAR_INT)
+        assertEquals(listOf("", "two", "", "four"), lines(packet.read(Types.TRUSTED_COMPOUND_TAG)!!))
+    }
+
+    @Test
+    fun `lines of an old server's signs in a chunk keep their place`() {
+        val user = user()
+        val section = ChunkSectionImpl()
+        for ((type, size) in listOf(PaletteType.BLOCKS to ChunkSection.SIZE, PaletteType.BIOMES to ChunkSection.BIOME_SIZE)) section.addPalette(type, DataPaletteImpl(size).apply { addId(0) })
+        val signs = listOf<BlockEntity>(BlockEntityImpl(0, 5, 7, sign("{\"text\":\"one\"}", "null", "{\"text\":\"three\"}", "null")), BlockEntityImpl(1, 5, 7, sign("null", "null", "null", "null")), BlockEntityImpl(2, 5, 1, null))
+        val type = ChunkType1_18(1, 15, 1)
+        val buffer = Unpooled.buffer()
+        type.write(buffer, Chunk1_18(3, -2, arrayOf(section), CompoundTag(), signs))
+        buffer.writeBoolean(true) // trust edges
+        repeat(4) { Types.LONG_ARRAY_PRIMITIVE.write(buffer, LongArray(0)) }
+        repeat(2) { Types.VAR_INT.writePrimitive(buffer, 0) }
+        val packet = PacketWrapper.create(ClientboundPackets1_19_4.LEVEL_CHUNK_WITH_LIGHT, buffer, user)
+        translate(user, packet)
+        val chunk = packet.read(ChunkType26_4(1, 15, 1))
+        assertEquals(3, chunk.x)
+        assertEquals(-2, chunk.z)
+        assertEquals(listOf(listOf("one", "", "three", ""), listOf("", "", "", "")), chunk.blockEntities().take(2).map { lines(it.tag()!!) })
+        assertEquals(3, chunk.blockEntities().size)
     }
 }

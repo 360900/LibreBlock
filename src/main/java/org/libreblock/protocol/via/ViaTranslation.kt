@@ -13,15 +13,19 @@
 
 package org.libreblock.protocol.via
 
+import com.viaversion.nbt.tag.CompoundTag
+import com.viaversion.nbt.tag.StringTag
 import com.viaversion.viaversion.ViaManagerImpl
 import com.viaversion.viaversion.api.Via
 import com.viaversion.viaversion.api.connection.StorableObject
 import com.viaversion.viaversion.api.connection.UserConnection
+import com.viaversion.viaversion.api.data.entity.EntityTracker
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem
 import com.viaversion.viaversion.api.protocol.ProtocolManager
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import com.viaversion.viaversion.api.protocol.version.VersionType
 import com.viaversion.viaversion.api.type.Types
+import com.viaversion.viaversion.api.type.types.chunk.ChunkType1_18
 import com.viaversion.viaversion.commands.ViaCommandHandler
 import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
@@ -29,6 +33,9 @@ import com.viaversion.viaversion.protocol.ProtocolPipelineImpl
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
+import com.viaversion.viaversion.protocols.v1_19_3to1_19_4.packet.ClientboundPackets1_19_4
+import com.viaversion.viaversion.protocols.v1_19_4to1_20.Protocol1_19_4To1_20
+import com.viaversion.viaversion.util.MathUtil
 import io.netty.channel.Channel
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.container.stack.ItemComponents
@@ -65,6 +72,10 @@ object ViaTranslation {
 
     /** Prefix of the keys ViaVersion keeps its notes under in the custom data. */
     private const val NOTE = "VV|"
+
+    private val SIGN_SIDES = arrayOf("front_text", "back_text")
+    private val SIGN_LINES = arrayOf("messages", "filtered_messages")
+    private const val EMPTY_LINE = "{\"text\":\"\"}"
 
     /** Whether a server announcing [protocol] can be joined through the translation: an older release that ViaVersion has a path to (1.8 and later, except 1.9.1). */
     fun supports(protocol: Int): Boolean {
@@ -193,6 +204,7 @@ object ViaTranslation {
         (manager.protocolManager as ProtocolManagerImpl).refreshVersions()
         val protocol = manager.protocolManager.getProtocol(Protocol1_18_2To1_19::class.java) ?: throw IllegalStateException("No translation from 1.18.2 to 1.19")
         updateAcknowledgedDigging(manager.protocolManager, protocol)
+        keepSignLines(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_19_4To1_20::class.java) ?: throw IllegalStateException("No translation from 1.19.4 to 1.20"))
         loaded = true
         Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "ViaVersion ${Via.getPlatform().pluginVersion} loaded in ${(System.nanoTime() - start) / 1_000_000} ms" }
     }
@@ -209,6 +221,31 @@ object ViaTranslation {
             packet.read(Types.VAR_INT) // action
             packet.read(Types.BOOLEAN) // successful
         }, true)
+    }
+
+    /** Servers before 1.20 store a sign line they never got as `null`, which a later step of the translation leaves out: the lines behind it would move up. */
+    private fun keepSignLines(manager: ProtocolManager, protocol: Protocol1_19_4To1_20) {
+        manager.completeMappingDataLoading(protocol.javaClass)
+        protocol.appendClientbound(ClientboundPackets1_19_4.BLOCK_ENTITY_DATA) { packet ->
+            packet.resetReader()
+            packet.passthrough(Types.BLOCK_POSITION1_14)
+            packet.passthrough(Types.VAR_INT) // type
+            fillSignLines(packet.passthrough(Types.NAMED_COMPOUND_TAG))
+        }
+        protocol.appendClientbound(ClientboundPackets1_19_4.LEVEL_CHUNK_WITH_LIGHT) { packet ->
+            packet.resetReader()
+            val tracker = packet.user().getEntityTracker<EntityTracker>(protocol.javaClass)!!
+            val states = MathUtil.ceilLog2(protocol.mappingData!!.blockStateMappings!!.mappedSize())
+            val chunk = packet.passthrough(ChunkType1_18(tracker.currentWorldSectionHeight(), states, MathUtil.ceilLog2(tracker.biomesSent())))
+            for (entity in chunk.blockEntities()) fillSignLines(entity.tag())
+        }
+    }
+
+    private fun fillSignLines(entity: CompoundTag?) {
+        for (side in SIGN_SIDES) {
+            val text = entity?.getCompoundTag(side) ?: continue
+            for (key in SIGN_LINES) for (line in text.getListTag(key, StringTag::class.java) ?: continue) if (line.value == "null") line.value = EMPTY_LINE
+        }
     }
 
     /** Puts the translation to a server speaking [protocol] between the framing and the packet codec of [channel]; [client] answers an old server's key exchange. */
