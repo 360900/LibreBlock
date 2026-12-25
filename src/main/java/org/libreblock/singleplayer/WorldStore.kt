@@ -25,6 +25,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.time.LocalDateTime
@@ -86,8 +87,8 @@ class WorldStore(
 
     /** Delete the save under the server's session lock, then its enclosing server directory under our lock (spec ui/world-list statement 31). */
     fun delete(world: SingleplayerWorld, remove: (Path) -> Unit = { Files.deleteIfExists(it) }, sleep: (Long) -> Unit = Thread::sleep): Boolean {
-        val directory = directory(world)
         val deleted = try {
+            val directory = directory(world)
             // A linked folder is only unlinked: never lock through it.
             val lock = if (Files.isSymbolicLink(directory)) null else free(directory, WorldLock.acquireForDelete(directory))
             WorldFiles.delete(directory, WorldLock.FILE, { lock?.close() }, sleep, remove)
@@ -116,7 +117,17 @@ class WorldStore(
     val saves: Path get() = root.resolve("worlds")
     val backups: Path get() = root.resolve("backups")
 
-    fun directory(world: SingleplayerWorld): Path = saves.resolve(world.directoryName)
+    /** The folder [name] directly in [saves]; null where the system would look elsewhere, or can not name it, as an umlaut without a UTF-8 locale. */
+    fun folder(name: String): Path? {
+        if (!SingleplayerWorld.isFolderName(name)) return null
+        return try {
+            saves.resolve(name).takeIf { it.parent == saves && it.fileName.toString() == name }
+        } catch (_: InvalidPathException) {
+            null
+        }
+    }
+
+    fun directory(world: SingleplayerWorld): Path = folder(world.directoryName) ?: throw IOException("Can not reach the world folder ${world.directoryName}")
 
     /** The save folder the server keeps the world in. */
     fun saveFolder(world: SingleplayerWorld): Path = directory(world).resolve(ServerConfig.WORLD)
@@ -132,7 +143,7 @@ class WorldStore(
         if (!Files.isDirectory(saves)) return
         val known = HashSet<String>()
         val twice = worlds.filter { !known.add(it.directoryName) }
-        val found = Files.newDirectoryStream(saves) { it.fileName.toString() !in known && Files.isDirectory(it) }.use { it.map { folder -> SingleplayerWorld(directory = folder.fileName.toString()) } }
+        val found = Files.newDirectoryStream(saves) { it.fileName.toString() !in known && folder(it.fileName.toString()) == it && Files.isDirectory(it) }.use { it.map { folder -> SingleplayerWorld(directory = folder.fileName.toString()) } }
             .filter { WorldFiles.candidate(saveFolder(it)) }
         if (found.isEmpty() && twice.isEmpty()) return
         for (world in twice) profile.worlds.removeAt(profile.worlds.indexOfLast { it === world })
@@ -155,13 +166,15 @@ class WorldStore(
 
     /**
      * The sorted summaries of every store world, read in parallel; fails when the folder can not be listed.
-     * A world without its folder is left out but keeps its entry: its drive may only be unplugged.
+     * A world without its folder is left out but keeps its entry: its drive may only be unplugged, or the locale of this start can not name it.
      */
     fun summaries(): List<WorldSummary> {
         if (Files.exists(saves) && !Files.isDirectory(saves)) throw IOException("$saves is not a directory")
         Files.createDirectories(saves)
         val allowList = allowList()
-        return worlds.filter { Files.isDirectory(directory(it)) }.parallelStream().map { Optional.ofNullable(WorldFiles.summary(it, it.directoryName, directory(it), saveFolder(it), allowList)) }.toList().mapNotNull { it.orElse(null) }.sortedWith(WorldSummary.ORDER)
+        val (named, unnamed) = worlds.partition { folder(it.directoryName) != null }
+        if (unnamed.isNotEmpty()) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping worlds whose folders can not be named with the encoding ${System.getProperty("sun.jnu.encoding")}: ${unnamed.joinToString { it.directoryName }}" }
+        return named.filter { Files.isDirectory(directory(it)) }.parallelStream().map { Optional.ofNullable(WorldFiles.summary(it, it.directoryName, directory(it), saveFolder(it), allowList)) }.toList().mapNotNull { it.orElse(null) }.sortedWith(WorldSummary.ORDER)
     }
 
     fun summary(world: SingleplayerWorld): WorldSummary? = WorldFiles.summary(world, world.directoryName, directory(world), saveFolder(world), allowList())
@@ -238,7 +251,7 @@ class WorldStore(
     }
 
     private fun uniqueDirectory(name: String): String {
-        val base = sanitizeDirectoryName(name)
+        val base = sanitizeDirectoryName(name).let { if (folder(it) == null) it.replace(NON_ASCII, "_") else it }
         val taken = profile.worlds.mapNotNullTo(mutableSetOf()) { it.directory }
         var candidate = base
         var suffix = 1
@@ -251,7 +264,7 @@ class WorldStore(
     private fun persist() {
         val storage = profile.storage as? FileStorage ?: error("World store is not loaded")
         storage.invalid = true
-        manager.save(profile)
+        manager.saveLater(profile)
     }
 
     private fun sanitizeDirectoryName(name: String): String {
@@ -262,6 +275,7 @@ class WorldStore(
     private companion object {
         /** Every screen has its own store, but they all share the profile and the folders. */
         val LOCK = Any()
+        val NON_ASCII = Regex("[^ -~]")
         val INVALID_FILENAME_CHARS = Regex("[<>:\"/\\\\|?*\\x00-\\x1F\\x7F]")
     }
 }

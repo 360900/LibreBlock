@@ -628,4 +628,14 @@ class GameOptionsTest {
             assertFalse("secret" in error.message!!, error.message)
         }
     }
+
+    @Test
+    fun `a value nested too deeply aborts the load like any other bad line`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        val text = "version:5136\nresourcePacks:${"[".repeat(100_000)}\nlang:de_de\n"
+        Files.writeString(file, text)
+        val options = GameOptions(file)
+        assertFalse(options.load())
+        assertEquals(text, Files.readString(dir.resolve("options.txt.corrupt")))
+    }
 }

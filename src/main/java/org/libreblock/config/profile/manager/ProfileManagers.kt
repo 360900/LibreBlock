@@ -51,7 +51,8 @@ object ProfileManagers : DefaultFactory<StorageProfileManager<*>>(
     SingleplayerProfileManager.INSTANCE,
 ) {
 
-    fun load(latch: AbstractLatch?) {
+    /** [ready] runs once all profiles are loaded; a process starts the thread that saves them only once. */
+    fun load(latch: AbstractLatch?, ready: () -> Unit = ProfileIOManager::init) {
         StorageProfileManager.unmoved = ProfileLayoutMigration(ProfileOptions.path, map { it.identifier }).migrate()
         if (ProfileOptions.hotReloading) {
             DefaultThreadPool += { FileWatcherService.start() }
@@ -61,7 +62,7 @@ object ProfileManagers : DefaultFactory<StorageProfileManager<*>>(
         for (manager in ProfileManagers) {
             worker += {
                 try {
-                    manager.load()
+                    manager.start()
                 } catch (error: Throwable) {
                     error.printStackTrace()
                     if (first == null) {
@@ -73,7 +74,7 @@ object ProfileManagers : DefaultFactory<StorageProfileManager<*>>(
         worker.work(latch)
         first?.let { throw it }
 
-        ProfileIOManager.init()
+        ready()
 
         //   runLater(5000) {
         //       for (i in 0 until 1000) {

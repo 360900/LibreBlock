@@ -24,6 +24,7 @@ import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import de.bixilon.kutil.primitive.IntUtil.toHex
+import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.LibreBlock
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
@@ -905,6 +906,7 @@ class GlfwWindow(
                         glfwInitHint(GLFW_PLATFORM, GlfwUtil.linuxPlatform(System.getenv()))
                     }
                     check(glfwInit()) { reason ?: "Unable to initialize GLFW" }
+                    if (ShutdownWatchdog.enabled && glfwGetPlatform() == GLFW_PLATFORM_X11) DisplayLoss.follow()
                     log { "Initialized library!" }
                 } catch (error: Throwable) {
                     initFailure = error

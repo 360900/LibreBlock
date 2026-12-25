@@ -25,13 +25,8 @@ import de.bixilon.kutil.observer.list.ListObserver.Companion.observeList
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.Profile
-import org.libreblock.config.profile.profiles.block.BlockProfile
 import org.libreblock.config.profile.profiles.controls.ControlsProfile
 import org.libreblock.config.profile.profiles.controls.ControlsProfileManager
-import org.libreblock.config.profile.profiles.eros.ErosProfile
-import org.libreblock.config.profile.profiles.gui.GUIProfile
-import org.libreblock.config.profile.profiles.particle.ParticleProfile
-import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
@@ -176,7 +171,7 @@ object GameOptionsManager : ObserverOwner {
             options.controlsProfile.set(name)
         }
         if (owner.isEmpty() && controls.keys.isEmpty()) return
-        if (options.save()) controls.keys.clear()
+        if (options.save(wait = true)) controls.keys.clear() // they must be in one of the two files
     }
 
     fun attach(profiles: SelectedProfiles, options: GameOptions = this.options) {
@@ -347,19 +342,21 @@ object GameOptionsManager : ObserverOwner {
     }
 
     /**
-     * A profile reloaded from its file changes the options as a whole. When it is one that holds values the client information carries,
-     * the options are saved, and the information sent, once afterwards, if the reload changed such a value or a cycle option;
-     * other reloads apply as any change does.
+     * A profile reloaded from its file changes the options as a whole. Their lines follow at once, or the older ones would win at the next start.
+     * The information goes out once afterwards, if the reload changed a cycle option or a value the client information carries.
      */
     fun reloaded(profile: Profile, changes: () -> Unit) {
-        if (profile is ControlsProfile) return reloadedKeys(profile, changes)
-        if (!carriesClientInformation(profile)) return changes()
+        val options = options
+        val lines = if (enabled) options.lines() else emptyList()
         val before = clientInformation()
         heldBack.set(false)
-        holdSaves(changes)
+        holdSaves { if (profile is ControlsProfile) reloadedKeys(profile, changes) else changes() }
         val cycled = heldBack.get()
         heldBack.set(false)
-        if (cycled || clientInformation() != before) save()
+        when {
+            cycled || clientInformation() != before -> save()
+            enabled && options.lines() != lines -> options.save()
+        }
     }
 
     private fun keyNames(controls: ControlsProfile): Map<String, String> {
@@ -368,7 +365,7 @@ object GameOptionsManager : ObserverOwner {
         return names
     }
 
-    /** The key lines follow the bindings that the reload changed, or the older line would win at the next start. */
+    /** The key lines follow the bindings that the reload changed. */
     private fun reloadedKeys(controls: ControlsProfile, changes: () -> Unit) {
         val before = keyNames(controls)
         changes()
@@ -380,11 +377,8 @@ object GameOptionsManager : ObserverOwner {
             for (id in changed.keys) controls.keys.remove(id) // the lines kept for it
             return
         }
-        holdSaves { for ((id, name) in changed) options.setBinding(id, name) }
-        options.save()
+        for ((id, name) in changed) options.setBinding(id, name)
     }
-
-    private fun carriesClientInformation(profile: Profile) = profile is BlockProfile || profile is GUIProfile || profile is SessionProfile || profile is ParticleProfile || profile is ErosProfile
 
     /** The option values of the attached profiles that the client information carries. */
     private fun clientInformation(): List<Any?> {

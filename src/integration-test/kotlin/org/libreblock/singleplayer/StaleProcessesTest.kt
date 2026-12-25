@@ -185,4 +185,13 @@ class StaleProcessesTest {
         assertEquals(StaleProcesses.read(directory), listOf(value))
         assertTrue(StaleProcesses.alive(value))
     }
+
+    fun `a new record replaces the old one in one step`() {
+        StaleProcesses.write(directory, listOf(record()))
+        val earlier = Files.createLink(directory.resolve("earlier"), directory.resolve(StaleProcesses.FILE)) // sees every write into the old file
+        val before = Files.readString(earlier)
+        StaleProcesses.write(directory, listOf(record().copy(port = 5)))
+        assertEquals(Files.readString(earlier), before)
+        assertEquals(StaleProcesses.read(directory).single().port, 5)
+    }
 }

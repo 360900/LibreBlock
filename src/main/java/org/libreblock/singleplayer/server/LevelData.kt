@@ -13,11 +13,9 @@
 
 package org.libreblock.singleplayer.server
 
-import org.libreblock.protocol.protocol.buffers.InByteBuffer
+import org.libreblock.singleplayer.WorldFiles
 import java.io.IOException
-import java.nio.file.Files
 import java.nio.file.Path
-import java.util.zip.GZIPInputStream
 
 /** The level data keys read before each start, with the world list's defaults (spec protocol/server-management 6, ui/world-list 4). */
 data class LevelData(
@@ -49,17 +47,12 @@ data class LevelData(
         }
 
         fun read(file: Path): LevelData {
-            val bytes = try {
-                GZIPInputStream(Files.newInputStream(file)).use { it.readAllBytes() }
+            val root = try {
+                WorldFiles.read(file, summary = true)
             } catch (error: IOException) {
                 throw IOException("Can not read $file: ${error.message}", error)
             }
-            val root = try {
-                InByteBuffer(bytes).readNBTTag(false, true)
-            } catch (error: Exception) {
-                throw IOException("$file is not valid level data: ${error.message}", error)
-            }
-            return parse(root as? Map<*, *> ?: throw IOException("$file has no root compound"))
+            return parse(root)
         }
 
         fun parse(root: Map<*, *>): LevelData {

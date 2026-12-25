@@ -61,6 +61,15 @@ object KeptFiles {
             while (buffer.hasRemaining()) next += channel.write(buffer, next)
         }
 
+        /** Waits until the disk has [file] whole. */
+        open fun force(file: Path, channel: FileChannel) = channel.force(true)
+
+        /** Waits until the disk has the new names in [folder], or a power loss may bring the old file back; Windows opens no folder. */
+        open fun forceFolder(folder: Path) {
+            if (PlatformInfo.OS == OSTypes.WINDOWS) return
+            FileChannel.open(folder, StandardOpenOption.READ).use { it.force(true) }
+        }
+
         open fun truncate(file: Path, channel: FileChannel, size: Long) {
             channel.truncate(size)
         }
@@ -208,6 +217,8 @@ object KeptFiles {
         return locks[Math.floorMod(key.hashCode(), locks.size)].withLock(action)
     }
 
+    private fun forceFolder(file: Path) = file.toAbsolutePath().parent?.let { quietly { disk.forceFolder(it) } }
+
     private fun unsaved(target: Path) = target.resolveSibling("${target.fileName}$UNSAVED")
 
     /** The file [file] links to; also one that is gone for now, if its new content waits there. */
@@ -222,7 +233,7 @@ object KeptFiles {
      * Replaces [file] in one step: a failed or cut off write leaves the old content, a linked file stays linked and a read-only one as it is.
      * Where the system allows no such step the file is written in place, and [readable] finds the new content if that is cut off.
      * The new file has the permissions of the old one, or without one those of [like]; a [private] one is always closed to other users.
-     * [sync]: waits until the content is on the disk.
+     * [sync]: waits until the content is on the disk, before it takes the place of the old one: a power loss would leave an empty file otherwise.
      */
     fun replace(file: Path, bytes: ByteArray, sync: Boolean = false, private: Boolean = false, like: Path? = null) = exclusive(file) {
         val target = resolve(file)
@@ -238,6 +249,7 @@ object KeptFiles {
         }
         if (moved(temporary, target)) {
             quietly { Files.deleteIfExists(unsaved(target)) }
+            if (sync) forceFolder(target)
             return@exclusive
         }
         // Under a name that tells the next reader: from here on the old file may be damaged.
@@ -251,6 +263,7 @@ object KeptFiles {
         }
         try {
             finish(unsaved, target, bytes, sync = true, private) // a power loss may keep a later block and lose the mark
+            if (sync) forceFolder(target)
         } catch (error: Throwable) {
             if (Files.exists(target) && !torn(target)) quietly { Files.deleteIfExists(unsaved) } // the save failed as a whole
             throw error
@@ -261,7 +274,7 @@ object KeptFiles {
     fun write(file: Path, bytes: ByteArray, like: Path?, sync: Boolean = false, private: Boolean = false) {
         create(file, like, private).use { channel ->
             disk.write(file, channel, ByteBuffer.wrap(bytes), 0L)
-            if (sync) channel.force(true)
+            if (sync) disk.force(file, channel)
         }
         permissions(like)?.let { quietly { Files.setPosixFilePermissions(file, if (private) it intersect OWNER else it) } }
     }

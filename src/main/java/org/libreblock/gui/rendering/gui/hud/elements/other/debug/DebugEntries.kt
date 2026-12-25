@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.config.KeptFiles
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.ParseErrors
 import org.libreblock.config.SettingsNotices
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -190,18 +191,22 @@ class DebugEntryOptions(private val file: File? = null) {
         return mapOf(DebugProfileFixer.DATA_VERSION to DebugProfileFixer.VERSION, "custom" to statuses.entries.sortedBy { it.key.toString() }.associate { it.key.toString() to it.value.serialized })
     }
 
-    fun read(json: Map<String, Any?>) {
+    /** False when something in [json] is left out. */
+    fun read(json: Map<String, Any?>): Boolean {
         statuses.clear()
         val profile = json["profile"] as? String
         if (profile != null && profile in DebugEntries.PRESETS) {
             load(profile, save = false)
-            return
+            return true
         }
         this.profile = null
+        var complete = json["profile"] == null && json["custom"].let { it == null || it is Map<*, *> }
         if (json["profile"] == null) for ((key, value) in json["custom"] as? Map<*, *> ?: emptyMap<Any, Any>()) {
-            statuses[key.toString().toResourceLocation()] = DebugEntryStatus.of(value.toString()) ?: continue
+            val status = DebugEntryStatus.of(value.toString())
+            if (status == null) complete = false else statuses[key.toString().toResourceLocation()] = status
         }
         changed(false)
+        return complete
     }
 
     private fun read(file: File): Boolean {
@@ -216,16 +221,22 @@ class DebugEntryOptions(private val file: File? = null) {
             return false
         }
         try {
-            read(Jackson.MAPPER.readValue(bytes, Map::class.java).entries.associateTo(LinkedHashMap<String, Any?>()) { it.key.toString() to it.value }.also { DebugProfileFixer.upgrade(it) })
+            val complete = read(Jackson.MAPPER.readValue(bytes, Map::class.java).entries.associateTo(LinkedHashMap<String, Any?>()) { it.key.toString() to it.value }.also { DebugProfileFixer.upgrade(it) })
+            if (!complete) keep(file, IOException("Some entries can not be read"), SettingsNotices.DROPPED)
+            if (damaged) save() // or the next start finds and reports the same file
             return true
         } catch (error: Throwable) {
-            val kept = catchAll { KeptFiles.copy(file.toPath(), ".corrupt") }
-            blocked = kept == null
-            damaged = kept != null
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read $file. ${if (kept == null) "Changes to it are not saved" else "It was kept as $kept"}: ${ParseErrors.describe(error)}" }
-            SettingsNotices += SettingsNotices.Notice(if (kept == null) SettingsNotices.UNREADABLE else SettingsNotices.BROKEN, (kept ?: file.toPath()).fileName.toString())
+            keep(file, error, SettingsNotices.BROKEN)
             return false
         }
+    }
+
+    private fun keep(file: File, error: Throwable, notice: String) {
+        val kept = catchAll { KeptFiles.copy(file.toPath(), ".corrupt") }
+        blocked = kept == null
+        damaged = kept != null
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read $file. ${if (kept == null) "Changes to it are not saved" else "It was kept as $kept"}: ${ParseErrors.describe(error)}" }
+        SettingsNotices += SettingsNotices.Notice(if (kept == null) SettingsNotices.UNREADABLE else notice, (kept ?: file.toPath()).fileName.toString())
     }
 
     fun save() {
@@ -233,9 +244,13 @@ class DebugEntryOptions(private val file: File? = null) {
         if (blocked) return
         try {
             file.parentFile?.mkdirs()
-            KeptFiles.replace(file.toPath(), Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(json()))
+            SaveQueue.instance.save(file.toPath(), Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(json()), { if (it != null) failed(it) })
         } catch (error: Throwable) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not save $file: $error" }
+            failed(error)
         }
+    }
+
+    private fun failed(error: Throwable) {
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not save $file: $error" }
     }
 }

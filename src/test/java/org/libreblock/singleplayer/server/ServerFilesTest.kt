@@ -380,4 +380,27 @@ class ServerFilesTest {
         ServerFiles.operators(root, "Player", true)
         assertEquals(closed, Files.getPosixFilePermissions(file))
     }
+
+    @Test
+    fun `damaged properties are kept and never stop the start`() {
+        val file = root.resolve(ServerFiles.PROPERTIES)
+        val text = "motd=mine\nlevel-type=\\uZZZZ\n\\uQQ=1\nview-distance=8\n\u0000\u0000\u0000"
+        Files.writeString(file, text)
+        assertEquals(mapOf("motd" to "mine", "view-distance" to "8"), ServerFiles.read(root))
+        ServerFiles.properties(root, mapOf("view-distance" to "9"))
+        assertEquals(mapOf("motd" to "mine", "view-distance" to "9"), ServerFiles.read(root))
+        assertEquals(text, Files.readString(root.resolve("${ServerFiles.PROPERTIES}.corrupt")))
+    }
+
+    @Test
+    fun `a damaged list of managed mods never stops the start`() {
+        val folder = Files.createDirectories(root.resolve(ServerFiles.MODS))
+        for (damaged in listOf(ByteArray(12), "old.jar\n".toByteArray() + 0xFF.toByte(), "[".repeat(5000).toByteArray(), "..\nold.jar".toByteArray())) {
+            Files.write(folder.resolve("old.jar"), byteArrayOf(1))
+            Files.write(folder.resolve(ServerFiles.MANAGED_MODS), damaged)
+            ServerFiles.mods(root, emptyList())
+            assertEquals("\n", Files.readString(folder.resolve(ServerFiles.MANAGED_MODS)))
+        }
+        assertFalse(Files.exists(folder.resolve("old.jar")))
+    }
 }

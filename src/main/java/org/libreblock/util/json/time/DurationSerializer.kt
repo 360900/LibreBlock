@@ -39,7 +39,7 @@ object DurationSerializer : SimpleModule() {
             JsonToken.VALUE_NUMBER_FLOAT -> parser.valueAsDouble.seconds
             JsonToken.VALUE_STRING -> parser.valueAsString.toDuration()
 
-            else -> TODO("Can not parse duration!")
+            else -> throw IllegalArgumentException("Can not parse duration!")
         }
     }
 

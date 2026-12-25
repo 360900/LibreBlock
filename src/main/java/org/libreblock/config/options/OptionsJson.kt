@@ -20,6 +20,7 @@ class OptionsSyntaxException(message: String) : RuntimeException(message)
 /** Small JSON reader and writer for option values; lenient mode also takes unquoted and single quoted strings. */
 class OptionsJson private constructor(private val text: String, private val lenient: Boolean) {
     private var index = 0
+    private var depth = 0
 
     private fun fail(message: String): Nothing = throw OptionsSyntaxException("$message at $index")
 
@@ -31,12 +32,18 @@ class OptionsJson private constructor(private val text: String, private val leni
         skip()
         if (index >= text.length) fail("Unexpected end")
         return when (val char = text[index]) {
-            '{' -> obj()
-            '[' -> array()
+            '{' -> nested(::obj)
+            '[' -> nested(::array)
             '"' -> string('"')
             '\'' -> if (lenient) string('\'') else fail("Unexpected '")
             else -> if (char == '-' || char.isDigit()) number() else literal()
         }
+    }
+
+    /** A damaged file must not overflow the stack. */
+    private fun <T> nested(read: () -> T): T {
+        if (++depth > MAX_DEPTH) fail("Nested too deeply")
+        return read().also { depth-- }
     }
 
     private fun obj(): Map<String, Any?> {
@@ -134,6 +141,8 @@ class OptionsJson private constructor(private val text: String, private val leni
     }
 
     companion object {
+        private const val MAX_DEPTH = 512
+
         fun lenient(text: String) = OptionsJson(text, true).document()
         fun strict(text: String) = OptionsJson(text, false).document()
 

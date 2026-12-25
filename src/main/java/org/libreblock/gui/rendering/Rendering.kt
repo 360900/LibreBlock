@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.system.window.WindowCreationException
+import org.libreblock.gui.rendering.system.window.glfw.DisplayLoss
 import org.libreblock.modding.event.listener.EventListener
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.SingleplayerManager
@@ -207,7 +208,8 @@ class Rendering(
         if (context.state.active) context.state = RenderingStates.STOPPED
         val thread = renderThread ?: return stopAudio()
         if (thread === Thread.currentThread()) return
-        thread.join()
+        thread.join(STOP_LIMIT)
+        if (thread.isAlive) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "The render thread did not end within $STOP_LIMIT ms" }
     }
 
     /**
@@ -220,7 +222,7 @@ class Rendering(
         val thread = renderThread ?: return
         if (thread === Thread.currentThread() || !thread.isAlive) return
         val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limit)
-        while (thread.isAlive && System.nanoTime() < end) if (released.await(HALT_POLL, TimeUnit.MILLISECONDS)) return
+        while (thread.isAlive && System.nanoTime() < end) if (DisplayLoss.lost || released.await(HALT_POLL, TimeUnit.MILLISECONDS)) return
         if (thread.isAlive) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "The render loop did not end within $limit ms" }
     }
 
@@ -445,6 +447,7 @@ class Rendering(
     companion object {
         private const val HALT_LIMIT = 10_000L
         private const val HALT_POLL = 50L
+        private const val STOP_LIMIT = 30_000L
         private val contexts = ThreadLocal<RenderContext>()
 
         @Volatile

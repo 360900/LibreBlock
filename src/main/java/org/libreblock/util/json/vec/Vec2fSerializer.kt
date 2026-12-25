@@ -37,7 +37,7 @@ object Vec2fSerializer : SimpleModule() {
         override fun deserialize(parser: JsonParser, context: DeserializationContext?): Vec2f {
             when (val tree = parser.readValueAsTree<JsonNode>()) {
                 is ArrayNode -> return Vec2f(tree[0].asDouble().f, tree[1].asDouble().f)
-                else -> TODO("Can not convert $tree to Vec2!")
+                else -> throw IllegalArgumentException("Can not convert to Vec2!")
             }
         }
     }

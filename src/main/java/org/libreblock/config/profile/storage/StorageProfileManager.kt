@@ -13,6 +13,7 @@
 
 package org.libreblock.config.profile.storage
 
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.InjectableValues
 import com.fasterxml.jackson.databind.JsonMappingException
 import com.fasterxml.jackson.databind.JsonNode
@@ -37,6 +38,7 @@ import de.bixilon.kutil.observer.map.bi.BiMapObserver.Companion.observedBiMap
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
 import org.libreblock.config.KeptFiles
 import org.libreblock.config.ParseErrors
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.SettingsNotices
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileType
@@ -52,6 +54,7 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
@@ -60,9 +63,13 @@ import java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY
 
 abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     private val jacksonType by lazy { Jackson.MAPPER.typeFactory.constructType(type.clazz) }
-    private val reader by lazy { Jackson.MAPPER.readerFor(jacksonType) }
+    private val reader by lazy { MAPPER.readerFor(jacksonType) }
     override val identifier get() = type.identifier
     private lateinit var root: File
+
+    /** The folder that could not be listed at the start: a profile in it may be healthy, so nothing is created or saved there until the next start. */
+    @Volatile
+    private var unlisted: Path? = null
 
 
     abstract val latestVersion: Int
@@ -79,8 +86,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
     open fun migrate(version: Int, data: ObjectNode) = Unit
     open fun migrate(data: ObjectNode): Int {
-        val version = data[VERSION]?.intValue() ?: throw IllegalArgumentException("Data has no version set!")
+        val version = version(data[VERSION] ?: throw IllegalArgumentException("Data has no version set!"))
         when {
+            version < 0 -> throw IllegalArgumentException("Invalid version $version!")
             version == latestVersion -> return -1
             version > latestVersion -> throw NewerProfileException(version, latestVersion)
             version < latestVersion -> {
@@ -92,6 +100,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         }
         Broken()
     }
+
+    /** A number too large for an int stays too large: it is a newer version and no negative one. */
+    private fun version(node: JsonNode) = if (node.isIntegralNumber && !node.canConvertToInt()) (if (node.bigIntegerValue().signum() > 0) Int.MAX_VALUE else Int.MIN_VALUE) else node.intValue()
 
     private fun createDefault() {
         val default = create(DEFAULT_NAME)
@@ -124,9 +135,14 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     }
 
     fun saveSelected(name: String? = this.selected.storage?.nullCast<FileStorage>()?.name) {
+        if (unlisted != null) return
         val file = root / SELECTED
-        file.mkdirParent()
-        KeptFiles.replace(file.toPath(), name?.encodeNetwork() ?: ByteArray(0), sync = true)
+        try {
+            file.mkdirParent()
+            KeptFiles.replace(file.toPath(), name?.encodeNetwork() ?: ByteArray(0), sync = true)
+        } catch (error: IOException) { // only the choice is lost
+            Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not save the name of the selected profile: $error" }
+        }
     }
 
     open fun load() {
@@ -134,6 +150,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         root = path.toFile()
         if (!Files.exists(path)) {
             Files.createDirectories(path)
+            unlisted = null
             createDefault()
             return observe()
         }
@@ -141,6 +158,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         val unfinished = KeptFiles.unfinished(path, private)
         if (private) Files.newDirectoryStream(path) { Files.isRegularFile(it) }.use { it.forEach(KeptFiles::restrict) }
         val files = (Files.newDirectoryStream(path).use { it.toList() } + unfinished).distinct().map(Path::toFile)
+        unlisted = null
 
         var selected = loadSelected(root)
         if (selected == null) {
@@ -167,6 +185,32 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
         this.selected = this[selected] ?: create(selected)
         observe()
+    }
+
+    /** Loads the profiles, or defaults that are not saved where the disk does not let it: the client starts either way. */
+    fun start() {
+        try {
+            load()
+        } catch (error: IOException) {
+            loadDefaults(error)
+        } catch (error: DirectoryIteratorException) {
+            loadDefaults(error.cause!!)
+        }
+        loaded()
+    }
+
+    /** Whether [file] may be there without its profile being loaded: it is neither written nor deleted. */
+    internal fun hides(file: Path) = file in unmoved || file.parent == unlisted
+
+    /** The profiles are there, read or as defaults. */
+    protected open fun loaded() = Unit
+
+    /** Defaults for the whole folder, which can not be read or created because of [error]: nothing in it is changed. */
+    private fun loadDefaults(error: IOException) {
+        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not read the settings folder $root, using defaults. Changes to them are not saved: $error" }
+        SettingsNotices += SettingsNotices.Notice(SettingsNotices.UNREADABLE, identifier.path)
+        unlisted = root.toPath()
+        selected = create(DEFAULT_NAME)
     }
 
     /** Damaged copies of secrets do not pile up: only the [newest] stays. */
@@ -314,7 +358,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         if (!name.isValidName()) throw IllegalArgumentException("Invalid profile name!")
         val path = ProfileOptions.path / identifier.namespace / identifier.path / "$name.json"
         val storage = FileStorage(name, this, path.toFile())
-        storage.locked = path in unmoved
+        storage.locked = hides(path)
         val profile = type.create(storage)
         storage.profile = profile
         this.profiles[name] = profile
@@ -372,12 +416,22 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         }
     }
 
-    fun save(profile: P) {
-        val storage = profile.storage?.nullCast<FileStorage>() ?: throw IllegalArgumentException("Storage unset!")
-        synchronized(storage) { save(profile, storage) }
+    fun save(profile: P) = save(profile) { path, bytes, write -> SaveQueue.instance.now(path, write) }
+
+    /** Like [save], but the client writes the file in the background: a failure is only told to the player then. */
+    fun saveLater(profile: P) = save(profile) { path, bytes, write -> SaveQueue.instance.save(path, bytes, { if (it != null) notSaved(path, it) }, write) }
+
+    private fun notSaved(path: Path, error: Throwable) {
+        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not save $path: $error" }
+        SettingsNotices += SettingsNotices.notSaved(error)
     }
 
-    private fun save(profile: P, storage: FileStorage) {
+    private fun save(profile: P, replace: (Path, ByteArray, () -> Unit) -> Unit) {
+        val storage = profile.storage?.nullCast<FileStorage>() ?: throw IllegalArgumentException("Storage unset!")
+        synchronized(storage) { save(profile, storage, replace) }
+    }
+
+    private fun save(profile: P, storage: FileStorage, replace: (Path, ByteArray, () -> Unit) -> Unit) {
         if (!storage.invalid || storage.locked) return
         val path = storage.path
         path.mkdirParent()
@@ -398,7 +452,8 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             val string = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node)
             val bytes = string.encodeNetwork()
             storage.written = bytes
-            KeptFiles.replace(path.toPath(), bytes, sync = true, private = private, like = storage.replaced)
+            val like = storage.replaced
+            replace(path.toPath(), bytes) { KeptFiles.replace(path.toPath(), bytes, sync = true, private = private, like = like) }
             storage.loaded = null
         } catch (error: Throwable) {
             storage.written = previous
@@ -438,6 +493,8 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     }
 
     companion object {
+        private val MAPPER by lazy { Jackson.MAPPER.copy().enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).registerModule(StrictSections) }
+
         const val DEFAULT_NAME = "Default"
         const val SELECTED = "selected"
         const val VERSION = "version"

@@ -13,6 +13,7 @@
 
 package org.libreblock.assets.util
 
+import com.github.luben.zstd.ZstdIOException
 import com.github.luben.zstd.ZstdInputStream
 import com.github.luben.zstd.ZstdOutputStream
 import de.bixilon.kutil.array.ByteArrayUtil.toHex
@@ -62,6 +63,7 @@ object FileAssetsUtil {
         try {
             val hash = write(temp)
             val file = PathUtil.getAssetsPath(hash, type).toFile()
+            if (file.isDirectory) throw IOException("$file is a folder")
             if (file.exists()) {
                 if (verifyExisting == null) {
                     Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Storing of file (type=$type, hash=$hash) was useless! Please check you code to avoid bandwidth usage!" }
@@ -149,11 +151,18 @@ object FileAssetsUtil {
 
         if (lazy) return true
 
-        if (!matchesHash(file.toPath(), hash, compress)) {
+        if (!intact(file.toPath(), hash, compress)) {
             file.delete()
             return false
         }
         return true
+    }
+
+    /** Data that can not even be decompressed is damaged too. */
+    private fun intact(file: Path, hash: String, compress: Boolean) = try {
+        matchesHash(file, hash, compress)
+    } catch (_: ZstdIOException) {
+        false
     }
 
     internal fun matchesHash(file: Path, hash: String, compress: Boolean): Boolean {
@@ -168,17 +177,18 @@ object FileAssetsUtil {
         if (!file.isNotEmpty()) throw IOException("Invalid file: $file")
 
         val digest = hash.hashType.createDigest()
-        val stream = FileInputStream(file).upgrade(compress)
-        val output = ByteArrayOutputStream(stream.available())
-
-        stream.copy(output, digest = if (verify) digest else null)
-
-        stream.close()
+        val output = ByteArrayOutputStream(file.length().toInt().coerceAtLeast(32))
+        try {
+            FileInputStream(file).upgrade(compress).use { it.copy(output, digest = if (verify) digest else null, closeIn = false) }
+        } catch (error: ZstdIOException) { // cut off or damaged: the next download stores it again
+            file.delete()
+            throw error
+        }
 
         val result = digest.digest().toHex()
         if (verify && result != hash) {
             file.delete()
-            throw IOException("Hash does not match (type=$type, expected=$hash, hash=$hash)")
+            throw IOException("Hash does not match (type=$type, expected=$hash, hash=$result)")
         }
         return output.toByteArray()
     }
@@ -189,15 +199,16 @@ object FileAssetsUtil {
         if (!file.isNotEmpty()) return null
 
         val digest = hash.hashType.createDigest()
-        val stream = FileInputStream(file).upgrade(compress)
-        val output = ByteArrayOutputStream(stream.available())
+        val output = ByteArrayOutputStream()
+        val damaged = try {
+            FileInputStream(file).upgrade(compress).use { it.copy(output, digest = if (verify) digest else null, closeIn = false) }
+            verify && digest.digest().toHex() != hash
+        } catch (_: ZstdIOException) {
+            true
+        }
 
-        stream.copy(output, digest = if (verify) digest else null)
-
-        stream.close()
-
-        if (verify && digest.digest().toHex() != hash) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Asset stored corrupted: (type=$type, hash=$hash)" }
+        if (damaged) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Asset stored corrupted, loading it again: (type=$type, hash=$hash)" }
             file.delete()
             return null
         }

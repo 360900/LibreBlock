@@ -36,7 +36,7 @@ object RGBColorSerializer : SimpleModule() {
         override fun deserialize(parser: JsonParser, context: DeserializationContext?) = when (parser.currentToken) {
             JsonToken.VALUE_NUMBER_INT -> parser.valueAsInt.rgb()
             JsonToken.VALUE_STRING -> parser.valueAsString.rgb()
-            else -> TODO("Can not parse color!")
+            else -> throw IllegalArgumentException("Can not parse color!")
         }
     }
 

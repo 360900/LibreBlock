@@ -1050,7 +1050,7 @@ class Client(
             }
         }
         if (!first) {
-            cleanup.step { shutdownPrepared.await() }
+            cleanup.step { shutdownPrepared.await(PREPARE_LIMIT_MS, TimeUnit.MILLISECONDS) }
             return
         }
         try {
@@ -1132,6 +1132,7 @@ class Client(
     private class Report(val file: File?, val link: URI?)
 
     companion object {
+        private const val PREPARE_LIMIT_MS = 10_000L
         /** The reason shown when the server of a hosted world ended while the player was in it. */
         private const val SERVER_LOST = "singleplayer.server_lost"
         private const val SERVER_LOST_NO_LOG = "singleplayer.server_lost.no_log"

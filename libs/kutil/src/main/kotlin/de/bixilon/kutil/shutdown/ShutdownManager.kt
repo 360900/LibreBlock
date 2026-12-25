@@ -14,6 +14,9 @@ package de.bixilon.kutil.shutdown
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.file.watcher.FileWatcherService
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 
 object ShutdownManager {
@@ -21,13 +24,21 @@ object ShutdownManager {
     private var initialized = false
     @Volatile var shuttingDown = false
         private set
-    private var viaHook = false
+    private val started = AtomicBoolean()
+    private val finished = CountDownLatch(1)
 
+    /** The process does not wait longer for the hooks that another thread runs. */
+    private const val LIMIT_MS = 30_000L
+
+    /** Waits until every hook ran, at most [limit] milliseconds. */
+    fun await(limit: Long): Boolean = finished.await(limit, TimeUnit.MILLISECONDS)
 
     fun shutdown(message: String? = null, reason: AbstractShutdownReason = AbstractShutdownReason.DEFAULT) {
-        if (shuttingDown) {
-            return
-        }
+        if (run(message, reason)) exitProcess(reason.exitCode)
+    }
+
+    private fun run(message: String?, reason: AbstractShutdownReason): Boolean {
+        if (!started.compareAndSet(false, true)) return false
         shuttingDown = true
         val message = message ?: reason.message
         if (message != null) {
@@ -35,14 +46,21 @@ object ShutdownManager {
         } else {
             println("Shutting down...")
         }
-        for (hook in hooks) {
-            hook.run()
+        try {
+            for (hook in hooks) step(hook::run)
+            step(FileWatcherService::stop)
+            step { DefaultThreadPool.shutdownNow() }
+        } finally {
+            finished.countDown()
         }
-        FileWatcherService.stop()
-        DefaultThreadPool.shutdownNow()
-        if (!viaHook) {
-            exitProcess(reason.exitCode)
-        }
+        return true
+    }
+
+    /** One that fails does not keep the others from saving. */
+    private inline fun step(action: () -> Unit) = try {
+        action()
+    } catch (error: Throwable) {
+        error.printStackTrace()
     }
 
     private fun init() {
@@ -50,12 +68,8 @@ object ShutdownManager {
             return
         }
         Runtime.getRuntime().addShutdownHook(Thread({
-            if (shuttingDown) {
-                return@Thread
-            }
-            viaHook = true
-
-            shutdown()
+            // a signal while the client closes by itself: the process ends once this thread does, the hooks must be through by then
+            if (!run(null, AbstractShutdownReason.DEFAULT)) await(LIMIT_MS)
         }, "Shutdown Hook"))
         initialized = true
     }

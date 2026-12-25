@@ -26,9 +26,11 @@ import org.libreblock.util.logging.LogMessageType
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import java.util.TreeMap
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.div
-import kotlin.io.path.exists
 
 /** Packs shipped in the asset store, listed by the asset index below [ROOT] */
 object IndexPacks {
@@ -48,6 +50,23 @@ object IndexPacks {
 
     @Volatile
     private var cache: Listing? = null
+
+    /** A file as it was when it was found whole, or written. */
+    private data class Whole(val hash: String, val size: Long, val time: FileTime)
+
+    /** The files of folder packs that need no look before they change: the packs are listed again and again. */
+    private val whole = ConcurrentHashMap<Path, Whole>()
+
+    private fun state(file: Path, hash: String) = Files.readAttributes(file, BasicFileAttributes::class.java).let { Whole(hash, it.size(), it.lastModifiedTime()) }
+
+    private fun isWhole(file: Path, hash: String): Boolean {
+        if (!Files.isRegularFile(file)) return false
+        val state = state(file, hash)
+        if (whole[file] == state) return true
+        if (!FileAssetsUtil.matchesHash(file, hash, compress = false)) return false
+        whole[file] = state
+        return true
+    }
 
     /** File name to pack of every pack directly in [ROOT] of an index's [objects]: `.zip` files and folders holding a `pack.mcmeta` */
     fun packs(objects: Map<String, Any>): Map<String, StorePack> {
@@ -95,12 +114,13 @@ object IndexPacks {
         for ((path, hash) in files) {
             val file = base.resolve(path).normalize()
             if (file == base || !file.startsWith(base)) throw IllegalArgumentException("Invalid path in pack: $path")
-            if (file.exists()) continue
+            if (isWhole(file, hash)) continue
             Files.createDirectories(file.parent)
             val temporary = Files.createTempFile(file.parent, file.fileName.toString(), ".tmp")
             try {
                 Files.write(temporary, read(hash))
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                whole[file] = state(file, hash)
             } finally {
                 Files.deleteIfExists(temporary)
             }

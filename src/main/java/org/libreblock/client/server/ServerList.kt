@@ -15,6 +15,7 @@ package org.libreblock.client.server
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import org.libreblock.config.KeptFiles
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.ParseErrors
 import org.libreblock.config.SettingsNotices
 import org.libreblock.gui.rendering.profiling.ProfilingSources
@@ -58,13 +59,16 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         val entries = root["servers"].let { it as? List<*> ?: if (it == null) emptyList<Any>() else throw IOException("The servers are not a list") }
         val visible = ArrayList<ServerData>()
         val hidden = ArrayList<ServerData>()
+        var complete = true
         for (entry in entries) {
             @Suppress("UNCHECKED_CAST")
-            val nbt = entry as? Map<String, Any> ?: continue
+            val nbt = entry as? Map<String, Any>
+            if (nbt == null || nbt["name"].let { it != null && it !is String } || nbt["ip"].let { it != null && it !is String }) complete = false
+            if (nbt == null) continue
             val server = ServerData.fromNbt(nbt)
             if ((nbt["hidden"] as? Number)?.toInt() ?: 0 != 0) hidden += server else visible += server
         }
-        return Content(visible, hidden, visible.size + hidden.size == entries.size)
+        return Content(visible, hidden, complete)
     }
 
     private fun use(content: Content) {
@@ -80,11 +84,12 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         content = null
         known = emptyMap()
         val backup = directory.resolve(BACKUP)
-        val file = KeptFiles.readable(file)
-        val source = if (Files.notExists(file)) backup else file // not for a file that only can not be reached
-        if (Files.notExists(source)) return
+        val waiting = SaveQueue.instance.waiting(this.file)
+        val file = if (waiting == null) KeptFiles.readable(file) else file
+        val source = if (waiting == null && Files.notExists(file)) backup else file // not for a file that only can not be reached
+        if (waiting == null && Files.notExists(source)) return
         val bytes = try {
-            Files.readAllBytes(source)
+            waiting ?: Files.readAllBytes(source)
         } catch (error: IOException) { // may be healthy
             unreadable(source, error)
             catchAll { parse(Files.readAllBytes(backup)) }?.let(::use)
@@ -95,7 +100,7 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         try {
             val parsed = parse(bytes)
             use(parsed)
-            if (!parsed.complete) keep(source, IOException("Some entries are no servers"), SettingsNotices.DROPPED)
+            if (!parsed.complete) keep(source, IOException("Some entries can not be read"), SettingsNotices.DROPPED)
         } catch (error: Throwable) {
             if (source == file) catchAll { parse(Files.readAllBytes(backup)) }?.let(::use)
             keep(source, error, if (size + hidden.size > 0) SettingsNotices.DROPPED else SettingsNotices.BROKEN)
@@ -139,16 +144,16 @@ class ServerList(val directory: Path = RunConfiguration.home) {
 
     /** Takes over what another client saved since the load: each field, place and entry that is as it was loaded here becomes what it is there. */
     private fun merge() {
-        val source = KeptFiles.readable(file)
-        if (Files.notExists(source)) return
+        val waiting = SaveQueue.instance.waiting(file)
+        if (waiting == null && Files.notExists(KeptFiles.readable(file))) return
         val bytes = try {
-            Files.readAllBytes(source)
+            waiting ?: SaveQueue.instance.read(file)
         } catch (error: IOException) {
             return unreadable(file, error)
         }
         if (bytes.contentEquals(content)) return
         val parsed = catchAll { parse(bytes) } ?: return keep(file, IOException("Damaged since it was loaded"), SettingsNotices.DROPPED)
-        if (!parsed.complete) keep(file, IOException("Some entries are no servers"), SettingsNotices.DROPPED)
+        if (!parsed.complete) keep(file, IOException("Some entries can not be read"), SettingsNotices.DROPPED)
         val own = snapshot()
         val other = entries(parsed.visible, parsed.hidden)
         val merged = HashMap<Key, Entry>()
@@ -210,7 +215,7 @@ class ServerList(val directory: Path = RunConfiguration.home) {
     }
 
     /** One save after the other, also of the lists of other threads: each starts from what the one before wrote. */
-    fun save() = KeptFiles.exclusive(file, ::write)
+    fun save() = synchronized(LOCK, ::write)
 
     private fun write() {
         if (blocked) { // read and kept again below
@@ -226,16 +231,25 @@ class ServerList(val directory: Path = RunConfiguration.home) {
             val buffer = OutByteBuffer()
             buffer.writeNBT(mapOf("servers" to list), compressed = false, named = true)
             val bytes = buffer.toArray()
-            Files.createDirectories(directory)
-            if (Files.exists(file) && !damaged) retry { KeptFiles.copy(KeptFiles.readable(file), directory.resolve(BACKUP)) }
-            KeptFiles.replace(file, bytes)
+            SaveQueue.instance.save(file, bytes, { if (it != null) failed(it) }) { replace(bytes) }
             damaged = false
             content = bytes
             known = snapshot()
         } catch (error: Throwable) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not save the server list: $error" }
-            SettingsNotices += SettingsNotices.notSaved(error)
+            failed(error)
         }
+    }
+
+    private fun failed(error: Throwable) {
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not save the server list: $error" }
+        SettingsNotices += SettingsNotices.notSaved(error)
+    }
+
+    private fun replace(bytes: ByteArray) {
+        Files.createDirectories(directory)
+        val source = KeptFiles.readable(file)
+        if (Files.exists(source) && catchAll { parse(Files.readAllBytes(source)).complete } == true) retry { KeptFiles.copy(source, directory.resolve(BACKUP)) }
+        KeptFiles.replace(file, bytes, sync = true)
     }
 
     fun add(server: ServerData, hidden: Boolean) {
@@ -282,6 +296,9 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         private const val RETRIES = 10
         private const val ICON = "icon"
 
+        /** Not the lock of the file, which a slow disk holds. */
+        private val LOCK = Any()
+
         private val IO = ProfilingSources.newSingleThreadExecutor("Server list IO") { Thread(it, "Server list IO").apply { isDaemon = true } }
 
         /** Saves one entry on the background I/O queue (play `server_data`, resource pack and code of conduct decisions). */
@@ -289,7 +306,7 @@ class ServerList(val directory: Path = RunConfiguration.home) {
             val copy = ServerData(server.name, server.ip).apply { copyFrom(server) }
             return IO.submit {
                 val list = ServerList(directory)
-                KeptFiles.exclusive(list.file) {
+                synchronized(LOCK) {
                     list.load()
                     list.replace(copy)
                 }

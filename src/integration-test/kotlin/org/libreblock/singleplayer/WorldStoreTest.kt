@@ -16,7 +16,13 @@ package org.libreblock.singleplayer
 import java.util.concurrent.CyclicBarrier
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.test.FailingDisk
+import org.libreblock.test.LogCapture
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
+import org.testng.SkipException
+import java.util.concurrent.TimeUnit
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.storage.StorageProfileManager
@@ -145,6 +151,101 @@ class WorldStoreTest {
         assertEquals("Castle", summary.displayName)
         assertTrue(summary.editable)
         assertEquals(listOf("Castle"), store(TestWorldProfileManager()).worlds.map { it.name })
+    }
+
+    fun `level data nested too deeply never hides the other worlds`() {
+        val store = store()
+        writeLevel(Files.createDirectories(store.saves.resolve("Good").resolve("world")), "Good")
+        val deep = ByteArray(300_003).also { it[0] = 10 }
+        for (index in 3 until deep.size step 3) deep[index] = 10 // compounds without a name
+        val save = Files.createDirectories(store.saves.resolve("Deep").resolve("world"))
+        java.util.zip.GZIPOutputStream(Files.newOutputStream(save.resolve("level.dat"))).use { it.write(deep) }
+
+        store.adopt()
+        assertEquals(store.summaries().map { it.folder }.toSet(), setOf("Good", "Deep"))
+    }
+
+    fun `an entry whose folder is not one of the worlds is left out`() {
+        val first = store()
+        val world = first.create(SingleplayerWorld(name = "Castle", directory = "Castle"))
+        writeLevel(Files.createDirectories(first.saveFolder(world)), "Castle")
+        val healthy = Files.readString(profileFile())
+        for (name in listOf("", ".", "..", "../worlds", "Castle/world", "/", "a\\u0000")) {
+            val damaged = healthy.replaceFirst(Regex("\"directory\"\\s*:\\s*\"Castle\""), Regex.escapeReplacement("\"directory\" : \"$name\""))
+            assertTrue(damaged != healthy)
+            Files.writeString(profileFile(), damaged)
+            val store = store(TestWorldProfileManager())
+            assertTrue(store.worlds.isEmpty(), "\"$name\" is taken")
+            assertTrue(Files.list(profileFile().parent).use { it.toList() }.any { ".corrupt" in "$it" && Files.readString(it) == damaged }, name)
+            store.adopt()
+            assertEquals(store.summaries().map { it.folder }, listOf("Castle"))
+        }
+    }
+
+    fun `only the name of one folder can belong to a world`() {
+        for (windows in listOf(false, true)) {
+            for (name in listOf("", ".", "..", "/", "a/b", "/tmp", "../a", "a\u0000")) assertFalse(SingleplayerWorld.isFolderName(name, windows), name)
+            for (name in listOf("Castle", "K\u00F6ln", "\u4E16\u754C", " a", "..a", "a.")) assertTrue(SingleplayerWorld.isFolderName(name, windows), name)
+        }
+        for (name in listOf("D:foo", "D:", "a\\b", "..\\a", "\\", "a:stream", "...", ".. ")) {
+            assertFalse(SingleplayerWorld.isFolderName(name, windows = true), name)
+            assertTrue(SingleplayerWorld.isFolderName(name, windows = false), name)
+        }
+    }
+
+    fun `a world is only looked for and deleted directly in the worlds folder`() {
+        val store = store()
+        assertEquals(store.folder("Castle"), store.saves.resolve("Castle"))
+        for (name in listOf("..", ".", "", "a/b", "/")) assertNull(store.folder(name), name)
+        val world = store.create(SingleplayerWorld(name = "Castle"))
+        val outside = Files.createDirectories(data.resolve("mine"))
+        world.directory = "../mine"
+        assertFalse(store.delete(world))
+        assertTrue(Files.isDirectory(outside))
+        assertEquals(store.worlds, listOf(world))
+    }
+
+    fun `a name the encoding does not have keeps its entry`() {
+        val store = store()
+        store.create(SingleplayerWorld(name = "Plain"))
+        val world = SingleplayerWorld(name = "Half", directory = "K\uD800ln") // half a character: no encoding has it
+        profile(store) += world
+        val warnings = LogCapture.warnings("Skipping worlds") { assertEquals(store.summaries().map { it.folder }, listOf("Plain")) }
+        assertEquals(warnings.size, 1)
+        assertFalse(store.delete(world))
+        assertTrue(world in store.worlds)
+    }
+
+    private fun profile(store: WorldStore) = (WorldStore::class.java.getDeclaredMethod("getProfile").apply { isAccessible = true }.invoke(store) as SingleplayerProfile).worlds
+
+    /** As from cron or a bare session, where the encoding of file names is ASCII. */
+    fun `a start without a UTF-8 locale keeps the worlds it can not name`() {
+        if (PlatformInfo.OS != OSTypes.LINUX) throw SkipException("Only here the locale decides")
+        val first = store()
+        for (name in listOf("K\u00F6ln", "Plain")) {
+            val world = first.create(SingleplayerWorld(name = name, seed = "42", directory = name, lastExit = ExitRecord(code = 3)))
+            writeLevel(Files.createDirectories(first.saveFolder(world)), name)
+        }
+        val output = data.resolve("child.log").toFile()
+        val process = ProcessBuilder(FabricServer.java().toString(), "-Xmx512M", "-cp", System.getProperty("java.class.path"), WorldLocaleChild::class.java.name, config.toString(), data.toString()).apply {
+            environment().keys.removeAll { it == "LANG" || it.startsWith("LC_") }
+            environment()["LC_ALL"] = "C"
+        }.redirectErrorStream(true).redirectOutput(output).start()
+        try {
+            assertTrue(process.waitFor(120, TimeUnit.SECONDS), output.readText())
+        } finally {
+            process.destroyForcibly()
+        }
+        val log = output.readText()
+        assertEquals(process.exitValue(), 0, log)
+        assertTrue("listed: [Plain], created: [Plain, K_ln]" in log, log)
+
+        val store = store(TestWorldProfileManager())
+        val world = store.worlds.single { it.directory == "K\u00F6ln" }
+        assertEquals(world.seed, "42")
+        assertEquals(world.lastExit?.code, 3)
+        assertEquals(store.worlds.size, 3)
+        assertEquals(FailingDisk.names(profileFile().parent).filter { ".corrupt" in it }, emptyList<String>())
     }
 
     fun `a folder that gets a new entry keeps whether commands are allowed`() {
@@ -866,4 +967,22 @@ class WorldStoreTest {
 private class TestWorldProfileManager : StorageProfileManager<SingleplayerProfile>() {
     override val type get() = SingleplayerProfile
     override val latestVersion get() = 1
+}
+
+/** Lists the worlds, saves one and creates one in the locale it is started with. */
+internal object WorldLocaleChild {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        ProfileOptions.path = Path.of(args[0])
+        ProfileOptions.hotReloading = false
+        val store = WorldStore(Path.of(args[1]), TestWorldProfileManager(), { SymlinkAllowList.NONE })
+        store.load()
+        store.adopt()
+        val listed = store.summaries().map { it.folder }
+        store.markPlayed(store.worlds.single { it.name == "Plain" })
+        val created = store.create(SingleplayerWorld(name = "K\u00F6ln"))
+        System.out.println("listed: $listed, created: ${listed + created.directoryName}")
+        System.out.flush()
+        Runtime.getRuntime().halt(0)
+    }
 }

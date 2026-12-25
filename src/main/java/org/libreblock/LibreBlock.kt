@@ -40,7 +40,9 @@ import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.NativeLibraries
+import org.libreblock.client.crash.ProcessEnd
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
@@ -100,12 +102,14 @@ object LibreBlock {
             Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { it }
             exitProcess(-1)
         }
+        SaveQueue.init()
         GameOptionsManager.enabled = true
         ShutdownWatchdog.enabled = true
         ClientCrashes.enabled = true
         SocialManager.CLIENT.fetch = Account::fetchBlockList
         ClientCrashes.prepare()
         NativeLibraries.load(!RenderingOptions.disabled, MemoryOptions.native)
+        ProcessEnd.prepare()
         // after the native libraries: the system information it loads needs JNA
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { KUtil.initBootClasses() }
         Log.log(LogMessageType.OTHER, LogLevels.INFO) { "Starting LibreBlock..." }
@@ -261,6 +265,7 @@ object LibreBlock {
             enableUpdates()
             if (!OtherProfileManager.selected.updater.check) return@ThreadPoolRunnable
             val update = LibreBlockUpdater.check() ?: return@ThreadPoolRunnable
+            if (!LibreBlockUpdater.announces(update, OtherProfileManager.selected.updater)) return@ThreadPoolRunnable
             Log.log(LogMessageType.OTHER, LogLevels.INFO) { "A new update is available: ${update.name} (${update.id}). Type \"update\" or click in the gui to update." }
         }
     }

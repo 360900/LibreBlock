@@ -173,6 +173,18 @@ class NativeLibrariesTest {
     }
 
     @Test
+    fun `a full or locked cache folder does not stop the start`(@TempDir folder: File) {
+        val temp = File(folder, "temp").apply { mkdirs() }
+        val taken = File(folder, "file").apply { writeText("") }
+        assertEquals(temp, NativeLibraries.unpackFolder(File(taken, "JNA/temp"), temp))
+        assertEquals(temp, NativeLibraries.unpackFolder(File(folder, "full"), temp) { it == temp })
+        assertNull(NativeLibraries.unpackFolder(File(folder, "cache/JNA/temp"), temp))
+        assertNull(NativeLibraries.unpackFolder(File(taken, "JNA/temp"), File(taken, "temp")))
+        assertNull(NativeLibraries.unpackFolder(null, temp))
+        assertEquals(emptyList(), temp.listFiles()!!.toList() + File(folder, "cache/JNA/temp").listFiles()!!)
+    }
+
+    @Test
     fun `JNA fails`(@TempDir folder: File) {
         try {
             val unset = report { NativeLibraries.jna(null) { throw UnsatisfiedLinkError() } }
@@ -182,6 +194,24 @@ class NativeLibrariesTest {
             assertEquals(listOf("Library directory contents", "Initialization"), set.titles())
             assertEquals("<empty>", set.sections[0]["Contents of JNA library directory"])
         } finally {
+            NativeLibraries.jnaFailure = null
+        }
+    }
+
+    @Test
+    fun `the report never lists the shared temporary folder`(@TempDir folder: File) {
+        val previous = System.getProperty(NativeLibraries.JNA_FOLDER)
+        val cache = NativeLibraries.cache
+        val taken = File(folder, "file").apply { writeText("") }
+        try {
+            NativeLibraries.cache = { File(taken, "JNA/temp") }
+            System.clearProperty(NativeLibraries.JNA_FOLDER)
+            val report = report { NativeLibraries.preflight(rendering = false, nativeMemory = false) { throw UnsatisfiedLinkError() } }
+            assertEquals(File(System.getProperty("java.io.tmpdir")).path, System.getProperty(NativeLibraries.JNA_FOLDER))
+            assertEquals(listOf("Initialization"), report.titles())
+        } finally {
+            NativeLibraries.cache = cache
+            if (previous == null) System.clearProperty(NativeLibraries.JNA_FOLDER) else System.setProperty(NativeLibraries.JNA_FOLDER, previous)
             NativeLibraries.jnaFailure = null
         }
     }

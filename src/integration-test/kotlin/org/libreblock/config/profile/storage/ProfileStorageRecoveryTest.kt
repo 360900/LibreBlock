@@ -13,20 +13,31 @@
 
 package org.libreblock.config.profile.storage
 
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.BooleanNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import kotlin.reflect.KVisibility
+import kotlin.reflect.full.memberProperties
+import kotlin.reflect.jvm.isAccessible
 import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import org.libreblock.config.SettingsNotices
+import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileLayoutMigration
+import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.test.TestProfile
 import org.libreblock.config.profile.test.TestProfileManager
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
+import org.libreblock.test.Damages
 import org.libreblock.test.FailingDisk
 import org.libreblock.test.LogCapture
+import org.libreblock.util.json.Jackson
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -243,6 +254,31 @@ class ProfileStorageRecoveryTest {
         assertNull(manager["Default"])
         assertNull(manager["Work"])
         assertTrue(manager.profiles.isEmpty())
+    }
+
+    fun `a profile created in a folder that could not be listed never replaces the one there`() {
+        val work = testRoot.resolve("Work.json")
+        write(work, """{"version": 2, "key": 99}""")
+        write(testRoot.resolve("Gone.json"), """{"version": 2, "key": 98}""")
+        writeSelected(testRoot, "Work")
+        val before = Files.list(testRoot).use { files -> files.toList().associateWith { bytes(it).toList() } }
+
+        val manager = TestProfileManager()
+        unlisted(testRoot) { manager.start() }
+        assertEquals(manager.selected.storage?.name, "Default")
+        manager.create("Work").key = 5
+        manager.selected.key = 6
+        manager.delete(manager.create("Gone"))
+        manager.saveSelected()
+        flushProfileIO()
+        assertEquals(Files.list(testRoot).use { files -> files.toList().associateWith { bytes(it).toList() } }, before)
+
+        val next = TestProfileManager() // the next start can list it again
+        next.start()
+        assertEquals(next["Work"]!!.key, 99)
+        next.create("New").key = 7
+        flushProfileIO()
+        assertTrue(Files.isRegularFile(testRoot.resolve("New.json")))
     }
 
     fun `empty existing directory creates the default profile`() {
@@ -948,5 +984,140 @@ class ProfileStorageRecoveryTest {
         flushProfileIO()
         assertEquals(TestProfileManager().apply { load() }.selected.key, 7)
         assertEquals(FailingDisk.names(testRoot), listOf("Default.json", "selected"))
+    }
+
+    fun `a selected name that can not be saved does not stop the start`() {
+        write(testRoot.resolve("Default.json"), """{"version": 2, "key": 11}""")
+        Files.createDirectories(testRoot.resolve("selected").resolve("inner"))
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 11)
+        assertTrue(Files.isDirectory(testRoot.resolve("selected").resolve("inner")))
+    }
+
+    fun `a version above every number is a newer one, one below zero is damaged`() {
+        val file = testRoot.resolve("Default.json")
+        for ((version, kept) in mapOf("999999999999" to "Default.json.newer", "-999999999999" to "Default.json.corrupt", "-5" to "Default.json.corrupt.1")) {
+            val content = """{"version": $version, "key": 11}"""
+            write(file, content)
+            val manager = TestProfileManager().apply { load() }
+            flushProfileIO()
+            assertEquals(Files.readString(testRoot.resolve(kept)), content)
+            assertEquals(manager.selected.key, TestProfile(null).key)
+        }
+    }
+
+    private fun assertDefaults(manager: TestProfileManager) {
+        assertEquals(manager.profiles.keys.toSet(), setOf("Default"))
+        manager.selected.key = 5
+        flushProfileIO()
+        assertTrue(SettingsNotices.Notice(SettingsNotices.UNREADABLE, "test") in shown())
+    }
+
+    fun `the client starts with defaults when the settings folder is a file`() {
+        writeBytes(testRoot, byteArrayOf(1))
+        assertDefaults(TestProfileManager().apply { start() })
+        assertBytes(byteArrayOf(1), testRoot)
+    }
+
+    fun `the client starts with defaults when the settings folder can not be listed`() {
+        write(testRoot.resolve("Default.json"), """{"version": 2, "key": 11}""")
+        val before = bytes(testRoot.resolve("Default.json"))
+        unlisted(testRoot) { assertDefaults(TestProfileManager().apply { start() }) }
+        assertBytes(before, testRoot.resolve("Default.json"))
+    }
+
+    private fun values(node: JsonNode, path: List<Any> = emptyList()): List<List<Any>> = (if (path.isEmpty()) emptyList() else listOf(path)) + when (node) {
+        is ObjectNode -> node.fieldNames().asSequence().toList().flatMap { values(node[it], path + it) }
+        is ArrayNode -> (0 until node.size()).flatMap { values(node[it], path + it) }
+        else -> emptyList()
+    }
+
+    private fun ObjectNode.with(path: List<Any>, value: JsonNode): ObjectNode {
+        val copy = deepCopy()
+        val parent = path.dropLast(1).fold<Any, JsonNode>(copy) { node, key -> if (key is Int) node[key] else node[key as String] }
+        when (val key = path.last()) {
+            is Int -> (parent as ArrayNode).set(key, value)
+            else -> (parent as ObjectNode).replace(key as String, value)
+        }
+        return copy
+    }
+
+    /** The properties below [value] that are null and never may be. */
+    private fun missing(value: Any, path: String = ""): List<String> = value::class.memberProperties.filter { it.visibility == KVisibility.PUBLIC }.flatMap { property ->
+        val inner = try {
+            property.getter.apply { isAccessible = true }.call(value)
+        } catch (_: Exception) {
+            return@flatMap emptyList()
+        }
+        when {
+            inner == null -> if (property.returnType.isMarkedNullable) emptyList() else listOf("$path.${property.name}")
+            inner is Collection<*> -> if (null in inner) listOf("$path.${property.name}[]") else emptyList()
+            inner is Map<*, *> -> if (inner.values.any { it == null }) listOf("$path.${property.name}{}") else emptyList()
+            property.name == "profile" || !inner::class.java.name.startsWith("org.libreblock.config.profile.profiles.") -> emptyList()
+            else -> missing(inner, "$path.${property.name}")
+        }
+    }
+
+    private fun flipped(node: JsonNode): JsonNode = when (node) {
+        is ObjectNode -> node.apply { for (name in fieldNames().asSequence().toList()) replace(name, flipped(node[name])) }
+        is BooleanNode -> BooleanNode.valueOf(!node.booleanValue())
+        else -> node
+    }
+
+    /** Where the values of [a] and [b] differ. */
+    private fun differences(a: JsonNode?, b: JsonNode?, path: List<Any> = emptyList()): List<List<Any>> = when {
+        a == b -> emptyList()
+        a is ObjectNode && b is ObjectNode -> (a.fieldNames().asSequence() + b.fieldNames().asSequence()).toSet().flatMap { differences(a[it], b[it], path + it) }
+        else -> listOf(path)
+    }
+
+    /** What a damage at [path] may change: an entry of a list or a key binding is read as a whole. */
+    private fun scope(path: List<Any>) = when {
+        path.first() == "bindings" -> path.take(2)
+        path.any { it is Int } -> path.takeWhile { it !is Int }
+        else -> path
+    }
+
+    fun `a value of another type only loses itself`() {
+        val others = listOf("null", "true", "-1", "1e300", "123456789012345678901234567890", "\"\"", "\"x\"", "[]", "[[]]", "{}", "{\"a\": [1]}", "[null]", "{\"a\": null}").map(Jackson.MAPPER::readTree)
+        val failed = LinkedHashSet<String>()
+        fun <P : Profile> test(manager: StorageProfileManager<P>) {
+            fun storage() = FileStorage("Types", manager, testRoot.resolve("Types.json").toFile()).apply { locked = true }
+            val healthy = (flipped(Jackson.MAPPER.valueToTree(manager.type.create(null))) as ObjectNode).put("version", manager.latestVersion)
+            val loaded = manager.load(storage(), healthy.deepCopy())
+            val optional = missing(loaded).toSet()
+            val expected = Jackson.MAPPER.valueToTree<JsonNode>(loaded)
+            for (path in values(healthy)) for (other in others) {
+                if (path == listOf("version")) continue
+                try {
+                    val profile = manager.load(storage(), healthy.with(path, other))
+                    (missing(profile) - optional).forEach { failed += "${manager.identifier} $path = $other: $it is missing" }
+                    val lost = differences(expected, Jackson.MAPPER.valueToTree(profile)).filter { it.take(scope(path).size) != scope(path) }
+                    if (lost.isNotEmpty()) failed += "${manager.identifier} $path = $other: loses $lost"
+                } catch (error: Throwable) {
+                    failed += "${manager.identifier} $path = $other: $error"
+                }
+            }
+        }
+        for (manager in ProfileManagers) test(manager)
+        assertEquals(failed.joinToString("\n"), "")
+    }
+
+    fun `damaged profiles and names never stop the start`() {
+        for (name in listOf("Default.json", "selected")) for (damage in Damages(26L).all(25)) {
+            testRoot.toFile().deleteRecursively()
+            restart()
+            write(testRoot.resolve("Default.json"), """{"version": 2, "key": 11, "config": {"key2": "a"}}""")
+            write(testRoot.resolve("Work.json"), """{"version": 2, "key": 12}""")
+            writeSelected(testRoot, "Default")
+            val file = testRoot.resolve(name)
+            damage.apply(file)
+            val before = if (Files.isRegularFile(file)) bytes(file).toList() else null
+            val manager = TestProfileManager().apply { start() }
+            manager.selected.key = 13
+            flushProfileIO()
+            assertEquals(manager["Work"]?.key, 12, "$name: ${damage.name}")
+            if (before == null || !damage.total || name == "selected") continue
+            assertTrue(Files.list(testRoot).use { it.toList() }.any { Files.isRegularFile(it) && bytes(it).toList() == before }, "$name: ${damage.name}")
+        }
     }
 }

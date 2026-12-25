@@ -63,4 +63,16 @@ class LevelDataTest {
 
         assertFailsWith<IOException> { LevelData.read(LevelData.file(root)) }
     }
+
+    @Test
+    fun `fails on level data nested too deeply`() {
+        val depth = 100_000
+        val entry = byteArrayOf(10, 0, 1, 'a'.code.toByte())
+        val bytes = ByteArray(3 + depth * entry.size + depth + 1)
+        bytes[0] = 10
+        for (index in 0 until depth) entry.copyInto(bytes, 3 + index * entry.size)
+        GZIPOutputStream(Files.newOutputStream(LevelData.file(root))).use { it.write(bytes) }
+
+        assertFailsWith<IOException> { LevelData.read(LevelData.file(root)) }
+    }
 }

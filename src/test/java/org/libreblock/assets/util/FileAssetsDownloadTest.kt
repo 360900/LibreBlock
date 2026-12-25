@@ -127,4 +127,38 @@ class FileAssetsDownloadTest {
             PathUtil.getAssetsPath(sha1(data), FileAssetsTypes.GAME).toFile().delete()
         }
     }
+
+    /** The bytes after a power loss: cut off, zeros, or a changed one. */
+    private fun damages(stored: ByteArray) = listOf(stored.copyOf(stored.size / 2), ByteArray(stored.size), stored.copyOf().also { it[stored.size / 2] = (it[stored.size / 2] + 1).toByte() }, byteArrayOf(1))
+
+    @Test
+    fun `a damaged asset counts as missing and is downloaded again`() {
+        val data = ByteArray(1 shl 12) { (it * it * 31).toByte() }
+        val hash = sha1(data)
+        val file = PathUtil.getAssetsPath(hash, FileAssetsTypes.GAME)
+        val open = { ByteArrayInputStream(data) as InputStream }
+        FileAssetsUtil.download(hash, FileAssetsTypes.GAME, open = open)
+        for (damaged in damages(Files.readAllBytes(file))) {
+            Files.write(file, damaged)
+            assertEquals(null, FileAssetsUtil.readOrNull(hash, FileAssetsTypes.GAME))
+            assertTrue(!Files.exists(file))
+            Files.write(file, damaged)
+            FileAssetsUtil.download(hash, FileAssetsTypes.GAME, lazy = false, open = open)
+            assertContentEquals(data, FileAssetsUtil.read(hash, FileAssetsTypes.GAME))
+        }
+    }
+
+    @Test
+    fun `a file cut off heals also without verification`() {
+        val data = ByteArray(1 shl 12) { (it * it * 37).toByte() }
+        val hash = sha1(data)
+        val file = PathUtil.getAssetsPath(hash, FileAssetsTypes.GAME)
+        FileAssetsUtil.download(hash, FileAssetsTypes.GAME) { ByteArrayInputStream(data) }
+        val stored = Files.readAllBytes(file)
+        Files.write(file, stored.copyOf(stored.size / 2))
+        assertFailsWith<java.io.IOException> { FileAssetsUtil.read(hash, FileAssetsTypes.GAME, verify = false) }
+        assertTrue(!Files.exists(file))
+        FileAssetsUtil.download(hash, FileAssetsTypes.GAME) { ByteArrayInputStream(data) }
+        assertContentEquals(data, FileAssetsUtil.read(hash, FileAssetsTypes.GAME, verify = false))
+    }
 }

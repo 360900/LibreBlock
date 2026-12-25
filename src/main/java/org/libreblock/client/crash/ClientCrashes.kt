@@ -24,6 +24,7 @@ import de.bixilon.kutil.shutdown.ShutdownReason
 import org.libreblock.client.Client
 import org.libreblock.client.DisconnectReport
 import org.libreblock.client.ShutdownWatchdog
+import org.libreblock.gui.rendering.system.window.glfw.DisplayLoss
 import org.libreblock.config.KeptFiles
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
@@ -76,6 +77,8 @@ object ClientCrashes {
     const val RESERVE_BYTES = 10 * 1024 * 1024
     /** After this long in the crash sequence the process halts, whatever still runs. */
     const val HALT_MS = 30000L
+    /** And this long after that the system ends it, if the halt itself does not come through. */
+    private const val NATIVE_MS = 5000L
     const val MAX_SUPPRESSED = 8
     private val reload = ReloadRecord()
     private var stored: CrashReport? = null
@@ -149,12 +152,15 @@ object ClientCrashes {
         } finally {
             arm()
         }
+        ShutdownManager.await(HALT_MS)
+        if (DisplayLoss.lost) ProcessEnd.leave(DisplayLoss.EXIT_CODE)
     }
 
     private fun arm() {
         if (!armed) {
             deadline = System.nanoTime() + HALT_MS * 1_000_000
             armed = true
+            ProcessEnd.limit(HALT_MS + NATIVE_MS)
         }
         watchdog?.let { LockSupport.unpark(it) }
     }

@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.config.KeptFiles
 import org.libreblock.singleplayer.management.ManagementClient
 import org.libreblock.singleplayer.management.ServerManagement
 import org.libreblock.singleplayer.server.ServerConfig
@@ -64,7 +65,7 @@ object StaleProcesses {
             return
         }
         Files.createDirectories(directory)
-        Files.writeString(file, serialize(processes), UTF_8)
+        KeptFiles.replace(file, serialize(processes).toByteArray(UTF_8)) // a cut off record would hide the server
     }
 
     fun clear(directory: Path) {

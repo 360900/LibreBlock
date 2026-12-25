@@ -353,4 +353,16 @@ class ChatSpecTest {
         second.add("/d")
         assertEquals(listOf("/b", "/c", "/d"), Files.readAllLines(file))
     }
+
+    @Test
+    fun `zeros in the command history are kept apart and never offered`(@TempDir directory: Path) {
+        val file = directory.resolve("command_history.txt")
+        val damaged = "/a\n/b\n".toByteArray() + ByteArray(64)
+        Files.write(file, damaged)
+        val commands = ChatHistory.Commands(file)
+        assertEquals(listOf("/a", "/b"), commands.entries)
+        commands.add("/c")
+        assertEquals(listOf("/a", "/b", "/c"), Files.readAllLines(file))
+        assertEquals(damaged.toList(), Files.readAllBytes(directory.resolve("command_history.txt.corrupt")).toList())
+    }
 }

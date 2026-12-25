@@ -45,11 +45,15 @@ object NativeLibraries {
     internal const val NOT_CAPTURING = "<LWJGL debug enabled, not capturing>"
     internal const val FOREIGN = "The window and the sound need a system with glibc, this one uses musl. Install the Flatpak, it brings glibc along, or start with --headless."
     private const val PROBE = "libreblock-probe"
+    private const val LIBRARY_SIZE = 1 shl 20
 
     /** Why JNA could not be loaded, so nothing backed by it is tried again; null when it loaded or was not tried */
     @Volatile
     var jnaFailure: Throwable? = null
         internal set
+
+    /** The folder JNA unpacks its library into by itself; tests replace it. */
+    internal var cache: () -> File? = ::jnaCache
 
     /** A library of the load sequence, loaded by [load]. */
     internal class Library(val name: String, val load: () -> Unit)
@@ -125,14 +129,43 @@ object NativeLibraries {
     /** The folder checks, JNA and, when LWJGL is used, the load sequence; throws the error of the first failure. */
     internal fun preflight(rendering: Boolean, nativeMemory: Boolean, jna: () -> Unit = { Class.forName("com.sun.jna.Native", true, NativeLibraries::class.java.classLoader) }) {
         val lwjgl = rendering || nativeMemory
+        val fallback = if (System.getProperty(JNA_FOLDER) == null) unpackFolder(cache()) else null
+        if (fallback != null) System.setProperty(JNA_FOLDER, fallback.path)
         folder(System.getProperty(JNA_FOLDER))
-        jna(load = jna)
+        jna(if (fallback == null) System.getProperty(JNA_FOLDER) else null, jna) // the report does not list what others have in the temporary folder
         if (lwjgl) folder(System.getProperty(EXTRACT_FOLDER))
         folder(System.getProperty(NETTY_FOLDER))
         if (lwjgl) sequence(SYSTEM, {
             probeVulkan(rendering)
             libraries(rendering)
         })
+    }
+
+    /** Where JNA unpacks its library by itself; null where that is the temporary folder. */
+    private fun jnaCache(): File? {
+        val home = System.getProperty("user.home")
+        val caches = when (PlatformInfo.OS) {
+            OSTypes.LINUX -> System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() }?.let(::File) ?: File(home, ".cache")
+            OSTypes.MAC -> File(home, "Library/Caches")
+            else -> return null
+        }
+        return File(caches, "JNA/temp")
+    }
+
+    /** The temporary folder [temp] when a library does not fit into [cache], as on a full disk; null when it does, or fits into neither. */
+    internal fun unpackFolder(cache: File?, temp: File = File(System.getProperty("java.io.tmpdir")), fits: (File) -> Boolean = ::fits) = if (cache == null || fits(cache) || !fits(temp)) null else temp
+
+    private fun fits(folder: File) = try {
+        Files.createDirectories(folder.toPath())
+        val probe = File.createTempFile(PROBE, null, folder)
+        try {
+            probe.writeBytes(ByteArray(LIBRARY_SIZE))
+        } finally {
+            Files.delete(probe.toPath())
+        }
+        true
+    } catch (_: IOException) {
+        false
     }
 
     /** Creates the folder [path] when set and checks that a file in it can be written, locked, read back and deleted. */

@@ -29,6 +29,8 @@ import java.nio.charset.StandardCharsets.ISO_8859_1
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -46,7 +48,7 @@ object ServerFiles {
     fun properties(directory: Path, values: Map<String, String>) {
         val file = directory.resolve(PROPERTIES)
         val remaining = LinkedHashMap(values)
-        val lines = if (Files.isRegularFile(file)) entries(readText(file).reader().readLines()) else emptyList()
+        val lines = readable(file)
         val merged = lines.mapNotNull { line ->
             val key = key(line) ?: return@mapNotNull line
             val value = remaining.remove(key)
@@ -65,8 +67,28 @@ object ServerFiles {
         if (!Files.isRegularFile(file)) return emptyMap()
         val text = readText(file)
         val properties = java.util.Properties()
-        properties.load(text.reader())
+        properties.load(entries(text.reader().readLines()).filter(::valid).joinToString("\n").reader())
         return properties.stringPropertyNames().associateWith { properties.getProperty(it) }
+    }
+
+    /** The entries of [file] without damaged ones, which would stop the start of the server; a copy keeps those. */
+    private fun readable(file: Path): List<String> {
+        if (!Files.isRegularFile(file)) return emptyList()
+        val entries = entries(readText(file).reader().readLines())
+        val valid = entries.filter(::valid)
+        if (valid.size == entries.size) return entries
+        val kept = KeptFiles.copy(file, ".corrupt")
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read all of $file. It was kept as $kept" }
+        SettingsNotices += SettingsNotices.Notice(SettingsNotices.DROPPED, "${file.parent.fileName}/${kept.fileName}")
+        return valid
+    }
+
+    /** Whether [entry] has no broken `\u` escape and no zeros, as a power loss leaves them. */
+    private fun valid(entry: String) = '\u0000' !in entry && try {
+        key(entry)
+        true
+    } catch (_: IllegalArgumentException) {
+        false
     }
 
     private fun readText(file: Path): String {
@@ -124,10 +146,18 @@ object ServerFiles {
         val managed = folder.resolve(MANAGED_MODS)
         val names = mods.map { it.fileName.toString() }.toSet()
         if (Files.isRegularFile(managed)) {
-            for (name in Files.readAllLines(managed, UTF_8)) {
+            var unread = false
+            for (name in String(Files.readAllBytes(managed), UTF_8).lines()) {
                 if (name.isBlank() || name in names || '/' in name || '\\' in name) continue
-                Files.deleteIfExists(folder.resolve(name))
+                val mod = try {
+                    folder.resolve(name)
+                } catch (_: InvalidPathException) {
+                    unread = true
+                    continue
+                }
+                if (Files.isRegularFile(mod, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(mod)) Files.delete(mod)
             }
+            if (unread) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read all of $managed, mods of an earlier start may stay in $folder" }
         }
         for (mod in mods) link(mod, folder.resolve(mod.fileName.toString()))
         write(managed, names.sorted().joinToString("\n", postfix = "\n"))

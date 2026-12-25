@@ -14,11 +14,14 @@
 
 package org.libreblock.gui.rendering.system.base.texture.skin
 
+import org.libreblock.config.KeptFiles
+import org.libreblock.config.ParseErrors
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
+import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.*
@@ -62,7 +65,12 @@ class NameStore(
 
     private fun load() {
         val file = file?.takeIf { it.isFile } ?: return
-        val list = runCatching { Jackson.MAPPER.readValue(file, List::class.java) }.getOrNull() ?: return
+        val list = try {
+            Jackson.MAPPER.readValue(file, List::class.java)
+        } catch (error: IOException) {
+            Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read $file, looking the names up again: ${ParseErrors.describe(error)}" }
+            null
+        } ?: return
         var used = list.size.toLong()
         for (item in list) {
             val map = item as? Map<*, *> ?: continue
@@ -79,7 +87,7 @@ class NameStore(
         val list = saved().map { mapOf("name" to it.name, "uuid" to it.id.toString(), "expiresOn" to FORMAT.format(it.expires)) }
         try {
             file.parentFile?.mkdirs()
-            Jackson.MAPPER.writeValue(file, list)
+            KeptFiles.replace(file.toPath(), Jackson.MAPPER.writeValueAsBytes(list))
         } catch (error: Exception) {
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not write $file: $error" }
         }

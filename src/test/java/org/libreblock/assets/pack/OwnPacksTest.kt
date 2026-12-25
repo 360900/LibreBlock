@@ -90,15 +90,19 @@ class OwnPacksTest {
     fun `asset store files keep the other packs when one fails and load as built-in packs`(@TempDir dir: Path) {
         val objects = dir.resolve("objects")
         val zip = TestPacks.zip(objects.resolve("zz"), mapOf("pack.mcmeta" to TestPacks.META, "assets/minecraft/zipped.txt" to "from zip"))
-        val contents = mapOf("meta" to TestPacks.META, "file" to "from folder")
+        fun sha1(content: String) = java.security.MessageDigest.getInstance("SHA-1").digest(content.toByteArray()).toHexString()
+        val meta = sha1(TestPacks.META)
+        val file = sha1("from folder")
+        val missing = sha1("missing")
+        val contents = mapOf(meta to TestPacks.META, file to "from folder")
         val zips = mutableListOf<String>()
         val reads = mutableListOf<String>()
         val packs = mapOf(
             "zipped.zip" to IndexPacks.StorePack.Zip("zz"),
             "broken.zip" to IndexPacks.StorePack.Zip("missing"),
-            "folder" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "meta", "assets/minecraft/folder.txt" to "file")),
-            "unreadable" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "meta", "assets/minecraft/x.txt" to "missing")),
-            "escaping" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "meta", "../outside.txt" to "file")),
+            "folder" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to meta, "assets/minecraft/folder.txt" to file)),
+            "unreadable" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to meta, "assets/minecraft/x.txt" to missing)),
+            "escaping" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to meta, "../outside.txt" to file)),
         )
         val directories = dir.resolve("packs")
         fun files() = IndexPacks.files(packs, directories, zip = { hash -> zips += hash; if (hash == "zz") zip else throw java.io.IOException("no $hash") }, read = { hash -> reads += hash; contents[hash]?.toByteArray() ?: throw java.io.IOException("no $hash") })
@@ -111,7 +115,23 @@ class OwnPacksTest {
         // Written folder files are not read again.
         reads.clear()
         assertEquals(files, files())
-        assertTrue("file" !in reads)
+        assertTrue(file !in reads)
+
+        // Unless they are damaged.
+        java.nio.file.Files.write(files["folder"]!!.resolve("assets/minecraft/folder.txt"), ByteArray(11))
+        assertEquals(files, files())
+        assertEquals("from folder", java.nio.file.Files.readString(files["folder"]!!.resolve("assets/minecraft/folder.txt")))
+
+        // Each file is only looked through again once its size or time changed.
+        val written = files["folder"]!!.resolve("assets/minecraft/folder.txt")
+        val time = java.nio.file.Files.getLastModifiedTime(written)
+        java.nio.file.Files.writeString(written, "FROM FOLDER")
+        java.nio.file.Files.setLastModifiedTime(written, time)
+        files()
+        assertEquals("FROM FOLDER", java.nio.file.Files.readString(written))
+        java.nio.file.Files.setLastModifiedTime(written, java.nio.file.attribute.FileTime.fromMillis(time.toMillis() + 2000))
+        files()
+        assertEquals("from folder", java.nio.file.Files.readString(written))
 
         val vanilla = PackSources.vanilla { throw UnsupportedOperationException() }
         val repository = PackRepository(listOf(PackSources.builtIn(vanilla, emptyList(), PackDetector(SymlinkAllowList.NONE), files))).apply { refresh() }

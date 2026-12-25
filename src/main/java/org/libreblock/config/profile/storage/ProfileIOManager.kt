@@ -23,6 +23,7 @@ import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.time.TimeUtil.sleep
 import org.libreblock.config.KeptFiles
 import org.libreblock.config.ParseErrors
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.SettingsNotices
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileOptions
@@ -89,7 +90,7 @@ object ProfileIOManager {
         delete.work { profile, storage, manager ->
             storage.profile = null
             try {
-                KeptFiles.delete(storage.path.toPath())
+                if (!manager.hides(storage.path.toPath())) storage.path.toPath().let { SaveQueue.instance.now(it) { KeptFiles.delete(it) } }
             } catch (error: IOException) {
                 Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not delete $storage: $error" }
             }
@@ -163,7 +164,7 @@ object ProfileIOManager {
         val file = storage.path.toPath()
         val bytes: ByteArray
         val content = synchronized(storage) { // not in the middle of a save
-            bytes = Files.readAllBytes(KeptFiles.readable(file, manager.private))
+            bytes = SaveQueue.instance.read(file, manager.private)
             storage.unchecked = null
             if (bytes.contentEquals(storage.written) || saving && !storage.locked && bytes.contentEquals(storage.loaded)) return healthy(storage)
             Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Reloading profile $storage" }

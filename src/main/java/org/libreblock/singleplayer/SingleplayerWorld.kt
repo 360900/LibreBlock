@@ -23,6 +23,8 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import com.fasterxml.jackson.databind.annotation.JsonSerialize
 import com.fasterxml.jackson.databind.deser.std.StdDeserializer
 import com.fasterxml.jackson.databind.ser.std.StdSerializer
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.singleplayer.creation.CreationFiles
 import org.libreblock.singleplayer.creation.WorldCreation
@@ -54,6 +56,19 @@ data class SingleplayerWorld(
     /** Legacy worlds without a saved directory keep their UUID folder. */
     @get:JsonIgnore
     val directoryName get() = directory ?: id.toString()
+
+    init {
+        // deleting a world must never reach the folder of all of them, or one outside
+        require(directory.let { it == null || isFolderName(it) }) { "Not the name of a world folder" }
+    }
+
+    companion object {
+        /** Whether [name] can be one folder directly in the folder of the worlds, also one that the encoding of this start can not name. */
+        fun isFolderName(name: String, windows: Boolean = PlatformInfo.OS == OSTypes.WINDOWS): Boolean {
+            if (name.isEmpty() || name == "." || name == ".." || '/' in name || '\u0000' in name) return false
+            return !windows || '\\' !in name && ':' !in name && name.trimEnd('.', ' ').isNotEmpty() // Windows drops these at the end
+        }
+    }
 }
 
 /**

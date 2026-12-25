@@ -96,7 +96,7 @@ object QuickPlayJoin {
             val world = existing.world
             if (world != null) return if (Files.isDirectory(store.directory(world))) existing else null
         }
-        if (!Files.isDirectory(store.saves.resolve(id))) return null
+        if (store.folder(id)?.let(Files::isDirectory) != true) return null
         val world = SingleplayerWorld(directory = id)
         world.name = LevelData.name(store.saveFolder(world)) ?: id
         return store.summary(world) ?: WorldSummary(world, id, store.directory(world), store.saveFolder(world))

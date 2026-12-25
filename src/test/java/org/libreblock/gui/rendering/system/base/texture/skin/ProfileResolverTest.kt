@@ -185,4 +185,15 @@ class ProfileResolverTest {
         assertEquals("p${NameStore.MAX + 4}", reloaded.saved().first().name)
         assertNull(reloaded["p1"])
     }
+
+    @Test
+    fun `the name store is replaced in one step`() {
+        val store = NameStore(file) { time }
+        store.put("foo", foo, "Foo")
+        val earlier = java.nio.file.Files.createLink(File(dir, "earlier").toPath(), file.toPath()) // sees every write into the old file
+        val before = earlier.toFile().readText()
+        store.put("bar", foo, "Bar")
+        assertEquals(before, earlier.toFile().readText())
+        assertEquals(2, NameStore(file) { time }.saved().size)
+    }
 }

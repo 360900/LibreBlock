@@ -21,6 +21,7 @@ import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.exists
@@ -74,13 +75,21 @@ class ChatHistory(val commands: Commands) {
             val source = KeptFiles.readable(file ?: return null)
             if (!source.exists()) return null
             return try {
-                source.readLines(Charsets.UTF_8).also { blocked = false }
+                val lines = source.readLines(Charsets.UTF_8)
+                blocked = false
+                if (lines.none { '\u0000' in it }) return lines
+                keep(file, IOException("It has zeros")) // after a power loss
+                lines.filter { '\u0000' !in it }
             } catch (error: Throwable) {
-                val kept = catchAll { KeptFiles.copy(file, ".corrupt") }
-                blocked = kept == null
-                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read command history. ${if (kept == null) "It is not saved" else "It was kept as $kept"}: $error" }
+                keep(file, error)
                 null
             }
+        }
+
+        private fun keep(file: Path, error: Throwable) {
+            val kept = catchAll { KeptFiles.copy(file, ".corrupt") }
+            blocked = kept == null
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read all of the command history. ${if (kept == null) "It is not saved" else "It was kept as $kept"}: $error" }
         }
 
         /** The file is read, changed and written without another save between. */

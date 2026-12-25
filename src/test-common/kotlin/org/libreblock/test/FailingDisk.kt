@@ -48,6 +48,9 @@ internal class FailingDisk(private val folder: Path) : KeptFiles.Disk() {
     var dying = false
     private var dead = false
 
+    /** Every wait for the disk and every move in one step, in order. */
+    val forced = ArrayList<String>()
+
     /** What was done, in order. */
     val steps = ArrayList<String>()
 
@@ -83,6 +86,16 @@ internal class FailingDisk(private val folder: Path) : KeptFiles.Disk() {
         throw FileSystemException(file.toString(), null, "No space left on device")
     }
 
+    override fun force(file: Path, channel: FileChannel) {
+        if (own(file)) forced += "force ${channel.size()} of ${KeptFiles.target(file).fileName}"
+        super.force(file, channel)
+    }
+
+    override fun forceFolder(folder: Path) {
+        if (own(folder)) forced += "folder"
+        super.forceFolder(folder)
+    }
+
     override fun truncate(file: Path, channel: FileChannel, size: Long) {
         if (own(file)) {
             alive()
@@ -95,6 +108,7 @@ internal class FailingDisk(private val folder: Path) : KeptFiles.Disk() {
         if (own(target)) {
             alive()
             steps += if (StandardCopyOption.ATOMIC_MOVE in options) "atomic" else "move"
+            forced += "move to ${target.fileName}"
             if (!atomic && StandardCopyOption.ATOMIC_MOVE in options) throw AtomicMoveNotSupportedException(source.toString(), target.toString(), "test")
             if (target == mounted || held > 0) {
                 if (target != mounted) held--

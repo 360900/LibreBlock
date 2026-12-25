@@ -27,8 +27,5 @@ object OtherProfileManager : StorageProfileManager<OtherProfile>() {
         else -> Unit
     }
 
-    override fun load() {
-        super.load()
-        Log.observeProfile()
-    }
+    override fun loaded() = Log.observeProfile()
 }

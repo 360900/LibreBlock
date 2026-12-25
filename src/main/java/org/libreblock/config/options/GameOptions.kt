@@ -17,12 +17,14 @@ package org.libreblock.config.options
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.KeptFiles
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.ParseErrors
 import org.libreblock.config.SettingsNotices
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -46,6 +48,7 @@ class GameOptions(
         private set
 
     /** The last save failed: the player is told once until one works again. */
+    @Volatile
     private var saveFailed = false
 
     private var fileFromNewerVersion = false
@@ -272,15 +275,17 @@ class GameOptions(
     private fun load(lines: List<String>, fromDisk: Boolean): Boolean {
         val raw = LinkedHashMap<String, String>()
         dropped = false
+        var bad = 0
         for ((index, line) in lines.withIndex()) {
             val colon = line.indexOf(':')
             if (colon < 0) {
                 if (line.isNotBlank()) dropped = true
-                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping bad option in line ${index + 1}" }
+                if (++bad <= MAX_REPORTED) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping bad option in line ${index + 1}" }
                 continue
             }
             raw[line.substring(0, colon)] = line.substring(colon + 1)
         }
+        if (bad > MAX_REPORTED) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping ${bad - MAX_REPORTED} more bad options" }
         unread = null
         changed = false
         val version = OptionsFixer.version(raw)
@@ -336,9 +341,10 @@ class GameOptions(
     fun load(): Boolean {
         val file = file ?: return true
         val lines = try {
-            val source = KeptFiles.readable(file)
+            val waiting = SaveQueue.instance.waiting(file)
             // A dangling link is unreadable, not absent.
-            if (Files.notExists(source, LinkOption.NOFOLLOW_LINKS)) null else Files.readAllLines(source, Charsets.UTF_8)
+            if (waiting != null) waiting.toString(Charsets.UTF_8).lineSequence().toList().let { if (it.last().isEmpty()) it.dropLast(1) else it }
+            else KeptFiles.readable(file).let { if (Files.notExists(it, LinkOption.NOFOLLOW_LINKS)) null else Files.readAllLines(it, Charsets.UTF_8) }
         } catch (exception: IOException) {
             fileReadFailed = true
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options, saving disabled until reload: $exception" }
@@ -369,38 +375,46 @@ class GameOptions(
     /**
      * Writes all options; a file from a newer version keeps its version and the lines this client does not know.
      * A file whose load aborted stays as it is until an option changes, and then keeps its unread lines.
-     * Returns false if the file could not be written.
+     * Returns false if the file could not be written; the client writes it in the background unless told to [wait].
      */
     @Synchronized
-    fun save() = if (unread == null || changed) save(ordered) else true
+    fun save(wait: Boolean = false) = if (unread == null || changed) save(ordered, wait) else true
 
     /** Writes the lines of [changed] into a file from a newer version or one whose load aborted, or all options into any other. */
-    private fun save(changed: List<GameOption<*>>): Boolean {
+    private fun save(changed: List<GameOption<*>>, wait: Boolean = false): Boolean {
         val file = file ?: return true
         if (fileReadFailed) return false
         try {
             file.parent?.let { Files.createDirectories(it) }
             val newer = readNewer(file)
             fileFromNewerVersion = newer != null
-            val kept = newer ?: if (unread != null && changed !== ordered) Files.readString(KeptFiles.readable(file), Charsets.UTF_8) else null
+            val kept = newer ?: if (unread != null && changed !== ordered) decode(file) else null
             val text = if (kept != null) update(kept, changed) else lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator())
-            KeptFiles.replace(file, text.toByteArray(Charsets.UTF_8))
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (wait) SaveQueue.instance.now(file) { KeptFiles.replace(file, bytes, sync = true) }.also { saved(null) } else SaveQueue.instance.save(file, bytes, ::saved)
         } catch (exception: Exception) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $exception" }
-            if (!saveFailed) SettingsNotices += SettingsNotices.notSaved(exception)
-            saveFailed = true
+            saved(exception)
             return false
         }
-        saveFailed = false
         return true
     }
 
+    private fun saved(error: Throwable?) {
+        if (error != null) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $error" }
+            if (!saveFailed) SettingsNotices += SettingsNotices.notSaved(error)
+        }
+        saveFailed = error != null
+    }
+
+    /** The text of [file], or the one that waits to be written; fails on bytes that are no text. */
+    private fun decode(file: Path) = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(SaveQueue.instance.read(file))).toString()
+
     /** The text of [file] if a newer version wrote it. */
     private fun readNewer(file: Path): String? {
-        val source = KeptFiles.readable(file)
-        if (Files.notExists(source)) return null
+        if (SaveQueue.instance.waiting(file) == null && Files.notExists(KeptFiles.readable(file))) return null
         val text = try {
-            Files.readString(source, Charsets.UTF_8)
+            decode(file)
         } catch (exception: IOException) {
             if (fileFromNewerVersion) throw exception
             return null
@@ -459,6 +473,7 @@ class GameOptions(
     companion object {
         const val VERSION = "version"
         const val REPORTED = 42
+        const val MAX_REPORTED = 10
         const val DATA_VERSION = 5136
         const val FAST = "fast"
         const val FANCY = "fancy"
