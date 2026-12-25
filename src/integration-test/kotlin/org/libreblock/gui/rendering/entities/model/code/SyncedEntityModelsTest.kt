@@ -51,13 +51,14 @@ class SyncedEntityModelsTest {
 
         val replacing = CountDownLatch(1)
         val resume = CountDownLatch(1)
-        val packet = CompletableFuture.runAsync {
+        // not in the common pool: with two processors its only worker would be kept from the registration
+        val packet = CompletableFuture.runAsync({
             session.ticker.exclusive {
                 replacing.countDown()
                 check(resume.await(30, SECONDS))
                 registries.replace("first", "second")
             }
-        }
+        }) { Thread(it, "Packet").start() }
         val read = CopyOnWriteArrayList<ResourceLocation>()
         try {
             check(replacing.await(30, SECONDS))

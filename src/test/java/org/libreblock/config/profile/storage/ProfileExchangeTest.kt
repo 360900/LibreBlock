@@ -27,24 +27,13 @@ import org.libreblock.config.profile.delegate.AbstractProfileDelegate
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.account.AccountProfile
-import org.libreblock.config.profile.profiles.eros.ErosProfile
-import org.libreblock.config.profile.profiles.eros.server.entries.ErosServer
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.singleplayer.SingleplayerProfile
 import org.libreblock.util.json.Jackson
 import java.io.File
 import java.lang.reflect.Modifier
-import java.net.URI
 
 class ProfileExchangeTest {
-
-    private class Storage(override val name: String) : ProfileStorage {
-        var changes = 0
-        override val url: URI? get() = null
-        override fun invalidate() {
-            changes++
-        }
-    }
 
     private fun json(profile: Profile): JsonNode = Jackson.MAPPER.valueToTree(profile)
 
@@ -90,21 +79,6 @@ class ProfileExchangeTest {
         assertSame(guest, b.selected)
         assertEquals(setOf(bob.id), a.entries.keys.toSet())
         assertEquals(setOf(guest.id), b.entries.keys.toSet())
-    }
-
-    @Test
-    fun `a server saves the profile it moved to`() {
-        val (first, second) = listOf("a", "b").map { Storage(it) }
-        val a = ErosProfile(first)
-        val b = ErosProfile(second)
-        val server = ErosServer(b, "localhost")
-        b.server.entries += server
-        ProfileExchange.exchange(a, b)
-        assertSame(server, a.server.entries.single())
-        first.changes = 0
-        second.changes = 0
-        server.queryVersion = false
-        assertEquals(listOf(1, 0), listOf(first.changes, second.changes))
     }
 
     @Test

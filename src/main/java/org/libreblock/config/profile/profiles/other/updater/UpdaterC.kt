@@ -53,7 +53,7 @@ class UpdaterC(profile: OtherProfile) {
     var url by StringDelegate(profile, "")
 
     /**
-     * If the newest version matches this field, it won't be shown
+     * Id of the update that the check at startup does not announce, set by `update dismiss`
      */
     var dismiss by NullableStringDelegate(profile, null)
 }

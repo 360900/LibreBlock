@@ -58,19 +58,9 @@ class HudC(profile: GUIProfile) {
     var advancedItemTooltips by BooleanDelegate(profile, false)
 
     /**
-     * Pauses the game when the window loses focus (F3+P)
-     */
-    var pauseOnLostFocus by BooleanDelegate(profile, true)
-
-    /**
      * Order-independent transparency toggle (F3+X)
      */
     var oit by BooleanDelegate(profile, false)
-
-    /**
-     * Framerate limit (260 means unlimited)
-     */
-    var framerateLimit by IntDelegate(profile, 260, arrayOf(10..260))
 
     /**
      * Shows the saving indicator

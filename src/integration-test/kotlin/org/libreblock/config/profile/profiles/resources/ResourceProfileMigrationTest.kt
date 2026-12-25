@@ -27,7 +27,6 @@ class ResourceProfileMigrationTest {
         val data = mapOf(
             "source" to mapOf(
                 "pixlyzer" to "https://gitlab.bixilon.de/bixilon/pixlyzer-data/-/raw/master/hash/\${hashPrefix}/\${fullHash}.mbf?inline=false",
-                "libreblock_meta" to "https://gitlab.bixilon.de/bixilon/minosoft-meta-bin/-/raw/master/\${hashPrefix}/\${fullHash}?ref_type=heads",
             )
         )
         val tree = Jackson.MAPPER.valueToTree<ObjectNode>(data)
@@ -43,7 +42,6 @@ class ResourceProfileMigrationTest {
         val data = mapOf(
             "source" to mapOf(
                 "pixlyzer" to "https://custom.bixilon.de/bixilon/pixlyzer-data/-/raw/master/hash/\${hashPrefix}/\${fullHash}.mbf?inline=false",
-                "libreblock_meta" to "https://custom.bixilon.de/bixilon/minosoft-meta-bin/-/raw/master/\${hashPrefix}/\${fullHash}?ref_type=heads",
             )
         )
         val tree = Jackson.MAPPER.valueToTree<ObjectNode>(data)
@@ -54,9 +52,6 @@ class ResourceProfileMigrationTest {
             "source" to mapOf(
                 "pixlyzer" to listOf(
                     "https://custom.bixilon.de/bixilon/pixlyzer-data/-/raw/master/hash/\${hashPrefix}/\${fullHash}.mbf?inline=false",
-                ),
-                "libreblock_meta" to listOf(
-                    "https://custom.bixilon.de/bixilon/minosoft-meta-bin/-/raw/master/\${hashPrefix}/\${fullHash}?ref_type=heads",
                 ),
             )
         ))
@@ -97,11 +92,11 @@ class ResourceProfileMigrationTest {
     }
 
     fun `m3 drops duplicate urls and keeps the stored order`() {
-        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("source" to mapOf("pixlyzer" to listOf("a", "b", "c", "a", "b", "c", "mine", "b"), "libreblock_meta" to listOf("own"))))
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("source" to mapOf("pixlyzer" to listOf("a", "b", "c", "a", "b", "c", "mine", "b"))))
         ResourceProfileMigration.migrate3(tree)
         val map = Jackson.MAPPER.convertValue<JsonObject>(tree, Jackson.JSON_MAP_TYPE)
 
-        assertEquals(map, mapOf("source" to mapOf("pixlyzer" to listOf("a", "c", "mine", "b"), "libreblock_meta" to listOf("own"))))
+        assertEquals(map, mapOf("source" to mapOf("pixlyzer" to listOf("a", "c", "mine", "b"))))
     }
 
     fun `loading a saved profile does not grow its lists`() {
@@ -112,7 +107,6 @@ class ResourceProfileMigrationTest {
         repeat(2) { ResourcesProfileManager.unsafeUpdate(loaded, saved.deepCopy()) }
 
         assertEquals(loaded.source.pixlyzer.toList(), defaults.source.pixlyzer.toList())
-        assertEquals(loaded.source.libreblockMeta.toList(), defaults.source.libreblockMeta.toList())
         assertEquals(loaded.assets.selectedPacks.toList(), listOf("file/a.zip"))
     }
 
@@ -121,6 +115,5 @@ class ResourceProfileMigrationTest {
         ResourcesProfileManager.unsafeUpdate(loaded, Jackson.MAPPER.valueToTree(mapOf("source" to mapOf("pixlyzer" to listOf("mine")))))
 
         assertEquals(loaded.source.pixlyzer.toList(), listOf("mine"))
-        assertEquals(loaded.source.libreblockMeta.size, 3)
     }
 }

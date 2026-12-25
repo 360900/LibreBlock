@@ -15,14 +15,11 @@ package org.libreblock.data.accounts
 
 import com.fasterxml.jackson.annotation.JacksonInject
 import com.fasterxml.jackson.annotation.JsonIgnore
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
-import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 import kotlin.time.Instant
 
@@ -43,10 +40,6 @@ abstract class Account(
 
     /** The account's profanity filter flag: false offline or when unset (protocol/cookies-transfers-links 6.1). */
     @get:JsonIgnore open val textFiltering: Boolean get() = false
-
-    @Transient
-    @get:JsonIgnore
-    val sessions: MutableMap<AbstractServer, PlaySession> = synchronizedMapOf()
 
     /** Joins the session service with the cached token; never refreshes or checks first, so login does not wait on the account service. */
     abstract fun join(serverId: String)

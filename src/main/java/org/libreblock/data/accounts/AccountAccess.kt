@@ -50,7 +50,9 @@ class AccountAccess(
 
     companion object {
         const val TIMEOUT = 10_000L
-        private val EXECUTOR = Executor { Thread(it, "AccountAccess").apply { isDaemon = true }.start() }
+
+        /** Requests to the account services: never on the common pool, whose only worker on two processors the render thread needs for textures. */
+        val EXECUTOR = Executor { Thread(it, "AccountAccess").apply { isDaemon = true }.start() }
         private val CACHE: MutableMap<Account, AccountAccess> = Collections.synchronizedMap(WeakHashMap())
 
         /** No account service is contacted. */

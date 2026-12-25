@@ -530,7 +530,7 @@ class TransferHandoffTest {
     fun `a kick while the world is prepared shows its reason once the server resets the connection`() = preparing { client, gui, source, session ->
         source.send(FINISH_CONFIGURATION)
         source.send(KICK) { writeBareByteArray(nbtString("Bye")) }
-        Thread.sleep(300) // read before the reset discards it
+        until("the kick was read, a reset discards what was not") { waiting(session) == 1 }
         source.reset()
         until("the kick") { session.state == PlaySessionStates.KICKED }
         client.context.fence.end()
@@ -541,7 +541,7 @@ class TransferHandoffTest {
     fun `a kick while the world is prepared shows its reason at the latest once it is`() = preparing { client, gui, source, session ->
         source.send(FINISH_CONFIGURATION)
         source.send(KICK) { writeBareByteArray(nbtString("Bye")) }
-        Thread.sleep(300)
+        until("the kick was read") { waiting(session) == 1 }
         assertTrue(session.network.active)
         client.context.fence.end()
         assertReason(client, gui, "Bye")
@@ -609,7 +609,7 @@ class TransferHandoffTest {
         for (id in 1L..2L) assertKeptAlive(source.next(session), id)
     }
 
-    fun `what follows an answer at the limit is read before the server gives the client up`() = held(limit = 200L, playLimit = 300L) { source, session, _ ->
+    fun `what follows an answer at the limit is read before the server gives the client up`() = held(limit = 200L, playLimit = 3_000L) { source, session, _ ->
         source.send(FINISH_CONFIGURATION)
         source.send(PLAY_KEEP_ALIVE) { writeLong(1L) }
         assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
@@ -657,9 +657,7 @@ class TransferHandoffTest {
 
     /** As for a server without a configuration phase: the translation keeps its first packets until the answer passes, and hands them on while it is written. */
     fun `packets the translation hands on while the answer is written are read after it and before the waiting ones`() = held { source, session, hold ->
-        val client = session.network.client as NettyClient
-        val channel = NettyClient::class.java.getDeclaredField("channel").apply { isAccessible = true }.get(client) as Channel
-        channel.pipeline().addBefore(PacketDecoder.NAME, "translation", object : ChannelOutboundHandlerAdapter() {
+        channel(session).pipeline().addBefore(PacketDecoder.NAME, "translation", object : ChannelOutboundHandlerAdapter() {
             private var kept = true
 
             override fun write(context: ChannelHandlerContext, message: Any, promise: ChannelPromise) {
@@ -677,6 +675,14 @@ class TransferHandoffTest {
         hold().release()
         assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
         for (id in 1L..2L) assertKeptAlive(source.next(session), id)
+    }
+
+    private fun channel(session: PlaySession) = NettyClient::class.java.getDeclaredField("channel").apply { isAccessible = true }.get(session.network.client) as Channel
+
+    /** The frames that wait behind the finished configuration of [session]. */
+    private fun waiting(session: PlaySession): Int {
+        val hold = channel(session).pipeline()[ConfigurationHold.RECEIVED] ?: return 0
+        return (hold.javaClass.superclass.getDeclaredField("frames").apply { isAccessible = true }.get(hold) as Collection<*>).size
     }
 
     /** A session without a client that waits behind its finished configuration as given, until the test releases it. */

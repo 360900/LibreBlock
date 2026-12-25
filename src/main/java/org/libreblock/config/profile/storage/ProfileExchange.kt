@@ -29,11 +29,6 @@ import java.lang.reflect.Modifier
 object ProfileExchange {
     private const val PACKAGE = "org.libreblock.config.profile."
 
-    /** A value in a list or map of a profile that saves the profile it is in when it changes. */
-    interface Member {
-        fun moveTo(profile: Profile)
-    }
-
     fun exchange(a: Profile, b: Profile) {
         val changes: MutableList<() -> Unit> = mutableListOf()
         collect(a, b, changes)
@@ -67,8 +62,8 @@ object ProfileExchange {
     private fun delegate(a: AbstractProfileDelegate<Any?>, b: AbstractProfileDelegate<Any?>, changes: MutableList<() -> Unit>) {
         val first = value(a, b.profile)
         val second = value(b, a.profile)
-        changes += { move(second, a.profile); a.set(second) }
-        changes += { move(first, b.profile); b.set(first) }
+        changes += { a.set(second) }
+        changes += { b.set(first) }
     }
 
     /** The value of [delegate] for the profile [next]; a container is copied, as setting it replaces what is in the observed one. */
@@ -79,14 +74,6 @@ object ProfileExchange {
             is ListObserver<*> -> ArrayList(value.unsafeCast<List<Any?>>())
             is SetObserver<*> -> LinkedHashSet(value.unsafeCast<Set<Any?>>())
             else -> value
-        }
-    }
-
-    private fun move(value: Any?, profile: Profile) {
-        when (value) {
-            is Member -> value.moveTo(profile)
-            is Map<*, *> -> for (member in value.values) if (member is Member) member.moveTo(profile)
-            is Collection<*> -> for (member in value) if (member is Member) member.moveTo(profile)
         }
     }
 }

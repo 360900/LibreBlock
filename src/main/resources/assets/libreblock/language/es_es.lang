@@ -120,13 +120,11 @@ libreblock:main.account.please_wait.header=Espera un momento...
 
 libreblock:session.kick.title=Expulsado del servidor
 libreblock:session.kick.header=Te han expulsado
-libreblock:session.kick.description=Te han expulsado de %1$s (conectado con: %2$s)
 libreblock:session.kick.reconnect_button=Reconectarse
 libreblock:session.kick.close_button=Cerrar
 
 libreblock:session.login_kick.title=Expulsado del servidor
 libreblock:session.login_kick.header=Te han expulsado
-libreblock:session.login_kick.description=Te han expulsado mientras iniciabas sesion de %1$s (conectado con: %2$s)
 
 libreblock:error.title=%1$s - LibreBlock
 libreblock:error.header=¡Ha ocurrido un error!

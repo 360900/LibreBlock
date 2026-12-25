@@ -28,12 +28,6 @@ class HitboxC(profile: EntityProfile) {
     var showInvisible by BooleanDelegate(profile, false)
 
     /**
-     * If true: Shows full colored hit-boxes (aka. lazy boxes).
-     * If false: Shows just the outline of the hit-box
-     */
-    var lazy by BooleanDelegate(profile, false)
-
-    /**
      * Disables the z-buffer when rendering
      * => Shows the boxes through walls
      */

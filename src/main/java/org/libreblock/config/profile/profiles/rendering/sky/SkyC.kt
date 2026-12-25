@@ -14,16 +14,10 @@
 package org.libreblock.config.profile.profiles.rendering.sky
 
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
-import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.config.profile.profiles.rendering.sky.cloud.CloudC
 
 class SkyC(profile: RenderingProfile) {
-
-    /**
-     * Biomes to query when calculating sky color
-     */
-    var biomeRadius by IntDelegate(profile, 3, arrayOf(0..5))
 
     /**
      * Suppresses the sky flash of lightning bolts and the end flash light

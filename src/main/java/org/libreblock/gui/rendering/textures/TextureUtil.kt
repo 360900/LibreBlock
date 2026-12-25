@@ -32,6 +32,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 
 object TextureUtil {
     fun ResourceLocation.texture(): ResourceLocation {
@@ -65,7 +66,7 @@ object TextureUtil {
     }
 
     private fun InputStream.readTexture2(factory: TextureBufferFactory<*>?): TextureBuffer {
-        val image: BufferedImage = ImageIO.read(this) ?: throw IOException("Failed to decode image")
+        val image: BufferedImage = ImageIO.read(MemoryCacheImageInputStream(this)) ?: throw IOException("Failed to decode image") // a stream of its own caches on the disk and fails while the client closes
         val size = size(image.width, image.height)
         val buffer = factory?.create(size) ?: RGBA8Buffer(size)
 

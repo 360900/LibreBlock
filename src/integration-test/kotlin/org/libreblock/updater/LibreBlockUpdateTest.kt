@@ -16,11 +16,14 @@ package org.libreblock.updater
 import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.hash.HashUtil.sha512
 import de.bixilon.kutil.url.URLUtil.toURL
+import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.properties.LibreBlockP
 import org.libreblock.properties.LibreBlockProperties
 import org.libreblock.properties.general.GeneralP
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertThrows
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 
@@ -41,5 +44,14 @@ class LibreBlockUpdateTest {
 
     fun `older signature`() {
         assertThrows { LibreBlockUpdate("dummy", "Dummy version", LibreBlockProperties.general.date, true, null, DownloadLink("https://bixilon.de/secret-update.jar".toURL(), 123, ByteArray(1).sha512().toHex(), ""), ChatComponent.of(":)")) }
+    }
+
+    fun `a dismissed update is not announced again, the next one is`() {
+        fun update(id: String) = LibreBlockUpdate(id, "Version $id", LibreBlockProperties.general.date + 1, true)
+        val profile = OtherProfile().updater
+        assertTrue(LibreBlockUpdater.announces(update("a"), profile))
+        profile.dismiss = "a"
+        assertFalse(LibreBlockUpdater.announces(update("a"), profile))
+        assertTrue(LibreBlockUpdater.announces(update("b"), profile))
     }
 }

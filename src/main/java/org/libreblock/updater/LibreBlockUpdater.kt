@@ -27,6 +27,7 @@ import de.bixilon.kutil.stream.InputStreamUtil.copy
 import de.bixilon.kutil.string.StringUtil.formatPlaceholder
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.config.profile.profiles.other.updater.UpdaterC
 import org.libreblock.properties.LibreBlockProperties
 import org.libreblock.terminal.arguments.CommandLineArguments
 import org.libreblock.util.http.DownloadUtil
@@ -102,6 +103,9 @@ object LibreBlockUpdater {
         this.update = update
         return update
     }
+
+    /** Whether the player did not dismiss [update]. */
+    fun announces(update: LibreBlockUpdate, profile: UpdaterC) = update.id != profile.dismiss
 
     private fun request(url: String, error: Boolean): LibreBlockUpdate? {
         val response: HTTPResponse<String>

@@ -276,6 +276,60 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `values changed by a profile reload reach their lines`(@TempDir dir: Path) = withHome(dir) { file ->
+        Files.writeString(file, "version:5136\nmouseSensitivity:0.25\nautoJump:false\nfov:0.0\nchatOpacity:0.5\nsoundCategory_music:0.5\nsprintWindow:3\ngraphicsPreset:\"fancy\"\n")
+        val profiles = newProfiles()
+        var informed = 0
+        GameOptionsManager.boot(profiles) { informed++ }
+        try {
+            GameOptionsManager.reloaded(profiles.controls) { profiles.controls.mouse.sensitivity = 0.75; profiles.controls.sprintWindow = 5 }
+            GameOptionsManager.reloaded(profiles.gui) { profiles.gui.chat.opacity = 0.7f }
+            GameOptionsManager.reloaded(profiles.audio) { profiles.audio.volume.music = 0.1f }
+            GameOptionsManager.reloaded(profiles.rendering) { profiles.rendering.camera.fov = 90.0f; profiles.rendering.sky.clouds.range = 64 }
+            GameOptionsManager.reloaded(profiles.eros) { profiles.eros.server.list.lastServer = "example.org" }
+            GameOptionsManager.reloaded(profiles.resources) { profiles.resources.assets.selectedPacks += "file/a.zip" }
+            assertEquals(0, informed, "nothing the server hears of")
+            val lines = Files.readAllLines(file)
+            assertTrue(lines.containsAll(listOf("mouseSensitivity:0.75", "sprintWindow:5", "chatOpacity:0.7", "soundCategory_music:0.1", "fov:0.5", "cloudRange:64", "graphicsPreset:\"custom\"", "lastServer:example.org")), lines.toString())
+            assertTrue("file/a.zip" in lines.single { it.startsWith("resourcePacks:") })
+
+            val next = newProfiles()
+            GameOptionsManager.boot(next)
+            assertEquals(0.75, next.controls.mouse.sensitivity)
+            assertEquals(0.1f, next.audio.volume.music)
+            assertEquals(90.0f, next.rendering.camera.fov)
+            assertEquals(listOf("file/a.zip"), next.resources.assets.selectedPacks.toList())
+        } finally {
+            GameOptionsManager.boot(newProfiles())
+        }
+    }
+
+    @Test
+    fun `a profile reload that changes several cycle options saves once`(@TempDir dir: Path) = withHome(dir) { file ->
+        val profiles = newProfiles()
+        var informed = 0
+        GameOptionsManager.boot(profiles) { informed++ }
+        try {
+            GameOptionsManager.reloaded(profiles.controls) { profiles.controls.autoJump = true; profiles.controls.mouse.invertX = true; profiles.controls.mouse.sensitivity = 0.1 }
+            assertEquals(1, informed)
+            assertTrue(Files.readAllLines(file).containsAll(listOf("autoJump:true", "invertXMouse:true", "mouseSensitivity:0.1")))
+        } finally {
+            GameOptionsManager.boot(newProfiles())
+        }
+    }
+
+    @Test
+    fun `a profile reload without an option leaves the file alone`(@TempDir dir: Path) = withHome(dir) { file ->
+        val profiles = newProfiles()
+        GameOptionsManager.boot(profiles)
+        GameOptionsManager.finishStartup()
+        Files.writeString(file, "untouched:1\n")
+        GameOptionsManager.reloaded(profiles.rendering) { profiles.rendering.overlay.pumpkin = false }
+        GameOptionsManager.reloaded(profiles.controls) { profiles.controls.mouse.sensitivity = 0.5 }
+        assertEquals("untouched:1\n", Files.readString(file))
+    }
+
+    @Test
     fun `a float profile value reaches the option as its decimal`() {
         val options = attach("soundCategory_music:0.7")
         assertEquals(0.7f, profiles.audio.volume.music)

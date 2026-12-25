@@ -7191,7 +7191,7 @@
   "selectWorld.allowCommands.new": "Allow Cheats",
   "selectWorld.backupEraseCache": "Erase Cache",
   "selectWorld.backupJoinConfirmButton": "Back Up and Play",
-  "selectWorld.backupJoinSkipButton": "Play Without Backup",
+  "selectWorld.backupJoinSkipButton": "Continue Without Backup",
   "selectWorld.backupQuestion.customized": "This world uses old customization settings that are no longer supported. Play anyway?",
   "selectWorld.backupQuestion.downgrade": "This world was made in a newer version. Playing it here may corrupt it. Back it up first?",
   "selectWorld.backupQuestion.experimental": "This world uses experimental features that may break it. Back it up first?",

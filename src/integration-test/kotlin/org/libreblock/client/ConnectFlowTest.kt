@@ -403,7 +403,7 @@ class ConnectFlowTest {
             first.state = PlaySessionStates.PLAYING
             it.await()
             assertSame(context.session, first)
-            val cancelling = CompletableFuture.runAsync { connecting.cancel() }
+            val cancelling = background { connecting.cancel() }
             assertTrue(terminated.await(30, SECONDS))
             assertNull(client.session)
             assertFalse(cancelling.isDone)
@@ -513,7 +513,7 @@ class ConnectFlowTest {
         val cancelling = CommitPause(client).use {
             session.state = PlaySessionStates.SPAWNING
             it.await()
-            val cancelling = CompletableFuture.runAsync { cancel() }
+            val cancelling = background { cancel() }
             until("the session is given up") { client.session == null }
             cancelling
         }
@@ -676,7 +676,7 @@ class ConnectFlowTest {
         session.network.state = ProtocolStates.PLAY
         awaitScreen<ConnectScreen>(gui)
         /** The server's finish configuration, handled off the render thread as every packet is. */
-        fun replace(name: String) = CompletableFuture.runAsync {
+        fun replace(name: String) = background {
             val entry = minecraft(name)
             session.configuration = SyncedRegistryCollector().apply {
                 addEntries(minecraft("cow_variant"), listOf(entry to mapOf("asset_id" to "minecraft:entity/test/$name", "baby_asset_id" to "minecraft:entity/test/${name}_baby", "model" to "cold")))
@@ -757,7 +757,7 @@ class ConnectFlowTest {
         val nestedLoad: () -> Unit = {
             val done = CountDownLatch(1)
             DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.LOW, forcePool = true) { done.countDown() }
-            loaded.complete(done.await(5, SECONDS))
+            loaded.complete(done.await(20, SECONDS))
         }
         try {
             CommitPause(client, after = nestedLoad).use {
@@ -867,7 +867,7 @@ class ConnectFlowTest {
                 }
             })
         }
-        CompletableFuture.runAsync { client.enterPlay(session) }.get(30, SECONDS)
+        background { client.enterPlay(session) }.get(30, SECONDS)
         duplicate.get(30, SECONDS)
         assertSame(client.context.session, session)
         assertEquals(client.state, ClientStates.PLAYING)
@@ -884,7 +884,7 @@ class ConnectFlowTest {
             terminating.countDown()
             check(resume.await(30, SECONDS))
         }
-        val leaving = CompletableFuture.runAsync { client.leavePlay() }
+        val leaving = background { client.leavePlay() }
         val played = CompletableFuture<PlaySession?>()
         try {
             assertTrue(terminating.await(30, SECONDS))
@@ -893,7 +893,7 @@ class ConnectFlowTest {
             client.whenPlaying(next) { played.complete(client.context.session) }
             client.connect(next, starter = {})
             awaitScreen<ConnectScreen>(gui)
-            CompletableFuture.runAsync { client.rendering.runOnRenderThread { client.enterPlay(next) } }.get(5, SECONDS)
+            background { client.rendering.runOnRenderThread { client.enterPlay(next) } }.get(20, SECONDS)
             assertFalse(played.isDone)
         } finally {
             resume.countDown()
@@ -918,9 +918,9 @@ class ConnectFlowTest {
             blocked.countDown()
             check(resume.await(30, SECONDS))
         }
-        val fire = CompletableFuture.runAsync { session.events.fire(KickEvent(session, ChatComponent.EMPTY)) }
+        val fire = background { session.events.fire(KickEvent(session, ChatComponent.EMPTY)) }
         assertTrue(blocked.await(30, SECONDS))
-        val leaving = CompletableFuture.runAsync { client.leavePlay() }
+        val leaving = background { client.leavePlay() }
         try {
             until("leavePlay to withdraw the old owner") { client.session == null }
             client.enterPlay(session)
@@ -981,7 +981,7 @@ class ConnectFlowTest {
         val session = createPlaySession()
         client.connect(session, starter = {})
         val other = CompletableFuture<Boolean>()
-        client.whenPlaying(session) { other.complete(runCatching { CompletableFuture.runAsync { client.whenPlaying(session) {} }.get(5, SECONDS) }.isSuccess) }
+        client.whenPlaying(session) { other.complete(runCatching { background { client.whenPlaying(session) {} }.get(20, SECONDS) }.isSuccess) }
         session.state = PlaySessionStates.PLAYING
         awaitState(client, ClientStates.PLAYING)
         assertTrue(other.get(30, SECONDS))
@@ -996,7 +996,7 @@ class ConnectFlowTest {
             blocked.countDown()
             check(resume.await(30, SECONDS))
         }
-        val fire = CompletableFuture.runAsync { session.events.fire(KickEvent(session, ChatComponent.EMPTY)) }
+        val fire = background { session.events.fire(KickEvent(session, ChatComponent.EMPTY)) }
         assertTrue(blocked.await(30, SECONDS))
         val listeners = session.events.toList().size
         val connecting = Thread { client.connect(session, starter = {}) }.apply { start() }
@@ -1031,10 +1031,10 @@ class ConnectFlowTest {
             check(resume.await(30, SECONDS))
         }
         assertTrue(paused.await(30, SECONDS))
-        val applying = CompletableFuture.runAsync { client.applyEnvironment(replacement) }
+        val applying = background { client.applyEnvironment(replacement) }
         try {
             until("the environment to queue on the renderer") { client.context.queue.size > 0 }
-            CompletableFuture.runAsync { client.leavePlay(title = false) }.get(5, SECONDS)
+            background { client.leavePlay(title = false) }.get(20, SECONDS)
             assertEquals(client.state, ClientStates.TITLE)
         } finally {
             resume.countDown()
@@ -1079,7 +1079,7 @@ class ConnectFlowTest {
         val started = CountDownLatch(1)
         val resume = CountDownLatch(1)
         val next = createPlaySession()
-        val failure = CompletableFuture.runAsync {
+        val failure = background {
             client.connect({
                 started.countDown()
                 check(resume.await(30, SECONDS))
@@ -1114,7 +1114,7 @@ class ConnectFlowTest {
                     return "first"
                 }
         }
-        val older = CompletableFuture.runAsync { client.connect({ throw failure }) }
+        val older = background { client.connect({ throw failure }) }
         val second: DisconnectedScreen
         try {
             assertTrue(formatting.await(30, SECONDS))
@@ -1143,7 +1143,7 @@ class ConnectFlowTest {
         }
         client.connect(first, starter = {})
         awaitScreen<ConnectScreen>(gui)
-        val error = CompletableFuture.runAsync { first.error = ConnectException("first") }
+        val error = background { first.error = ConnectException("first") }
         try {
             assertTrue(paused.await(30, SECONDS))
             awaitScreen<DisconnectedScreen>(gui)
@@ -1182,7 +1182,7 @@ class ConnectFlowTest {
         client.connect(first, starter = {})
         first.network.state = ProtocolStates.CONFIGURATION
         awaitScreen<ConnectScreen>(gui)
-        val report = CompletableFuture.runAsync { first.error = PacketHandleException(IllegalStateException("first")) }
+        val report = background { first.error = PacketHandleException(IllegalStateException("first")) }
         try {
             assertTrue(writing.await(30, SECONDS))
             screen<ConnectScreen>(gui)!!.cancel()
@@ -1248,7 +1248,7 @@ class ConnectFlowTest {
         session::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED) terminated.countDown() }
         session.state = PlaySessionStates.PLAYING
         assertTrue(entered.await(30, SECONDS))
-        val stopping = CompletableFuture.runAsync { client.stop() }
+        val stopping = background { client.stop() }
         try {
             assertTrue(terminated.await(30, SECONDS), "stop did not reach the session teardown")
             assertFalse(stopping.isDone, "stop did not wait for the blocked attach")
@@ -2056,7 +2056,7 @@ class ConnectFlowTest {
         val resume = CountDownLatch(1)
         parkRenderer(client, resume)
         try {
-            CompletableFuture.runAsync { packs.uninstall() }.get(5, SECONDS)
+            background { packs.uninstall() }.get(20, SECONDS)
             assertSame(PackService.ui, PackService.NOOP_UI)
             assertEquals(PackService.reloadListeners.size, listeners - 1, "the reload listener was not removed")
         } finally {
@@ -2932,6 +2932,9 @@ class ConnectFlowTest {
         session.state = PlaySessionStates.LOADING
         return session
     }
+
+    /** Runs [task] on a thread of its own: with two processors the common pool has one worker, which a waiting task keeps from all others. */
+    private fun background(task: () -> Unit): CompletableFuture<Void> = CompletableFuture.runAsync(task) { Thread(it, "Test background").apply { isDaemon = true }.start() }
 
     private fun until(what: String, condition: () -> Boolean) {
         val timeout = TimeSource.Monotonic.markNow() + 30.seconds

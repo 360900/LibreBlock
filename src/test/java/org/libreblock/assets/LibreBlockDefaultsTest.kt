@@ -272,4 +272,14 @@ class LibreBlockDefaultsTest {
         val english = IntegratedAssets.DEFAULTS.also { load() }[enUsPath].readJsonObject()["narration.slider.usage.focused.keyboard_cannot_change_value"].toString()
         assertEquals(true, "Enter" in english, english)
     }
+
+    /** The dialog before a world is optimized has the same second button as the one before it is played. */
+    @Test
+    fun `the button that skips the backup promises no playing`() {
+        load()
+        for ((language, play) in listOf("en_us" to "Play", "en_gb" to "Play", "de_de" to "spielen", "de_at" to "spielen", "de_ch" to "spielen")) {
+            val text = IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "lang/$language.json")].readJsonObject()["selectWorld.backupJoinSkipButton"].toString()
+            assertEquals(false, text.contains(play, ignoreCase = true), text)
+        }
+    }
 }

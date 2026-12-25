@@ -18,11 +18,6 @@ import org.libreblock.config.profile.profiles.particle.ParticleProfile
 
 class TypesC(profile: ParticleProfile) {
     /**
-     * Shows particles from explosions
-     */
-    var explosions by BooleanDelegate(profile, true)
-
-    /**
      * Shows custom particles
      */
     var packet by BooleanDelegate(profile, true)

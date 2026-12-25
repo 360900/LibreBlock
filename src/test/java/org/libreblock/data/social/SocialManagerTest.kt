@@ -18,9 +18,13 @@ import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
 import org.libreblock.data.accounts.types.microsoft.MicrosoftTokens
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.entities.entities.player.local.ProfileKeyManager
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.util.account.minecraft.MinecraftTokens
 import java.util.*
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ForkJoinTask
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -112,6 +116,17 @@ class SocialManagerTest {
         manager.refresh(OfflineAccount("Tester", null))
         assertTrue(tasks.isEmpty())
         assertTrue(manager.accountBlocked.isEmpty())
+    }
+
+    /** Textures are decoded there while the render thread waits, and with two processors it has a single worker. */
+    @Test
+    fun `account requests stay off the common pool`() {
+        val blockList = CompletableFuture<Boolean>()
+        SocialManager().apply { fetch = { blockList.complete(ForkJoinTask.inForkJoinPool()); emptySet() } }.refresh(account)
+        assertEquals(false, blockList.get(30, TimeUnit.SECONDS))
+        val key = CompletableFuture<Boolean>()
+        ProfileKeyManager({ key.complete(ForkJoinTask.inForkJoinPool()); null }, null).prepare()
+        assertEquals(false, key.get(30, TimeUnit.SECONDS))
     }
 
     private fun account(id: Long) = Instant.fromEpochSeconds(1_000_000).let { MicrosoftAccount(UUID(1L, id), null, "Tester", MicrosoftTokens("msa", "refresh", it), MinecraftTokens("fake", it), PlayerProperties()) }

@@ -16,6 +16,7 @@ package org.libreblock.data.social
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
 import org.libreblock.client.ClientOptions
 import org.libreblock.data.accounts.Account
+import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 import org.libreblock.util.http.exceptions.HTTPException
@@ -25,10 +26,9 @@ import org.libreblock.util.logging.LogMessageType
 import java.util.*
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
-import java.util.concurrent.ForkJoinPool
 
 /** Client-wide muted players and the account block list (ui/social-accessibility 1.9). */
-class SocialManager(private val executor: Executor = ForkJoinPool.commonPool()) {
+class SocialManager(private val executor: Executor = AccountAccess.EXECUTOR) {
     val muted: MutableSet<UUID> = synchronizedSetOf()
 
     /** The block list of the account in use as last fetched; only read in online mode. */

@@ -14,6 +14,7 @@
 package org.libreblock.data.entities.entities.player.local
 
 import org.libreblock.data.accounts.Account
+import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.chat.signature.ChatSignatureProperties.KEY_REFRESH
 import org.libreblock.protocol.PlayerPublicKey
 import org.libreblock.protocol.protocol.encryption.CryptManager
@@ -26,14 +27,13 @@ import java.time.Instant
 import java.util.*
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
-import java.util.concurrent.ForkJoinPool
 
 /** Holds the profile key pair and prepares it (spec protocol/secure-chat statements 1 to 4). */
 class ProfileKeyManager(
     private val fetch: () -> Map<String, Any>?,
     private val file: File?,
     private val clock: () -> Instant = Instant::now,
-    private val executor: Executor = ForkJoinPool.commonPool(),
+    private val executor: Executor = AccountAccess.EXECUTOR,
 ) {
     @Volatile
     var pair: PlayerPrivateKey? = null

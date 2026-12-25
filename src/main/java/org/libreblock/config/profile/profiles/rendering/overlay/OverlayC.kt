@@ -15,7 +15,6 @@ package org.libreblock.config.profile.profiles.rendering.overlay
 
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
-import org.libreblock.config.profile.profiles.rendering.overlay.arm.ArmC
 import org.libreblock.config.profile.profiles.rendering.overlay.fire.FireC
 import org.libreblock.config.profile.profiles.rendering.overlay.weather.WeatherC
 
@@ -42,5 +41,4 @@ class OverlayC(profile: RenderingProfile) {
 
     val fire = FireC(profile)
     val weather = WeatherC(profile)
-    val arm = ArmC(profile)
 }

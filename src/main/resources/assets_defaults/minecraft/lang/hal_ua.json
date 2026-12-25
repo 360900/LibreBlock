@@ -5388,7 +5388,7 @@
   "itemGroup.natural": "Природні блоки",
   "itemGroup.op": "Блоки оператора",
   "itemGroup.redstone": "Редстоун",
-  "itemGroup.search": "Пошук предметів",
+  "itemGroup.search": "Пошук",
   "itemGroup.spawnEggs": "Яйця спавну",
   "itemGroup.tools": "Інструменти й пристрої",
   "item_modifier.unknown": "Нема модифікатора предмета з назвою %1$s",

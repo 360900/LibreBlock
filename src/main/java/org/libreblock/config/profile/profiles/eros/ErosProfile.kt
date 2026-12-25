@@ -19,7 +19,6 @@ import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.eros.general.GeneralC
 import org.libreblock.config.profile.profiles.eros.server.ServerC
 import org.libreblock.config.profile.profiles.eros.text.TextC
-import org.libreblock.config.profile.profiles.eros.theme.ThemeC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.kordamp.ikonli.Ikon
@@ -34,7 +33,6 @@ class ErosProfile(
     override val lock = ProfileLock()
 
     val general = GeneralC(this)
-    val theme = ThemeC(this)
     val server = ServerC(this)
     val text = TextC(this)
 

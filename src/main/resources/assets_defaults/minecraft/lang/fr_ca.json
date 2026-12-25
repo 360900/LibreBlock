@@ -5388,7 +5388,7 @@
   "itemGroup.natural": "Blocs naturels",
   "itemGroup.op": "Blocs d’opérateur",
   "itemGroup.redstone": "Redstone",
-  "itemGroup.search": "Rechercher des objets",
+  "itemGroup.search": "Rechercher",
   "itemGroup.spawnEggs": "Œufs d’apparition",
   "itemGroup.tools": "Outils et gadgets",
   "item_modifier.unknown": "Aucun modificateur d’objet ne s’appelle %1$s",

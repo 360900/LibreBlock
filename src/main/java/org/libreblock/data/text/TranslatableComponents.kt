@@ -13,8 +13,6 @@
 
 package org.libreblock.data.text
 
-import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
-import org.libreblock.data.accounts.Account
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 
@@ -32,10 +30,4 @@ object TranslatableComponents {
 
     @Deprecated("yah")
     val ACCOUNT_CARD_CONNECTION_COUNT = { count: Int -> IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("main.account.card.session_count"), count) }
-
-    @Deprecated("yah")
-    val CONNECTION_KICK_DESCRIPTION = { server: AbstractServer, account: Account -> IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("session.kick.description"), server.name, account.username) }
-
-    @Deprecated("yah")
-    val CONNECTION_LOGIN_KICK_DESCRIPTION = { server: AbstractServer, account: Account -> IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("session.login_kick.description"), server.name, account.username) }
 }

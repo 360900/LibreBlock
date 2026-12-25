@@ -13,15 +13,9 @@
 
 package org.libreblock.config.profile.profiles.eros.server
 
-import org.libreblock.config.profile.delegate.types.list.ListDelegate
 import org.libreblock.config.profile.profiles.eros.ErosProfile
-import org.libreblock.config.profile.profiles.eros.server.entries.ErosServer
 import org.libreblock.config.profile.profiles.eros.server.list.ListC
-import org.libreblock.config.profile.profiles.eros.server.modify.ModifyC
 
 class ServerC(profile: ErosProfile) {
-    val modify = ModifyC(profile)
     val list = ListC(profile)
-
-    var entries: MutableList<ErosServer> by ListDelegate(profile, mutableListOf())
 }

@@ -234,7 +234,6 @@ class DebugShortcuts(
         chord("debug_focus_pause", KeyCodes.KEY_P) {
             val controls = context.environment.profiles.controls
             controls.pauseOnLostFocus = !controls.pauseOnLostFocus
-            context.environment.profiles.gui.hud.pauseOnLostFocus = controls.pauseOnLostFocus
             GameOptionsManager.save()
             feedback(if (controls.pauseOnLostFocus) "debug.pause_focus.on" else "debug.pause_focus.off")
         }

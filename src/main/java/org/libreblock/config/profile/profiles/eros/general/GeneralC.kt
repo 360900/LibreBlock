@@ -13,14 +13,8 @@
 
 package org.libreblock.config.profile.profiles.eros.general
 
-import com.fasterxml.jackson.annotation.JsonIgnore
-import com.fasterxml.jackson.annotation.JsonProperty
-import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
-import org.libreblock.config.profile.delegate.types.NullableStringDelegate
 import org.libreblock.config.profile.delegate.types.StringDelegate
 import org.libreblock.config.profile.delegate.types.map.MapDelegate
-import org.libreblock.config.profile.profiles.account.AccountProfile
-import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.config.profile.profiles.eros.ErosProfile
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -31,29 +25,9 @@ class GeneralC(profile: ErosProfile) {
      */
     var language: String by StringDelegate(profile, LanguageUtil.FALLBACK_LANGUAGE)
 
-    @get:JsonProperty("account_profile") private var _accountProfile: String? by NullableStringDelegate(profile, null)
-
-    @get:JsonIgnore var accountProfile: AccountProfile
-        get() = AccountProfileManager.profiles[_accountProfile] ?: AccountProfileManager.selected
-        set(value) {
-            _accountProfile = value.storage?.name
-        }
-
     /**
      * Profiles to use for connections
      * If profile is not set or not found, the global default profile is used
      */
     var profileOverrides: MutableMap<ResourceLocation, String> by MapDelegate(profile, mutableMapOf())
-
-
-    /**
-     * Renders the skin overlay (hat) above the head (used for avatars)
-     */
-    var renderSkinOverlay by BooleanDelegate(profile, true)
-
-    /**
-     * Hides eros (all eros windows) once a session with a server is successfully established.
-     * Will also show it again, once it got disconnected
-     */
-    var hideErosOnceConnected by BooleanDelegate(profile, false)
 }

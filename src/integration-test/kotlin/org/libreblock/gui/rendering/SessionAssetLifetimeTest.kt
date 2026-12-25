@@ -209,7 +209,8 @@ class SessionAssetLifetimeTest {
         val finish = CountDownLatch(1)
         child.unloading = { unloading.countDown(); finish.awaitBarrier() }
         child.firstList = { throw AssertionError("Read $it after release") }
-        val released = CompletableFuture.runAsync(session::releaseAssets)
+        // not in the common pool: with two processors its only worker would be kept from the tasks below
+        val released = CompletableFuture.runAsync(session::releaseAssets) { Thread(it, "Asset release").start() }
         try {
             unloading.awaitBarrier()
             // Neither attach nor a repeated release may wait for the child's unload.

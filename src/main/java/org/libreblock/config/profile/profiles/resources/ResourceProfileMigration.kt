@@ -22,7 +22,7 @@ import org.libreblock.util.json.Jackson
 object ResourceProfileMigration {
 
     /**
-     * Pixlyzer and LibreBlock meta urls are now a list
+     * The Pixlyzer urls are now a list
      */
     fun migrate1(data: ObjectNode) {
         val source = data.get("source").nullCast<ObjectNode>() ?: return
@@ -33,23 +33,15 @@ object ResourceProfileMigration {
             array.add(it)
             source.replace("pixlyzer", array)
         }
-        source.remove("libreblock_meta")?.asText()?.let {
-            if (it == "https://gitlab.bixilon.de/bixilon/minosoft-meta-bin/-/raw/master/\${hashPrefix}/\${fullHash}?ref_type=heads") return@let
-            val array = Jackson.MAPPER.createArrayNode()
-            array.add(it)
-            source.replace("libreblock_meta", array)
-        }
     }
 
     /** Loading used to put the default urls before the stored ones: the last of equal urls is the stored one. */
     fun migrate3(data: ObjectNode) {
         val source = data.get("source").nullCast<ObjectNode>() ?: return
-        for (key in listOf("pixlyzer", "libreblock_meta")) {
-            val urls = source.get(key).nullCast<ArrayNode>() ?: continue
-            val distinct = urls.toList().asReversed().distinct().asReversed()
-            urls.removeAll()
-            urls.addAll(distinct)
-        }
+        val urls = source.get("pixlyzer").nullCast<ArrayNode>() ?: return
+        val distinct = urls.toList().asReversed().distinct().asReversed()
+        urls.removeAll()
+        urls.addAll(distinct)
     }
 
     fun migrate2(data: ObjectNode) {

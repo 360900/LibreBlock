@@ -5388,7 +5388,7 @@
   "itemGroup.natural": "Bllocs naturels",
   "itemGroup.op": "Bllocs d'opérateur",
   "itemGroup.redstone": "Redstone",
-  "itemGroup.search": "Qhercher des objets",
+  "itemGroup.search": "Qhercher",
   "itemGroup.spawnEggs": "Œufs d'apparition",
   "itemGroup.tools": "Outils e gadgets",
   "item_modifier.unknown": "Aucun modificateur d'objet s'appelle %1$s",

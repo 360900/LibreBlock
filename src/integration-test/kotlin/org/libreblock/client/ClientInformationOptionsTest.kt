@@ -191,19 +191,17 @@ class ClientInformationOptionsTest {
         assertTrue("renderDistance:5" in Files.readAllLines(options.file!!))
     }
 
-    fun `a profile reload that changes nothing the client information carries neither saves nor sends`() = run { profiles ->
+    fun `a profile reload that changes nothing the client information carries reaches the file and sends nothing`() = run { profiles ->
         GameOptionsManager.save()
         sent()
         saves = 0
-        val file = options.file!!
-        val written = Files.readAllLines(file)
         GameOptionsManager.reloaded(profiles.audio) { profiles.audio.volume.master = 0.25f }
         GameOptionsManager.reloaded(profiles.controls) { profiles.controls.mouse.sensitivity = 0.75 }
         GameOptionsManager.reloaded(profiles.gui) { profiles.gui.chat.opacity = 0.5f }
         assertEquals(options.sounds["master"]!!.value, 0.25, 1e-6)
         assertEquals(options.chatOpacity.value, 0.5, 1e-6)
         assertEquals(saves, 0)
-        assertEquals(Files.readAllLines(file), written)
+        assertTrue(Files.readAllLines(options.file!!).containsAll(listOf("soundCategory_master:0.25", "mouseSensitivity:0.75", "chatOpacity:0.5")))
         assertNull(take())
     }
 

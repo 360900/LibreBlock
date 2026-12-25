@@ -20,7 +20,6 @@ import org.libreblock.config.profile.profiles.rendering.advanced.AdvancedC
 import org.libreblock.config.profile.profiles.rendering.animations.AnimationsC
 import org.libreblock.config.profile.profiles.rendering.biome.BiomeC
 import org.libreblock.config.profile.profiles.rendering.camera.CameraC
-import org.libreblock.config.profile.profiles.rendering.chunkborder.ChunkBorderC
 import org.libreblock.config.profile.profiles.rendering.experimental.ExperimentalC
 import org.libreblock.config.profile.profiles.rendering.fog.FogC
 import org.libreblock.config.profile.profiles.rendering.glint.GlintC
@@ -47,7 +46,6 @@ class RenderingProfile(
     val advanced = AdvancedC(this)
     val animations = AnimationsC(this)
     val camera = CameraC(this)
-    val chunkBorder = ChunkBorderC(this)
     val experimental = ExperimentalC(this)
     val fog = FogC(this)
     val light = LightC(this)
