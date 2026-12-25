@@ -26,8 +26,9 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
  * Packs glyphs rendered on their first draw into [PAGE_SIZE] pixel pages of [array], one pixel apart.
  * Glyphs may be added from any thread: they are drawn into a buffer of their page, and [upload] sends the rows that changed since the last upload to the GPU,
  * once per page, on the render thread. A page drops its buffer once it is full and uploaded, or once its glyphs are dropped.
+ * Shaders of resource packs read the glyphs of an atlas with [intensity] from the red channel alone.
  */
-class DynamicGlyphAtlas(private val array: FontTextureArray) {
+class DynamicGlyphAtlas(private val array: FontTextureArray, private val intensity: Boolean = false) {
     private val pages = ArrayList<Page>()
     private var generation = -1
     private var page = -1
@@ -63,7 +64,7 @@ class DynamicGlyphAtlas(private val array: FontTextureArray) {
             pages[page + 1].reset()
         } else {
             // the new page is taken first: if the array has no room for it, this atlas stays as it was
-            val texture = array.page()
+            val texture = array.page(intensity)
             generation = array.generation
             pages += Page(texture).apply { reset() }
         }

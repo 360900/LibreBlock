@@ -19,6 +19,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
 import org.libreblock.gui.rendering.debug.GizmoMesh
+import org.libreblock.gui.rendering.debug.LabelTexts
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
@@ -60,13 +61,11 @@ class BlockEntityGizmoRenderer(override val context: RenderContext) : WorldRende
         context.system.set(GameTestHighlightRenderer.TEXT)
         val textShader = textShader
         textShader.use()
-        textShader.tint = ChatColors.WHITE.rgb()
         // the shared shader keeps the fog flag of the last labels drawn with it, these are never fogged
         textShader.fogged = 0
         val rotation = context.camera.view.view.rotation
         for (text in texts) {
-            textShader.matrix = GameTestHighlightRenderer.textMatrix(text.position, rotation, text.width)
-            text.mesh.draw()
+            LabelTexts.draw(context, textShader, text.mesh, GameTestHighlightRenderer.textMatrix(text.position, rotation, text.width), ChatColors.WHITE.rgb())
         }
     }
 

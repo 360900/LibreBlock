@@ -54,7 +54,7 @@ class WorldMapDrawer(
         } else null
         if (mapTexture == null && !handBackground) return // the texture is not uploaded yet: nothing to draw
 
-        val mesh = meshes.get(mapId, record, mapTexture, frameOnly, handBackground)
+        val map = meshes.get(mapId, record, mapTexture, frameOnly, handBackground)
         val savedCamPos = shader.cameraPosition
         try {
             context.system.reset(
@@ -67,6 +67,7 @@ class WorldMapDrawer(
                 depthMask = true,
                 faceCulling = true,
             )
+            if (map.quads != null && context.packText?.draw(listOf(map.quads), null, matrix, packedLight, false, hand = viewProjection) == true) return
             shader.use()
             if (viewProjection != null) {
                 shader.viewProjectionMatrix = viewProjection
@@ -76,7 +77,7 @@ class WorldMapDrawer(
             }
             shader.matrix = matrix
             shader.tint = MapGeometry.lightColor(context.light.map.buffer, packedLight)
-            mesh.draw()
+            map.mesh.draw()
         } finally {
             if (viewProjection != null) {
                 shader.cameraPosition = savedCamPos

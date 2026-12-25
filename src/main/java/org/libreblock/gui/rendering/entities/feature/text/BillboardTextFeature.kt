@@ -249,20 +249,29 @@ open class BillboardTextFeature(
 
         override fun draw(page: Int) {
             val mesh = mesh ?: return
+            prepareDraw()
+            if (pack(mesh, page)) return
             bind()
             mesh.draw(page)
         }
 
         override fun draw(mesh: WorldTextMesh) {
+            prepareDraw()
+            if (pack(mesh, null)) return
             bind()
             super.draw(mesh)
         }
 
-        private fun bind() {
-            val seeThrough = seeThrough
+        private fun prepareDraw() {
             val context = renderer.renderer.context
             if (opaque) context.renderer[SkyRenderer]?.prepareSolidText()
             context.system.set(settings(seeThrough))
+        }
+
+        private fun pack(mesh: WorldTextMesh, page: Int?) = mesh.draw(renderer.renderer.context, page, matrices[index].unsafe, light(opaque), seeThrough)
+
+        private fun bind() {
+            val seeThrough = seeThrough
             val shader = renderer.renderer.features.text.shader
             shader.use()
             shader.tint = if (seeThrough) ChatColors.WHITE.rgb() else renderer.renderer.context.light.map.buffer[light(opaque).index]

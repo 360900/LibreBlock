@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.glint.GlintTexture.Companion.glint
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
+import org.libreblock.gui.rendering.shader.pack.text.PackGuiMesh
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -31,6 +32,16 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
 
     /** The size in framebuffer pixels of the target, which scissors round to; null to keep them in GUI pixels. */
     val framebuffer: Vec2f? get() = null
+
+    /** Whether the shader of a resource pack draws the quads of text, which are marked for it then ([PackGuiMesh]) */
+    val marked: Boolean get() = false
+
+    fun text(texture: ShaderTexture) = if (marked) PackGuiMesh.Marked(texture) else texture
+
+    /** Cuts the next quad of text to [bounds] (left, top, right, bottom) in GUI pixels: it stays whole, as shaders move its corners */
+    fun scissorText(bounds: FloatArray) {
+        for (vertex in 0 until 4) data.add(0.0f, 0.0f, bounds[if (vertex == 0) 0 else 2], bounds[if (vertex == 0) 1 else 3], PackGuiMesh.SCISSOR.buffer(), 0.0f)
+    }
 
     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
         val color = options.finalTint(tint)
@@ -87,6 +98,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
     }
 
     override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+        val texture = text(texture)
         val tint = options.alpha(tint)
         val topShift = topShift / halfSize.x
         val bottomShift = bottomShift / halfSize.x

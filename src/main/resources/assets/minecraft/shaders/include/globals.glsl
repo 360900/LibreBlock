@@ -11,12 +11,17 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+#ifndef MINECRAFT_GLOBALS_GLSL
+#define MINECRAFT_GLOBALS_GLSL
+
 layout(std140) uniform Globals {
     ivec3 CameraBlockPos;
-    float GlintStrength;
+    float GlintAlpha;
     vec3 CameraOffset;
     float GameTime;
     vec2 ScreenSize;
     int MenuBlurRadius;
     int UseRgss;
 };
+
+#endif

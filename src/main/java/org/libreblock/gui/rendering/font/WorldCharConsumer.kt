@@ -16,20 +16,25 @@ package org.libreblock.gui.rendering.font
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.MVec3f
+import de.bixilon.kutil.collections.primitive.floats.FloatList
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
+import org.libreblock.gui.rendering.shader.pack.text.PackTextQuads
+import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 
 
+/** Text in a chunk mesh; [pack] gets its vertices as [PackTextQuads] holds them as well. */
 class WorldCharConsumer(
     val mesh: ChunkMeshBuilder,
     val transform: Mat4f,
     val light: Int,
+    private val pack: FloatList? = null,
 ) : CharVertexConsumer {
     private val whiteTexture = mesh.context.textures.whiteTexture
     private val transformed = MVec3f() // temporary
@@ -44,6 +49,7 @@ class WorldCharConsumer(
         times(this.transform, x / ChatComponentRenderer.TEXT_BLOCK_RESOLUTION, -y / ChatComponentRenderer.TEXT_BLOCK_RESOLUTION, transformed)
 
         mesh.addVertex(transformed.x, transformed.y, transformed.z, AmbientOcclusionUtil.LEVEL_NONE, PackedUV(u, v), texture ?: whiteTexture.texture, light, tint.rgb())
+        pack?.add(transformed.x, transformed.y, transformed.z, u, v, (texture ?: whiteTexture.texture).shaderId.buffer(), RGBAColor(tint.red, tint.green, tint.blue).rgba.buffer())
     }
 
     override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {

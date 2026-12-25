@@ -119,6 +119,16 @@ class PackReloadsTest {
         assertEquals(listOf("vanilla"), repository.selectedIds)
     }
 
+    @Test
+    fun `a failure of packs that are already dropped is over`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val hooks = Hooks(0)
+        val reloads = PackReloads(repository, hooks)
+        repeat(2) { reloads.failed(IllegalStateException("shader"), listOf("vanilla", "file/a.zip")) }
+        assertEquals(listOf("recover", "clear", "apply vanilla", "succeeded", "toast resourcePack.load_fail null"), hooks.events)
+    }
+
     /** Fails with [oom] while more than [fits] packs are selected, [world] ones besides a world; [taken] is whether there is a main loop. */
     private class Exhausted(private val oom: OutOfMemoryError, private val fits: Int, private val world: Int? = null, private val taken: Boolean = true) : ReloadHooks {
         val events = mutableListOf<String>()

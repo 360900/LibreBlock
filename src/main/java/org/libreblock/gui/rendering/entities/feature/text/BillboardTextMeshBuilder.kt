@@ -19,6 +19,8 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.shader.pack.text.PackTextCorners
+import org.libreblock.gui.rendering.shader.pack.text.PackTextQuads
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -82,7 +84,10 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
         }
     }
 
-    override fun bake() = WorldTextMesh(createVertexBuffer(), runs)
+    override fun bake(): WorldTextMesh {
+        val pack = if (context.packText == null) null else PackTextQuads.Builder(context, PackTextCorners.TOP_GLYPH, PackTextCorners.TOP_RECTANGLE).build(data.toArray())
+        return WorldTextMesh(createVertexBuffer(), runs, pack)
+    }
 
 
     data class BillboardTextMeshStruct(

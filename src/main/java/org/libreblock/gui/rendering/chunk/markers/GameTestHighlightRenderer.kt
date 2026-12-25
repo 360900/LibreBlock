@@ -25,6 +25,7 @@ import org.libreblock.data.world.markers.GameTestHighlights
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.debug.GizmoMesh
+import org.libreblock.gui.rendering.debug.LabelTexts
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
@@ -106,15 +107,14 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
         context.system.set(TEXT)
         val textShader = textShader
         textShader.use()
-        textShader.tint = RGBColor(GameTestHighlights.TEXT_COLOR and 0xFFFFFF)
         // the shared shader keeps the fog flag of the last labels drawn with it, these are never fogged
         textShader.fogged = 0
         val rotation = context.camera.view.view.rotation
         val offset = context.camera.offset.offset
         for (highlight in highlights) {
             val text = texts[highlight.text] ?: continue
-            textShader.matrix = textMatrix(highlight.textPosition.let { Vec3f((it.x - offset.x).toFloat(), (it.y - offset.y).toFloat(), (it.z - offset.z).toFloat()) }, rotation, text.width)
-            text.mesh.draw()
+            val matrix = textMatrix(highlight.textPosition.let { Vec3f((it.x - offset.x).toFloat(), (it.y - offset.y).toFloat(), (it.z - offset.z).toFloat()) }, rotation, text.width)
+            LabelTexts.draw(context, textShader, text.mesh, matrix, RGBColor(GameTestHighlights.TEXT_COLOR and 0xFFFFFF))
         }
     }
 

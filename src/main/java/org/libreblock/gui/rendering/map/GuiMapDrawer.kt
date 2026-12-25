@@ -20,6 +20,7 @@ import org.libreblock.data.world.map.MapPin
 import org.libreblock.data.world.map.MapRecord
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer.Companion.addWhiteRectangle
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -93,10 +94,11 @@ object GuiMapDrawer {
             val labelOriginY = offsetY + layout.originY * scale
             val labelScale = layout.scale * scale
 
-            consumer.addQuad(
+            consumer.addWhiteRectangle(
                 Vec2f(labelOriginX + layout.bgMinX * labelScale, labelOriginY + layout.bgMinY * labelScale),
                 Vec2f(labelOriginX + layout.bgMaxX * labelScale, labelOriginY + layout.bgMaxY * labelScale),
                 MapMeshBuilder.LABEL_BG_COLOR,
+                context.font.whiteGlyph,
                 options,
             )
 

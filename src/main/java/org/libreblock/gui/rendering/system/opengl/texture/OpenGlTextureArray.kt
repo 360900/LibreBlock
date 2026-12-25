@@ -184,6 +184,7 @@ class OpenGlTextureArray(
         handles.put(array, growth.handle)?.let { system.arrayStorage.delete(it) }
         allocated[array] = growth.capacity
         levels[array] = levels(array)
+        system.layerRevisions.changed(array.unit)
         bind(array)
     }
 
@@ -231,6 +232,7 @@ class OpenGlTextureArray(
         }
         bind(array)
         upload()
+        system.layerRevisions.changed(array.unit)
     }
 
     /** A larger texture for an array; the first [copied] layers are there */

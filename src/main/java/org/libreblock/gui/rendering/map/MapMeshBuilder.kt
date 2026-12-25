@@ -26,12 +26,17 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.shader.pack.text.PackTextCorners
+import org.libreblock.gui.rendering.shader.pack.text.PackTextQuads
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 
 class MapMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, MapMeshStruct) {
+
+    /** The quads for the text shader of a resource pack; null while there is none */
+    fun pack() = if (context.packText == null) null else PackTextQuads.Builder(context, PackTextCorners.BOTTOM_GLYPH, PackTextCorners.BOTTOM_RECTANGLE, pages = true).build(data.toArray())
 
     fun addVertex(x: Float, y: Float, z: Float, u: Float, v: Float, texture: ShaderTexture, tint: RGBAColor) {
         data.add(

@@ -189,6 +189,7 @@ class OpenGlFontTextureArray(
         // the uploaded arrays are full: pages added later start an array of their own
         for (part in staged) part.limit = part.capacity
         parts = staged
+        for (part in staged) system.layerRevisions.changed(part.unit)
         added.clear()
         reserve()
         refresh()
@@ -242,6 +243,11 @@ class OpenGlFontTextureArray(
         page.renderData = OpenGlTextureData(part.unit, layer - part.start, uvEnd)
     }
 
+    override fun layer(array: Int, layer: Int): Int {
+        val part = synchronized(this) { parts.lastOrNull { it.unit == array } } ?: return -1
+        return part.start + layer
+    }
+
     /** The array of [layer], a new one once the last one is full; under the lock of this array */
     private fun part(layer: Int): Part {
         val last = parts.lastOrNull() ?: throw IllegalStateException("The font texture array is not uploaded")
@@ -283,6 +289,7 @@ class OpenGlFontTextureArray(
         val created = part.handle < 0
         part.handle = handle
         part.capacity = capacity
+        system.layerRevisions.changed(part.unit)
         if (created) refresh()
         Log.log(LogMessageType.RENDERING, LogLevels.INFO) { "Font texture array on unit ${part.unit} grew to $capacity layers (${mib(synchronized(this) { parts }.sumOf { it.capacity })} MiB in all)" }
         return true
@@ -330,6 +337,7 @@ class OpenGlFontTextureArray(
         bind(part)
         val rgba = rgba(glyph)
         gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, x, y, local, rgba.size.x, rgba.size.y, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data) }
+        system.layerRevisions.changed(part.unit, local)
     }
 
     override fun use(shader: TextureShader, name: String) {

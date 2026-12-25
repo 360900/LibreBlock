@@ -38,6 +38,12 @@ class PostShaderSourceTest {
     }
 
     @Test
+    fun `an include names the whole file`() {
+        val include = files + (minecraft("shaders/post/include.fsh") to "#include <minecraft:globals.glsl>\n#include \"globals.glsl\"\nvoid main() {}")
+        assertEquals("uniform Globals {};\nvoid main() {}\n", PostShaderSource.resolve(minecraft("shaders/post/include.fsh"), HashSet()) { include[it] })
+    }
+
+    @Test
     fun `missing shader`() {
         assertFailsWith<PostShaderException> { resolve(minecraft("shaders/post/missing.fsh")) }
     }

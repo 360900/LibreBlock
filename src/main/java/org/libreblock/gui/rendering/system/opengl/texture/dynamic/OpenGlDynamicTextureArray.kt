@@ -85,6 +85,7 @@ class OpenGlDynamicTextureArray(
         }
         storage.delete(this.handle)
         this.handle = handle
+        system.layerRevisions.changed(index)
         return written
     }
 
@@ -108,6 +109,7 @@ class OpenGlDynamicTextureArray(
     }
 
     private fun unsafeUpload(index: Int, images: List<TextureBuffer>, resolution: Int) {
+        system.layerRevisions.changed(this.index, index)
         if (empty.size != resolution * resolution) empty = IntArray(resolution * resolution)
         for ((level, buffer) in images.withIndex()) {
             val size = resolution shr level
@@ -134,6 +136,7 @@ class OpenGlDynamicTextureArray(
             throw error
         }
         this.handle = handle
+        system.layerRevisions.changed(index)
         uploaded(layers, written, resolution)
 
         for (shader in shaders) {

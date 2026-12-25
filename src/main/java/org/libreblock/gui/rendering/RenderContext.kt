@@ -63,6 +63,8 @@ import org.libreblock.gui.rendering.reload.LoadingOverlayState
 import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.shader.ShaderManager
+import org.libreblock.gui.rendering.shader.pack.PackShaders
+import org.libreblock.gui.rendering.shader.pack.text.PackText
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.stats.AbstractRenderStats
 import org.libreblock.gui.rendering.stats.ExperimentalRenderStats
@@ -247,6 +249,11 @@ class RenderContext(
     val shaders = ShaderManager(this)
     val framebuffer = FramebufferManager(this)
     val transparency = ImprovedTransparency(this)
+    val packShaders = PackShaders(this)
+
+    /** Draws text with the shader of a resource pack; null while no selected pack has a file of it */
+    @Volatile
+    var packText: PackText? = null
     val renderer = RendererManager(this)
     val models = ModelLoader(this)
 

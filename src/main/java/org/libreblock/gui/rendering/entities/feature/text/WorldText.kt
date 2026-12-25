@@ -13,7 +13,13 @@
 
 package org.libreblock.gui.rendering.entities.feature.text
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
+import org.libreblock.gui.rendering.shader.pack.text.PackText
+import org.libreblock.gui.rendering.shader.pack.text.PackTextQuads
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
@@ -38,12 +44,18 @@ interface WorldText : FeatureDrawable {
     }
 }
 
-/** A text mesh in emission order; [runs] are its consecutive quads on one glyph page. */
-class WorldTextMesh(buffer: VertexBuffer, private val runs: List<Run>) : Mesh(buffer) {
+/** A text mesh in emission order; [runs] are its consecutive quads on one glyph page. While the shader of a resource pack draws text it has its quads for that as [pack]. */
+class WorldTextMesh(buffer: VertexBuffer, private val runs: List<Run>, private val pack: PackTextQuads? = null) : Mesh(buffer) {
     val pages = runs.map { it.page }.distinct()
 
     fun draw(page: Int) {
         for (run in runs) if (run.page == page) buffer.draw(run.first, run.count)
+    }
+
+    /** Draws the quads, only those of [page] if it is set, with the text shader of a resource pack under [matrix]; false if there is none and the caller has to draw them */
+    fun draw(context: RenderContext, page: Int?, matrix: Mat4f, light: LightLevel, seeThrough: Boolean, tint: RGBColor? = null): Boolean {
+        val pack = pack ?: return false
+        return context.packText?.draw(listOf(pack), page, matrix, PackText.light(light), seeThrough, tint) == true
     }
 
     /** [count] indices from [first] on */

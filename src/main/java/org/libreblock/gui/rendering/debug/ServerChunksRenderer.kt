@@ -62,15 +62,14 @@ class ServerChunksRenderer(override val context: RenderContext) : WorldRenderer 
     private fun draw() {
         val shader = context.shaders.billboardTextShader
         shader.use()
-        shader.tint = ChatColors.WHITE.rgb()
         shader.fogged = 0
         val view = context.camera.view.view
         val offset = context.camera.offset.offset
         val y = (view.eyePosition.y * HEIGHT - offset.y).toFloat()
         for ((position, status) in chunks) {
             val text = texts[status] ?: continue
-            shader.matrix = GameTestHighlightRenderer.textMatrix(Vec3f((position.x * 16 + 8 - offset.x).toFloat(), y, (position.z * 16 + 8 - offset.z).toFloat()), view.rotation, text.width, SCALE)
-            text.mesh.draw()
+            val matrix = GameTestHighlightRenderer.textMatrix(Vec3f((position.x * 16 + 8 - offset.x).toFloat(), y, (position.z * 16 + 8 - offset.z).toFloat()), view.rotation, text.width, SCALE)
+            LabelTexts.draw(context, shader, text.mesh, matrix, ChatColors.WHITE.rgb())
         }
     }
 

@@ -214,7 +214,7 @@ class TrueTypeFontType private constructor(
         override fun build(build: FontBuild, data: JsonObject): TrueTypeFontType {
             val definition = parse(data)
             val bytes = build.assets[fontFile(data)].use { it.readAllBytes() }
-            return load(bytes, definition, build.atlas, build.missingGlyph).also { build.register(it) }
+            return load(bytes, definition, build.intensity, build.missingGlyph).also { build.register(it) }
         }
 
         fun load(bytes: ByteArray, definition: Definition, atlas: DynamicGlyphAtlas, missing: CodePointRenderer): TrueTypeFontType {

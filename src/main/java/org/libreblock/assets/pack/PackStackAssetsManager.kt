@@ -255,6 +255,9 @@ class PackStackAssetsManager(
 
     override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> = useLayers { AssetsManager.listTop(it, prefix, suffix) }
 
+    /** Whether the file [path] is the one of a selected pack and not of the base */
+    fun supplies(path: ResourceLocation) = useStack { stack -> stack.find(path).let { it != null && it.pack.resources !== vanillaResources } }
+
     fun metadata(path: ResourceLocation): ByteArray? = useStack { stack -> stack.find(path)?.metadata() }
 
     private fun plainStack(packs: List<StackedPack>): PackStack? {

@@ -34,8 +34,17 @@ class FontBuild(val assets: AssetsManager, val array: FontTextureArray) : AutoCl
     private val _pages = ArrayList<Texture>()
     val pages: List<Texture> get() = synchronized(_pages) { _pages.toList() }
 
-    /** The atlas of every glyph of this build rendered on its first draw; its providers drop their glyphs together, when the options change or [array] is uploaded again */
+    /** The atlas of the glyphs of `unihex` providers, rendered on their first draw; its providers drop their glyphs together, when the options change or [array] is uploaded again */
     val atlas = DynamicGlyphAtlas(array)
+
+    /** Like [atlas], of the glyphs of `ttf` providers */
+    val intensity = DynamicGlyphAtlas(array, intensity = true)
+
+    /** Drops the rendered glyphs of all providers */
+    fun clear() {
+        atlas.clear()
+        intensity.clear()
+    }
 
     val missingGlyph: CodePointRenderer = MissingGlyph.create(this)
     val whiteGlyph = MissingGlyph.white(this)
@@ -67,6 +76,6 @@ class FontBuild(val assets: AssetsManager, val array: FontTextureArray) : AutoCl
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not close $resource: $error" }
             }
         }
-        atlas.clear()
+        clear()
     }
 }

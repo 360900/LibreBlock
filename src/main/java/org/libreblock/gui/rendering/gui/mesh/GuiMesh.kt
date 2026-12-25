@@ -18,18 +18,20 @@ import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
 /** A GUI mesh with quads of several [GuiBlend] modes, drawn run by run in order. */
-class GuiMesh(
+open class GuiMesh(
     buffer: VertexBuffer,
     private val system: RenderSystem,
     val runs: List<Run>,
 ) : Mesh(buffer) {
 
     override fun draw() {
-        for (run in runs) {
-            if (run.blend != GuiBlend.NORMAL) run.blend.apply(system)
-            buffer.draw(run.first, run.count)
-            if (run.blend != GuiBlend.NORMAL) GuiBlend.NORMAL.apply(system)
-        }
+        for (run in runs) draw(run)
+    }
+
+    protected fun draw(run: Run) {
+        if (run.blend != GuiBlend.NORMAL) run.blend.apply(system)
+        buffer.draw(run.first, run.count)
+        if (run.blend != GuiBlend.NORMAL) GuiBlend.NORMAL.apply(system)
     }
 
     /** [count] indices from [first] on */

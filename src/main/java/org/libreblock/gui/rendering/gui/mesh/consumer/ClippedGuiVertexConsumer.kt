@@ -19,6 +19,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
+import org.libreblock.gui.rendering.shader.pack.text.PackGuiMesh
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -58,6 +59,11 @@ class ClippedGuiVertexConsumer(
         for (quad in 0..data.size - QUAD * stride step QUAD * stride) {
             val texture = data[quad + 4]
             val textureBits = texture.toRawBits()
+            if (textureBits and PackGuiMesh.TEXT == PackGuiMesh.TEXT) {
+                if (textureBits != PackGuiMesh.SCISSOR) cached.scissorText(bounds)
+                target.add(data, quad, QUAD * stride)
+                continue
+            }
             val packedFoilUV = (textureBits and ItemGlint.SPECIAL) != 0 && (textureBits and ItemGlint.OVERLAY) != 0
             var polygon = List(QUAD) {
                 val vertex = quad + it * stride
@@ -91,6 +97,10 @@ class ClippedGuiVertexConsumer(
 
     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
         val (left, top, right, bottom) = bounds ?: return
+        if (PackGuiMesh.marked(texture)) {
+            cached?.scissorText(bounds)
+            return parent.addQuad(positions, uv, texture, tint, options, glintUV)
+        }
         if ((positions.indices step 2).all { positions[it] in left..right && positions[it + 1] in top..bottom }) return parent.addQuad(positions, uv, texture, tint, options, glintUV)
         var polygon = List(positions.size / 2) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v, glintUV?.get(it * 2) ?: 0.0f, glintUV?.get(it * 2 + 1) ?: 0.0f) }
         polygon = cut(cut(cut(cut(polygon, 0, left, 1.0f), 0, right, -1.0f), 1, top, 1.0f), 1, bottom, -1.0f)
@@ -140,6 +150,10 @@ class ClippedGuiVertexConsumer(
     }
 
     override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+        if (cached?.marked == true) {
+            cached.scissorText(bounds ?: return)
+            return parent.addChar(start, end, texture, uvStart, uvEnd, topShift, bottomShift, tint, options)
+        }
         val clipped = clip(start.x, start.y, end.x, end.y, uvStart.x, uvStart.y, uvEnd.x, uvEnd.y) ?: return
         fun shift(y: Float) = if (end.y == start.y) topShift else topShift + (bottomShift - topShift) * (y - start.y) / (end.y - start.y)
         parent.addChar(Vec2f(clipped[0], clipped[1]), Vec2f(clipped[2], clipped[3]), texture, Vec2f(clipped[4], clipped[5]), Vec2f(clipped[6], clipped[7]), shift(clipped[1]), shift(clipped[3]), tint, options)

@@ -16,6 +16,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
@@ -37,8 +38,12 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.shader.pack.text.PackText
+import org.libreblock.gui.rendering.shader.pack.text.PackTextCorners
+import org.libreblock.gui.rendering.shader.pack.text.PackTextQuads
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -85,10 +90,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         system.text.use()
         if (outlines.isNotEmpty()) {
             context.system.set(OUTLINE)
-            for (mesh in outlines) mesh.draw()
+            draw(outlines)
         }
         context.system.set(TEXT)
-        for (mesh in texts) mesh.draw()
+        draw(texts)
         context.system.reset()
     }
 
@@ -117,15 +122,28 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val x = BlockEntityRenderLogic.signLineX(lineWidth, alignment, maxWidth).toFloat()
         val y = BlockEntityRenderLogic.signLineY(index, hanging)
         val builder = ChunkMeshBuilder(context, 16)
+        val pack = if (context.packText == null) null else HeapFloatList(16 * 4 * PackTextQuads.FLOATS)
         for (pass in passes) {
             val text = if (pass.outline) PROPERTIES.copy(forcedColor = argb(pass.color), outline = Vec2f(pass.dx, pass.dy)) else PROPERTIES.copy(fallbackColor = argb(pass.color))
-            line(builder, transform, x, y, light, text, line)
+            line(WorldCharConsumer(builder, matrix(transform, x, y), light, pack), text, line)
         }
         if (builder._data == null || builder.data.isEmpty) { // only spaces, or sprites that still load
             builder.drop()
             return null
         }
-        return builder.bake()
+        val quads = pack?.let { PackTextQuads.Builder(context, PackTextCorners.CLOCKWISE_GLYPH, PackTextCorners.CLOCKWISE_RECTANGLE).build(it.toArray()) }
+        return LineMesh(builder.bake().buffer, quads, PackText.light(LightLevel(light.toByte())))
+    }
+
+    /** A line and its quads for the text shader of a resource pack with their [light], null while there is none */
+    private class LineMesh(buffer: VertexBuffer, val pack: PackTextQuads?, val light: Int) : Mesh(buffer)
+
+    private fun draw(lines: List<Mesh>) {
+        val text = context.packText ?: return lines.forEach { it.draw() }
+        for ((light, group) in lines.groupBy { (it as LineMesh).light }) {
+            val quads = group.mapNotNull { (it as LineMesh).pack }
+            if (quads.size != group.size || !text.draw(quads, null, Mat4f(), light, false)) group.forEach { it.draw() }
+        }
     }
 
     private val maxWidth get() = if (hanging) 60 else 90
@@ -159,13 +177,14 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         }
     }.unsafe
 
-    private fun line(builder: ChunkMeshBuilder, transform: Mat4f, x: Float, y: Float, light: Int, properties: TextRenderProperties, text: ChatComponent) {
-        val matrix = MMat4f(transform).apply {
-            translateAssign(Vec3f(x, y, 0.0f))
-            scaleAssign(Vec3f(ChatComponentRenderer.TEXT_BLOCK_RESOLUTION.toFloat(), -ChatComponentRenderer.TEXT_BLOCK_RESOLUTION.toFloat(), 1.0f))
-            translateAssign(Vec3f(0.0f, 0.0f, -1.0f))
-        }
-        ChatComponentRenderer.render3d(context, properties, Vec2f.MAX, WorldCharConsumer(builder, matrix.unsafe, light), text, null)
+    private fun matrix(transform: Mat4f, x: Float, y: Float) = MMat4f(transform).apply {
+        translateAssign(Vec3f(x, y, 0.0f))
+        scaleAssign(Vec3f(ChatComponentRenderer.TEXT_BLOCK_RESOLUTION.toFloat(), -ChatComponentRenderer.TEXT_BLOCK_RESOLUTION.toFloat(), 1.0f))
+        translateAssign(Vec3f(0.0f, 0.0f, -1.0f))
+    }.unsafe
+
+    private fun line(consumer: WorldCharConsumer, properties: TextRenderProperties, text: ChatComponent) {
+        ChatComponentRenderer.render3d(context, properties, Vec2f.MAX, consumer, text, null)
     }
 
     private object Measure : CharVertexConsumer {

@@ -111,7 +111,7 @@ class FontManager(default: FontType? = null) : ObserverOwner {
                 interrupted = true
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not update the fonts to $value: $error" }
             }
-            current?.atlas?.clear()
+            current?.clear()
         }
 
     /** Whether a glyph that failed to load ended the last options change: the fonts after it keep the old options and the GUI scale stays */

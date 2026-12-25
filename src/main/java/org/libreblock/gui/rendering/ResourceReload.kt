@@ -164,7 +164,10 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, fram
             frames.gl("dynamic textures") { context.textures.dynamic.reload(dynamic) }
             frames.gl("dynamic textures") { context.textures.maps.reload(); context.fontRevision++ }
         },
-        pipeline.step({ for (shader in shaders) ignoreAll { shader.native.prepare() } }) { // reloading reports the error
+        pipeline.step({
+            for (shader in shaders) ignoreAll { shader.native.prepare() } // reloading reports the error
+            context.packShaders.prepare(assets)
+        }) { packShaders ->
             var loaded = emptyList<Shader>()
             frames.gl("shaders") {
                 context.system.shader.cancel()
@@ -173,7 +176,9 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, fram
             frames.flush()
             // the session's are unloaded with it
             for (shader in loaded) if (!shader.separate) frames.gl("shader start") { if (shader in context.system.shader) context.system.shader.recompile(shader.native) }
+            frames.gl("shader start") { context.packShaders.start(packShaders) }
             frames.await("shader wait") { !context.system.shader.compiling }
+            frames.gl("shaders") { context.packShaders.finish(packShaders) }
             for (shader in loaded) if (!shader.separate) frames.gl("shaders") { if (shader in context.system.shader) shader.reload() }
             frames.gl("shaders") {
                 context.transparency.reload()

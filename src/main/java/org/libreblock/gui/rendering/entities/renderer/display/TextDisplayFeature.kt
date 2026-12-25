@@ -165,21 +165,30 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
     override fun draw(page: Int) {
         val mesh = mesh ?: return
         if (transform == null) return
+        prepareDraw()
+        if (pack(mesh, page)) return
         bind()
         mesh.draw(page)
     }
 
     override fun draw(mesh: WorldTextMesh) {
         if (transform == null) return
+        prepareDraw()
+        if (pack(mesh, null)) return
         bind()
         super.draw(mesh)
     }
 
-    private fun bind() {
-        val seeThrough = seeThrough
+    private fun prepareDraw() {
         val context = renderer.renderer.context
         if (layer === EntityLayer.OpaqueText) context.renderer[SkyRenderer]?.prepareSolidText()
         context.system.set(settings(seeThrough))
+    }
+
+    private fun pack(mesh: WorldTextMesh, page: Int?) = mesh.draw(renderer.renderer.context, page, matrix.unsafe, renderer.light, seeThrough)
+
+    private fun bind() {
+        val seeThrough = seeThrough
         val shader = renderer.renderer.features.text.shader
         shader.use()
         shader.matrix = matrix.unsafe

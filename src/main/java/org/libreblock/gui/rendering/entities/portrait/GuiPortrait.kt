@@ -23,8 +23,12 @@ import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
+import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
+import org.libreblock.gui.rendering.shader.pack.text.PackGuiMesh
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.DepthTree
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
@@ -135,6 +139,10 @@ object GuiPortrait {
         projected += seeThrough
         for (entry in projected) {
             if (entry.quad.text != null) {
+                if (consumer.marked) {
+                    text(entry, bounds, consumer, options)
+                    continue
+                }
                 ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, entry.quad.texture, tint(entry.quad.color), options) }
                 continue
             }
@@ -148,6 +156,15 @@ object GuiPortrait {
             if (style.mask == null) continue
             ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, style.mask, style.added, options) }
         }
+    }
+
+    private val GuiVertexConsumer.marked get() = (this as? CachedGuiVertexConsumer ?: (this as? ClippedGuiVertexConsumer)?.cached)?.marked == true
+
+    /** The shader of a resource pack draws the text, so it stays whole; its corners go around the other way as those of the interface do */
+    private fun text(entry: Projected, bounds: FloatArray, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val positions = FloatArray(8) { entry.positions[(4 - it / 2) % 4 * 2 + it % 2] }
+        val uv = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = entry.uv[(4 - vertex) % 4] }
+        consumer.scissor(bounds[0], bounds[1], bounds[2], bounds[3]).addQuad(positions, uv, PackGuiMesh.Marked(entry.quad.texture), tint(entry.quad.color), options)
     }
 
     /** [quads] without the ones hidden by a box of the model. The viewer looks along the depth row of [matrix], a rotation with a uniform scale. */

@@ -158,11 +158,12 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         }
     }
 
-    /** A reload that did not go through [reload], like a video settings one, failed: recovery as for a failed [reload]. */
+    /** A reload that did not go through [reload], like a video settings one, failed: recovery as for a failed [reload]. Nothing happens if it is about [packs] that are not selected anymore, like those a join was prepared with. */
     @Synchronized
-    fun failed(error: Throwable) {
+    fun failed(error: Throwable, packs: List<String>? = null) {
         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Resource reload failed: $error" }
         if (!hooks.active()) return
+        if (packs != null && packs != repository.selectedIds) return
         if (innocent(error)) return retry()
         if (!droppable && error is OutOfMemoryError && hooks.outOfMemory(error)) return
         recoverOrCrash(error)

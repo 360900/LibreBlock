@@ -463,9 +463,7 @@ class WorldDebugRenderer @JvmOverloads constructor(
         val rotation = context.camera.view.view.rotation
         for (label in labels) {
             val text = texts[label.text] ?: continue
-            shader.tint = label.color
-            shader.matrix = GameTestHighlightRenderer.textMatrix(label.position, rotation, text.width)
-            text.mesh.draw()
+            LabelTexts.draw(context, shader, text.mesh, GameTestHighlightRenderer.textMatrix(label.position, rotation, text.width), label.color)
         }
     }
 

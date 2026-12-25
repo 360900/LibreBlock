@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.ResourceReload
 import org.libreblock.gui.rendering.prepareReload
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.title.ReloadOverlay
+import org.libreblock.gui.rendering.shader.pack.PackShaderException
 import org.libreblock.modding.event.events.KickEvent
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -61,7 +62,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         PackService.overlay = ::overlay
         PackService.fence = client.context.fence::exclusive
         PackService.reloaded = client::prepareJoin
-        client.context.reloadFailed = { error -> PackService.run { PackService.reloads.failed(error) } }
+        client.context.reloadFailed = { error -> PackService.run { PackService.reloads.failed(error, (error as? PackShaderException)?.packs) } }
         PackService.progress = ::progress
         PackService.toast = { title, message -> toast(ToastText(title, emptyList()), message?.let { ToastText(it, emptyList()) }, ToastsElement.Kinds.PACK_LOAD_FAILURE) }
     }

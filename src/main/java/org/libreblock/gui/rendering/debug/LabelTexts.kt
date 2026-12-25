@@ -13,10 +13,15 @@
 
 package org.libreblock.gui.rendering.debug
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextShader
+import org.libreblock.gui.rendering.entities.feature.text.WorldTextMesh
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
@@ -43,5 +48,15 @@ class LabelTexts(private val context: RenderContext) {
     fun unload() {
         texts.values.forEach { it.mesh.unload() }
         texts.clear()
+    }
+
+    companion object {
+        /** Draws a label [mesh] in [color] with [shader], which is in use, or with the text shader of a resource pack */
+        fun draw(context: RenderContext, shader: BillboardTextShader, mesh: Mesh, matrix: Mat4f, color: RGBColor) {
+            if ((mesh as? WorldTextMesh)?.draw(context, null, matrix, LightLevel.MAX, shader.fogged == 0, color) == true) return
+            shader.tint = color
+            shader.matrix = matrix
+            mesh.draw()
+        }
     }
 }

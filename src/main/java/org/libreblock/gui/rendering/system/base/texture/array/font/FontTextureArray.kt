@@ -74,6 +74,7 @@ abstract class FontTextureArray(
         synchronized(this) {
             textures = pages
             dynamic.clear()
+            intensity.clear()
             generation++
             uploaded()
         }
@@ -91,6 +92,8 @@ abstract class FontTextureArray(
 
     private val pending = ConcurrentLinkedQueue<() -> Unit>()
     private val dynamic = IdentityHashMap<Texture, Int>()
+    /** The layers, in the sequence of all, whose glyphs are only an intensity */
+    private val intensity: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val changed = ConcurrentHashMap.newKeySet<DynamicGlyphAtlas>()
     private val flushing = Any()
 
@@ -99,9 +102,19 @@ abstract class FontTextureArray(
     var generation = 0
         private set
 
+    /** Whether the texture with the shader [id] is a page of glyphs that are only an intensity */
+    fun intensity(id: Int): Boolean {
+        if (intensity.isEmpty()) return false
+        val layer = layer(ShaderTextureIds.array(id), ShaderTextureIds.layer(id))
+        return layer >= 0 && layer in intensity
+    }
+
+    /** The place in the sequence of all layers of [layer] in its [array], -1 if that holds no glyph pages */
+    protected open fun layer(array: Int, layer: Int) = if (array == index) layer else -1
+
     /** An empty page of [DynamicGlyphAtlas.PAGE_SIZE] pixels behind the uploaded ones, filled by a [DynamicGlyphAtlas] */
     @Synchronized
-    fun page(): Texture {
+    fun page(intensity: Boolean = false): Texture {
         val size = Vec2i(DynamicGlyphAtlas.PAGE_SIZE)
         val page = Texture(MemoryLoader { A8Buffer(size) }, 0)
         page.load(context)
@@ -109,6 +122,7 @@ abstract class FontTextureArray(
         val layer = textures.size + dynamic.size
         assign(page, layer, uvEnd(size, resolution))
         dynamic[page] = layer
+        if (intensity) this.intensity += layer
         post { add(layer) }
         return page
     }
