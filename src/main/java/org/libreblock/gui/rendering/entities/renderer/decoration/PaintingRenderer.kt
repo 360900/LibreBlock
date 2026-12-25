@@ -65,8 +65,8 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
 
         fun cell(i: Int, j: Int) = "cell_${i}_$j"
 
-        /** The cells of one mesh: the skeletal transforms hold the root and at most this many cells. */
-        const val PAGE = SkeletalManager.MAX_TRANSFORMS - 1
+        /** The cells of one mesh: the skeletal transforms hold the base, the root and at most this many cells. */
+        const val PAGE = SkeletalManager.MAX_TRANSFORMS - 2
 
         fun pages(width: Int, height: Int) = (width * height + PAGE - 1) / PAGE
 

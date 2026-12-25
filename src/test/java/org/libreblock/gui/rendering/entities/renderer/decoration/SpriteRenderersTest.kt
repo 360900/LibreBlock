@@ -17,12 +17,15 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.ModelQuad
+import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
+import org.libreblock.gui.rendering.skeletal.model.SkeletalModel
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.test.Test
@@ -157,13 +160,26 @@ class SpriteRenderersTest {
         }
     }
 
+    /** What the baked model takes of the transform buffer. */
+    private fun transforms(mesh: BlockEntityModel): Int {
+        val build = SkeletalModel::class.java.getDeclaredMethod("buildTransforms").apply { isAccessible = true }
+        return (build.invoke(SkeletalModelBuilder.build(mesh)) as Pair<*, *>).second as Int
+    }
+
+    @Test
+    fun paintingsOfEverySizeFitTheTransformBuffer() {
+        for (width in 1..16) for (height in 1..16) for (page in 0 until PaintingRenderer.pages(width, height)) {
+            assertTrue(transforms(PaintingRenderer.mesh(width, height, page = page)) <= SkeletalManager.MAX_TRANSFORMS, "$width x $height, $page")
+        }
+    }
+
     @Test
     fun paintingsBeyondTheTransformLimitKeepOneCellPerBlockAcrossMeshes() {
-        assertEquals(1, PaintingRenderer.pages(7, 9))
+        assertEquals(2, PaintingRenderer.pages(7, 9))
         assertEquals(2, PaintingRenderer.pages(8, 8))
         assertEquals(5, PaintingRenderer.pages(16, 16))
         val meshes = (0 until PaintingRenderer.pages(16, 16)).map { PaintingRenderer.mesh(16, 16, page = it) }
-        for (mesh in meshes) assertTrue(mesh.find(EntityMesh.ROOT)!!.children.size < SkeletalManager.MAX_TRANSFORMS)
+        for (mesh in meshes) assertTrue(transforms(mesh) <= SkeletalManager.MAX_TRANSFORMS)
         for (j in 0 until 16) for (i in 0 until 16) {
             val cubes = meshes.mapNotNull { it.find(PaintingRenderer.cell(i, j)) }.single().cubes
             val strips = (if (j == 15) 1 else 0) + (if (j == 0) 1 else 0) + (if (i == 15) 1 else 0) + (if (i == 0) 1 else 0)

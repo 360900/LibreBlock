@@ -41,9 +41,14 @@ object TextureUtil {
     /** The sprite id of this texture file. */
     fun ResourceLocation.sprite() = ResourceLocation(namespace, path.removePrefix("textures/").removeSuffix(".png"))
 
+    private fun size(width: Int, height: Int): Vec2i {
+        if (width <= 0 || height <= 0) throw IOException("Image has no pixels: ${width}x$height")
+        return Vec2i(width, height)
+    }
+
     private fun InputStream.readTexture1(factory: TextureBufferFactory<*>?): TextureBuffer {
         val decoder = PNGDecoder(this)
-        val size = Vec2i(decoder.width, decoder.height)
+        val size = size(decoder.width, decoder.height)
         val buffer = factory?.create(size) ?: when {
             decoder.hasAlphaChannel() && decoder.hasAlpha() -> RGBA8Buffer(size)
             //  else -> RGB8Buffer(size) // TODO: pngdecoder is broken
@@ -61,7 +66,7 @@ object TextureUtil {
 
     private fun InputStream.readTexture2(factory: TextureBufferFactory<*>?): TextureBuffer {
         val image: BufferedImage = ImageIO.read(this) ?: throw IOException("Failed to decode image")
-        val size = Vec2i(image.width, image.height)
+        val size = size(image.width, image.height)
         val buffer = factory?.create(size) ?: RGBA8Buffer(size)
 
         for (y in 0 until image.height) {

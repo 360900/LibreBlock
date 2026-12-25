@@ -28,11 +28,13 @@ import java.io.InputStream
 /**
  * The selected packs over the vanilla assets ([vanilla] is the `vanilla` pack).
  * [plainBase] is [vanilla] without the default pack; its layers are loaded and unloaded by [vanilla].
+ * With [skipUnreadable] an ordinary load goes on without local packs that can not be opened.
  */
 class PackStackAssetsManager(
     val vanilla: AssetsManager,
     packs: List<Pack>,
     private val plainBase: AssetsManager? = null,
+    private val skipUnreadable: Boolean = false,
 ) : AssetsManager {
     private val vanillaResources = AssetsManagerPackResources(vanilla)
     private val plainResources = plainBase?.let { AssetsManagerPackResources(it) }
@@ -125,21 +127,24 @@ class PackStackAssetsManager(
     }
 
     /** Opens [packs] bottom to top; null if superseded or, at [startup], an optional local pack is missing. */
-    private fun open(packs: List<Pack>, token: Long, startup: Boolean): List<StackedPack>? {
+    private fun open(packs: List<Pack>, token: Long, startup: Boolean, skip: Boolean): List<StackedPack>? {
         val opened = ArrayList<StackedPack>()
+        var skipped = 0
         try {
             for (pack in packs) {
                 if (!isCurrent(token)) break
                 val resources = if (pack.id == PackSources.VANILLA) vanillaResources else try {
                     pack.open()
                 } catch (error: IOException) {
-                    if (!startup || pack.source != PackSource.FOLDER || pack.required || packs.size < 2 || !vanilla.loaded) throw error
-                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not open selected pack ${pack.id} at startup: $error" }
-                    break
+                    if ((!startup && !skip) || pack.source != PackSource.FOLDER || pack.required || packs.size < 2 || !vanilla.loaded) throw error
+                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not open selected pack ${pack.id}: $error" }
+                    if (startup) break
+                    skipped++
+                    continue
                 }
                 opened += StackedPack(resources, pack.metadata.filter, pack.known?.namespace)
             }
-            if (opened.size == packs.size && isCurrent(token)) return opened
+            if (opened.size + skipped == packs.size && isCurrent(token)) return opened
         } catch (error: Throwable) {
             close(opened, error)
         }
@@ -148,8 +153,8 @@ class PackStackAssetsManager(
     }
 
     /** Opens and publishes [packs] unless a newer load, reload or unload started meanwhile. */
-    private fun publish(packs: List<Pack>, token: Long, startup: Boolean): Boolean {
-        val opened = open(packs.ifEmpty { listOf(PackSources.vanilla { vanillaResources }) }, token, startup) ?: return false
+    private fun publish(packs: List<Pack>, token: Long, startup: Boolean, skip: Boolean = false): Boolean {
+        val opened = open(packs.ifEmpty { listOf(PackSources.vanilla { vanillaResources }) }, token, startup, skip) ?: return false
         val languages = try {
             PackLanguages.collect(opened.map { it.resources })
         } catch (error: Throwable) {
@@ -196,7 +201,7 @@ class PackStackAssetsManager(
         }
         try {
             if (!vanilla.loaded) vanilla.load(latch)
-            return publish(packs, token, startup)
+            return publish(packs, token, startup, skipUnreadable && !startup)
         } finally {
             synchronized(lock) { lease.release() }
         }

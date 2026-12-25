@@ -22,7 +22,6 @@ import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
-import org.libreblock.gui.rendering.models.item.ItemDefinitionParseException
 import org.libreblock.gui.rendering.models.item.ItemModel
 import org.libreblock.gui.rendering.models.item.ItemModelEnvironment
 import org.libreblock.gui.rendering.models.item.ItemModelPrototype
@@ -45,6 +44,8 @@ import org.libreblock.util.logging.LogMessageType
 class ItemLoader(private val loader: ModelLoader) {
     private class Loaded(val models: ItemModels, val tints: Map<ResourceLocation, List<ItemTintSource>>, val renders: Map<Item, ItemRender>)
 
+    private class ParentLoopException : Exception()
+
     private val cache: MutableMap<Pair<DefinitionAssets.Source, ResourceLocation>, ItemModel> = HashMap()
     private var loaded: Loaded? = null
 
@@ -62,22 +63,31 @@ class ItemLoader(private val loader: ModelLoader) {
 
     private fun loadItem(name: ResourceLocation, definitions: DefinitionAssets) = loadItem(name, definitions[name.model()])
 
-    /** Reads the model and its parents from [source]. */
-    private fun loadItem(name: ResourceLocation, source: DefinitionAssets.Source): ItemModel? {
+    /** Reads the model and its parents from [source]; null if there is none, it can not be read or its parents loop. */
+    private fun loadItem(name: ResourceLocation, source: DefinitionAssets.Source): ItemModel? = try {
+        loadItem(name, source, HashSet())
+    } catch (_: ParentLoopException) {
+        Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Item model $name has a parent loop" }
+        null
+    }
+
+    private fun loadItem(name: ResourceLocation, source: DefinitionAssets.Source, children: MutableSet<ResourceLocation>): ItemModel? {
         if (name.path.startsWith("builtin/")) return null // built-in models have no json file
         val file = name.model()
         val key = Pair(source, file)
         cache[key]?.let { return it }
-        val data = source.json(file)
-        if (data == null) {
-            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $name" }
-            return null
-        }
-
-        val parent = data["parent"]?.toString()?.let { loadItem(it.toResourceLocation(), source) }
+        if (!children.add(file)) throw ParentLoopException()
 
         val model = try {
+            val data = source.json(file)
+            if (data == null) {
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $name" }
+                return null
+            }
+            val parent = data["parent"]?.toString()?.let { loadItem(it.toResourceLocation(), source, children) }
             ItemModel.deserialize(parent, data)
+        } catch (error: ParentLoopException) {
+            throw error
         } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.ERROR) { "Can not read item model $name: $error" }
             return null
@@ -121,12 +131,12 @@ class ItemLoader(private val loader: ModelLoader) {
 
     private fun loadItemDefinition(item: Item, registries: Registries, definitions: DefinitionAssets, tints: MutableMap<ResourceLocation, List<ItemTintSource>>): SpecialItemRender? {
         val file = ResourceLocation(item.identifier.namespace, "items/${item.identifier.path}.json")
-        val data = definitions[file].json(file) ?: return null
-        val modelData = data["model"]
-        runCatching { ItemTintSource.ofDefinition(modelData) }.onSuccess { tints[item.identifier] = it }
         val node = try {
+            val data = definitions[file].json(file) ?: return null
+            val modelData = data["model"]
+            runCatching { ItemTintSource.ofDefinition(modelData) }.onSuccess { tints[item.identifier] = it }
             ItemDefinitionNode.parse(modelData)
-        } catch (error: ItemDefinitionParseException) {
+        } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Dropping item definition $file: ${error.message}" }
             return null
         }

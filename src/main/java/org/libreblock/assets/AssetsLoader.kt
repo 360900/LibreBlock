@@ -91,7 +91,7 @@ object AssetsLoader {
         }
         base += IntegratedAssets.DEFAULT
         val plain = if (profile.assets.defaultResourcePack) PriorityAssetsManager(legacy, IntegratedAssets.DEFAULTS, vanilla, IntegratedAssets.DEFAULT) else null
-        manager += PackStackAssetsManager(base, packs, plain).also { manager.packs = it; PackService.managers += it }
+        manager += PackStackAssetsManager(base, packs, plain, skipUnreadable = true).also { manager.packs = it; PackService.managers += it }
 
         return manager
     }

@@ -96,6 +96,23 @@ class PackStackTest {
     }
 
     @Test
+    fun `a session loads without a selected pack that can no longer be opened`() {
+        fun local(id: String, source: PackSource = PackSource.FOLDER) = Pack("file/$id", id, source, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) {
+            if (id == "gone.zip") throw NoSuchFileException(id)
+            pack(id, "minecraft/$id.txt")
+        }
+        val vanilla = PackSources.vanilla { error("unused") }
+        val packs = listOf(vanilla, local("a"), local("gone.zip"), local("b"))
+        val manager = PackStackAssetsManager(DirectoryAssetsManager(root), packs, skipUnreadable = true)
+        manager.load()
+        assertTrue(manager.loaded)
+        for (id in listOf("a", "b")) assertEquals(id, manager[ResourceLocation("minecraft", "$id.txt")].use { it.readBytes().decodeToString() })
+        assertThrows(NoSuchFileException::class.java) { manager.reload(packs) }
+        manager.unload()
+        assertThrows(NoSuchFileException::class.java) { PackStackAssetsManager(DirectoryAssetsManager(root), listOf(vanilla, local("gone.zip", PackSource.BUILT_IN)), skipUnreadable = true).load() }
+    }
+
+    @Test
     fun `startup optional open failure closes every opened pack once even when a close fails`() {
         val closed = mutableListOf<String>()
         val missing = NoSuchFileException("gone.zip")

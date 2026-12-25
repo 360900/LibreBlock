@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.BeaconState
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
 import org.libreblock.gui.rendering.gui.gui.screen.container.LoomScreen
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.test
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -39,6 +40,7 @@ import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
@@ -397,16 +399,39 @@ class ContainerInputAndMenuVectorsTest {
         assertEquals(menu.floating?.count, 3)
     }
 
-    fun `a quick move into a full mount chest stays put instead of crossing inventory and hotbar`() {
+    private fun mountMenu(protocol: Int, columns: Int, chest: Int): HorseMenu {
         val s = createSession()
+        (s.connection as TestNetwork).serverProtocol = protocol
         val llama = Llama(s, s.registries.entityType[minecraft("llama")]!!, EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY)
-        val menu = HorseMenu(s, 2, 3, llama)
-        val start = menu.playerStart
-        for (slot in 2 until start) menu.setItem(slot, s.item("dirt", 64))
-        menu.setItem(start, s.stone(3))
-        assertNull(menu.quickMove(start))
-        assertEquals(menu[start]?.count, 3)
-        assertTrue((start + 27 until start + 36).all { menu[it] == null })
+        val menu = HorseMenu(s, 2, columns, llama)
+        for (slot in 2 until 2 + chest) menu.setItem(slot, s.item("dirt", 64))
+        menu.setItem(menu.playerStart, s.stone(3))
+        menu.setItem(menu.playerStart + 35, s.item("dirt", 5))
+        return menu
+    }
+
+    fun `a quick move into a full mount chest crosses inventory and hotbar, not on servers before 1_15`() {
+        for ((protocol, crosses) in listOf(47 to false, 340 to false, 498 to false, 573 to true, 754 to true, ProtocolDefinition.PROTOCOL_VERSION to true)) {
+            for (columns in listOf(0, 5)) {
+                val menu = mountMenu(protocol, columns, 3 * columns)
+                val start = menu.playerStart
+                menu.quickMove(start)
+                assertEquals(menu[start] == null, crosses, "$protocol $columns")
+                assertEquals(menu[start + 27]?.count, if (crosses) 3 else null, "$protocol $columns")
+                menu.quickMove(start + 35)
+                assertEquals(menu[start + 35] == null, crosses, "$protocol $columns")
+                assertEquals(menu[start]?.item?.identifier?.path, if (crosses) "dirt" else "stone", "$protocol $columns")
+            }
+        }
+    }
+
+    fun `a quick move into a mount chest with room goes there on every server`() {
+        for (protocol in listOf(47, 498, 573, ProtocolDefinition.PROTOCOL_VERSION)) {
+            val menu = mountMenu(protocol, 5, 14)
+            menu.quickMove(menu.playerStart)
+            assertNull(menu[menu.playerStart], "$protocol")
+            assertEquals(menu[16]?.count, 3, "$protocol")
+        }
     }
 
     fun `vector 650 greedy drag wins over the pick-item clone on the right button`() {

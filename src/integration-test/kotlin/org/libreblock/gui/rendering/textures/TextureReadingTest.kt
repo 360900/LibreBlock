@@ -30,6 +30,8 @@ import org.testng.annotations.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.util.zip.CRC32
 
 @Test(groups = ["texture", "assets"])
 class TextureReadingTest {
@@ -113,6 +115,14 @@ class TextureReadingTest {
 
     fun `invalid image still fails a required texture read`() {
         assertThrows(IOException::class.java) { "not a png".byteInputStream().readTexture() }
+    }
+
+    fun `an image without pixels is not decodable`() {
+        for ((width, height) in listOf(0 to 0, 0 to 16, 16 to 0)) {
+            val png = SAND.copyOf()
+            ByteBuffer.wrap(png).putInt(16, width).putInt(20, height).putInt(29, CRC32().apply { update(png, 12, 17) }.value.toInt())
+            assertThrows(IOException::class.java) { png.inputStream().readTexture() }
+        }
     }
 
     fun `a fatal decode error is not retried`() {

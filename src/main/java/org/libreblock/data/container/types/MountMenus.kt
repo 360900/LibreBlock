@@ -14,6 +14,7 @@
 
 package org.libreblock.data.container.types
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.menu.ItemRules
@@ -38,6 +39,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.tags.entity.MinecraftEntityTags.isIn
 
 /** The horse and nautilus menus opened by the mount-screen packet; the saddle and body slots are the equipment of [mount] itself. */
@@ -73,14 +75,15 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
             index < start -> move(index, start, slots.size, true)
             slots[1].mayPlace(stack) && slots[1].stack == null -> move(index, 1, 2, false)
             slots[0].mayPlace(stack) && slots[0].stack == null -> move(index, 0, 1, false)
-            columns > 0 -> move(index, 2, chestEnd, false)
-            else -> crossPlayer(index, start)
+            else -> (if (columns > 0) move(index, 2, chestEnd, false) else null) ?: crossPlayer(index, start)
         }
     }
 
-    private fun crossPlayer(index: Int, start: Int) = when (index) {
-        in start + 27 until start + 36 -> move(index, start, start + 27, false)
-        in start until start + 27 -> move(index, start + 27, start + 36, false)
+    /** Servers before 1.15 leave the stack where it is and do not correct a wrong prediction. */
+    private fun crossPlayer(index: Int, start: Int) = when {
+        ViaTranslation.older(session.connection, ProtocolVersion.v1_15) -> null
+        index in start + 27 until start + 36 -> move(index, start, start + 27, false)
+        index in start until start + 27 -> move(index, start + 27, start + 36, false)
         else -> null
     }
 

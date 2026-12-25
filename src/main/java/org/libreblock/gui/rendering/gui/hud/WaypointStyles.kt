@@ -19,6 +19,9 @@ import org.libreblock.assets.session.packRevision
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -41,6 +44,8 @@ class WaypointStyles(private val assets: AssetsManager) {
 
     private fun load(id: ResourceLocation): HudSpec.Style {
         val stream = assets.getOrNull(ResourceLocation(id.namespace, "waypoint_style/${id.path}.json")) ?: return HudSpec.style(id.toString())
-        return runCatching { HudSpec.parseStyle(stream.readJsonObject()) }.getOrNull() ?: HudSpec.MISSING_STYLE
+        val style = runCatching { HudSpec.parseStyle(stream.readJsonObject()) ?: throw IllegalArgumentException("Invalid values") }
+        style.exceptionOrNull()?.let { error -> Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not load waypoint style $id: $error" } }
+        return style.getOrDefault(HudSpec.MISSING_STYLE)
     }
 }

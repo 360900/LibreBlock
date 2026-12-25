@@ -348,6 +348,46 @@ class ModelPackReloadTest {
         }
     }
 
+    /** Only what uses a broken file is affected: the pack stays and its other files apply. */
+    private fun keepsPack(vararg files: Pair<String, String>) = run { client, folder, toasts ->
+        val root = folder / "broken"
+        Files.createDirectories(root)
+        Files.writeString(root / "pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
+        for ((path, text) in files.toList() + ("items/paper" to """{"model":{"type":"minecraft:model","model":"item/apple","tints":[{"type":"minecraft:constant","value":1193046}]}}""")) {
+            val file = root / "assets/minecraft/$path.json"
+            Files.createDirectories(file.parent)
+            Files.writeString(file, text)
+        }
+        PackService.refresh()
+        val with = base + "file/broken"
+        client.play(base) { scene ->
+            PackService.repository.select(with)
+            PackService.reloads.reload()
+            assertEquals(PackService.repository.selected.map { it.id }.filter { it.startsWith("file/") }, with)
+            assertEquals(toasts, emptyList<String>())
+            assertEquals(scene.sample().paper, 0x123456)
+        }
+    }
+
+    private fun special(base: String, extra: String = "") = """{"model":{"type":"minecraft:special","base":"$base","model":{"type":"minecraft:shield"}$extra}}"""
+
+    fun `a base model whose parents loop does not drop the pack`() = keepsPack(
+        "items/stick" to special("item/loop_a"),
+        "models/item/loop_a" to """{"parent":"item/loop_b"}""",
+        "models/item/loop_b" to """{"parent":"item/loop_a"}""",
+    )
+
+    fun `an unreadable base model does not drop the pack`() = keepsPack("items/stick" to special("item/cut"), "models/item/cut" to """{"parent":"item/st""")
+
+    fun `a base model with an invalid parent name does not drop the pack`() = keepsPack("items/stick" to special("item/named"), "models/item/named" to """{"parent":"NOT A NAME"}""")
+
+    fun `an item definition with a wrong transformation does not drop the pack`() =
+        keepsPack("items/stick" to special("item/stick", ""","transformation":["x",0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]"""), "models/item/stick" to """{"textures":{"layer0":"item/probe"}}""")
+
+    fun `an unreadable item definition does not drop the pack`() = keepsPack("items/stick" to """{"model":{"type":"minecraft:sp""")
+
+    fun `an item definition with an invalid base name does not drop the pack`() = keepsPack("items/stick" to special("NOT A NAME"))
+
     /** Whichever way an equipment asset arrives, its layers have their models, with the textures of its pack. */
     fun `equipment assets of a pack have layer models after a live reload and a cold join`() = run { client, folder, _ ->
         val root = folder / "equipment"
