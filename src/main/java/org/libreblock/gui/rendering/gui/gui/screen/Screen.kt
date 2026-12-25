@@ -100,6 +100,9 @@ abstract class Screen(
     /** Draws what the screen shows behind its menu blur, before the blur pass; called while the screen is the top one. */
     open fun drawBehindBlur() = Unit
 
+    /** If [drawBehindBlur] draws something. */
+    open val drawsBehindBlur: Boolean get() = false
+
     /** Draws what stays unblurred after the menu blur pass, before the screen's own mesh. */
     open fun drawAfterBlur() = Unit
 

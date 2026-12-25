@@ -14,6 +14,8 @@
 
 package org.libreblock.protocol.network.session.play.tick
 
+import de.bixilon.kutil.concurrent.lock.Lock
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.schedule.RepeatedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import de.bixilon.kutil.profiler.stack.StackedProfiler
@@ -32,6 +34,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -158,6 +161,23 @@ class JoinTicksTest {
         assertEquals(client, 20)
     }
 
+    /** The poll of a session that is not drawn would wake two threads 200 times per second for nothing. */
+    fun `nothing polls a drawn session`() = join {
+        val driver = DRIVER.get(session.ticker) as RepeatedTask
+        TaskScheduler += driver
+        assertTrue(polled(driver))
+        context.session = session
+        RUN.invoke(session.ticker)
+        assertFalse(polled(driver))
+        context.session = null
+        assertTrue(polled(driver))
+        context.session = session
+        RUN.invoke(session.ticker)
+        session.state = PlaySessionStates.DISCONNECTED
+        context.session = null
+        assertFalse(polled(driver))
+    }
+
     fun `the audio player is ticked once while its session is prepared`() = join {
         val audio = AudioPlayer(context.rendering)
         audio.engine.backend = ClientAudioTest.Backend()
@@ -198,6 +218,12 @@ class JoinTicksTest {
         const val SECOND = 1010L
         val TICK_GAME = RenderLoop::class.java.getDeclaredMethod("tickGame", Long::class.java).apply { isAccessible = true }
         val DRIVER = SessionTicker::class.java.getDeclaredField("driver").apply { isAccessible = true }
+        val RUN = SessionTicker::class.java.getDeclaredMethod("run").apply { isAccessible = true }
+        val REPEATED = TaskScheduler::class.java.getDeclaredField("repeated").apply { isAccessible = true }.get(TaskScheduler) as Set<*>
+        val LOCK = TaskScheduler::class.java.getDeclaredField("lock").apply { isAccessible = true }.get(TaskScheduler) as Lock
+
+        fun polled(driver: RepeatedTask) = LOCK.locked { driver in REPEATED }
+
         val ASSETS = AudioPlayer::class.java.getDeclaredMethod("getAssets").apply { isAccessible = true }
     }
 }

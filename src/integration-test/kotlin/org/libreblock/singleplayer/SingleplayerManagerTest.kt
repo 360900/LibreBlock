@@ -1131,6 +1131,27 @@ class SingleplayerManagerTest {
         } finally { manager.stop() }
     }
 
+    fun `a running server is waited for, not polled`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Watched"))
+        val polls = AtomicInteger()
+        val wrap = { handle: ServerHandle ->
+            object : ServerHandle by handle {
+                override val isAlive: Boolean get() {
+                    if (Thread.currentThread().name == "singleplayer-watchdog") polls.incrementAndGet()
+                    return handle.isAlive
+                }
+            }
+        }
+        val runtime = TestRuntime(wrap = wrap) { fake("--management", "--level") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            Thread.sleep(500)
+            assertTrue(polls.get() <= 1, "asked ${polls.get()} times")
+            ProcessHandle.of(runtime.server!!.pid).ifPresent { it.destroyForcibly() }
+            assertTrue(await { manager.state == SingleplayerState.CRASHED })
+        } finally { manager.stop() }
+    }
+
     fun `a server stopped on request was not lost`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Stopped"))
         val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)

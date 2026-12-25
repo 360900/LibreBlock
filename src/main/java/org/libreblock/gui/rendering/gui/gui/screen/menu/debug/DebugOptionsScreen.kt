@@ -80,6 +80,8 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
 
     override val initialFocus get() = search
 
+    override val drawsBehindBlur get() = true
+
     /** The HUD pass skips the debug overlay while this screen is open; the text columns blur with the menu background and the charts stay unblurred. */
     override fun drawBehindBlur() {
         guiRenderer.hud?.drawDebugPreview()

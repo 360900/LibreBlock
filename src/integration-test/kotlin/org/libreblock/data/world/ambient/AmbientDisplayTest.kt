@@ -63,10 +63,12 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import com.sun.management.ThreadMXBean
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.lang.management.ManagementFactory
 import java.util.*
 
 @Test(groups = ["ambient"])
@@ -148,6 +150,22 @@ class AmbientDisplayTest {
         AmbientDisplay.tick(session)
         assertEquals(bounds.size, AmbientDisplay.ITERATIONS * 12)
         assertEquals(bounds.subList(0, 12), List(6) { 16 } + List(6) { 32 })
+    }
+
+    fun `a tick among blocks that show nothing allocates next to nothing`() {
+        val (session, particles) = session()
+        val attributes = biomeAttributes("crimson_forest")
+        session.registries.biome.add(null, Biome(minecraft("crimson_forest"), temperature = 2.0f, downfall = 0.0f, attributes = attributes)) // supplies particles, but not here
+        val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+        fun allocated(ticks: Int): Long {
+            val before = threads.currentThreadAllocatedBytes
+            repeat(ticks) { AmbientDisplay.tick(session) }
+            return (threads.currentThreadAllocatedBytes - before) / ticks
+        }
+        allocated(50)
+        val bytes = allocated(50)
+        assertTrue(particles.spawns.isEmpty())
+        assertTrue(bytes < 2 * AmbientDisplay.ITERATIONS * 64, "$bytes bytes per tick")
     }
 
     fun `display tick uses a particle random source`() {

@@ -34,6 +34,7 @@ class NormalLightmapUpdater(
     private val clock = LightTextureClock()
     private val random = LegacyRandom(System.nanoTime())
     private var flicker = 0.0f
+    private val color = FloatArray(3)
 
     init {
         session.ticker += Runnable { tick() }
@@ -79,7 +80,7 @@ class NormalLightmapUpdater(
         if (!clock.frame() && !force) return
         val inputs = inputs()
         for (sky in 0 until LightLevel.LEVELS) for (block in 0 until LightLevel.LEVELS) {
-            val color = LightTexture.texel(inputs, block, sky)
+            LightTexture.texel(inputs, block, sky, color)
             buffer[sky, block] = Vec3f(LightTexture.quantize(color[0]) / 255.0f, LightTexture.quantize(color[1]) / 255.0f, LightTexture.quantize(color[2]) / 255.0f)
         }
     }

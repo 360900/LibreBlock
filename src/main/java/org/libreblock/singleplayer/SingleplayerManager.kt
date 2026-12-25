@@ -1126,20 +1126,14 @@ class SingleplayerManager(
 
     private fun startWatchdog() {
         watchdog?.interrupt()
+        val server = server ?: return
         watchdog = Thread({
-            while (!Thread.currentThread().isInterrupted) {
-                if (stopping) return@Thread
-                val server = server
-                if (server != null && !server.isAlive) {
-                    unexpectedExit(server)
-                    return@Thread
-                }
-                try {
-                    Thread.sleep(WATCHDOG_MILLIS)
-                } catch (_: InterruptedException) {
-                    return@Thread
-                }
+            try {
+                server.awaitExit(Duration.INFINITE)
+            } catch (_: InterruptedException) {
+                return@Thread
             }
+            if (!stopping) unexpectedExit(server)
         }, "singleplayer-watchdog").apply {
             isDaemon = true
             start()
@@ -1386,7 +1380,6 @@ class SingleplayerManager(
         const val PAUSED = "paused"
         private const val FREEZE = "tick freeze"
         private const val UNFREEZE = "tick unfreeze"
-        private const val WATCHDOG_MILLIS = 100L
         private const val PAUSE_MILLIS = 20L
         private const val GAME_MASTER = 2
         private const val OPERATOR = 4

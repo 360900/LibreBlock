@@ -61,6 +61,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
+import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.narrator.NarratorHotkey
 import org.libreblock.gui.narrator.ScreenNarrator
@@ -286,6 +287,7 @@ class GUIManager(
     }
 
     override fun draw() {
+        var alone = true
         for ((index, element) in order.withIndex()) {
             if (!element.enabled) {
                 continue
@@ -295,16 +297,20 @@ class GUIManager(
             }
             if (index == order.size - 1) {
                 element.screen()?.let { screen ->
-                    screen.drawBehindBlur()
-                    screen.drawBelow(
-                        context.environment.profiles.gui.menuBackgroundBlur >= 1,
-                        ::drawPanorama,
-                        { below -> drawMesh { below.forceRender(Vec2f.EMPTY, it, null) } },
-                        context.framebuffer::blurMenu,
-                    )
+                    val still = if (alone) still(screen) else null
+                    if (still == null || !context.framebuffer.reuseBlur(still)) {
+                        screen.drawBehindBlur()
+                        screen.drawBelow(
+                            context.environment.profiles.gui.menuBackgroundBlur >= 1,
+                            ::drawPanorama,
+                            { below -> drawMesh { below.forceRender(Vec2f.EMPTY, it, null) } },
+                            { context.framebuffer.blurMenu(still) },
+                        )
+                    }
                     screen.drawAfterBlur()
                 }
             }
+            alone = false
             if (element is Drawable && !element.skip) {
                 element.draw()
             }
@@ -318,6 +324,14 @@ class GUIManager(
             }
             element.mesh?.draw()
         }
+    }
+
+    /** Identifies what is blurred below [screen] while it is the same picture in every frame, null when it may change. */
+    private fun still(screen: Screen): Any? {
+        if (context.session != null || guiRenderer.hud != null || !screen.menuBlur || !screen.panorama || screen.backgroundScreen != null || screen.drawsBehindBlur || screen is TitleBackgroundRenderer.BackgroundScreen) return null
+        if (context.environment.profiles.gui.menuBackgroundBlur < 1) return null
+        val panorama = ScreenBackground.still(guiRenderer) ?: return null
+        return Pair(panorama, guiRenderer.halfSize)
     }
 
     private fun drawPanorama() = drawMesh { ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, it, null)) }

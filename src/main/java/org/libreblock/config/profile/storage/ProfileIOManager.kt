@@ -58,10 +58,8 @@ object ProfileIOManager {
     private fun observe() {
         notify.count = 0
         work()
-        while (notify.count == 0) {
-            notify.awaitOrChange()
-            sleep(50.milliseconds) // sometimes changes happen very quickly, we don't want to save 10 times while in change
-        }
+        notify.waitIfLess(1)
+        sleep(50.milliseconds) // sometimes changes happen very quickly, we don't want to save 10 times while in change
     }
 
     private fun work() = exclusive {

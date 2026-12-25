@@ -83,11 +83,6 @@ object Environment {
 
     private val PAIRS = floatArrayOf(1.0f, 0.0f, 4.0f, 1.0f, 6.0f, 4.0f, 4.0f, 6.0f, 1.0f, 4.0f, 0.0f, 1.0f)
 
-    private class IdentityKey(val map: AttributeMap) {
-        override fun equals(other: Any?) = other is IdentityKey && map === other.map
-        override fun hashCode() = System.identityHashCode(map)
-    }
-
     /** Weighted biome attribute maps grouped by map identity in first-encounter order (world/biome-blending 6.3). */
     fun sampleSources(position: Vec3d, biomes: (Int, Int, Int) -> AttributeMap?): List<Pair<AttributeMap, Double>> {
         val sx = position.x * 0.25 - 0.5
@@ -99,16 +94,22 @@ object Environment {
         val wx = weightsDouble(sx - ix)
         val wy = weightsDouble(sy - iy)
         val wz = weightsDouble(sz - iz)
-        val result = LinkedHashMap<IdentityKey, Double>()
+        val maps = ArrayList<AttributeMap>()
+        var weights = DoubleArray(8)
         for (z in 0 until 6) for (x in 0 until 6) for (y in 0 until 6) {
             val qx = ix + x - 2
             val qy = iy + y - 2
             val qz = iz + z - 2
             val map = biomes(4 * qx + 2, 4 * qy + 2, 4 * qz + 2) ?: emptyMap()
-            val key = IdentityKey(map)
-            result[key] = (result[key] ?: 0.0) + wx[x] * wy[y] * wz[z]
+            var index = 0
+            while (index < maps.size && maps[index] !== map) index++
+            if (index == maps.size) {
+                maps += map
+                if (index == weights.size) weights = weights.copyOf(index * 2)
+            }
+            weights[index] += wx[x] * wy[y] * wz[z]
         }
-        return result.entries.map { (k, w) -> k.map to w }
+        return maps.mapIndexed { index, map -> map to weights[index] }
     }
 
     private fun weightsDouble(f: Double) = DoubleArray(6) { PAIRS[it * 2] + f * (PAIRS[it * 2 + 1] - PAIRS[it * 2]) }

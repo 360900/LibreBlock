@@ -121,7 +121,11 @@ class DummyRenderSystem(
 
     override fun readColorAsync(source: Framebuffer) = readPixelsAsync(Vec2i.EMPTY, source.size)
 
+    /** Copies made by [blitColor] */
+    var blits = 0
+
     override fun blitColor(source: Framebuffer, target: Framebuffer?) {
+        blits++
         framebuffer = target
     }
 

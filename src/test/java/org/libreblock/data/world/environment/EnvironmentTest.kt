@@ -20,6 +20,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.time.MoonPhases
 import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.util.math.LegacyRandom
+import com.sun.management.ThreadMXBean
+import java.lang.management.ManagementFactory
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -379,5 +381,29 @@ class EnvironmentTest {
         val color = EnvColor.WHITE.scale(1.0f - 0.5f * rain, 1.0f - 0.5f * rain, 1.0f)
         assertEquals(0x0000FF, color.rgb())
         assertEquals(0xFF0000FF.toInt(), color.argb())
+    }
+
+    @Test
+    fun `sampling the biomes allocates for each biome, not for each of the 216 cells`() {
+        val maps = Array<AttributeMap>(3) { mapOf(A.STAR_BRIGHTNESS to Override(it.toFloat())) }
+        val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+        fun allocated(): Long {
+            val before = threads.currentThreadAllocatedBytes
+            repeat(1000) { Environment.sampleSources(Vec3d(1.0, 2.0, 3.0)) { x, _, _ -> maps[Math.floorMod(x shr 2, 3)] } }
+            return (threads.currentThreadAllocatedBytes - before) / 1000
+        }
+        allocated()
+        val bytes = allocated()
+        assertTrue(bytes <= 2048, "$bytes bytes per sample")
+    }
+
+    @Test
+    fun `more biomes than fit at first keep their order and weight`() {
+        val maps = List<AttributeMap>(12) { mapOf(A.STAR_BRIGHTNESS to Override(it.toFloat())) }
+        val seen = ArrayList<AttributeMap>()
+        val sources = Environment.sampleSources(Vec3d(1.0, 2.0, 3.0)) { x, y, z -> maps[Math.floorMod((x shr 2) + (y shr 2) * 5 + (z shr 2) * 7, 12)].also { map -> if (seen.none { it === map }) seen += map } }
+        assertEquals(12, sources.size)
+        for ((index, source) in sources.withIndex()) assertTrue(source.first === seen[index])
+        assertEquals(4096.0, sources.sumOf { it.second }, 1.0E-6)
     }
 }

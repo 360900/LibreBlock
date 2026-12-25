@@ -86,9 +86,16 @@ import java.util.concurrent.atomic.AtomicReference
 class RenderContext(
     val rendering: Rendering,
     environment: RenderEnvironment? = null,
-    @Volatile var session: PlaySession? = null,
+    session: PlaySession? = null,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
+    @Volatile
+    var session: PlaySession? = session
+        set(value) {
+            val previous = field
+            field = value
+            if (previous != null && previous !== value) previous.ticker.undrawn()
+        }
     @Volatile
     private var _environment: RenderEnvironment? = environment
     var environment: RenderEnvironment

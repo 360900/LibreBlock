@@ -14,11 +14,27 @@
 package org.libreblock.config.profile.storage
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.config.profile.test.TestProfile
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.annotations.Test
 
+@Test(groups = ["profiles"], singleThreaded = true)
 class ProfileIOManagerTest {
 
+    fun `the thread waits until something changes instead of looking every 50 ms`() {
+        val observe = ProfileIOManager::class.java.getDeclaredMethod("observe").apply { isAccessible = true }
+        val notify = ProfileIOManager::class.java.getDeclaredField("notify").apply { isAccessible = true }.get(ProfileIOManager) as AbstractLatch
+        val thread = Thread { observe.invoke(ProfileIOManager) }.apply { isDaemon = true; start() }
+        val end = System.nanoTime() + 5_000_000_000L
+        while (thread.state != Thread.State.WAITING && System.nanoTime() < end) Thread.sleep(1)
+        assertEquals(thread.state, Thread.State.WAITING)
+        notify.countUp()
+        thread.join(5000)
+        assertFalse(thread.isAlive)
+    }
 
     companion object {
         private val SAVE = ProfileIOManager::class.java.getFieldOrNull("save")!!

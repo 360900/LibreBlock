@@ -124,6 +124,8 @@ object BlockEmitters {
         put("beehive", "bee_nest", emitter = ::beehive)
     }
 
+    fun emits(state: BlockState) = state.block.identifier in EMITTERS
+
     fun emit(emit: AmbientEmit) {
         val state = emit.state ?: return
         EMITTERS[state.block.identifier]?.invoke(emit)

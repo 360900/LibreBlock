@@ -391,13 +391,7 @@ class OpenALBackend(
         /** Fills one streaming buffer with whole packets up to one second (sound/engine 9.3). */
         private fun fill(buffer: Int): Boolean {
             val decoder = this.decoder ?: return false
-            val samples = VorbisDecoder.ShortList()
-            while (samples.bytes < decoder.bufferSize) {
-                if (decoder.packet(samples)) continue
-                if (!looping) break
-                decoder.rewind()
-                if (!decoder.packet(samples)) break
-            }
+            val samples = decoder.second(looping)
             if (samples.size == 0) return false
             val data = samples.toBuffer()
             alBufferData(buffer, format(decoder.channels)!!, data, decoder.sampleRate)

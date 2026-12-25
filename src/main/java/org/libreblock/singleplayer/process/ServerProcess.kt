@@ -85,6 +85,8 @@ class ServerProcess(
 
     fun awaitExit(timeout: Duration = 30.seconds): Boolean = managed.awaitExit(timeout)
 
+    fun awaitOutput() = managed.awaitOutput()
+
     fun stop(
         graceful: Duration = ServerHandle.STOP_LIMIT,
         terminate: Duration = 5.seconds,

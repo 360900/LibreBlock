@@ -15,7 +15,9 @@ package org.libreblock.gui.rendering.framebuffer
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.assets.session.packRevision
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.gui.GUIFramebuffer
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
@@ -40,6 +42,8 @@ class FramebufferManager(
     private var worldPostInitialized = false
     private var menu: Framebuffer? = null
     private var blurred = false
+    /** What [menu] shows blurred since an earlier frame, null when that is not known. */
+    private var still: Still? = null
 
     /** Drawn once this frame onto the composited world, below the gui layer, so it can blend with the scene (ui/hud statement 2b). */
     var overWorld: (() -> Unit)? = null
@@ -128,10 +132,12 @@ class FramebufferManager(
 
     /**
      * Menu background blur: everything drawn so far (world and gui) is blurred, later gui draws stay sharp.
+     * [picture] identifies what was drawn if it is the same in every frame, see [reuseBlur].
      */
-    fun blurMenu() {
+    fun blurMenu(picture: Any? = null) {
         check(!blurred) { "Menu background blur was already requested this frame" }
         blurred = true
+        still = null
         val world = context.session != null && worldInitialized
         if (world) this.world.finish() else post.clear()
         val size = context.window.size
@@ -150,10 +156,26 @@ class FramebufferManager(
             context.system.blitColor(main, menu)
         }
         gui.composite()
-        post.blur(menu)
+        if (post.blur(menu) && picture != null) still = still(picture)
         gui.bind()
         context.system.clear(IntegratedBufferTypes.COLOR_BUFFER)
     }
+
+    /** Shows the blurred [picture] of an earlier frame again, so that it is neither drawn nor blurred in this one; false when it has to be. */
+    fun reuseBlur(picture: Any): Boolean {
+        if (blurred || still == null || menu?.size != context.window.size || still != still(picture)) return false
+        blurred = true
+        gui.bind()
+        return true
+    }
+
+    private fun still(picture: Any): Still {
+        val profiles = context.environment.profiles
+        return Still(picture, context.environment.assets.packRevision, profiles.gui.menuBackgroundBlur, profiles.rendering.glint.strength, profiles.rendering.textures.filtering)
+    }
+
+    /** The [picture] and everything else the blur program reads without a world. */
+    private data class Still(val picture: Any, val packs: Any?, val blur: Int, val glint: Float, val filtering: TextureFiltering)
 
     override fun draw() {
         val menu = this.menu?.takeIf { blurred }

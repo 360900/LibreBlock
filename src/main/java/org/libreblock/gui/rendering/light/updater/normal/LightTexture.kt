@@ -39,27 +39,23 @@ object LightTexture {
         return x / (4.0f - 3.0f * x)
     }
 
-    /** The texel color for block level [block] and sky level [sky], each channel 0 to 1. */
-    fun texel(inputs: Inputs, block: Int, sky: Int): FloatArray {
+    /** The texel color for block level [block] and sky level [sky], each channel 0 to 1, written to [color]. */
+    fun texel(inputs: Inputs, block: Int, sky: Int, color: FloatArray = FloatArray(3)): FloatArray {
         val x = block / 15.0f
         val blockBrightness = curve(block) * inputs.blockFactor
         val skyBrightness = curve(sky) * inputs.skyFactor
         val pulse = 0.9f * (2.0f * x - 1.0f) * (2.0f * x - 1.0f)
-        val base = floatArrayOf(inputs.ambient.r, inputs.ambient.g, inputs.ambient.b)
-        val vision = floatArrayOf(inputs.nightVisionColor.r, inputs.nightVisionColor.g, inputs.nightVisionColor.b)
-        val sky = floatArrayOf(inputs.skyColor.r, inputs.skyColor.g, inputs.skyColor.b)
-        val tint = floatArrayOf(inputs.blockTint.r, inputs.blockTint.g, inputs.blockTint.b)
-        val color = FloatArray(3)
-        for (channel in 0 until 3) {
-            var value = maxOf(base[channel], vision[channel] * inputs.nightVision)
-            value += sky[channel] * skyBrightness
-            value += (tint[channel] + (1.0f - tint[channel]) * pulse) * blockBrightness
-            color[channel] = value
+
+        fun channel(base: Float, vision: Float, sky: Float, tint: Float, boss: Float): Float {
+            var value = maxOf(base, vision * inputs.nightVision)
+            value += sky * skyBrightness
+            value += (tint + (1.0f - tint) * pulse) * blockBrightness
+            value += (value * boss - value) * inputs.bossDarkening
+            return (value - inputs.darknessScale).coerceIn(0.0f, 1.0f)
         }
-        for ((channel, factor) in floatArrayOf(0.7f, 0.6f, 0.6f).withIndex()) {
-            color[channel] += (color[channel] * factor - color[channel]) * inputs.bossDarkening
-            color[channel] = (color[channel] - inputs.darknessScale).coerceIn(0.0f, 1.0f)
-        }
+        color[0] = channel(inputs.ambient.r, inputs.nightVisionColor.r, inputs.skyColor.r, inputs.blockTint.r, 0.7f)
+        color[1] = channel(inputs.ambient.g, inputs.nightVisionColor.g, inputs.skyColor.g, inputs.blockTint.g, 0.6f)
+        color[2] = channel(inputs.ambient.b, inputs.nightVisionColor.b, inputs.skyColor.b, inputs.blockTint.b, 0.6f)
         return brighten(color, inputs.brightness)
     }
 

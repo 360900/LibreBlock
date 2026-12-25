@@ -21,6 +21,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.util.math.LegacyRandom
+import com.sun.management.ThreadMXBean
+import java.lang.management.ManagementFactory
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -206,5 +208,18 @@ class WeatherTest {
         assertEquals(0.5f, boss.amount, 1.0e-6f)
         boss.tick(true, false)
         assertEquals(0.4875f, boss.amount, 1.0e-6f)
+    }
+
+    @Test
+    fun `an attribute the weather does not change costs no memory`() {
+        val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+        fun allocated(): Long {
+            val before = threads.currentThreadAllocatedBytes
+            repeat(1000) { WeatherLayers.weather(EnvironmentAttributes.AMBIENT_PARTICLES, emptyList(), 0.0f, 0.0f) }
+            return (threads.currentThreadAllocatedBytes - before) / 1000
+        }
+        allocated()
+        val bytes = allocated()
+        assertTrue(bytes < 16, "$bytes bytes per evaluation")
     }
 }

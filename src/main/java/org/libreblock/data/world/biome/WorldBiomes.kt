@@ -15,6 +15,7 @@ package org.libreblock.data.world.biome
 
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.World
 import org.libreblock.data.world.biome.accessor.BiomeAccessor
 import org.libreblock.data.world.biome.accessor.SourceBiomeAccessor
@@ -29,13 +30,13 @@ class WorldBiomes(val world: World) {
     val tints = BiomeTintCache()
 
     operator fun get(position: BlockPosition): Biome? {
-        val chunk = world.chunks[position.chunkPosition] ?: return world.session.registries.biome["minecraft:plains"]
+        val chunk = world.chunks[position.chunkPosition] ?: return world.session.registries.biome[PLAINS]
         val dimension = world.dimension
         val y = position.y.coerceIn(dimension.minY, dimension.maxY)
         return get(chunk, position.with(y = y).inChunkPosition)
     }
 
-    fun get(chunk: Chunk, position: InChunkPosition): Biome? = accessor.get(chunk, position) ?: world.session.registries.biome["minecraft:plains"]
+    fun get(chunk: Chunk, position: InChunkPosition): Biome? = accessor.get(chunk, position) ?: world.session.registries.biome[PLAINS]
 
     /** [get], reporting a malformed entry as a packet handling error instead of throwing into render or tick code. */
     fun lookup(position: BlockPosition): Biome? = try {
@@ -79,5 +80,9 @@ class WorldBiomes(val world: World) {
         chunk.sections.forEach { section ->
             section.biomes.clear()
         }
+    }
+
+    private companion object {
+        val PLAINS = minecraft("plains")
     }
 }

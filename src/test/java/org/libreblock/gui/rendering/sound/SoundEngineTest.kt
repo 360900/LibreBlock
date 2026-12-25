@@ -27,6 +27,8 @@ import org.libreblock.data.world.audio.TickableSoundInstance
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
 import org.libreblock.gui.rendering.sound.SoundEngine.StartResult
 import org.libreblock.gui.rendering.sound.sounds.VorbisDecoder
+import com.sun.management.ThreadMXBean
+import java.lang.management.ManagementFactory
 import java.util.*
 import kotlin.math.abs
 import kotlin.math.max
@@ -577,5 +579,18 @@ class SoundEngineTest {
     fun `stream buffer size`() {
         assertEquals(176400, VorbisDecoder.bufferSize(2, 44100))
         assertEquals(96000, VorbisDecoder.bufferSize(1, 48000))
+    }
+
+    @Test
+    fun `a stream decodes every second into the same memory`() {
+        VorbisDecoder(SoundEngineTest::class.java.getResourceAsStream("/sound/tone.ogg")!!.readAllBytes()).use { decoder ->
+            val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+            val first = decoder.second(true).run { data.copyOf(size) }
+            assertTrue(first.size * 2 >= decoder.bufferSize)
+            val before = threads.currentThreadAllocatedBytes
+            repeat(4) { assertTrue(decoder.second(true).bytes >= decoder.bufferSize) }
+            val bytes = (threads.currentThreadAllocatedBytes - before) / 4
+            assertTrue(bytes < decoder.bufferSize, "$bytes bytes per second of ${decoder.bufferSize}")
+        }
     }
 }

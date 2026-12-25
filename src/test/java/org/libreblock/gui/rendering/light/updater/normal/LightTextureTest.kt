@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.dimension.AmbientLight
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.gui.rendering.camera.fog.FogCalculator
+import com.sun.management.ThreadMXBean
+import java.lang.management.ManagementFactory
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -109,5 +111,19 @@ class LightTextureTest {
         assertEquals(0, LightTexture.quantize(Float.NaN))
         assertEquals(128, LightTexture.quantize(0.5f))
         assertEquals(255, LightTexture.quantize(2.0f))
+    }
+
+    @Test
+    fun `a texel allocates its colour and nothing else`() {
+        val inputs = LightTexture.Inputs(skyFactor = 0.24f, ambient = overworld)
+        val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+        fun allocated(): Long {
+            val before = threads.currentThreadAllocatedBytes
+            repeat(1000) { LightTexture.texel(inputs, it and 15, (it shr 4) and 15) }
+            return (threads.currentThreadAllocatedBytes - before) / 1000
+        }
+        allocated()
+        val bytes = allocated()
+        assertTrue(bytes <= 40, "$bytes bytes per texel")
     }
 }

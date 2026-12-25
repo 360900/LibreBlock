@@ -282,17 +282,18 @@ class PostEffectManager(private val context: RenderContext) {
     /**
      * Menu background blur of the main target; at most once per frame.
      */
-    fun blur(framebuffer: Framebuffer) {
-        val effects = effects ?: return
+    fun blur(framebuffer: Framebuffer): Boolean {
+        val effects = effects ?: return true
         val backend = gl!!
         update()
-        val chain = effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY) ?: return
+        val chain = effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY) ?: return false
         val main = backend.main(framebuffer)
         try {
             chain.run(mapOf(PostEffectDefinition.MAIN to main), main.size, globals(context.session != null))
         } finally {
             backend.restore()
         }
+        return true
     }
 
     companion object {

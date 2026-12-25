@@ -225,7 +225,8 @@ class FabricServer(
 
     override fun console(line: String) = process.writeLine(line)
 
-    override fun awaitExit(timeout: Duration): Boolean = process.awaitExit(timeout)
+    /** An ended server's last lines are in [logTail]: a crash report may read them next. */
+    override fun awaitExit(timeout: Duration): Boolean = process.awaitExit(timeout).also { if (it) process.awaitOutput() }
 
     /** Requests a graceful stop through the management API, falling back to the console. */
     override fun requestStop() = requestStop(ManagementClient.TIMEOUT)

@@ -75,6 +75,21 @@ class VorbisDecoder(data: ByteArray) : AutoCloseable {
         return true
     }
 
+    private val second by lazy(LazyThreadSafetyMode.NONE) { ShortList() }
+
+    /** Decodes whole packets up to one second, from the start again at the end if [looping]; valid until the next call. */
+    fun second(looping: Boolean): ShortList {
+        val samples = second
+        samples.clear()
+        while (samples.bytes < bufferSize) {
+            if (packet(samples)) continue
+            if (!looping) break
+            rewind()
+            if (!packet(samples)) break
+        }
+        return samples
+    }
+
     fun rewind() {
         stb_vorbis_seek_start(handle)
     }

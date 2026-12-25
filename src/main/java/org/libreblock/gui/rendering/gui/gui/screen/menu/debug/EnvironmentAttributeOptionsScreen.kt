@@ -82,6 +82,8 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
     private val rowLeft get() = (width - rowWidth) / 2
     private val bottom get() = height - ScreenSpec.FOOTER
 
+    override val drawsBehindBlur get() = true
+
     /** The screen and the HUD pass both draw the debug overlay, the screen's copy behind its menu blur. */
     override fun drawBehindBlur() {
         guiRenderer.hud?.drawDebugPreview()

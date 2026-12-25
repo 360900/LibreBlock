@@ -65,7 +65,8 @@ object WeatherLayers {
         record: ((String, AttributeModifier, Any) -> Unit)? = null,
     ): T {
         var result = value
-        for ((map, weight) in arrayOf(RAIN to rain - thunder, THUNDER to thunder)) {
+        for (map in PASSES) {
+            val weight = if (map === RAIN) rain - thunder else thunder
             val modifier = map[attribute] ?: continue
             if (enabled?.invoke() == false || weight <= 0.0f) continue
             val modified = modifier.apply(result) as T

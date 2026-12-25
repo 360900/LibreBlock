@@ -69,16 +69,18 @@ object AmbientDisplay {
         visit(session, position, random, AmbientParticles(input), marker)
 
     private fun visit(session: PlaySession, position: BlockPosition, random: Random, particles: AmbientParticles, marker: ResourceLocation?) {
-        val emit = AmbientEmit(session, position, AmbientEmit.state(session, position), random)
-        val state = emit.state
-        if (state != null) BlockEmitters.emit(emit)
+        val state = AmbientEmit.state(session, position)
         val fluid = AmbientEmit.fluid(state)
+        val ambient = (state == null || !AmbientEmit.fullCollision(state)) && particles[position].isNotEmpty()
+        if (!ambient && fluid.empty && (state == null || (marker == null && !BlockEmitters.emits(state)))) return // most visits
+        val emit = AmbientEmit(session, position, state, random)
+        if (state != null) BlockEmitters.emit(emit)
         if (!fluid.empty) {
             fluid(emit, fluid)
             drip(emit, fluid)
         }
         if (marker != null && emit.state?.block?.identifier == marker) emit.particle(minecraft("block_marker"), emit.cx, emit.cy, emit.cz, data = { BlockParticleData(emit.state, it) })
-        if (state == null || !AmbientEmit.fullCollision(state)) ambientParticles(emit, particles)
+        if (ambient) ambientParticles(emit, particles)
     }
 
     private fun fluid(emit: AmbientEmit, fluid: FluidContent) = with(emit) {

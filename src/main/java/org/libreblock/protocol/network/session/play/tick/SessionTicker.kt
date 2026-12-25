@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.session.play.tick
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
 import de.bixilon.kutil.concurrent.lock.Lock
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.schedule.RepeatedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
@@ -55,6 +56,8 @@ class SessionTicker(private val session: PlaySession) {
     private val frame = ReentrantLock()
     private val driver = RepeatedTask(POLL, priority = ThreadPool.Priorities.HIGH) { run() }
     private var registered = false
+    /** Whether [driver] is scheduled: it rests while the render loop ticks the session. */
+    private var scheduled = false
     /** The timer of everything drawn: of the session once it is attached, of the menus before. */
     val timer get() = TickTimer.GAME
     /** The session's time while it is not drawn and the menus use [timer]; each goes on where the other stopped. */
@@ -158,7 +161,20 @@ class SessionTicker(private val session: PlaySession) {
 
     /** The driver for a session no render loop draws; a drawn session is ticked by the main loop through [frame]. */
     private fun run() {
-        background(TickTimer.millis())
+        if (background(TickTimer.millis()) == null) rest()
+    }
+
+    private fun rest() = lock.locked {
+        if (!scheduled || !drawn) return
+        TaskScheduler -= driver
+        scheduled = false
+    }
+
+    /** The render loop stopped drawing the session, after which nothing else calls [frame]. */
+    fun undrawn() = lock.locked {
+        if (!registered || scheduled) return
+        TaskScheduler += driver
+        scheduled = true
     }
 
     /** Advances the session, not drawn, to [now] and runs the due ticks; null once it is drawn. */
@@ -267,6 +283,7 @@ class SessionTicker(private val session: PlaySession) {
         separate = !drawn
         TaskScheduler += driver
 
+        scheduled = true
         registered = true
         lock.unlock()
     }
@@ -278,6 +295,7 @@ class SessionTicker(private val session: PlaySession) {
         lock.lock()
 
         TaskScheduler -= driver
+        scheduled = false
         registered = false
         lock.unlock()
     }
