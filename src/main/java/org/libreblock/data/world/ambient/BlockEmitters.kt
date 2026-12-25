@@ -61,6 +61,11 @@ object BlockEmitters {
 
     private val EMITTERS: Map<ResourceLocation, (AmbientEmit) -> Unit> by lazy { buildEmitters() }
 
+    /** Makes the effects of all blocks ahead of the first tick */
+    fun load() {
+        EMITTERS
+    }
+
     private fun buildEmitters() = buildMap<ResourceLocation, (AmbientEmit) -> Unit> {
         fun put(vararg ids: String, emitter: (AmbientEmit) -> Unit) = ids.forEach { put(minecraft(it), emitter) }
 

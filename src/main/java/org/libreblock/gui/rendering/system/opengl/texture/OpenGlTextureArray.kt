@@ -333,7 +333,7 @@ class OpenGlTextureArray(
         if (first) {
             animator.init()
         }
-        refreshShaders()
+        if (first || total > 0) refreshShaders()
         growAhead()
     }
 

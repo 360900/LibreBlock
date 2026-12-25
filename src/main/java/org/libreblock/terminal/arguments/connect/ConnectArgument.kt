@@ -18,10 +18,14 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.client.Client
+import org.libreblock.client.JoinPreload
 import org.libreblock.client.server.ServerData
+import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.network.session.status.StatusPingException
 import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.network.session.status.StatusSessionStates
@@ -38,7 +42,14 @@ import org.libreblock.util.logging.LogMessageType
 class ConnectArgument : OptionGroup(), AutoConnectFactory {
     val address by option("--address", help = "Address of the server, with an optional port").required()
 
-    private fun create(account: Account): PlaySession {
+    /** The world loads while the server is looked up and asked. */
+    private fun preloading(create: (Version, SelectedProfiles, SessionPreload?) -> PlaySession): PlaySession {
+        val version = Versions[VersionLoader.VANILLA]!!
+        val profiles = SelectedProfiles()
+        return JoinPreload.join(Client.active?.preload, profiles, version) { create(version, profiles, it) }
+    }
+
+    private fun create(account: Account): PlaySession = preloading { version, profiles, preload ->
         val latch = SimpleLatch(1)
 
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Pinging server $address to get version..." }
@@ -50,10 +61,12 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
         ping.error?.let { throw StatusPingException(address, it) }
 
         val protocol = ping.status?.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION
-        return PlaySession(
+        PlaySession(
             connection = NetworkConnection(ping.address!!, true, DNSUtil.fixAddress(address), serverProtocol = protocol), // TODO: native network (from config)
             account = account,
-            version = Versions[VersionLoader.VANILLA]!!,
+            version = version,
+            profiles = profiles,
+            preload = preload,
         ).apply { server = ServerData(address, address).also { it.answered(protocol) } }
     }
 
@@ -64,10 +77,12 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
             return create(account)
         }
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Connecting to $address, with version $version using account $account..." }
-        return PlaySession(
+        return preloading { vanilla, profiles, preload -> PlaySession(
             connection = NetworkConnection(DNSUtil.resolve(address).first(), true, DNSUtil.fixAddress(address), serverProtocol = version.protocolId), // TODO: native network (from config)
             account = account,
-            version = Versions[VersionLoader.VANILLA]!!,
-        ).apply { server = ServerData(address, address).also { it.answered(version.protocolId) } }
+            version = vanilla,
+            profiles = profiles,
+            preload = preload,
+        ).apply { server = ServerData(address, address).also { it.answered(version.protocolId) } } }
     }
 }

@@ -14,9 +14,13 @@
 package org.libreblock.gui.rendering
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
+import org.libreblock.assets.AssetsManager
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
+import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.rendering.textures.TexturesC
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
@@ -36,13 +40,16 @@ import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.map.GpuMapTextureBackend
 import org.libreblock.gui.rendering.map.WorldMapDrawer
 import org.libreblock.gui.rendering.reload.ReloadFrames
+import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.Cleanup
 import org.libreblock.util.Stopwatch
 import org.libreblock.util.collections.MemoryOptions
@@ -50,6 +57,7 @@ import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.CompletableFuture
 
 object RenderLoader {
 
@@ -119,14 +127,17 @@ object RenderLoader {
         events.listen<LanguageChangeEvent> { fontRevision++ }
     }
 
-    private fun RenderContext.buildAtlases(): TextureAtlasRegistry {
-        val config = profile.textures
-        return TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, system.maxSingleAllocationBytes))
-    }
+    private fun RenderContext.atlasSettings(config: TexturesC = profile.textures) =
+        EarlyAtlases.Settings(config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, system.maxSingleAllocationBytes))
+
+    private fun RenderContext.buildAtlases() = atlasSettings().build(environment.assets)
+
+    /** The atlases a join with [assets] and [profiles] will need, for any thread */
+    fun RenderContext.earlyAtlases(assets: AssetsManager, profiles: SelectedProfiles) = EarlyAtlases.build(atlasSettings(profiles.rendering.textures), assets)
 
     /** Atlases the selected packs can not build fail like a reload: the packs are dropped by the recovery, which starts once the join released the fence. Running out of memory ends the join. */
-    private fun RenderContext.joinAtlases(): TextureAtlasRegistry = try {
-        buildAtlases()
+    private fun RenderContext.joinAtlases(session: PlaySession): TextureAtlasRegistry = try {
+        session.takeAtlases()?.takeIf { it.fits(atlasSettings(), environment.assets) }?.registry ?: buildAtlases()
     } catch (error: InterruptedException) {
         throw error
     } catch (error: OutOfMemoryError) {
@@ -166,12 +177,12 @@ object RenderLoader {
     /**
      * Prepares the rendering of the [preparing][RenderContext.preparing] session, which only draws once [commitPlay] made it the session.
      * Decoding, stitching, model loading and baking run on the calling thread and the workers; what needs the GL context runs in short steps through [gl], on the render thread, which draws a frame between two steps.
-     * Returns the GUI atlas of the session for [commitPlay].
      */
-    fun RenderContext.preparePlay(fonts: String?, timings: JoinTimings?, gl: (() -> Unit) -> Unit): AtlasManager? {
+    fun RenderContext.preparePlay(fonts: String?, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
         val session = requireSession()
         val latch = SimpleLatch(1)
-        joinStep(timings, "atlases") { textures.atlases = joinAtlases() }
+        ModelLoader.loadClasses()
+        joinStep(timings, "atlases") { textures.atlases = joinAtlases(session) }
         // the arrays keep no more levels than the blocks atlas just built
         gl { joinStep(timings, "texture levels") { textures.static.rebuild(profile.textures.mipmaps, reload = false) } }
         textures.atlases?.let(textures.static::registerEarly)
@@ -204,7 +215,11 @@ object RenderLoader {
         joinStep(timings, "texture load") { textures.static.load(latch) }
         joinStep(timings, "texture memory") { textures.static.reserve(ReloadFrames(gl)) }
         gl { joinStep(timings, "texture upload") { textures.static.place(latch) } }
+        val gui = renderer[GUIRenderer]
+        val atlas = CompletableFuture<AtlasManager?>()
+        runAsync({ atlas.complete(null) }) { atlas.complete(gui?.prepareAtlas(session.assets)) }
         joinStep(timings, "model bake") { models.bake(latch) }
+        val guiAtlas = joinStep(timings, "GUI atlas") { atlas.join() }
         awaitShaders(timings, gl)
         val steps = ArrayList<Pair<String, () -> Unit>>()
         for (upload in textures.static.uploads()) steps += "texture upload" to upload
@@ -216,17 +231,17 @@ object RenderLoader {
         steps += "framebuffer post init" to { framebuffer.postInitWorld() }
         for (step in framebuffer.post.steps()) steps += "post effects" to { ignoreAll { step() } } // the first use reports the error
         steps += "block entities" to { ignoreAll { BlockEntityRenderSystem.of(this).load() } }
+        if (gui != null) steps += "GUI atlas" to { gui.syncAtlas(guiAtlas) }
         spread(steps.asSequence(), timings, gl)
         joinStep(timings, "transparency") {
             var ready = false
             while (!ready) gl { ready = transparency.prepare() }
         }
-        val atlas = joinStep(timings, "GUI atlas") { renderer[GUIRenderer]?.prepareAtlas(session.assets) }
+        joinStep(timings, "HUD") { gui?.preparePlay() }
         joinStep(timings, "wait") {
             latch.dec()
             latch.await()
         }
-        return atlas
     }
 
     /** Runs [steps] through [gl], as many in one frame as fit into [ReloadFrames.FRAME_BUDGET] and [ReloadFrames.FRAME_BYTES] */
@@ -278,20 +293,24 @@ object RenderLoader {
     }
 
     /** Makes the prepared session the drawn one, on the render thread */
-    fun RenderContext.commitPlay(atlas: AtlasManager? = null) {
+    fun RenderContext.commitPlay() {
         val session = requireSession()
         session.debugSamples.shareFrames(debugSamples)
         this.session = session
         preparing = null
-        renderer.commitPlay()
-        renderer[GUIRenderer]?.initPlay(atlas)
-        input.initPlay()
-        DebugKeyBindings.registerPlay(this)
-        debugShortcuts?.registerPlay()
-        textures.static.load(null)
-        textures.static.upload(null)
-        models.synced.commit()
-        renderer[GUIRenderer]?.postInitPlay()
+        profiler("renderers") { renderer.commitPlay() }
+        profiler("screens") { renderer[GUIRenderer]?.initPlay() }
+        profiler("input") {
+            input.initPlay()
+            DebugKeyBindings.registerPlay(this)
+            debugShortcuts?.registerPlay()
+        }
+        profiler("textures") {
+            textures.static.load(null)
+            textures.static.upload(null)
+        }
+        profiler("models") { models.synced.commit() }
+        profiler("HUD init") { renderer[GUIRenderer]?.postInitPlay() }
     }
 
     /** Every step runs, also for a session whose preparation stopped half way; the first error is thrown, later ones are suppressed in it. */

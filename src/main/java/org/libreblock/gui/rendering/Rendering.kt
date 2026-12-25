@@ -256,17 +256,18 @@ class Rendering(
     private fun prepare(session: PlaySession, timings: JoinTimings?, onAttached: () -> Boolean, prepared: () -> Unit, cancelled: () -> Boolean): Boolean {
         var baseShaders: Set<Shader> = emptySet()
         var registered = false
-        val atlas: AtlasManager?
 
         fun rollback(error: Throwable) {
             val cleanup = Cleanup(error.takeUnless { it is Cancelled })
             cleanup.step {
-                // fonts of the menus, built here unless this is the render thread
-                val fonts = if (registered && Thread.currentThread() !== context.thread) context.prepareFonts(environment.assets) else null
+                // fonts and GUI atlas of the menus, built here unless this is the render thread
+                val ahead = registered && Thread.currentThread() !== context.thread
+                val fonts = if (ahead) context.prepareFonts(environment.assets) else null
                 // closed unless the undo uploaded it: it may not run, or the session was detached already
                 fonts.use {
+                    val atlas = if (ahead) context.renderer[GUIRenderer]?.prepareOther(environment.assets) else null
                     val undone = registered && runOnRenderThread {
-                        if (context.preparing === session || context.session === session) undoAttach(session, baseShaders, fonts)
+                        if (context.preparing === session || context.session === session) undoAttach(session, baseShaders, fonts, atlas)
                     }
                     // The loop can stop while preparation is in progress; release the context and the session without GL work.
                     if (!undone) {
@@ -301,7 +302,7 @@ class Rendering(
                     context.models.updateEnvironment()
                 }
             }
-            atlas = context.preparePlay(fonts, timings, step)
+            context.preparePlay(fonts, timings, step)
             timings?.mark("prepared")
             prepared()
         } catch (error: Throwable) {
@@ -314,10 +315,10 @@ class Rendering(
         var failed = false
         try {
             gl {
+                if (cancelled()) throw Cancelled() // nothing to see yet, so it is undone like the preparation
                 try {
-                    if (cancelled()) throw Cancelled()
                     try {
-                        context.joinStep(timings, "commit") { context.commitPlay(atlas) }
+                        context.joinStep(timings, "commit") { context.commitPlay() }
                     } finally {
                         // Record every shader the commit loaded, also when it throws after publishing the session.
                         playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
@@ -334,6 +335,7 @@ class Rendering(
         } catch (error: Throwable) {
             if (failed) throw error
             rollback(error)
+            return false
         }
         return !failed
     }
@@ -344,6 +346,7 @@ class Rendering(
         cleanup.step { session.events.removeParent(context.events) }
         cleanup.step { audioPlayer?.detach(session) }
         cleanup.step { removePlayListeners() }
+        cleanup.step { context.renderer[GUIRenderer]?.dropNext() }
         if (context.preparing === session) context.preparing = null
         if (context.session === session) context.session = null
         playShaders = emptySet()
@@ -354,7 +357,7 @@ class Rendering(
     }
 
     /** Undoes what the preparation did before it stopped, whatever step that was; every step runs, the first error is thrown with the later ones suppressed. */
-    private fun undoAttach(session: PlaySession, baseShaders: Set<Shader>, fonts: RenderContext.PreparedFonts?) {
+    private fun undoAttach(session: PlaySession, baseShaders: Set<Shader>, fonts: RenderContext.PreparedFonts?, atlas: AtlasManager?) {
         if (context.preparing !== session && context.session !== session) return // already detached
         val cleanup = Cleanup()
         cleanup.step { session.events.removeParent(context.events) }
@@ -370,7 +373,7 @@ class Rendering(
         context.preparing = null
         context.environment = environment
         cleanup.step { context.models.updateEnvironment() }
-        cleanup.step { context.renderer[GUIRenderer]?.syncAtlas() }
+        cleanup.step { context.renderer[GUIRenderer]?.syncAtlas(atlas) }
         cleanup.step { session.onDetached() }
         cleanup.step { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) }
         cleanup.finish()

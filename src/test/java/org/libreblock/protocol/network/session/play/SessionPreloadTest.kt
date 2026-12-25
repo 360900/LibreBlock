@@ -20,13 +20,34 @@ import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.account.AccountProfile
+import org.libreblock.config.profile.profiles.audio.AudioProfile
+import org.libreblock.config.profile.profiles.block.BlockProfile
+import org.libreblock.config.profile.profiles.controls.ControlsProfile
+import org.libreblock.config.profile.profiles.entity.EntityProfile
+import org.libreblock.config.profile.profiles.eros.ErosProfile
+import org.libreblock.config.profile.profiles.gui.GUIProfile
+import org.libreblock.config.profile.profiles.other.OtherProfile
+import org.libreblock.config.profile.profiles.particle.ParticleProfile
+import org.libreblock.config.profile.profiles.rendering.RenderingProfile
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
+import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.config.profile.profiles.session.SessionProfile
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
 import java.io.InputStream
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
@@ -92,6 +113,75 @@ class SessionPreloadTest {
     }
 
     @Test
+    fun `assets that are out of date are unloaded, not used`() {
+        val tracked = Tracked()
+        val preload = SessionPreload(profiles, version, { registries }, { assets(tracked) }, usable = { false }).start { it() }
+        assertNull(preload.assets())
+        assertEquals(1, tracked.unloads)
+        assertSame(registries, preload.registries())
+    }
+
+    @Test
+    fun `atlases taken while the assets still load arrive once they are built, and only once`() {
+        val tasks = mutableListOf<() -> Unit>()
+        val atlases = EarlyAtlases(EarlyAtlases.Settings(4, TextureFiltering.NONE, 1, 1024), Any(), TextureAtlasRegistry(emptyMap()))
+        val preload = SessionPreload(profiles, version, { registries }, { assets(Tracked()) }, loadAtlases = { atlases }).start { tasks += it }
+        val taken = CompletableFuture.supplyAsync { preload.takeAtlases() }
+        while (preload.hasAtlases) Thread.onSpinWait()
+        tasks.forEach { it() }
+        assertSame(atlases, taken.get(5, TimeUnit.SECONDS))
+        assertNull(preload.takeAtlases())
+    }
+
+    @Test
+    fun `atlases that can not be built leave the assets usable`() {
+        val preload = SessionPreload(profiles, version, { registries }, { assets(Tracked()) }, loadAtlases = { throw IllegalStateException("broken texture") }).start { it() }
+        assertNull(preload.takeAtlases())
+        assertNotNull(preload.assets())
+    }
+
+    @Test
+    fun `closed before it loaded, nothing is loaded, built or translated any more`() {
+        val tasks = mutableListOf<() -> Unit>()
+        val steps = ArrayList<String>()
+        val tracked = Tracked()
+        val preload = SessionPreload(profiles, version, { steps += "registries"; registries }, { assets(tracked) }, loadAtlases = { steps += "atlases"; atlases() }, loadLanguage = { _, _ -> steps += "language"; throw IllegalStateException() }).start { tasks += it }
+        preload.close()
+        tasks.forEach { it() }
+        assertEquals(emptyList(), steps)
+        assertEquals(0, tracked.loads)
+        assertEquals(1, tracked.unloads)
+        assertNull(preload.takeAtlases())
+    }
+
+    @Test
+    fun `closed while the assets load, neither atlases nor language follow`() {
+        val steps = ArrayList<String>()
+        lateinit var preload: SessionPreload
+        val tracked = Tracked()
+        preload = SessionPreload(profiles(), version, { registries }, { assets(tracked).also { preload.close() } }, loadAtlases = { steps += "atlases"; atlases() }, loadLanguage = { _, _ -> steps += "language"; throw IllegalStateException() })
+        preload.start { it() }
+        assertEquals(emptyList(), steps)
+        assertEquals(1, tracked.unloads)
+    }
+
+    @Test
+    fun `rejected assets get neither atlases nor language, and nobody waits for them`() {
+        val tasks = mutableListOf<() -> Unit>()
+        val steps = ArrayList<String>()
+        lateinit var preload: SessionPreload
+        preload = SessionPreload(profiles(), version, { registries }, { assets(Tracked()) }, loadAtlases = { steps += "atlases"; preload.assets(); atlases() }, loadLanguage = { _, _ -> steps += "language"; throw IllegalStateException() }, usable = { false }).start { tasks += it }
+        val (_, load, language) = tasks
+        load() // rejected while the atlases are built
+        language()
+        assertEquals(listOf("atlases"), steps)
+        assertNull(preload.takeAtlases())
+        assertNull(preload.takeLanguage("en_us", assets(Tracked())))
+    }
+
+    private fun atlases() = EarlyAtlases(EarlyAtlases.Settings(4, TextureFiltering.NONE, 1, 1024), Any(), TextureAtlasRegistry(emptyMap()))
+
+    @Test
     fun `leaves what failed to the session`() {
         val tracked = Tracked(failLoad = true)
         val preload = SessionPreload(profiles, version, { throw IllegalStateException("no registries") }, { assets(tracked) }).start { it() }
@@ -99,4 +189,34 @@ class SessionPreloadTest {
         assertNull(preload.assets())
         assertEquals(1, tracked.unloads)
     }
+
+    @Test
+    fun `the language is loaded once, for the code and the packs it was loaded with`() {
+        val profiles = profiles().apply { session.language = "de_de" }
+        val translator = object : Translator {
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = null
+        }
+        val codes = ArrayList<String>()
+        fun preload() = SessionPreload(profiles, version, { registries }, { assets(Tracked()) }, loadLanguage = { code, _ -> codes += code; translator }).start { it() }
+        val preload = preload()
+        val assets = assertNotNull(preload.assets())
+        assertSame(translator, preload.takeLanguage("de_de", assets))
+        assertEquals(listOf("de_de"), codes)
+        assertNull(preload.takeLanguage("de_de", assets), "kept for the whole session")
+
+        preload().let { assertNull(it.takeLanguage("en_us", assertNotNull(it.assets()))) }
+        preload().let { assertNull(it.takeLanguage("de_de", assets(Tracked()))) }
+        preload().let { assertNull(it.takeLanguage("de_de", assertNotNull(it.assets()).apply { preReload = true })) }
+    }
+
+    @Test
+    fun `a language that can not be loaded is left to the session`() {
+        val preload = SessionPreload(profiles(), version, { registries }, { assets(Tracked()) }, loadLanguage = { _, _ -> throw IllegalStateException("broken language") }).start { it() }
+        assertNull(preload.takeLanguage("en_us", assertNotNull(preload.assets())))
+    }
+
+    private fun profiles() = SelectedProfiles(
+        eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(), rendering = RenderingProfile(),
+        block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
+    )
 }

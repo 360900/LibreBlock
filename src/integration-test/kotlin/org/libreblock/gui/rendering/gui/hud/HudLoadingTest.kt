@@ -55,7 +55,9 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 
 @Test(groups = ["gui", "hud"])
@@ -246,6 +248,28 @@ class HudLoadingTest {
             hud.unload()
             gui.context.queue.work()
         }
+    }
+
+    fun `an element that fails to unload keeps none of the others`() {
+        val gui = gui(createSession()) {}
+        val hud = HUDManager(gui)
+
+        class Element(override val guiRenderer: GUIRenderer, private val error: Throwable?) : HUDElement {
+            override val context get() = guiRenderer.context
+            override var enabled = true
+            var unloaded = false
+            override fun unload() {
+                unloaded = true
+                error?.let { throw it }
+            }
+        }
+
+        val failure = IllegalStateException("broken element")
+        val elements = List(3) { Element(gui, failure.takeIf { _ -> it == 0 }) }
+        for ((builder, element) in HUDManager.DEFAULT_ELEMENTS.zip(elements)) hud.built[builder] = element
+        assertSame(expectThrows(IllegalStateException::class.java) { hud.unload() }, failure)
+        assertTrue(elements.all { it.unloaded })
+        assertTrue(hud.built.isEmpty())
     }
 
     private fun gui(session: PlaySession, entries: DebugEntryOptions.() -> Unit): GUIRenderer {

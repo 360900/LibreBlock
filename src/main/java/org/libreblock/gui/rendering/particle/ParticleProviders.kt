@@ -51,6 +51,11 @@ object ParticleProviders {
         PortalParticles.PROVIDERS, FireworkParticles.PROVIDERS, SculkParticles.PROVIDERS, OtherParticles.PROVIDERS, DustParticles.PROVIDERS, FlameParticles.PROVIDERS,
     ).flatMap { it.entries }.associate { minecraft(it.key) to it.value }
 
+    /** Makes the table ahead of the first particle */
+    fun load() {
+        PROVIDERS
+    }
+
     operator fun contains(type: ResourceLocation) = type in PROVIDERS
 
     fun create(spawn: ParticleSpawn): Particle? = PROVIDERS[spawn.type.identifier]?.invoke(spawn)

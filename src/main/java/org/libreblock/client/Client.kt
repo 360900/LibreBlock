@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.JoinTimings
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.RenderLoader.earlyAtlases
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -65,6 +66,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.account.MicrosoftAccoun
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
@@ -80,10 +82,13 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
+import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.network.session.play.TransferStates
 import org.libreblock.protocol.network.session.status.StatusPingException
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerState
@@ -137,10 +142,17 @@ class Client(
     /** Attaches, detaches and disconnects in order, off the render thread and the shared pool. Its idle thread must not keep the client. */
     private val tasks = sessionTasks(tasksThread)
     private var packs: ClientPacks? = null
+
+    /** Loads ahead of the next join; idle only behind a menu. */
+    val preload = JoinPreload { profiles, version ->
+        ModelLoader.loadClasses()
+        SessionPreload(profiles, version, loadAtlases = { context.earlyAtlases(it, profiles) }).start()
+    }
+    private var preloads = false
     private val shutdownPrepared = CountDownLatch(1)
     private val shutdownFinished = AtomicBoolean()
 
-    /** Holds the selected account observer apart from the session observers, until [stop]. */
+    /** Holds the observers of the selected account and the window apart from the session observers, until [stop]. */
     private val accountObserver = object : ObserverOwner {
         override val heldObservers = ObserverOwner.holder()
     }
@@ -186,6 +198,7 @@ class Client(
         synchronized(lock) {
             if (state == ClientStates.QUITTING) return
             packs = ClientPacks(this).also { it.install() }
+            context.window::iconified.observe(accountObserver) { if (it) tasks.execute { preload.clear() } else prepareJoin() }
             startup = progress
             startupFinished = false
             context.assetsProgress = progress
@@ -195,6 +208,7 @@ class Client(
         if ((boot?.count ?: 0) > 0 || progress != null) startupOverlay(boot, progress)
 
         if (progress != null) {
+            preloads = true
             loadAssets(progress)
         } else {
             GameOptionsManager.finishStartup()
@@ -421,6 +435,7 @@ class Client(
             if (current?.session !== session) discard(session)
             return
         }
+        preload.clear() // the session has its own
         // What changed while hooking up.
         session.error?.let { if (!fatal(conn, it)) end(conn) }
         if (conn.connected && (session.connection as? NetworkConnection)?.active == false) end(conn)
@@ -657,20 +672,23 @@ class Client(
             return
         }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+            var loading: SessionPreload? = null
             val replacement = try {
                 if (!live(next)) return@ThreadPoolRunnable
+                loading = preload.take(profiles, version)
                 val address = DNSUtil.resolveTransfer(host, port).firstOrNull() ?: throw UnknownHostException(host)
-                if (!live(next)) return@ThreadPoolRunnable
+                if (!live(next)) return@ThreadPoolRunnable loading.close()
                 val protocol = ServerConnector.transferProtocol(host, port, serverProtocol)
-                if (!live(next)) return@ThreadPoolRunnable
+                if (!live(next)) return@ThreadPoolRunnable loading.close()
                 val connection = NetworkConnection(address, native, host, properties, transfer = true, transferPort = port, serverProtocol = protocol)
-                PlaySession(connection, account, version, profiles, cookies).apply {
+                PlaySession(connection, account, version, profiles, cookies, loading).apply {
                     this.server = server
                     tabList.seen += seen
                     social.seen += socialSeen
                     world.environment.follow(environment)
                 }
             } catch (error: Throwable) {
+                loading?.close()
                 if (live(next)) {
                     next.preparing = false
                     fail(next, error, transfer = true, server = server != null, realm = server?.isRealm == true)
@@ -741,6 +759,7 @@ class Client(
             if (current !== conn || state == ClientStates.QUITTING) return
             state = ClientStates.DISCONNECTED
         }
+        prepareJoin()
         conn.screen = null // closed below, and refers to the session
         val toList = server && !conn.toTitle && AccountAccess.of(profiles.account.selected).tooltip() == null
         val label = if (!toList) "gui.toTitle" else if (realm) "gui.back" else "gui.toMenu"
@@ -829,6 +848,7 @@ class Client(
         }
         // A session published between the first release and taking the connection away is still conn's.
         conn?.let(::release)
+        prepareJoin()
         return true
     }
 
@@ -914,6 +934,7 @@ class Client(
         if (GameOptionsManager.options.onboardAccessibility.value) {
             AccessibilityOnboardingScreen.openOrNext(gui) {
                 if (!QuickPlayJoin.run(gui, QuickPlay.requested)) {
+                    prepareJoin()
                     TitleScreen.fadeNext = true
                     TitleScreen.logoOpaqueNext = true
                     TitleScreen.afterOnboarding = true
@@ -923,10 +944,26 @@ class Client(
             return
         }
         if (QuickPlayJoin.run(gui, QuickPlay.requested)) return
+        prepareJoin()
         TitleScreen.fadeNext = true
         TitleScreen.afterOnboarding = false
         gui.gui.open(TitleScreen)
     }
+
+    /** Loads for the next join while a menu is open: behind the queued pack reloads, whose packs it needs, and any queued detach, so the last session's world is gone before. */
+    fun prepareJoin() {
+        if (!preloads) return
+        PackService.settled {
+            tasks.execute {
+                if (!idle || context.window.iconified) return@execute
+                preload.prepare(profiles, Versions[VersionLoader.VANILLA] ?: return@execute)
+                if (session != null) preload.clear() // a join that started meanwhile has its own
+            }
+        }
+    }
+
+    /** Whether only a menu is open and no session exists that could have taken the preload */
+    private val idle get() = synchronized(lock) { (state == ClientStates.TITLE || state == ClientStates.DISCONNECTED) && current?.session == null }
 
     private fun openTitle() {
         rendering.runOnRenderThread { if (state == ClientStates.TITLE) gui()?.gui?.open(TitleScreen) }
@@ -1008,6 +1045,7 @@ class Client(
             return
         }
         try {
+            cleanup.step { preload.stop() }
             cleanup.step { packs?.uninstall() }
             packs = null
             val conn = current

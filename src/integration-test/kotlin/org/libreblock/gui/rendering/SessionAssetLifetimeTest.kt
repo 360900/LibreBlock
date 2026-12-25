@@ -12,6 +12,8 @@
 package org.libreblock.gui.rendering
 
 import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.profiler.stack.StackedProfiler
+import de.bixilon.kutil.profiler.stack.StackedSegment
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
@@ -21,6 +23,11 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderLoader.loadBase
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.hud.HUDElement
+import org.libreblock.gui.rendering.gui.hud.HUDManager
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.RenderUtil.unload
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
@@ -33,10 +40,13 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
+import java.io.InputStream
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -406,6 +416,126 @@ class SessionAssetLifetimeTest {
             assertFalse(native.loaded, "$shader stayed loaded")
             assertEquals(native.unloads, 1, "Unload count of $shader")
         }
+    }
+
+    /** The frame of the commit is the longest one of a join: it only puts together what was made ahead of it. */
+    fun `the GUI atlas and the HUD elements are made before the commit`() = withRunningSession { rendering, session, _ ->
+        val gui = rendering.context.renderer[GUIRenderer]!!
+        var assets: AssetsManager? = null
+        var chat: HUDElement? = null
+        assertTrue(rendering.attachSession(session, prepared = {
+            assertNull(rendering.context.session)
+            assertNull(gui.hud)
+            assets = gui.atlas.assets
+            chat = gui.nextHud?.built?.get(ChatElement)
+        }))
+        assertSame(assets, session.assets)
+        assertNotNull(chat)
+        assertSame(gui.hud!![ChatElement], chat)
+        assertNull(gui.nextHud)
+        rendering.detachSession()
+    }
+
+    fun `a join that ends before its commit keeps no HUD`() = withRunningSession { rendering, session, _ ->
+        val gui = rendering.context.renderer[GUIRenderer]!!
+        var ready = false
+        assertFalse(rendering.attachSession(session, prepared = { ready = gui.nextHud != null }, cancelled = { ready }))
+        assertTrue(ready)
+        assertNull(gui.nextHud)
+        assertNull(gui.hud)
+        assertSame(gui.atlas.assets, rendering.environment.assets)
+    }
+
+    /** The GUI textures read from it, by the threads that read them */
+    private class GuiProbe : MemoryAssetsManager() {
+        val threads: MutableSet<Thread> = ConcurrentHashMap.newKeySet()
+
+        private fun read(path: String) {
+            if (path.startsWith("textures/gui")) threads += Thread.currentThread()
+        }
+
+        override fun listAssets(prefix: String, suffix: String): LinkedHashSet<ResourceLocation> {
+            read(prefix)
+            return super.listAssets(prefix, suffix)
+        }
+
+        override fun getOrNull(path: ResourceLocation): InputStream? {
+            read(path.path)
+            return super.getOrNull(path)
+        }
+
+        override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
+            read(path.path)
+            return super.getAssetsManager(path)
+        }
+    }
+
+    /** The join changed the GUI atlas already: the one of the menus is built on the thread of the join, not in a frame */
+    fun `a join that ends after its GUI atlas builds the one of the menus off the render thread`() = withRunningSession { rendering, session, _ ->
+        val gui = rendering.context.renderer[GUIRenderer]!!
+        val probe = GuiProbe()
+        rendering.environment.assets += probe
+
+        fun cancelled(at: String, prepared: () -> Unit = {}, cancelled: () -> Boolean) {
+            var ended = false
+            assertFalse(rendering.attachSession(session, prepared = prepared, cancelled = {
+                val now = cancelled()
+                if (now && !ended) {
+                    ended = true
+                    probe.threads.clear()
+                }
+                now
+            }), at)
+            assertTrue(ended, at)
+            assertTrue(probe.threads.isNotEmpty(), at)
+            assertFalse(rendering.context.thread in probe.threads, at)
+            assertSame(gui.atlas.assets, rendering.environment.assets, at)
+        }
+        cancelled("while it prepares", cancelled = { gui.atlas.assets === session.assets })
+        var ready = false
+        cancelled("at the commit", prepared = { ready = true }, cancelled = { ready })
+    }
+
+    /** Some elements follow options from the start */
+    fun `an interrupted join unloads the HUD elements it made`() = withRunningSession { rendering, session, _ ->
+        val gui = rendering.context.renderer[GUIRenderer]!!
+        var ready = false
+        var hud: HUDManager? = null
+        var lines: DummyNativeShader? = null
+        assertFalse(rendering.attachSession(session, prepared = {
+            gui.dropNext()
+            Thread.currentThread().interrupt()
+            expectThrows(InterruptedException::class.java) { gui.preparePlay() }
+            hud = gui.nextHud
+            assertEquals(hud?.built?.size, HUDManager.DEFAULT_ELEMENTS.size)
+            // its shader is loaded with the commit only, and the system does not unload one that is not
+            lines = hud!!.built[CrosshairHUDElement]!!.let { it.javaClass.getDeclaredField("lines").apply { isAccessible = true }.get(it) as Shader }.native as DummyNativeShader
+            lines::loaded.forceSet(false)
+            ready = true
+        }, cancelled = { ready }))
+        assertTrue(hud!!.built.isEmpty())
+        assertEquals(lines!!.unloads, 0)
+        assertNull(gui.nextHud)
+    }
+
+    fun `the frame profile names the steps of a join`() = withSession { rendering, session, _ ->
+        val context = rendering.context
+        val profiler = StackedProfiler()
+        context.profiler = profiler
+        try {
+            rendering.attachSession(session)
+        } finally {
+            context.profiler = null
+        }
+        val names = HashSet<String>()
+        fun visit(segment: StackedSegment) {
+            names += segment.name
+            segment.children.forEach(::visit)
+        }
+        visit(profiler.finish())
+        assertTrue(names.containsAll(setOf("GUI atlas", "HUD init", "screens", "commit")), "$names")
+        rendering.detachSession()
+        session.releaseAssets()
     }
 
     /** A font of its own, recording the threads that list the font definitions */

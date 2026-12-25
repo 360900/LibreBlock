@@ -74,8 +74,10 @@ object ItemDefaults {
             val defaults = build(item.identifier, item.defaults, registries, tags)
             validate(overrides[item.identifier]?.let { defaults + it } ?: defaults, item.identifier)
             bound.items[item.identifier] = defaults
+            if (ItemDefaultsTable[item.identifier]?.components === item.defaults) bound.table[item.identifier] = defaults
         }
         for (entry in ItemDefaultsTable.items) {
+            if (bound.table.containsKey(entry.identifier)) continue // the same map, bound with its item
             val defaults = build(entry.identifier, entry.components, registries, tags)
             validate(defaults, entry.identifier)
             bound.table[entry.identifier] = defaults

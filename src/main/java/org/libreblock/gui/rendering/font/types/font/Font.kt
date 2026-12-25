@@ -45,7 +45,10 @@ class Font(
         internal val glyphs: Int2ObjectMap<CodePointRenderer>,
     )
 
+    @Volatile
     private var glyphs: Int2ObjectMap<CodePointRenderer> = Int2ObjectOpenHashMap()
+
+    @Volatile
     private var filtered: Int2ObjectMap<CodePointRenderer> = Int2ObjectOpenHashMap()
     private var prepared: Set<FontOptions>? = null
 
@@ -54,6 +57,7 @@ class Font(
         private set
 
     /** Code points by the ceiled advance of their glyph, without missing glyphs */
+    @Volatile
     var widths: Int2ObjectMap<IntList> = Int2ObjectOpenHashMap()
         private set
 

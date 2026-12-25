@@ -16,6 +16,8 @@ package org.libreblock.protocol.network.session.play.tick
 
 import de.bixilon.kutil.concurrent.schedule.RepeatedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
+import de.bixilon.kutil.profiler.stack.StackedProfiler
+import de.bixilon.kutil.profiler.stack.StackedSegment
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.client.ClientAudioTest
 import org.libreblock.client.crash.ClientCrashes
@@ -31,6 +33,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** The menu loop and a session that is not attached yet share the client's time but not its timer: each runs 20 ticks per second. */
@@ -171,6 +174,23 @@ class JoinTicksTest {
         assertEquals(ticks, 20)
         assertEquals(client, 20)
         assertEquals(audio.music.delay, 485)
+    }
+
+    fun `the frame profile names what a tick ran`() = join {
+        context.session = session
+        session.world.loaded = true
+        context::thread.forceSet(Thread.currentThread())
+        val profiler = StackedProfiler()
+        context.profiler = profiler
+        until(250L)
+        context.profiler = null
+        val names = HashSet<String>()
+        fun visit(segment: StackedSegment) {
+            names += segment.name
+            segment.children.forEach(::visit)
+        }
+        visit(profiler.finish())
+        assertTrue(names.containsAll(setOf("level", "entities", "chunks", "movement", "world", "environment", "audio")), "$names")
     }
 
     private companion object {

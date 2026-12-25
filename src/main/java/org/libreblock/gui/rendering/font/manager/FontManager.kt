@@ -45,14 +45,22 @@ import org.libreblock.util.logging.LogMessageType
 /** Holds the observers it puts on the profiles, so profiles outliving a render context do not keep its fonts alive. */
 class FontManager(default: FontType? = null) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
+
+    /** Read by every thread that lays out text, replaced on the render thread */
+    @Volatile
     private var fonts: Map<ResourceLocation, FontType> = if (default == null) emptyMap() else mapOf(FontLoader.DEFAULT to default)
+
+    @Volatile
     var default: FontType = default ?: EmptyFont
         private set
     var language: () -> Translator? = { null }
+
+    @Volatile
     var missingGlyph: CodePointRenderer = MissingGlyph.create(null)
         private set
 
     /** The white glyph on the glyph pages, null before the first build */
+    @Volatile
     var whiteGlyph: TextureGlyph? = null
         private set
     val obfuscator = Obfuscator()
@@ -84,6 +92,7 @@ class FontManager(default: FontType? = null) : ObserverOwner {
     }
 
     /** Every code point maps to the missing glyph */
+    @Volatile
     var missing: FontType = EmptyFont
         private set
 

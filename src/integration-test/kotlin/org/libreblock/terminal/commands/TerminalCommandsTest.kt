@@ -13,24 +13,34 @@
 
 package org.libreblock.terminal.commands
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
 import org.libreblock.client.ClientTestUtil.asActive
+import org.libreblock.client.JoinPreload
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.SessionPreload
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.terminal.commands.session.ActionCommand
 import org.libreblock.terminal.commands.session.BenchmarkCommand
 import org.libreblock.terminal.commands.session.DebugCommand
 import org.libreblock.terminal.commands.session.QueryCommand
 import org.libreblock.terminal.commands.session.SayCommand
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
+import org.testng.Assert.expectThrows
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import kotlin.time.Duration.Companion.seconds
@@ -154,6 +164,26 @@ class TerminalCommandsTest {
             client.stop()
             if (previous != null) AccountProfileManager.selected = previous
         }
+    }
+
+    fun `connect frees what it loaded when the session can not be made`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        val version = Versions[VersionLoader.VANILLA]!!
+        val name = version.name
+        val created = ArrayList<SessionPreload>()
+        client::preload.forceSet(JoinPreload { profiles, loaded ->
+            version::name.forceSet(null) // the constructor of the session needs it
+            SessionPreload(profiles, loaded, { throw UnsupportedOperationException() }, { AssetsLoader.createIntegrated(profiles.resources, loaded) }, loadLanguage = { _, _ -> throw UnsupportedOperationException() }).start { it() }.also { created += it }
+        })
+        try {
+            client.asActive { expectThrows(NullPointerException::class.java) { ConnectCommand.create("localhost", ServerAddress("127.0.0.1"), TestAccount, ProtocolDefinition.PROTOCOL_VERSION, client.profiles) } }
+        } finally {
+            version::name.forceSet(name)
+        }
+        assertNull(created.single().assets())
     }
 
     /** What a command reports is one line, without a stack trace. */

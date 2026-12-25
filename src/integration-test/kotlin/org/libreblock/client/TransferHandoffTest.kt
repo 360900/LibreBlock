@@ -14,6 +14,7 @@
 package org.libreblock.client
 
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.field
@@ -25,7 +26,9 @@ import io.netty.channel.ChannelPromise
 import io.netty.handler.timeout.ReadTimeoutException
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.pack.server.ActivationState
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.client.account.AccountRefresh
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.PackService
@@ -64,6 +67,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.ServerLink
+import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.TransferStates
 import org.libreblock.protocol.network.session.play.util.SessionUtil
@@ -172,6 +176,52 @@ class TransferHandoffTest {
             assertTrue(menu.open)
         } finally {
             menu.close()
+        }
+    }
+
+    fun `a transfer loads while it connects, with the settings of the session it leaves`() = withClient { client, gui ->
+        val loaded = AtomicInteger()
+        val dropped = AtomicInteger()
+        val preloads = ArrayList<SessionPreload>()
+        client::preload.forceSet(JoinPreload { profiles, version ->
+            val assets = { SessionAssetsManager(AssetsLoader.createIntegrated(profiles.resources, version).properties).apply { this += Counted(loaded, dropped) } }
+            SessionPreload(profiles, version, { throw UnsupportedOperationException() }, assets, loadLanguage = { _, _ -> throw UnsupportedOperationException() }).start { it() }.also { preloads += it }
+        })
+        handoff(client, gui, ProtocolStates.PLAY) { source, destination, first ->
+            source.send(STORE[ProtocolStates.PLAY]!!) { store(byteArrayOf(2)) }
+            source.send(TRANSFER[ProtocolStates.PLAY]!!) { transfer(destination.port) }
+            until("the preload") { loaded.get() == 1 }
+            assertSame(preloads.single().profiles, first.profiles)
+            assertSame(preloads.single().version, first.version)
+            assertEquals(dropped.get(), 0)
+        }
+        until("the preload to end with its session") { dropped.get() == 1 }
+        assertEquals(loaded.get(), 1)
+    }
+
+    fun `a transfer that can not load ahead ends on the disconnected screen`() = withClient { client, gui ->
+        client::preload.forceSet(JoinPreload { _, _ -> throw IllegalStateException("no preload") })
+        FakeServer().use { source ->
+            FakeServer().use { destination ->
+                connected(client, gui, source)
+                source.send(TRANSFER[ProtocolStates.PLAY]!!) { transfer(destination.port) }
+                awaitScreen<DisconnectedScreen>(gui)
+                assertNull(client.session)
+                assertNotEquals(client.state, ClientStates.CONNECTING)
+            }
+        }
+    }
+
+    /** Counts how often the assets of a preload are loaded and unloaded */
+    private class Counted(private val loads: AtomicInteger, private val unloads: AtomicInteger) : MemoryAssetsManager() {
+        override val loaded = false
+
+        override fun load(latch: AbstractLatch?) {
+            loads.incrementAndGet()
+        }
+
+        override fun unload() {
+            unloads.incrementAndGet()
         }
     }
 

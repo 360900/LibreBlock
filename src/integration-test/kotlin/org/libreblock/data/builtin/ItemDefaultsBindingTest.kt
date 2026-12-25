@@ -98,6 +98,18 @@ class ItemDefaultsBindingTest {
 
     private fun fuel(time: String) = linkedMapOf("burn_time" to "minecraft:cooking/$time", "speed_multiplier" to "minecraft:cooking/speed_default")
 
+    fun `a join binds the defaults of an item once`() {
+        val previous = registries.itemDefaults
+        try {
+            ItemDefaults.bind(registries, session.tags)
+            for (name in listOf("stone", "iron_sword", "ender_pearl")) {
+                assertSame(ItemDefaults.table(minecraft(name), registries), ItemDefaults.of(item(name), registries), name)
+            }
+        } finally {
+            registries.itemDefaults = previous
+        }
+    }
+
     fun `registry follows the table`() {
         assertEquals(registries.item.size, ItemDefaultsTable.ITEMS)
         for (entry in ItemDefaultsTable.items) {

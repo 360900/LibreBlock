@@ -53,6 +53,10 @@ class Pack(
     val metadata: PackMetadata,
     val opener: () -> PackResources,
 ) {
+    /** The archive or folder it was found in, null for a pack without one */
+    var file: Path? = null
+        internal set
+
     val compatibility get() = metadata.compatibility
     val description get() = metadata.description
 
@@ -185,7 +189,7 @@ object PackSources {
 
     fun filePack(id: String, title: Any, file: Path, source: PackSource, required: Boolean, position: PackPosition, fixed: Boolean, known: KnownPack?, type: PackType = PackType.RESOURCES, description: Any? = null): Pack? {
         val metadata = readMetadata(file, type)?.let { if (description == null) it else it.described(description) } ?: return null
-        return Pack(id, title, source, required, position, fixed, known, metadata) { PackResourcesOpener.open(file, metadata) }
+        return Pack(id, title, source, required, position, fixed, known, metadata) { PackResourcesOpener.open(file, metadata) }.also { it.file = file }
     }
 
     /** The vanilla pack; its contents are supplied by the assets loader */

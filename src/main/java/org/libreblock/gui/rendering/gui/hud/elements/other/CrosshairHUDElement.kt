@@ -160,7 +160,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         mesh = null
         axes?.unload()
         axes = null
-        lines.unload()
+        if (lines.native.loaded) lines.unload() else context.system.shader.forget(lines.native) // the join ended before [postInit]
         data.free()
         index.free()
     }

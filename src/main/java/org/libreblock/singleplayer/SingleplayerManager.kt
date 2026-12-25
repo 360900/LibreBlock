@@ -443,8 +443,9 @@ class SingleplayerManager(
     fun followEntityDistance() = follow(Setting.ENTITY_BROADCAST_RANGE, entityRange())
 
     private fun follow(setting: Setting, value: Int) {
-        if (server == null || followed.put(setting, value) == value) return
-        api(setting.setter) { it.set(setting, value) }
+        val target = server ?: return
+        if (followed.put(setting, value) == value) return
+        tasks.execute { if (server === target) api(setting.setter) { it.set(setting, value) } } // a tick must not wait for the answer
     }
 
     private fun entityRange() = ServerConfig.entityRange(runCatching(entityScaling).getOrDefault(1.0))

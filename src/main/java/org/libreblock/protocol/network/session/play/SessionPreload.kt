@@ -17,46 +17,81 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.assets.session.packRevision
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.data.language.LanguageUtil
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.protocol.versions.Version
 import java.util.concurrent.CompletableFuture
 
 /**
- * A session's registries and assets, loaded while its connection can not start yet (a singleplayer server is still starting). [PlaySession.connect]
+ * A session's registries, assets and language, loaded while its connection can not start yet (a singleplayer server is still starting) or before there is one (a menu is open). [PlaySession.connect]
  * takes them instead of loading them; what failed, was not ready for [version] and [profiles] or was [close]d it loads itself as without.
  */
 class SessionPreload(
     val profiles: SelectedProfiles,
     val version: Version,
     private val loadRegistries: () -> Registries = { version.load(profiles.resources, SimpleLatch(0)) },
-    private val loadAssets: () -> SessionAssetsManager = { AssetsLoader.create(profiles.resources, version) },
+    private val loadAssets: () -> SessionAssetsManager = {
+        val packs = PackService.state(profiles.resources) // before they are opened: a change meanwhile makes the assets out of date
+        AssetsLoader.create(profiles.resources, version).also { it.packState = packs }
+    },
+    private val loadAtlases: ((SessionAssetsManager) -> EarlyAtlases)? = null,
+    private val loadLanguage: (String, SessionAssetsManager) -> Translator = LanguageUtil::loadSession,
+    private val usable: (SessionAssetsManager) -> Boolean = { current(it, profiles) },
 ) : AutoCloseable {
     private val registries = CompletableFuture<Registries>()
     private val assets = CompletableFuture<SessionAssetsManager>()
+    private var language: CompletableFuture<EarlyLanguage>? = CompletableFuture()
+    private var atlases: CompletableFuture<EarlyAtlases>? = if (loadAtlases == null) null else CompletableFuture()
     @Volatile
     private var closed = false
     private var taken = false
 
+    /** The assets were out of date, so what is made from them is as well */
+    @Volatile
+    private var rejected = false
+
     fun start(run: (() -> Unit) -> Unit = { Thread(it, "session-preload").apply { isDaemon = true }.start() }): SessionPreload {
-        run { complete(registries, loadRegistries) }
+        // may be taken before the assets are here
+        val atlases = atlases
+        val language = language!!
+        run { complete(registries, load = loadRegistries) }
         run {
-            complete(assets) {
+            complete(assets, always = true) {
                 val assets = loadAssets()
                 try {
-                    assets.load(null)
+                    if (!closed) assets.load(null) // closed: only unloaded
                 } catch (error: Throwable) {
                     ignoreAll { assets.unload() }
                     throw error
                 }
                 assets
             }
+            if (loadAtlases != null && atlases != null) complete(atlases) { loadAtlases(assets.join()) }
+        }
+        run {
+            val assets = runCatching { assets.join() }
+            complete(language) {
+                val assets = assets.getOrThrow()
+                val revision = assets.packRevision // before the load: a reload meanwhile makes it stale
+                val code = languageCode(profiles)
+                EarlyLanguage(code, revision, loadLanguage(code, assets))
+            }
         }
         return this
     }
 
-    private fun <T> complete(future: CompletableFuture<T>, load: () -> T) {
+    /** Completes [future] with what [load] makes, or cancels it when nobody will take that any more */
+    private fun <T> complete(future: CompletableFuture<T>, always: Boolean = false, load: () -> T) {
         try {
+            if (!always && (closed || rejected)) {
+                future.cancel(false)
+                return
+            }
             future.complete(load())
         } catch (error: Throwable) {
             future.completeExceptionally(error)
@@ -66,24 +101,67 @@ class SessionPreload(
     /** The loaded registries; null once closed or when loading them failed. */
     fun registries(): Registries? = if (closed) null else runCatching { registries.join() }.getOrNull()
 
-    /** The loaded assets, now owned by the caller; null once closed or when loading them failed. */
+    /** The loaded assets, now owned by the caller; null once closed, when loading them failed or when they are out of date. */
     fun assets(): SessionAssetsManager? {
         if (closed) return null
         val assets = runCatching { assets.join() }.getOrNull() ?: return null
+        val usable = usable(assets)
         synchronized(this) {
             if (closed) return null
             taken = true
         }
-        return assets
+        if (usable) return assets
+        synchronized(this) {
+            rejected = true
+            dropMade()
+        }
+        ignoreAll { assets.unload() }
+        return null
     }
 
-    /** Unloads the assets no session took, once they are loaded. */
+    /** Whether the loaded assets lack something, as after a failed download; false while they load, which tries to get it. */
+    val incomplete get() = runCatching { assets.getNow(null) }.getOrNull()?.incomplete == true
+
+    internal val hasAtlases @Synchronized get() = atlases != null
+
+    /** The atlases of the assets once, waiting for them while they are built; null when there are none, the caller builds its own then. */
+    fun takeAtlases(): EarlyAtlases? {
+        val atlases = synchronized(this) { atlases.also { atlases = null } } ?: return null
+        return runCatching { atlases.join() }.getOrNull()
+    }
+
+    /** The language [code] of [assets], once; null if it is another one, out of date or broken, which loading it again reports. */
+    fun takeLanguage(code: String, assets: SessionAssetsManager): Translator? {
+        val loading = synchronized(this) { language.also { language = null } } ?: return null
+        val language = runCatching { loading.join() }.getOrNull() ?: return null
+        return language.translator.takeIf { language.code == code && language.revision === assets.packRevision && it.preReload == assets.preReload }
+    }
+
+    private class EarlyLanguage(val code: String, val revision: Any, val translator: Translator)
+
+    /** Nobody waits for or keeps the atlases and the language from here on. */
+    private fun dropMade() {
+        atlases = null
+        language = null
+    }
+
+    /** Unloads the assets no session took, once they are loaded, and leaves out what is not made yet. */
     override fun close() {
         synchronized(this) {
             if (closed) return
             closed = true
+            dropMade()
             if (taken) return
         }
         assets.thenAccept { ignoreAll { it.unload() } }
+    }
+
+    companion object {
+
+        /** The language a session with [profiles] starts with. */
+        fun languageCode(profiles: SelectedProfiles) = profiles.session.language ?: profiles.eros.general.language
+
+        /** A pack reload skips assets that still load. */
+        private fun current(assets: SessionAssetsManager, profiles: SelectedProfiles) = assets.packState.let { it == null || it == PackService.state(profiles.resources) }
     }
 }

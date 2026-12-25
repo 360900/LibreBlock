@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -56,6 +57,9 @@ class CloudRenderer(
         private set
     private var removed: List<Layer> = emptyList()
 
+    /** Whether no mesh was built since the join: the frames wait for every mesh but the first, whose code is cold and which the join screen still covers */
+    private var joining = false
+
     /** The mesh of the lowest layer */
     val mesh: Mesh? get() = stack.firstOrNull()?.mesh
     private var color = EnvColor.TRANSPARENT
@@ -68,6 +72,7 @@ class CloudRenderer(
         var key: Key? = null
         var mesh: Mesh? = null
         var pending: MeshBuilder? = null
+        var building: Building? = null
         private var unload: Mesh? = null
         var origin = CloudGrid.Origin(0, 0, 0.0f, 0.0f)
         var bottom = 0.0f
@@ -88,7 +93,27 @@ class CloudRenderer(
             mesh = null
             pending?.drop()
             pending = null
+            building?.drop()
+            building = null
             key = null
+        }
+    }
+
+    /** A mesh a worker builds while frames are drawn without it */
+    class Building {
+        private var builder: MeshBuilder? = null
+        private var dropped = false
+
+        @Synchronized
+        fun finish(builder: MeshBuilder) = if (dropped) builder.drop() else this.builder = builder
+
+        @Synchronized
+        fun take(): MeshBuilder? = builder.also { builder = null }
+
+        @Synchronized
+        fun drop() {
+            dropped = true
+            take()?.drop()
         }
     }
 
@@ -107,7 +132,10 @@ class CloudRenderer(
         })
     }
 
-    override fun asyncInit(latch: AbstractLatch) = loadTexture()
+    override fun asyncInit(latch: AbstractLatch) {
+        loadTexture()
+        joining = true
+    }
 
     /** Drops the mesh and any mesh still being built, then reads the cloud texture again; the next frame builds the mesh from it, or none without a texture. Runs on the render thread. */
     fun reload() {
@@ -144,10 +172,21 @@ class CloudRenderer(
             layer.bottom = CloudGrid.bottom(layer.index, height, camera.y, profile.maxDistance)
             layer.origin = CloudGrid.origin(layer.index, camera.x, camera.z, time, this.partial, texture.width, texture.height)
             val key = Key(layer.origin.cellX, layer.origin.cellZ, CloudGrid.relation(layer.bottom, camera.y), radius, !profile.flat)
+            layer.building?.let {
+                val built = it.take() ?: continue
+                layer.building = null
+                if (key == layer.key) layer.pending = built else built.drop()
+            }
             if (key == layer.key || layer.pending != null) continue
             layer.key = key
-            layer.pending = build(texture, key)
+            if (!joining) {
+                layer.pending = build(texture, key)
+                continue
+            }
+            val building = Building().also { layer.building = it }
+            context.runAsync(forcePool = true) { building.finish(build(texture, key)) }
         }
+        joining = false
     }
 
     /** Meshes are unloaded on the render thread, so removed layers wait for [postPrepareDraw]. */
@@ -158,8 +197,12 @@ class CloudRenderer(
         this.stack = List(count) { stack.getOrNull(it) ?: Layer(it) }
     }
 
+    /** Room for the next mesh, from the size of the last one: growing in small steps copied it over and over */
+    @Volatile
+    private var triangles = 4096
+
     private fun build(texture: CloudGrid.CloudTexture, key: Key): MeshBuilder {
-        val builder = object : MeshBuilder(context, CloudMeshStruct, PrimitiveTypes.TRIANGLE, 4096) {}
+        val builder = object : MeshBuilder(context, CloudMeshStruct, PrimitiveTypes.TRIANGLE, triangles) {}
         val data = builder.data
         fun face(x: Int, z: Int, face: CloudGrid.Face, interior: Boolean, brightness: Float = face.brightness) {
             for (index in TRIANGLES) {
@@ -178,6 +221,7 @@ class CloudRenderer(
             }
             CloudGrid.faces(cell, x, z, key.relation) { face, interior -> face(x, z, face, interior) }
         }
+        triangles = maxOf(4096, data.size / FLOATS + data.size / FLOATS / 8)
         return builder
     }
 
@@ -231,6 +275,7 @@ class CloudRenderer(
 
     companion object : RendererBuilder<CloudRenderer> {
         private val TRIANGLES = intArrayOf(0, 1, 2, 2, 3, 0)
+        private val FLOATS = PrimitiveTypes.TRIANGLE.vertices * CloudMeshStruct.floats
 
         override fun build(context: RenderContext) = CloudRenderer(context.requireSession(), context)
     }

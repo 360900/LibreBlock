@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.models.loader
 
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.time.DateUtil
 import de.bixilon.kutil.time.TimeUtil.now
@@ -20,6 +21,7 @@ import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.assets.pack.DefinitionAssets
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
+import org.libreblock.gui.rendering.PlayCode
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.DefaultBlockEntityModels
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
@@ -28,6 +30,7 @@ import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRender
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
 import org.libreblock.gui.rendering.reload.ReloadFrames
+import org.libreblock.gui.rendering.textures.atlas.ParallelLoad
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -62,27 +65,29 @@ class ModelLoader(
         block.version = context.requireSession().version
 
         fluids.load(latch)
-        loadDefinitions(latch)
+        MountEquipment.clear()
+        loadDefinitions(latch) {
+            DefaultBlockEntityModels.load(this, latch)
+            DefaultEntityModels.load(this, latch)
+            MountEquipment.registerFound(this)
+        }
 
         val time = now() - start
 
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loaded all registry models in ${time.format()}!" }
     }
 
-    /** Blocks and items share the parsed files; the loaders keep them until [cleanupRegistry]. */
-    private fun loadDefinitions(latch: AbstractLatch?, active: () -> Boolean = { true }) {
+    /** Blocks, items and the [entities], some of which draw block models, share the parsed files; the loaders keep them until [cleanupRegistry]. */
+    private fun loadDefinitions(latch: AbstractLatch?, active: () -> Boolean = { true }, entities: () -> Unit = {}) {
         val definitions = DefinitionAssets(context.environment.assets)
-        block.load(definitions, latch, active)
-        item.load(definitions, latch, active)
+        block.use(definitions)
+        ParallelLoad.run({ block.load(latch, active) }, { item.load(definitions, latch, active) }, entities)
     }
 
+    /** After the renderers registered theirs too */
     fun loadDynamic(latch: AbstractLatch) {
         val start = now()
 
-        DefaultBlockEntityModels.load(this, latch)
-        MountEquipment.clear()
-        DefaultEntityModels.load(this, latch)
-        MountEquipment.registerFound(this)
         skeletal.load(latch)
 
         val time = now() - start
@@ -93,9 +98,7 @@ class ModelLoader(
     fun bake(latch: AbstractLatch) {
         val start = now()
 
-        block.bake(latch)
-        item.bake(latch)
-        skeletal.bake(latch)
+        ParallelLoad.run({ block.bake(latch) }, { item.bake(latch) }, { skeletal.bake(latch) })
         ModelTextureProblems.log(block.problems() + item.problems)
 
         val time = now() - start
@@ -122,7 +125,7 @@ class ModelLoader(
                 reload.run {
                     christmas = DateUtil.christmas
                     cleanupPending = true
-                    loadDefinitions(null) { reload.active }
+                    loadDefinitions(null, { reload.active })
                     if (reload.active) ItemFrameRenderer.register(this)
                 }
             }
@@ -174,6 +177,16 @@ class ModelLoader(
     }
 
     companion object {
+        private val classes by lazy {
+            // an error is thrown again where the classes are used
+            Thread({
+                ignoreAll { PlayCode.load() }
+                ignoreAll { DefaultEntityModels.hashCode() }
+            }, "model-classes").apply { isDaemon = true }.also { it.start() }
+        }
+
+        /** Loads the many classes of the entity models and of a world once in the background, the first join would wait for them */
+        fun loadClasses(): Thread = classes
 
         fun ResourceLocation.model(): ResourceLocation {
             return this.extend(prefix = "models/", suffix = ".json")

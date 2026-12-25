@@ -54,6 +54,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.protocol.network.session.play.tick.FrameTicks
+import org.libreblock.util.Cleanup
 import org.libreblock.util.Initializable
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -82,14 +83,31 @@ class HUDManager(
     private val pendingToggles = AtomicInteger(0)
     private var backgroundCaptions = false
 
+    /** The elements [build] made, not part of the HUD yet */
+    internal val built: LockMap<HUDBuilder<*>, HUDElement> = lockMapOf()
+
     fun register(hudBuilder: HUDBuilder<*>) {
-        val hudElement = hudBuilder.build(guiRenderer)
+        val hudElement = built.remove(hudBuilder) ?: hudBuilder.build(guiRenderer)
         hudElements[hudBuilder.identifier] = hudElement
 
         val toggleKeyBinding = hudBuilder.ENABLE_KEY_BINDING ?: return
         val toggleKeyBindingName = hudBuilder.ENABLE_KEY_BINDING_NAME ?: return
 
         context.input.bindings.register(toggleKeyBindingName, toggleKeyBinding, pressed = hudBuilder.DEFAULT_ENABLED) { hudElement.enabled = it }
+    }
+
+    /** Makes the default elements on any thread, ahead of [postInit]: until then they are not drawn, but some already follow their options, which ends with [unload] */
+    fun build() {
+        val latch = SimpleLatch(DEFAULT_ELEMENTS.size)
+        for (builder in DEFAULT_ELEMENTS) {
+            context.runAsync(latch) { built[builder] = builder.build(guiRenderer) }
+        }
+        try {
+            latch.await()
+        } catch (error: InterruptedException) {
+            while (runCatching { latch.await() }.isFailure) Unit // the workers go on, and the session they read is taken away next
+            throw error
+        }
     }
 
     private fun registerDefaults() {
@@ -222,12 +240,16 @@ class HUDManager(
     }
 
     fun unload() {
+        val cleanup = Cleanup()
         val iterator = hudElements.entries.iterator()
         while (iterator.hasNext()) {
             val (_, element) = iterator.next()
             iterator.remove()
-            element.unload()
+            cleanup.step { element.unload() }
         }
+        for (element in built.toSynchronizedMap().values) cleanup.step { element.unload() }
+        built.clear()
+        cleanup.finish()
     }
 
     operator fun <T : HUDElement> get(hudBuilder: HUDBuilder<T>): T? {

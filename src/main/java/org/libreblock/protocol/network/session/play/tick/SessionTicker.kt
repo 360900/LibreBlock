@@ -20,6 +20,7 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.schedule.RepeatedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.container.stack.ItemStack
@@ -75,30 +76,36 @@ class SessionTicker(private val session: PlaySession) {
         }
     }
 
-    private val entities = Runnable {
-        if (!session.world.loaded) return@Runnable // no level while reconfiguring, so no local player to move
-        session.world.entities.tick()
-        session.world.chunks.tick()
-        session.player.physics().sendMovement()
+    private val entities = named("level") {
+        if (!session.world.loaded) return@named // no level while reconfiguring, so no local player to move
+        val profiler = profiler()
+        profiler("entities") { session.world.entities.tick() }
+        profiler("chunks") { session.world.chunks.tick() }
+        profiler("movement") { session.player.physics().sendMovement() }
     }
 
-    private val audio = Runnable {
+    private val audio: Runnable = named("audio") {
         session.world.music.clientTick(timer.paused) { session.world.audio?.tick(it) }
     }
 
     val teleports = TeleportAnswers { session.connection.send(it) }
 
+    /** A task under its own name in the frame profile. */
+    private class Named(val name: String, private val task: Runnable) : Runnable by task
+
+    private fun named(name: String, task: Runnable): Runnable = Named(name, task)
+
     private fun addDefault() {
-        tasks += Runnable { teleports.tick() }
-        tasks += Runnable { session.load.tick() }
+        tasks += named("teleports") { teleports.tick() }
+        tasks += named("load") { session.load.tick() }
         tasks += Runnable { if (!session.world.loaded) session.camera.effect.clear() }
-        tasks += Runnable { session.camera.interactions.tick(timer.paused) }
-        tasks += Runnable { TutorialHost.look(session) }
-        tasks += Runnable { session.secureChat.tick() }
+        tasks += named("interactions") { session.camera.interactions.tick(timer.paused) }
+        tasks += named("tutorial") { TutorialHost.look(session) }
+        tasks += named("chat") { session.secureChat.tick() }
         tasks += skipPaused(level(entities))
         tasks += level(audio)
-        tasks += skipPaused(Runnable { TutorialHost.tick(session) })
-        tasks += skipPaused(level(Runnable {
+        tasks += skipPaused(named("tutorial") { TutorialHost.tick(session) })
+        tasks += skipPaused(level(named("world") {
             val world = session.world
             if (world.loaded) {
                 world.environment.updateDarkening()
@@ -107,19 +114,19 @@ class SessionTicker(private val session: PlaySession) {
             world.tick()
         }))
         tasks += skipPaused(Runnable { session.debugSamples.connectionTick() })
-        tasks += skipPaused(Runnable {
-            val manager = SingleplayerSessions.manager(session) ?: return@Runnable
+        tasks += skipPaused(named("singleplayer") {
+            val manager = SingleplayerSessions.manager(session) ?: return@named
             manager.followViewDistance(session.profiles.block.viewDistance)
             manager.followSimulationDistance(session.profiles.block.simulationDistance)
             manager.followEntityDistance()
         })
-        tasks += Runnable { SingleplayerSessions.manager(session)?.followPause(timer.paused, session.world.ticks.frozen) }
-        tasks += Runnable {
+        tasks += named("singleplayer") { SingleplayerSessions.manager(session)?.followPause(timer.paused, session.world.ticks.frozen) }
+        tasks += named("debug") {
             session.debugSubscriber.tick()
             if (!timer.paused && (session.connection as? NetworkConnection)?.state != ProtocolStates.CONFIGURATION) session.deferred.tick() // the reconfiguration screen ticks it then
         }
-        tasks += Runnable { session.player.items.creative.tick() }
-        tasks += Runnable {
+        tasks += named("creative") { session.player.items.creative.tick() }
+        tasks += named("telemetry") {
             val runtime = Runtime.getRuntime()
             val rendering = Rendering.current
             session.telemetry.tickPerformanceMetrics(
@@ -136,9 +143,9 @@ class SessionTicker(private val session: PlaySession) {
         if (DebugOptions.LIGHT_DEBUG_MODE || DebugOptions.INFINITE_TORCHES) {
             tasks += skipPaused(Runnable { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) })
         }
-        tasks += skipPaused(level(Runnable {
+        tasks += skipPaused(level(named("environment") {
             session.world.environment.tick()
-            AmbientDisplay.tick(session)
+            profiler()("ambient") { AmbientDisplay.tick(session) }
         }))
     }
 
@@ -216,14 +223,18 @@ class SessionTicker(private val session: PlaySession) {
         }
     }
 
+    /** The profile of the frame the ticks run in, null while no frame is profiled or this is not the render thread. */
+    private fun profiler() = Rendering.current?.takeIf { Thread.currentThread() === it.thread }?.profiler
+
     private fun tick() {
+        val profiler = profiler()
         val paused = timer.paused
         if (!paused && session.world.loaded) session.world.ticks.tick()
         for (task in tasks) {
             if (paused && task in skipPaused) continue
             if (task in renderer && !session.world.loaded) continue
             try {
-                task.run()
+                profiler((task as? Named)?.name ?: OTHER) { task.run() }
             } catch (error: Throwable) {
                 if (task in level && ClientCrashes.enabled) return worldTickCrash(error)
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { error }
@@ -293,5 +304,6 @@ class SessionTicker(private val session: PlaySession) {
 
     private companion object {
         val POLL = 5.milliseconds
+        const val OTHER = "other"
     }
 }

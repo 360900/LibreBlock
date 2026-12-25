@@ -32,6 +32,8 @@ import java.util.concurrent.CopyOnWriteArraySet
 
 class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement {
     private val shaders: MutableSet<Shader> = CopyOnWriteArraySet() // a reload copies it off the render thread
+
+    /** Also added to by the workers that build the HUD while frames are drawn: only used while it is locked */
     private val created = ArrayList<OpenGlNativeShader>()
 
     override var shader: Shader? = null
@@ -64,7 +66,7 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
 
 
     override fun create(vertex: ResourceLocation, geometry: ResourceLocation?, fragment: ResourceLocation): OpenGlNativeShader {
-        return OpenGlNativeShader(system, vertex.shader(), geometry?.shader(), fragment.shader()).also { created += it }
+        return OpenGlNativeShader(system, vertex.shader(), geometry?.shader(), fragment.shader()).also { synchronized(created) { created += it } }
     }
 
     override fun plusAssign(shader: Shader) {
@@ -77,18 +79,18 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
 
     override fun iterator() = shaders.iterator()
 
-    override fun takeUnloaded(): List<NativeShader> {
+    override fun takeUnloaded(): List<NativeShader> = synchronized(created) {
         val unloaded = created.filter { !it.loaded }
         created.clear()
         return unloaded
     }
 
     override fun forget(shader: NativeShader) {
-        created.removeIf { it === shader }
+        synchronized(created) { created.removeIf { it === shader } }
     }
 
     override fun cancel() {
-        created.clear()
+        synchronized(created) { created.clear() }
         cancelStages()
         system.programs.cancel()
     }
@@ -136,7 +138,7 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
         if (targets !is OpenGlTransparencyTargets) return true
         if (!preparing) {
             preparing = true
-            val own = created.filter { !it.loaded }
+            val own = synchronized(created) { created.filter { !it.loaded } }
             for (shader in own) ignoreAll { shader.prepare(); compile(shader) } // loading reports the error
             for (shader in targets.changedShaders()) if (shader !in own) recompile(shader)
             for (shader in LinkedHashSet(shaders.map { it.native as OpenGlNativeShader }.filter { it.loaded }) + own) {
@@ -186,7 +188,7 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
             if (native.loaded) programs[native.program] = native.source ?: continue
         }
         system.programs.remember(programs)
-        created.clear()
+        synchronized(created) { created.clear() }
     }
 
     override fun prepare(warm: Boolean) {

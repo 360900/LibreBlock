@@ -127,11 +127,20 @@ class BlockLoader(private val loader: ModelLoader) {
         return loadState(block, block.identifier.blockState())
     }
 
-    /** Prototypes stay off the blocks: on a live reload, meshing threads still read the baked models. The rest is left out once it is not [active] any more. */
-    fun load(definitions: DefinitionAssets, latch: AbstractLatch?, active: () -> Boolean = { true }) {
+    /** Everything loaded from now on comes from [definitions] */
+    fun use(definitions: DefinitionAssets) {
         this.definitions = definitions
         source = definitions.own
         plain = definitions.plain?.let { source -> BlockLoader(loader).also { it.source = source; it.version = version } }
+    }
+
+    fun load(definitions: DefinitionAssets, latch: AbstractLatch?, active: () -> Boolean = { true }) {
+        use(definitions)
+        load(latch, active)
+    }
+
+    /** Prototypes stay off the blocks: on a live reload, meshing threads still read the baked models. The rest is left out once it is not [active] any more. */
+    fun load(latch: AbstractLatch?, active: () -> Boolean = { true }) {
         loader.context.requireSession().registries.block.async(priority = ThreadPool.Priorities.HIGH) {
             if (!active()) return@async
             if (it.model != null && it !in baked) return@async // set by the block itself

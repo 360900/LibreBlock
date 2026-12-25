@@ -21,6 +21,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
+import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.client.crash.ClientCrashes
@@ -386,7 +387,12 @@ class RenderContext(
         join.compareAndSet(timings, null)
     }
 
-    fun <T> joinStep(timings: JoinTimings?, name: String, action: () -> T): T = if (timings == null) action() else timings.step(name, Thread.currentThread() === thread, action)
+    /** Runs a step of a join; one on the render thread has its own name in the frame profile */
+    fun <T> joinStep(timings: JoinTimings?, name: String, action: () -> T): T {
+        val render = Thread.currentThread() === thread
+        val step = if (render) ({ profiler(name, action) }) else action
+        return if (timings == null) step() else timings.step(name, render, step)
+    }
 
     /** The session of the current connection, published before it is attached: its level exists, and is lit, from the login on. */
     @Volatile

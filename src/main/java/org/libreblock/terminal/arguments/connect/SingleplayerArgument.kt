@@ -16,6 +16,7 @@ package org.libreblock.terminal.arguments.connect
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.validate
+import org.libreblock.client.Client
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.address.ServerAddress
@@ -49,7 +50,8 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
 
         val manager = SingleplayerManager(store)
         val profiles = SelectedProfiles()
-        val preload = SessionPreload(profiles, Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")).start()
+        val vanilla = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
+        val preload = Client.active?.preload?.take(profiles, vanilla) ?: SessionPreload(profiles, vanilla).start()
         val endpoint = try {
             manager.start(world, account)
         } catch (failure: Throwable) {

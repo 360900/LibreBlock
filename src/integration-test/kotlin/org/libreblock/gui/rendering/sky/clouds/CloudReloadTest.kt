@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.sky.clouds
 
+import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
@@ -69,6 +70,33 @@ class CloudReloadTest {
         assertNotNull(rebuilt)
         assertNotSame(rebuilt, old)
         clouds.unload()
+    }
+
+    fun `the first frame of a join does not wait for the clouds`() {
+        val clouds = create(mapOf(path to png(4, 2, 0xFFFFFFFF.toInt())))
+        clouds.asyncInit(SimpleLatch(0))
+        clouds.prepareDrawAsync()
+        val layer = clouds.stack.first()
+        assertNull(layer.pending)
+        assertNotNull(layer.building)
+        clouds.postPrepareDraw()
+
+        val end = System.nanoTime() + 10_000_000_000L
+        while (clouds.frame() == null && System.nanoTime() < end) Thread.sleep(1)
+        assertNotNull(clouds.mesh)
+        assertNull(layer.building)
+        clouds.unload()
+    }
+
+    fun `a mesh a worker builds for a frame that is gone is dropped`() {
+        val clouds = create(mapOf(path to png(4, 2, 0xFFFFFFFF.toInt())))
+        clouds.asyncInit(SimpleLatch(0))
+        clouds.prepareDrawAsync()
+        val building = clouds.stack.first().building!!
+        clouds.unload()
+        Thread.sleep(200)
+        assertNull(building.take())
+        assertNull(clouds.mesh)
     }
 
     fun `reload without a cloud texture drops the clouds`() {

@@ -36,7 +36,6 @@ import org.libreblock.gui.rendering.textures.atlas.TextureLookups
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
 
 /** One 8 × 8 sprite glyph of an `object` text component, made of texture layers drawn over each other. */
@@ -84,15 +83,16 @@ class ObjectCodePointRenderer(
         val uvEnd get() = if (texture is Texture) texture.transformUV(end) else end
     }
 
-    /** Resolves object sprites against the client's atlases and skin cache; unknown atlases give the missing glyph. */
+    /** Resolves object sprites against the client's atlases and skin cache, for any thread; unknown atlases give the missing glyph. */
     class Provider(private val context: RenderContext) {
-        private val cache: MutableMap<ObjectComponent.ObjectSprite, CodePointRenderer> = ConcurrentHashMap()
+        private val cache: MutableMap<ObjectComponent.ObjectSprite, CodePointRenderer> = HashMap()
         private val players = ExpiringCache<PlayerKey, PlayerEntry>(5.minutes, PLAYER_CACHE_SIZE)
         private var atlases: TextureAtlasRegistry? = null
 
         private data class PlayerKey(val profile: ResolvableProfile, val hat: Boolean)
         private class PlayerEntry(var future: CompletableFuture<PlayerSkin?>? = null, var done: Boolean = false, var glyph: CodePointRenderer = EMPTY)
 
+        @Synchronized // the atlases change while a join lays out its HUD and the menu is drawn
         operator fun get(sprite: ObjectComponent.ObjectSprite): CodePointRenderer {
             val atlases = context.textures.atlases
             if (atlases !== this.atlases) {

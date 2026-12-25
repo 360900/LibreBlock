@@ -13,7 +13,6 @@
 
 package org.libreblock.data.world.ambient
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -24,8 +23,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.ParticleDataFactories
-import org.libreblock.data.world.environment.Environment
-import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.particle.ParticleRandom
@@ -45,11 +42,11 @@ object AmbientDisplay {
         if (!world.runsNormally) return
         val origin = session.player.physics.positionInfo.position
         val random = ParticleRandom()
-        val input = world.environment.input()
+        val particles = AmbientParticles(world.environment.input())
         val marker = marker(session)
         for (i in 0 until ITERATIONS) {
-            visit(session, origin, 16, random, input, marker)
-            visit(session, origin, 32, random, input, marker)
+            visit(session, origin, 16, random, particles, marker)
+            visit(session, origin, 32, random, particles, marker)
         }
     }
 
@@ -60,15 +57,18 @@ object AmbientDisplay {
         return player.equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier?.takeIf { it in MARKER_ITEMS }
     }
 
-    private fun visit(session: PlaySession, origin: BlockPosition, radius: Int, random: Random, input: EnvironmentInput, marker: ResourceLocation?) {
+    private fun visit(session: PlaySession, origin: BlockPosition, radius: Int, random: Random, particles: AmbientParticles, marker: ResourceLocation?) {
         val shared = session.world.random
         val x = origin.x + shared.nextInt(radius) - shared.nextInt(radius)
         val y = origin.y + shared.nextInt(radius) - shared.nextInt(radius)
         val z = origin.z + shared.nextInt(radius) - shared.nextInt(radius)
-        visit(session, BlockPosition(x, y, z), random, input, marker)
+        visit(session, BlockPosition(x, y, z), random, particles, marker)
     }
 
-    fun visit(session: PlaySession, position: BlockPosition, random: Random, input: EnvironmentInput = session.world.environment.input(), marker: ResourceLocation? = marker(session)) {
+    fun visit(session: PlaySession, position: BlockPosition, random: Random, input: EnvironmentInput = session.world.environment.input(), marker: ResourceLocation? = marker(session)) =
+        visit(session, position, random, AmbientParticles(input), marker)
+
+    private fun visit(session: PlaySession, position: BlockPosition, random: Random, particles: AmbientParticles, marker: ResourceLocation?) {
         val emit = AmbientEmit(session, position, AmbientEmit.state(session, position), random)
         val state = emit.state
         if (state != null) BlockEmitters.emit(emit)
@@ -78,7 +78,7 @@ object AmbientDisplay {
             drip(emit, fluid)
         }
         if (marker != null && emit.state?.block?.identifier == marker) emit.particle(minecraft("block_marker"), emit.cx, emit.cy, emit.cz, data = { BlockParticleData(emit.state, it) })
-        if (state == null || !AmbientEmit.fullCollision(state)) ambientParticles(emit, input)
+        if (state == null || !AmbientEmit.fullCollision(state)) ambientParticles(emit, particles)
     }
 
     private fun fluid(emit: AmbientEmit, fluid: FluidContent) = with(emit) {
@@ -141,9 +141,8 @@ object AmbientDisplay {
 
     fun lerp(t: Double, a: Double, b: Double) = a + t * (b - a)
 
-    private fun ambientParticles(emit: AmbientEmit, input: EnvironmentInput) = with(emit) {
-        val entries = Environment.evaluate(EnvironmentAttributes.AMBIENT_PARTICLES, input, Vec3d(x, y, z))
-        for (entry in entries) {
+    private fun ambientParticles(emit: AmbientEmit, particles: AmbientParticles) = with(emit) {
+        for (entry in particles[position]) {
             if (shared.nextFloat() > entry.probability) continue
             particle(entry.particle, x + shared.nextDouble(), y + shared.nextDouble(), z + shared.nextDouble()) {
                 ParticleDataFactories.fromOptions(session, it, entry.options)

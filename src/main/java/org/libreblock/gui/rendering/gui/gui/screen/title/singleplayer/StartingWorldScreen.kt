@@ -182,19 +182,19 @@ class StartingWorldScreen(
             val account = this.account ?: guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected ?: throw IllegalStateException("No account selected")
             val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
             val profiles = guiRenderer.environment.profiles
-            val loading = SessionPreload(profiles, version).start()
+            val loading = context.rendering.client?.preload?.take(profiles, version) ?: SessionPreload(profiles, version).start()
             preload = loading
             val endpoint = launch?.invoke(account) ?: manager.start(world, account, safeMode = safeMode)
             if (flows != null && manager.upgrade != null) awaitJoin()
             if (cancelled) {
-                loading.close()
+                drop(loading)
                 manager.cancel()
                 return
             }
             context.queue += {
                 if (cancelled) {
                     // The cancel already stops the manager.
-                    loading.close()
+                    drop(loading)
                 } else {
                     // Built only now: a session registers itself as the command line's on creation.
                     val session = PlaySession(
@@ -216,16 +216,22 @@ class StartingWorldScreen(
                         manager.detach()
                         SingleplayerSessions.detach(session)
                         if (CLI.session === session) CLI.session = null
-                        loading.close()
+                        drop(loading)
                         manager.stopAsync()
                         showError(failure)
                     }
                 }
             }
         } catch (failure: Throwable) {
-            preload?.close()
+            preload?.let(::drop)
             if (!cancelled) failed(failure)
         }
+    }
+
+    /** No session takes [preload]: the client never left the menu, so nothing else loads for the next join. */
+    private fun drop(preload: SessionPreload) {
+        preload.close()
+        context.rendering.client?.prepareJoin()
     }
 
     /** A failed upgrade aborts it, data packs that failed to load are the open flow's after the upgrade was confirmed; a created world shows the error. */

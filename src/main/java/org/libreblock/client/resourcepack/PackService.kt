@@ -22,6 +22,7 @@ import org.libreblock.assets.pack.PackRepository
 import org.libreblock.assets.pack.PackSourceProvider
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.pack.PackState
 import org.libreblock.assets.pack.ReloadHooks
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.assets.pack.server.DownloadProgress
@@ -53,6 +54,7 @@ import java.nio.file.Path
 import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.div
 
@@ -134,6 +136,12 @@ object PackService {
     /** See [ReloadHooks.listeners] */
     var listeners = 0
 
+    /** Runs on the pack thread after a successful reload */
+    var reloaded: () -> Unit = {}
+
+    /** Pack reloads that opened packs so far */
+    private val reloadCount = AtomicInteger()
+
     private val pendingReload = AtomicReference<Any>()
 
     val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
@@ -145,6 +153,7 @@ object PackService {
         override fun listeners() = this@PackService.listeners
 
         override fun apply(packs: List<Pack>) = fence {
+            reloadCount.incrementAndGet()
             val managers = managers.toList().filter { it.loaded }
             for (manager in managers) reloads.steps.task { manager.reload(packs) }
             for (listener in reloadListeners.toList()) listener()
@@ -155,6 +164,7 @@ object PackService {
         override fun succeeded() {
             ClientCrashes.reloadFinished()
             manager.reloadSucceeded()
+            this@PackService.reloaded()
         }
 
         override fun crash(error: Throwable) = ClientCrashes.reloadFailed(error)
@@ -202,6 +212,12 @@ object PackService {
                 Log.log(LogMessageType.ASSETS, LogLevels.WARN) { error }
             }
         }
+    }
+
+    /** Runs [task] on the pack thread once the queued reloads and the packs a left server had are done with */
+    fun settled(task: () -> Unit) = run {
+        manager.flush()
+        task()
     }
 
     /** The connection the server pack manager is bound to */
@@ -309,6 +325,12 @@ object PackService {
     fun selected(profile: ResourcesProfile): List<Pack> {
         init(profile)
         return repository.selected
+    }
+
+    /** The packs of a session that starts now; reads file times, so not on the render thread */
+    fun state(profile: ResourcesProfile): PackState {
+        val reloads = reloadCount.get()
+        return PackState.of(reloads, selected(profile))
     }
 
     private fun clearOptions(profile: ResourcesProfile) = synchronized(repository) {

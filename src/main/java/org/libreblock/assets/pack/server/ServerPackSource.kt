@@ -56,7 +56,7 @@ class ServerPackSource(var serial: Int = 0) : PackSourceProvider {
         if (renamed.isEmpty && !overrides) return pack
         val named = ViaTranslation.namesItemModels(protocol)
         val metadata = pack.metadata.filter?.let { pack.metadata.filtered(renamed.filter(it)) } ?: pack.metadata
-        return Pack(pack.id, pack.title, pack.source, pack.required, pack.position, pack.fixed, pack.known, metadata) { OldPackResources(pack.open(), renamed, overrides, named) }
+        return Pack(pack.id, pack.title, pack.source, pack.required, pack.position, pack.fixed, pack.known, metadata) { OldPackResources(pack.open(), renamed, overrides, named) }.also { it.file = pack.file }
     }
 }
 

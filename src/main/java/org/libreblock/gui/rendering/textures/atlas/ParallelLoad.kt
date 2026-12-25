@@ -13,6 +13,9 @@
 
 package org.libreblock.gui.rendering.textures.atlas
 
+import org.libreblock.util.Cleanup
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 import java.util.concurrent.atomic.AtomicReference
 
 object ParallelLoad {
@@ -34,6 +37,21 @@ object ParallelLoad {
         }.toList()
         failure.get()?.let { throw it }
         return results.map { it!!.value }
+    }
+
+    /** Runs [action] here and [others] on the common pool, and returns once all ended; the first error is thrown then, later ones are suppressed in it. */
+    fun run(action: () -> Unit, vararg others: () -> Unit) {
+        val running = others.map { CompletableFuture.runAsync(it) }
+        val cleanup = Cleanup()
+        cleanup.step(action)
+        for (other in running) cleanup.step {
+            try {
+                other.join()
+            } catch (error: CompletionException) {
+                throw error.cause ?: error
+            }
+        }
+        cleanup.finish()
     }
 
     private class Result<R>(val value: R)

@@ -59,6 +59,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         PackService.awaitOverlay = ::awaitOverlay
         PackService.overlay = ::overlay
         PackService.fence = client.context.fence::exclusive
+        PackService.reloaded = client::prepareJoin
         client.context.reloadFailed = { error -> PackService.run { PackService.reloads.failed(error) } }
         PackService.progress = ::progress
         PackService.toast = { title, message -> toast(ToastText(title, emptyList()), message?.let { ToastText(it, emptyList()) }, ToastsElement.Kinds.PACK_LOAD_FAILURE) }
@@ -73,6 +74,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             PackService.awaitOverlay = {}
             PackService.overlay = { {} }
             PackService.fence = { it() }
+            PackService.reloaded = {}
             client.context.reloadFailed = { throw it }
             PackService.progress = { PackService.LogProgress }
             PackService.toast = PackService::logToast

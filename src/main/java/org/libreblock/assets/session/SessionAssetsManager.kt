@@ -16,12 +16,23 @@ package org.libreblock.assets.session
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.pack.PackState
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.resource.DownloadedAssetsManager
 
 class SessionAssetsManager(
     override val properties: AssetsManagerProperties,
 ) : PriorityAssetsManager() {
     var packs: PackStackAssetsManager? = null
+
+    /** The packs these assets were made with ahead of their session, null for others */
+    var packState: PackState? = null
+
+    /** The packs of [packs] that are downloaded */
+    internal var downloads: List<DownloadedAssetsManager> = emptyList()
+
+    /** Whether something is missing that the next join tries to get again */
+    val incomplete get() = missing != null || downloads.any { it.missing }
 
     /** True for the built-in fallback environment before the first resource reload. */
     var preReload: Boolean = false

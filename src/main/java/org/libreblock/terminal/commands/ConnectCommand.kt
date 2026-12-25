@@ -16,6 +16,7 @@ package org.libreblock.terminal.commands
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.client.Client
+import org.libreblock.client.JoinPreload
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.server.ServerData
 import org.libreblock.commands.nodes.ArgumentNode
@@ -67,11 +68,7 @@ object ConnectCommand : Command {
     private fun connect(print: PrintTarget, typed: String, address: ServerAddress, account: Account, protocol: Int) {
         print.print("Connecting to $address")
 
-        val create = {
-            PlaySession(NetworkConnection(address, true, DNSUtil.fixAddress(typed), serverProtocol = protocol), account, Versions[VersionLoader.VANILLA]!!).apply {
-                server = ServerData(address.toString(), address.toString()).also { it.answered(protocol) }
-            }
-        } // TODO: native network
+        val create = { create(typed, address, account, protocol) }
         if (RenderingOptions.disabled) {
             create().connect()
             return
@@ -88,6 +85,14 @@ object ConnectCommand : Command {
             val busy = connected(client)
             if (busy != null) print.print(busy) else client.connect(create)
         }
+    }
+
+    internal fun create(typed: String, address: ServerAddress, account: Account, protocol: Int, profiles: SelectedProfiles = SelectedProfiles()): PlaySession {
+        val version = Versions[VersionLoader.VANILLA]!!
+        val session = JoinPreload.join(Client.active?.preload, profiles, version) { preload ->
+            PlaySession(NetworkConnection(address, true, DNSUtil.fixAddress(typed), serverProtocol = protocol), account, version, profiles, preload = preload) // TODO: native network
+        }
+        return session.apply { server = ServerData(address.toString(), address.toString()).also { it.answered(protocol) } }
     }
 
     /** Why the client can not connect now, or null. Without a window several sessions may run at once. */

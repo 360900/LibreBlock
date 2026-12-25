@@ -22,6 +22,7 @@ import org.libreblock.assets.pack.PackRepository
 import org.libreblock.assets.pack.PackSelectionModel
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackText
+import org.libreblock.client.Client
 import org.libreblock.client.resourcepack.PackFolderWatcher
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
@@ -83,6 +84,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         abstract val folder: Path
         abstract fun openFolder()
         abstract fun commit()
+        open fun closed(client: Client?) = Unit
         open fun toggled(pack: Pack, selected: Boolean) = Unit
     }
 
@@ -93,6 +95,12 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         override fun commit() {
             PackService.commit()
         }
+
+        /** Without another selection nothing reloads, but the packs themselves can be others now. */
+        override fun closed(client: Client?) {
+            client?.prepareJoin()
+        }
+
         override fun toggled(pack: Pack, selected: Boolean) {
             if (pack.id == PackSources.HIGH_CONTRAST) PackService.highContrast = selected
         }
@@ -256,6 +264,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     override fun onClose() {
         super.onClose()
         if (!leaving) watcher.close()
+        target.closed(context.rendering.client)
         releaseIcons()
         if (listCursor) guiRenderer.releaseCursor(this)
     }

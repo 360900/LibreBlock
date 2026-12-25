@@ -14,6 +14,7 @@
 package org.libreblock.client.server
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.client.JoinPreload
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.manager.ProfileManagers
@@ -40,7 +41,7 @@ object ServerConnector {
     private const val TRANSFER_ASK_SECONDS = 3L
 
     /** [fromList]: the join is made from the server list on the screen stack, which a return reopens as it was. */
-    fun connect(guiRenderer: GUIRenderer, server: ServerData, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, fromList: Boolean = false, create: (ServerData) -> PlaySession = { createSession(guiRenderer.environment.profiles, it, quickPlay) }) {
+    fun connect(guiRenderer: GUIRenderer, server: ServerData, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, fromList: Boolean = false, create: (ServerData) -> PlaySession = { createSession(guiRenderer.environment.profiles, it, quickPlay, guiRenderer.context.rendering.client?.preload) }) {
         val client = guiRenderer.context.rendering.client ?: run {
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not join ${server.ip}: the client is not running" }
             return
@@ -48,15 +49,19 @@ object ServerConnector {
         client.connect({ create(server).also { it.server = server } }, starter, quickPlay, serverList = quickPlay, fromList = fromList)
     }
 
-    private fun createSession(profiles: SelectedProfiles, server: ServerData, quickPlay: Boolean): PlaySession {
+    private fun createSession(profiles: SelectedProfiles, server: ServerData, quickPlay: Boolean, preloads: JoinPreload?): PlaySession {
         val account = requireNotNull(profiles.account.selected) { "No account selected" }
         val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
-        return PlaySession(
-            connection = connection(server.ip, profiles.other.nativeNetwork, protocol(server), quickPlay),
-            account = account,
-            version = version,
-            profiles = profiles.overriding(overrides(profiles.eros.general.profileOverrides)),
-        )
+        val overridden = profiles.overriding(overrides(profiles.eros.general.profileOverrides))
+        return JoinPreload.join(preloads, overridden, version) { preload ->
+            PlaySession(
+                connection = connection(server.ip, profiles.other.nativeNetwork, protocol(server), quickPlay),
+                account = account,
+                version = version,
+                profiles = overridden,
+                preload = preload,
+            )
+        }
     }
 
     /** The protocol of [server]; one that the list has not pinged yet, or never does (direct connect, LAN, quick play), is asked now. Without an answer the join itself reports the failure. */

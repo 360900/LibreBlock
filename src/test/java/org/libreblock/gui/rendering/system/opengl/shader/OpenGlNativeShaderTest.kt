@@ -36,7 +36,9 @@ import org.libreblock.gui.rendering.system.window.SharedContext
 import java.io.FileNotFoundException
 import java.io.InputStream
 import java.util.Collections
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFalse
@@ -117,6 +119,21 @@ class OpenGlNativeShaderTest {
         shader.reload()
         assertTrue(shader.loaded)
         assertEquals(7, shader.program)
+    }
+
+    /** The HUD of a join is built on several workers while the render thread takes the shaders of a reload */
+    @Test
+    fun `shaders created on several threads are all known`() {
+        val shaders = OpenGlShaderManagement(system)
+        val start = CyclicBarrier(4)
+        val threads = List(4) {
+            thread {
+                start.await()
+                repeat(5000) { shaders.create(vertex, null, fragment) }
+            }
+        }
+        threads.forEach { it.join() }
+        assertEquals(20_000, shaders.takeUnloaded().toSet().size)
     }
 
     @Test

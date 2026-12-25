@@ -51,8 +51,8 @@ object AssetsLoader {
 
     private fun Path.zip() = ResourcePack(ResourcePackType.ZIP, toString()).let { it.type.creator(it) }
 
-    /** Without [download] only packs that are stored already: the first window does not wait for the network. */
-    private fun PriorityAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager? = null, download: Boolean = true, progress: AssetsProgress? = null) {
+    /** Without [download] only packs that are stored already: the first window does not wait for the network. Returns the downloaded ones. */
+    private fun PriorityAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager? = null, download: Boolean = true, progress: AssetsProgress? = null): List<DownloadedAssetsManager> {
         val pack = profile.assets.defaultResourcePack
         val sounds = profile.assets.defaultSounds
         if (download) progress?.addTotal((if (pack) DefaultResourcePack.steps else 0) + (if (sounds) DefaultSounds.steps else 0))
@@ -71,6 +71,7 @@ object AssetsLoader {
         for (pack in orderedResourcePacks(emptyList(), defaultPack, defaultSounds, defaults)) {
             this += pack
         }
+        return listOf(defaultPack, defaultSounds).filterIsInstance<DownloadedAssetsManager>()
     }
 
     fun create(profile: ResourcesProfile, version: Version, property: AssetsVersionProperty = AssetsVersionProperties[version] ?: throw IllegalAccessException("$version has no assets!"), progress: AssetsProgress? = null, packs: List<Pack> = PackService.selected(profile)): SessionAssetsManager {
@@ -82,7 +83,7 @@ object AssetsLoader {
         val legacy = LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
         base += legacy
 
-        base.addResourcePacks(profile, IntegratedAssets.DEFAULTS, progress = progress)
+        manager.downloads = base.addResourcePacks(profile, IntegratedAssets.DEFAULTS, progress = progress)
         if (!profile.assets.disableIndexAssets) {
             base.addOptional(IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat, progress))
         }

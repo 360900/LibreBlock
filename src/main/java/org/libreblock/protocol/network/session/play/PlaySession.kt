@@ -363,22 +363,23 @@ class PlaySession(
                 establish(latch)
                 return
             }
-            val preload = this.preload?.takeIf { it.version == version && it.profiles === profiles } ?: run { this.preload?.close(); null }
+            val preload = this.preload?.takeIf { it.version == version && it.profiles.resources === profiles.resources } ?: run { this.preload?.close(); null }
 
             state = PlaySessionStates.LOADING_ASSETS
             var error: Throwable? = null
             val worker = UnconditionalWorker(errorHandler = { exception -> if (error == null) error = exception })
-            worker += {
+            worker += registries@{
                 events.fire(RegistriesLoadEvent(this, registries, RegistriesLoadEvent.States.PRE))
-                registries.parent = preload?.registries() ?: version.load(profiles.resources, latch.child(0))
+                registries.parent = preload?.registries() ?: if (closed) return@registries else version.load(profiles.resources, latch.child(0))
                 registries.fluid.updateWaterLava()
                 events.fire(RegistriesLoadEvent(this, registries, RegistriesLoadEvent.States.POST))
                 this::legacyTags.forceSet(FallbackTags.map(registries))
             }
 
-            worker += {
+            worker += assets@{
                 Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "Downloading and verifying assets. This might take a while..." }
                 val preloaded = preload?.assets()
+                if (preloaded == null && closed) return@assets // closing the session closed the preload too
                 assets = preloaded ?: AssetsLoader.create(profiles.resources, version)
                 if (preloaded == null) assets.load(latch)
                 Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "Assets verified!" }
@@ -399,8 +400,8 @@ class PlaySession(
 
             state = PlaySessionStates.LOADING
 
-            val languageCode = profiles.session.language ?: profiles.eros.general.language
-            language = LanguageUtil.reload(languageCode, assets) { missing ->
+            val languageCode = SessionPreload.languageCode(profiles)
+            language = preload?.takeLanguage(languageCode, assets) ?: LanguageUtil.reload(languageCode, assets) { missing ->
                 val shown = languageOrNull ?: LanguageUtil.loadBuiltin(assets)
                 Client.active?.openScreen { LanguageErrorMenu.open(it, shown, missing) }
             } ?: LanguageUtil.loadBuiltin(assets)
@@ -429,6 +430,9 @@ class PlaySession(
         state = PlaySessionStates.ESTABLISHING
         connection.connect(this)
     }
+
+    /** The texture atlases loaded ahead of this session, for one caller. */
+    fun takeAtlases() = preload?.takeAtlases()
 
     /** Claim before the first read, through preparation and drawing. A disconnect that won the race is final. */
     internal fun claimAssets(): Boolean {
@@ -478,6 +482,7 @@ class PlaySession(
 
     override fun terminate() {
         closed = true
+        preload?.close()
         cancelTransfer()
         world.maps.clearAll()
         telemetry.onDisconnect(MonotonicClock.millis)

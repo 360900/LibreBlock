@@ -52,7 +52,9 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
 import org.libreblock.gui.rendering.textures.TextureTestUtil.draw
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
+import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.BLOCKS
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.startInit
@@ -61,6 +63,10 @@ import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** data/resource-packs rule 37: a reload changing only atlases redraws cached object text. */
 @Test(groups = ["textures"])
@@ -132,6 +138,37 @@ class AtlasReloadTextCacheTest {
         assertEquals(element.cache.fonts, context.fontRevision)
         assertSame(atlasGlyph(context, id).sprite, context.textures.atlases!![BLOCKS]!!.sprites.getValue(id.sprite))
         assertEquals(atlasGlyph(context, id).argb(0, 0), blue)
+    }
+
+    /** A join lays out its HUD on workers while the atlases change under it */
+    fun `a sprite read while the atlases change is not kept for the new ones`() {
+        val (gui, _) = gui()
+        val context = gui.context
+        val atlases = context.textures.atlases!!
+        val reading = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val slow = object : Map<TextureAtlasType, BuiltTextureAtlas> by atlases.atlases {
+            override fun get(key: TextureAtlasType): BuiltTextureAtlas? {
+                reading.countDown()
+                check(resume.await(30, TimeUnit.SECONDS))
+                return atlases.atlases[key]
+            }
+        }
+        val provider = ObjectCodePointRenderer.Provider(context)
+        val sprite = ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/alias"))
+        val other = ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/other"))
+        context.textures.atlases = TextureAtlasRegistry(slow, atlases.assets)
+        val old = CompletableFuture.supplyAsync { provider[sprite] }
+        assertTrue(reading.await(30, TimeUnit.SECONDS))
+
+        context.textures.atlases = atlases
+        val next = thread { provider[other] }
+        fun waits() = next.state == Thread.State.BLOCKED && next.stackTrace.firstOrNull()?.className == provider.javaClass.name
+        while (next.isAlive && !waits()) Thread.sleep(1)
+        resume.countDown()
+        next.join()
+        val stale = old.get(30, TimeUnit.SECONDS)
+        assertNotSame(provider[sprite], stale)
     }
 
     fun `an atlas-only reload rebuilds cached sign object text`() {
