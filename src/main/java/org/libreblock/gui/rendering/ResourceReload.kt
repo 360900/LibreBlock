@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureMemory
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -98,6 +99,12 @@ private fun applyLanguages(client: Client?, clientLoad: ScreenText.ClientLoad, s
     }
 }
 
+/** What a reload gives up once the new textures do not fit beside it: the texels the GPU has as well, and what was loaded ahead for a join with the packs before */
+internal fun RenderContext.releaseTextures() {
+    textures.atlases?.release()
+    rendering.client?.preload?.release()
+}
+
 fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, frames: ReloadFrames = ReloadFrames()): ResourceReload {
     val context = this
     val static = textures.static
@@ -145,6 +152,7 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, fram
             val atlases = preparedAtlases.get() ?: context.textures.atlases
             val rebuild = static.prepareRebuild(textureProfile.mipmaps, atlases, frames = frames)
             rebuild?.let { static.reserve(it, frames) }
+            val dynamic = frames.work("dynamic texture load") { context.textures.dynamic.prepareReload() }
             var uploads = emptyList<() -> Unit>()
             frames.gl("texture placement") {
                 // first, so that whatever loads from now on takes the same sprites
@@ -153,7 +161,7 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, fram
             }
             frames.flush()
             frames.gl("texture upload", uploads)
-            frames.gl("dynamic textures") { context.textures.dynamic.reload() }
+            frames.gl("dynamic textures") { context.textures.dynamic.reload(dynamic) }
             frames.gl("dynamic textures") { context.textures.maps.reload(); context.fontRevision++ }
         },
         pipeline.step({ for (shader in shaders) ignoreAll { shader.native.prepare() } }) { // reloading reports the error
@@ -179,7 +187,7 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, fram
         },
         pipeline.step({ Unit }) { frames.work("audio") { context.rendering.audioPlayer?.reload() } },
         pipeline.step({
-            TextureAtlasRegistry.build(assets, atlasMipmaps, atlasFiltering, atlasAnisotropy, maxAtlasSide).also { preparedAtlases.set(it) }
+            TextureAtlasRegistry.build(assets, atlasMipmaps, atlasFiltering, atlasAnisotropy, maxAtlasSide, TextureMemory(release = context::releaseTextures)).also { preparedAtlases.set(it) }
         }) { atlases ->
             if (inSession()) {
                 static.registerEarly(atlases)

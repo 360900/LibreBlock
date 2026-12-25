@@ -13,25 +13,23 @@
 
 package org.libreblock.gui.rendering.models.block.state.render
 
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.builder.BuiltModel
 import org.libreblock.gui.rendering.models.block.state.render.WeightedBlockRender.WeightedEntry
-import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
-import kotlin.reflect.KProperty0
 
 @Test(groups = ["rendering"])
 class WeightedBlockRenderTest {
-    private val modelA = BakedModel::class.java.allocate().apply { this::properties.forceSet(arrayOfNulls(Directions.SIZE)) }
-    private val modelB = BakedModel::class.java.allocate().apply { this::properties.forceSet(arrayOfNulls(Directions.SIZE)) }
+    private fun model(ambientOcclusion: Boolean = true) = BakedModel(Array(Directions.SIZE) { emptyArray() }, arrayOfNulls(Directions.SIZE), null, null, ambientOcclusion)
+    private val modelA = model()
+    private val modelB = model()
 
     private val position = BlockPosition(1, 2, 3)
 
@@ -84,12 +82,6 @@ class WeightedBlockRenderTest {
         val render = create(arrayOf(WeightedEntry(100, modelA), WeightedEntry(100, modelB)))
 
         assertSame(render.getModel(Random(0L), BlockPosition(1, 1, 1)), modelB) // bounded draw below 200 gives 188
-    }
-
-    private fun model(ambientOcclusion: Boolean) = BakedModel::class.java.allocate().apply {
-        this::properties.forceSet(arrayOfNulls(Directions.SIZE))
-        val property: KProperty0<Boolean> = this::ambientOcclusion
-        property.forceSet(ambientOcclusion)
     }
 
     fun `smooth lighting follows the chosen entry`() {

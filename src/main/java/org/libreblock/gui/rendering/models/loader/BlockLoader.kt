@@ -141,8 +141,9 @@ class BlockLoader(private val loader: ModelLoader) {
 
     /** Prototypes stay off the blocks: on a live reload, meshing threads still read the baked models. The rest is left out once it is not [active] any more. */
     fun load(latch: AbstractLatch?, active: () -> Boolean = { true }) {
+        val failure = AtomicReference<Throwable>()
         loader.context.requireSession().registries.block.async(priority = ThreadPool.Priorities.HIGH) {
-            if (!active()) return@async
+            if (!active() || failure.get() != null) return@async
             if (it.model != null && it !in baked) return@async // set by the block itself
             val prototype = try {
                 loadState(it) ?: return@async
@@ -150,10 +151,14 @@ class BlockLoader(private val loader: ModelLoader) {
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load block model for block $it: $error" }
                 Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { error }
                 BlockModelPrototype(MissingBlockModel)
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+                return@async
             }
 
             prototypes[it] = prototype
         }
+        failure.get()?.let { throw it }
     }
 
     fun bake(latch: AbstractLatch?, active: () -> Boolean = { true }) {
@@ -165,7 +170,7 @@ class BlockLoader(private val loader: ModelLoader) {
         baked = HashSet(prototypes.keys)
         val failure = AtomicReference<Throwable>()
         prototypes.entries.async(priority = ThreadPool.Priorities.HIGH) { (block, prototype) ->
-            if (!active()) return@async
+            if (!active() || failure.get() != null) return@async
             try {
                 block.model = null
                 prototype.bake(context, block)
@@ -179,6 +184,14 @@ class BlockLoader(private val loader: ModelLoader) {
 
     fun unload() {
         baked = emptySet()
+    }
+
+    /** Everything is loaded: what the block states do not use is not needed to bake */
+    fun release() {
+        cache.clear()
+        definitions = null
+        source = null
+        plain?.release()
     }
 
     private object MissingBlockModel : DirectBlockModel {

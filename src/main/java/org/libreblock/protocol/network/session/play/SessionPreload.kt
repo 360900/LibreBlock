@@ -26,6 +26,9 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.protocol.versions.Version
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * A session's registries, assets and language, loaded while its connection can not start yet (a singleplayer server is still starting) or before there is one (a menu is open). [PlaySession.connect]
@@ -39,7 +42,7 @@ class SessionPreload(
         val packs = PackService.state(profiles.resources) // before they are opened: a change meanwhile makes the assets out of date
         AssetsLoader.create(profiles.resources, version).also { it.packState = packs }
     },
-    private val loadAtlases: ((SessionAssetsManager) -> EarlyAtlases)? = null,
+    private val loadAtlases: (SessionPreload.(SessionAssetsManager) -> EarlyAtlases)? = null,
     private val loadLanguage: (String, SessionAssetsManager) -> Translator = LanguageUtil::loadSession,
     private val usable: (SessionAssetsManager) -> Boolean = { current(it, profiles) },
 ) : AutoCloseable {
@@ -54,6 +57,12 @@ class SessionPreload(
     /** The assets were out of date, so what is made from them is as well */
     @Volatile
     private var rejected = false
+
+    /** Nobody will take what is made from the assets */
+    val unwanted get() = closed || rejected
+
+    /** Held while the atlases are built */
+    private val building = ReentrantLock()
 
     fun start(run: (() -> Unit) -> Unit = { Thread(it, "session-preload").apply { isDaemon = true }.start() }): SessionPreload {
         // may be taken before the assets are here
@@ -71,7 +80,7 @@ class SessionPreload(
                 }
                 assets
             }
-            if (loadAtlases != null && atlases != null) complete(atlases) { loadAtlases(assets.join()) }
+            if (loadAtlases != null && atlases != null) building.withLock { complete(atlases) { loadAtlases(assets.join()) } }
         }
         run {
             val assets = runCatching { assets.join() }
@@ -88,7 +97,7 @@ class SessionPreload(
     /** Completes [future] with what [load] makes, or cancels it when nobody will take that any more */
     private fun <T> complete(future: CompletableFuture<T>, always: Boolean = false, load: () -> T) {
         try {
-            if (!always && (closed || rejected)) {
+            if (!always && unwanted) {
                 future.cancel(false)
                 return
             }
@@ -156,7 +165,13 @@ class SessionPreload(
         assets.thenAccept { ignoreAll { it.unload() } }
     }
 
+    /** Waits until a build of the atlases that [close] made needless gave up; it notices that at the next image. */
+    fun awaitBuild() {
+        if (building.tryLock(BUILD_LIMIT, TimeUnit.SECONDS)) building.unlock()
+    }
+
     companion object {
+        private const val BUILD_LIMIT = 5L
 
         /** The language a session with [profiles] starts with. */
         fun languageCode(profiles: SelectedProfiles) = profiles.session.language ?: profiles.eros.general.language

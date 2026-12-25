@@ -280,6 +280,9 @@ class PackStackAssetsManager(
             resource.pack.resources !== vanillaResources || metadata
         }
 
+        /** Whether a selected pack supplies the file [path] itself. */
+        fun supplies(path: ResourceLocation) = useSnapshot { snapshot -> path in snapshot.replacements && snapshot.stack.find(path).let { it != null && it.pack.resources !== vanillaResources } }
+
         /** Whether the default pack has a [path] of its own; all other files are the same with and without it. */
         fun differs(path: ResourceLocation) = extra.any { path in it }
 

@@ -152,6 +152,7 @@ class ItemLoader(private val loader: ModelLoader) {
     }
 
     fun bake(latch: AbstractLatch?) {
+        cache.clear()
         val loaded = loaded ?: return
         this.loaded = null
         loaded.models.bake()

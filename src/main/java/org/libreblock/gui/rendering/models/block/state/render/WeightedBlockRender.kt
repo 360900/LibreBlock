@@ -38,15 +38,15 @@ class WeightedBlockRender(
     val models: Array<WeightedEntry>,
     val totalWeight: Int,
 ) : BlockRender {
-    private val properties = models.getProperties()
+    private val properties by lazy(LazyThreadSafetyMode.PUBLICATION) { models.getProperties() } // large models are not baked before they are drawn
     private val unpacked = unpack(totalWeight, models)
 
     override fun getProperties(direction: Directions): SideProperties? {
         return properties[direction.ordinal]
     }
 
-    override val translucent = models.any { it.model.translucent }
-    override val cutout = models.any { it.model.cutout }
+    override val translucent by lazy(LazyThreadSafetyMode.PUBLICATION) { models.any { it.model.translucent } }
+    override val cutout by lazy(LazyThreadSafetyMode.PUBLICATION) { models.any { it.model.cutout } }
     override val ambientOcclusion get() = models.first().model.ambientOcclusion
     override fun ambientOcclusion(random: Random?) = getModel(random).ambientOcclusion
 

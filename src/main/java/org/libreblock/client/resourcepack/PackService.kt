@@ -118,6 +118,9 @@ object PackService {
     /** Leaves any world and opens the title screen (failed recovery) */
     var abort: () -> Unit = {}
 
+    /** See [ReloadHooks.freeMemory] */
+    var freeMemory: () -> Boolean = { false }
+
     /** See [ReloadHooks.awaitOverlay] */
     var awaitOverlay: () -> Unit = {}
 
@@ -168,6 +171,7 @@ object PackService {
         }
 
         override fun crash(error: Throwable) = ClientCrashes.reloadFailed(error)
+        override fun freeMemory() = this@PackService.freeMemory()
         override fun outOfMemory(error: OutOfMemoryError) = ClientCrashes.forward(error)
         override fun recoverServerPacks() = manager.recover()
         override fun serverRecoveryFailed() = manager.recoveryFailed()

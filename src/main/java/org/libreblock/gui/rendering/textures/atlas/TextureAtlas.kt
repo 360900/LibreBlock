@@ -32,7 +32,7 @@ data class AtlasSprite(
     val metadata: SpriteMetadata,
     val transparency: SpriteTransparency,
     val animation: SpriteAnimationSpec?,
-    val mipChain: Array<RGBA8Buffer>,
+    @Volatile private var texels: Array<RGBA8Buffer>,
     val animationState: SpriteAnimationState? = animation?.let(::SpriteAnimationState),
 ) {
     val u0: Float = (x + padding).toFloat() / atlasWidth.toFloat()
@@ -40,11 +40,25 @@ data class AtlasSprite(
     val v0: Float = (y + padding).toFloat() / atlasHeight.toFloat()
     val v1: Float = (y + padding + height).toFloat() / atlasHeight.toFloat()
 
+    private val levels = texels.size
+
+    /** Coarse ones, made for every call, once they were [released][release] */
+    val mipChain: Array<RGBA8Buffer>
+        get() = texels.let { if (released(it)) SpriteLevels.enlarge(it[0], width, height, levels) else it }
+
+    private fun released(texels: Array<RGBA8Buffer>) = texels[0].size.let { it.x < width || it.y < height }
+
+    /** Gives up the texels of a large sprite that is about to be loaded again: a small image stays for what still reads them. The frames of an animated one are needed as long as it is drawn. */
+    fun release() {
+        if (released(texels) || animation != null || maxOf(width, height) <= SpriteLevels.RELEASED) return
+        texels = arrayOf(SpriteLevels.reduce(texels))
+    }
+
     fun u(t: Float): Float = u0 + (u1 - u0) * t
     fun v(t: Float): Float = v0 + (v1 - v0) * t
 
     fun transparency(u0: Float, v0: Float, u1: Float, v1: Float): SpriteTransparency =
-        SpriteTransparency.classifySubRect(mipChain[0], width, height, transparency, animation, u0, v0, u1, v1)
+        texels.let { if (released(it)) transparency else SpriteTransparency.classifySubRect(it[0], width, height, transparency, animation, u0, v0, u1, v1) }
 }
 
 class BuiltTextureAtlas(
@@ -107,13 +121,15 @@ class BuiltTextureAtlas(
             maxSide: Int = 16384,
             base: List<SpriteSource> = emptyList(),
             composite: Boolean = true,
+            memory: TextureMemory = TextureMemory(),
         ): BuiltTextureAtlas {
             val sources = AtlasDefinitionParser.collectSources(assets, type, base)
             val pending = SpriteSourceRunner.run(sources, assets)
-            val loaded = SpriteLoader.loadAll(pending.values, assets, type.readsGuiMeta)
-            return buildFromLoaded(type, loaded, requestedMipLevel, filtering, anisotropy, maxSide, composite)
+            val loaded = SpriteLoader.loadAll(pending.values, assets, type.readsGuiMeta, memory)
+            return buildFromLoaded(type, loaded, requestedMipLevel, filtering, anisotropy, maxSide, composite, memory, owned = true)
         }
 
+        /** The sheets of [owned] sprites may be changed instead of copied */
         fun buildFromLoaded(
             type: TextureAtlasType,
             loaded: List<LoadedSprite>,
@@ -122,6 +138,8 @@ class BuiltTextureAtlas(
             anisotropy: Int = 2,
             maxSide: Int = 16384,
             composite: Boolean = true,
+            memory: TextureMemory = TextureMemory(),
+            owned: Boolean = false,
         ): BuiltTextureAtlas {
             val mipLevel = AtlasStitcher.computeMipLevel(type.mipmapped, requestedMipLevel, loaded)
             val padding = AtlasStitcher.computePadding(mipLevel, filtering, anisotropy)
@@ -138,7 +156,10 @@ class BuiltTextureAtlas(
                 }
             }
             val chains = IdentityHashMap<LoadedSprite, Array<RGBA8Buffer>>(stitch.placements.size)
-            ParallelLoad.map(stitch.placements.map { it.sprite }, { "Can not generate the mipmaps of texture ${it.id}" }) { it to MipmapGenerator.generate(it.id, it.sheet, mipLevel, it.metadata.texture.mipmapStrategy, it.metadata.texture.alphaCutoffBias) }
+            ParallelLoad.map(stitch.placements.map { it.sprite }, { "Can not generate the mipmaps of texture ${it.id}" }) {
+                memory.require(it.sheet.size.x, it.sheet.size.y) // more than its smaller levels, or its copy
+                it to MipmapGenerator.generate(it.id, it.sheet, mipLevel, it.metadata.texture.mipmapStrategy, it.metadata.texture.alphaCutoffBias, owned)
+            }
                 .forEach { (sprite, chain) -> chains[sprite] = chain }
 
             for (placed in stitch.placements) {
@@ -158,7 +179,7 @@ class BuiltTextureAtlas(
                     metadata = s.metadata,
                     transparency = transparency,
                     animation = s.animation,
-                    mipChain = mipChain,
+                    texels = mipChain,
                 )
                 placedToSprite[placed] = atlasSprite
                 if (s.animation != null) {

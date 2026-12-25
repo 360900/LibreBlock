@@ -82,7 +82,7 @@ class ReloadFrames(private val post: ((() -> Unit) -> Unit)? = null) {
         const val FRAME_BUDGET = 16_000_000L
 
         /** The pixels to upload in one frame: NVIDIA's driver takes them faster than the GPU does, and makes a later frame wait for all of them */
-        const val FRAME_BYTES = 32L shl 20
+        const val FRAME_BYTES = 16L shl 20
 
         fun bytes(action: () -> Unit) = (action as? Upload)?.bytes ?: 0L
 

@@ -1354,6 +1354,30 @@ class WorldListScreenTest {
         await { screen<SelectWorldScreen>(gui) === list }
     }
 
+    fun `creating a world without an account asks for one before anything is written`() = run { context, gui, store ->
+        gui.environment.profiles.account.selected = null
+        world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        fire(context) { list.create.submit() }
+        await { screen<CreateWorldScreen>(gui) != null }
+        val create = screen<CreateWorldScreen>(gui)!!
+        fire(context) {
+            create.state.name = "Beta"
+            create.create()
+        }
+        await { screen<AccountsScreen>(gui) != null || store.worlds.size > 1 }
+        assertNotNull(screen<AccountsScreen>(gui))
+        assertEquals(store.worlds.map { it.name }, listOf("Alpha"))
+        fire(context) { gui.gui.pop() }
+        await { screen<CreateWorldScreen>(gui) === create }
+        assertEquals(create.state.name, "Beta")
+        assertEquals(Files.list(store.directory(store.worlds.single()).parent).use { it.toList() }.size, 1)
+        gui.environment.profiles.account.apply { selected = entries.values.first() }
+        fire(context) { create.create() }
+        await { store.worlds.any { it.name == "Beta" } }
+    }
+
     /** data/resource-packs 70: leaving the open before the world was joined removes the world's pack. */
     fun `declining the server download drops the world pack`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)

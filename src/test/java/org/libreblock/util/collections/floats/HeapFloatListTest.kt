@@ -14,8 +14,22 @@
 package org.libreblock.util.collections.floats
 
 import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class HeapFloatListTest : AbstractFloatListTest() {
 
     override fun create(initialSize: Int) = HeapFloatList(initialSize)
+
+    @Test
+    fun `a large list is not copied for every few values`() {
+        val list = HeapFloatList(100)
+        var copies = 0
+        repeat(1_000_000) {
+            val capacity = list.capacity
+            list.add(1.0f)
+            if (list.capacity != capacity) copies++
+        }
+        assertTrue(copies < 50, "$copies copies")
+    }
 }

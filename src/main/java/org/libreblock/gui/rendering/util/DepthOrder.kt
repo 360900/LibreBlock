@@ -20,8 +20,11 @@ import kotlin.math.sqrt
 object DepthOrder {
     class Piece<T>(val points: List<FloatArray>, val source: T, val whole: Boolean = false)
 
-    /** [sideTolerance] is how far a mostly one-sided piece may overhang a plane before it is split along it. */
-    fun <T> sort(entries: List<Piece<T>>, sideTolerance: Float = EPSILON): ArrayList<Piece<T>> {
+    /**
+     * [sideTolerance] is how far a mostly one-sided piece may overhang a plane before it is split along it.
+     * [coarse] also leaves a piece whole that overhangs both sides by less: exact splits cut thousands of small faces into a hundred times as many.
+     */
+    fun <T> sort(entries: List<Piece<T>>, sideTolerance: Float = EPSILON, coarse: Boolean = false): ArrayList<Piece<T>> {
         val output = ArrayList<Piece<T>>(entries.size)
         fun emit(piece: Piece<T>) {
             if (piece.whole) {
@@ -44,7 +47,7 @@ object DepthOrder {
             val front = ArrayList<Piece<T>>()
             val back = ArrayList<Piece<T>>()
             val on = arrayListOf(root)
-            for (index in 1 until pieces.size) split(pieces[index], plane, sideTolerance, front, back, on)
+            for (index in 1 until pieces.size) split(pieces[index], plane, sideTolerance, coarse, front, back, on)
             val (far, near) = if (plane[2] >= 0.0f) Pair(back, front) else Pair(front, back)
             visit(far)
             for (piece in on) emit(piece)
@@ -70,7 +73,7 @@ object DepthOrder {
         return floatArrayOf(x / length, y / length, z / length, d)
     }
 
-    private fun <T> split(piece: Piece<T>, plane: FloatArray, sideTolerance: Float, front: MutableList<Piece<T>>, back: MutableList<Piece<T>>, on: MutableList<Piece<T>>) {
+    private fun <T> split(piece: Piece<T>, plane: FloatArray, sideTolerance: Float, coarse: Boolean, front: MutableList<Piece<T>>, back: MutableList<Piece<T>>, on: MutableList<Piece<T>>) {
         val distances = piece.points.map { plane[0] * it[0] + plane[1] * it[1] + plane[2] * it[2] + plane[3] }
         val min = distances.min(); val max = distances.max()
         when {
@@ -79,6 +82,7 @@ object DepthOrder {
             max <= EPSILON -> back += piece
             min >= -sideTolerance && max > sideTolerance -> front += piece
             max <= sideTolerance && min < -sideTolerance -> back += piece
+            coarse && min >= -sideTolerance -> (if (max >= -min) front else back) += piece
             else -> {
                 val inFront = ArrayList<FloatArray>()
                 val behind = ArrayList<FloatArray>()

@@ -27,6 +27,8 @@ import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.block.element.ModelElement
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
+import org.libreblock.gui.rendering.models.loader.ModelElements
+import org.libreblock.gui.rendering.models.loader.ModelFiles
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.models.raw.light.GUILights
@@ -53,10 +55,13 @@ data class BlockModel(
     var id: ResourceLocation? = null
 
     /** The texture names of the faces that bake: every face of an element that is not flat on two axes, and only the faces along the flat axis of a plane. */
-    val bakedTextures: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { elements.orEmpty().flatMap { element -> element.faces.filterKeys { FaceBaker.shouldBake(element, it) }.values.map { it.texture } } }
+    val bakedTextures: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { elements.orEmpty().flatMapTo(LinkedHashSet()) { element -> element.faces.filterKeys { FaceBaker.shouldBake(element, it) }.values.map { it.texture } }.toList() }
 
     /** Whether a face that bakes has an empty texture name: what uses this model can not be built. */
     val nameless: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) { bakedTextures.any { it.isEmpty() } }
+
+    /** Cheap: models are keys while block states bake, and the elements can be thousands */
+    override fun hashCode() = 31 * textures.hashCode() + (elements?.size ?: -1)
 
     data class Slot(val reference: String?, val forcedTranslucent: Boolean)
 
@@ -174,7 +179,7 @@ data class BlockModel(
         fun deserialize(parent: BlockModel?, data: JsonObject): BlockModel {
             val guiLight = data["gui_light"]?.let { GUILights[it] } ?: parent?.guiLight ?: GUILights.SIDE
             val display = data["display"]?.toJsonObject()?.let { display(it, parent?.display) } ?: parent?.display
-            val elements = data["elements"]?.toJsonList()?.let { elements(it.unsafeCast()) } ?: parent?.elements
+            val elements = (data[ModelFiles.ELEMENTS] as? ModelElements)?.get() ?: data[ModelFiles.ELEMENTS]?.toJsonList()?.let { elements(it.unsafeCast()) } ?: parent?.elements
             val textures = data["textures"]?.toJsonObject()?.let { textures(it, parent?.textures) } ?: parent?.textures
             val ambientOcclusion = data["ambientocclusion"]?.toBoolean() ?: parent?.ambientOcclusion ?: true
             val slots = parseSlots(data["textures"]?.toJsonObject(), parent?.slots ?: emptyMap())

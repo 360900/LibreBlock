@@ -22,10 +22,7 @@ import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.compact
 import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.compactProperties
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
-import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
-import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
 class BuilderApply(
     val applies: List<BlockStateApply>
@@ -56,23 +53,27 @@ class BuilderApply(
 
 
     private fun List<BakedModel>.combine(): BakedModel {
+        val display = firstNotNullOfOrNull { it.display }
+        val particle = firstNotNullOfOrNull { it.particle }
+        if (any { it.deferred }) return BakedModel(display, particle, first().ambientOcclusion) { geometry() }
+        return geometry().let { BakedModel(it.faces, it.sides.properties, display, particle, first().ambientOcclusion, culled = it.culled) }
+    }
+
+    private fun List<BakedModel>.geometry(): BakedModel.Geometry {
         val faces: Array<MutableList<BakedFace>> = Array(Directions.SIZE) { mutableListOf() }
         val properties: Array<MutableList<FaceProperties>> = Array(Directions.SIZE) { mutableListOf() }
         val culled: MutableList<Array<BakedFace>> = mutableListOf()
-        var particle: Texture? = null
-        var display: Map<DisplayPositions, ModelDisplay>? = null
 
         for (model in this) {
-            if (particle == null) particle = model.particle
-            if (display == null) display = model.display
-            culled += model.culled
+            val geometry = model.geometry
+            culled += geometry.culled
 
             for (direction in Directions) {
-                faces[direction.ordinal] += model.faces[direction.ordinal]
-                properties[direction.ordinal] += model.properties[direction.ordinal]?.faces ?: continue
+                faces[direction.ordinal] += geometry.faces[direction.ordinal]
+                properties[direction.ordinal] += geometry.sides.properties[direction.ordinal]?.faces ?: continue
             }
         }
 
-        return BakedModel(faces.compact(), properties.compactProperties(), display, particle, first().ambientOcclusion, culled = culled.toTypedArray())
+        return BakedModel.Geometry(faces.compact(), properties.compactProperties(), culled.toTypedArray())
     }
 }

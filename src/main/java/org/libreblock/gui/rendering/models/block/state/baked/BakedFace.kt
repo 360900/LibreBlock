@@ -48,12 +48,13 @@ class BakedFace(
     val transparency: TextureTransparencies = texture.transparency,
     /** Set for a part of a larger quad, which is lit as a whole */
     private val cut: FaceCutter.Cut? = null,
+    share: (FloatArray) -> FloatArray = BakedFaceArrays::intern,
 ) {
-    val packedUV = PackedUVArray(BakedFaceArrays.intern(uv.pack().raw))
+    val packedUV = PackedUVArray(share(uv.pack().raw))
     private val lightIndex = (cull ?: direction.takeIf { properties != null })?.ordinal ?: SELF_LIGHT_INDEX
 
     /** The corners in the quad's own order */
-    val corners = BakedFaceArrays.intern(FloatArray(12).apply { for (index in 0 until 4) positions.copyInto(this, index * 3, corner(index) * 3, corner(index) * 3 + 3) })
+    val corners = share(FloatArray(12).apply { for (index in 0 until 4) positions.copyInto(this, index * 3, corner(index) * 3, corner(index) * 3 + 3) })
 
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, light: ByteArray?, ao: IntArray?) {
         if (!consumer.shaded) return renderUnshaded(offset, consumer, tints)

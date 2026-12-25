@@ -20,10 +20,15 @@ import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.pushRigh
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 
 data class FaceUV(
-    val start: Vec2f,
-    val end: Vec2f,
+    val u1: Float,
+    val v1: Float,
+    val u2: Float,
+    val v2: Float,
 ) {
-    constructor(u1: Float, v1: Float, u2: Float, v2: Float) : this(Vec2f(u1, v1), Vec2f(u2, v2))
+    val start get() = Vec2f(u1, v1)
+    val end get() = Vec2f(u2, v2)
+
+    constructor(start: Vec2f, end: Vec2f) : this(start.x, start.y, end.x, end.y)
     constructor(u1: Int, v1: Int, u2: Int, v2: Int) : this(u1 / BLOCK_SIZE, v1 / BLOCK_SIZE, u2 / BLOCK_SIZE, v2 / BLOCK_SIZE)
     constructor(array: FloatArray) : this(array[0], array[1], array[2], array[3])
 

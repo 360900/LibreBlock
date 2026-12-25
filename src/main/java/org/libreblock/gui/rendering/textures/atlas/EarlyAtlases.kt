@@ -23,13 +23,13 @@ class EarlyAtlases internal constructor(private val settings: Settings, private 
     fun fits(settings: Settings, assets: AssetsManager) = this.settings == settings && revision === assets.packRevision
 
     data class Settings(val mipmaps: Int, val filtering: TextureFiltering, val anisotropy: Int, val maxSide: Int) {
-        fun build(assets: AssetsManager) = TextureAtlasRegistry.build(assets, mipmaps, filtering, anisotropy, maxSide)
+        fun build(assets: AssetsManager, memory: TextureMemory) = TextureAtlasRegistry.build(assets, mipmaps, filtering, anisotropy, maxSide, memory)
     }
 
     companion object {
-        fun build(settings: Settings, assets: AssetsManager): EarlyAtlases {
+        fun build(settings: Settings, assets: AssetsManager, memory: TextureMemory): EarlyAtlases {
             val revision = assets.packRevision // before the build: a reload meanwhile makes it stale
-            return EarlyAtlases(settings, revision, settings.build(assets))
+            return EarlyAtlases(settings, revision, settings.build(assets, memory))
         }
     }
 }

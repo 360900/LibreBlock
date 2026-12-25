@@ -18,8 +18,6 @@ import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import org.libreblock.LibreBlockSIT
 import org.libreblock.client.DisconnectMessages
-import org.libreblock.config.profile.profiles.other.OtherProfile
-import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -33,6 +31,7 @@ import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.terminal.arguments.connect.AutoConnectArgument
 import org.libreblock.terminal.arguments.connect.ConnectArgument
+import org.libreblock.terminal.arguments.connect.ConnectArgumentTest
 import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -66,7 +65,7 @@ class ServerPingTest {
     @BeforeMethod
     fun setup() {
         LibreBlockSIT.setup()
-        OtherProfileManager.selected = OtherProfile()
+        ConnectArgumentTest.selectProfiles()
     }
 
     fun `reads status and latency`() {

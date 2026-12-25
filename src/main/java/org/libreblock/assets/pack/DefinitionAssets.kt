@@ -22,6 +22,9 @@ import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.models.item.OldItemDefinition
 import org.libreblock.gui.rendering.models.loader.BlockLoader.Companion.blockId
+import org.libreblock.gui.rendering.models.loader.ModelBudget
+import org.libreblock.gui.rendering.models.loader.ModelElements
+import org.libreblock.gui.rendering.models.loader.ModelFiles
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.util.KUtil.toResourceLocation
@@ -34,7 +37,8 @@ import java.util.concurrent.ConcurrentHashMap
  * definition uses, the plain one applies: the replacement would show on some variants only, or not at all.
  */
 class DefinitionAssets(val assets: AssetsManager) {
-    val own = Source(assets)
+    private val budget = ModelBudget()
+    val own = Source(assets, budget)
 
     private val selected = (assets as? SessionAssetsManager)?.packs?.plain?.takeIf { it.replacesAny }?.let { PlainSource(it) }
 
@@ -50,7 +54,7 @@ class DefinitionAssets(val assets: AssetsManager) {
     fun isReplaced(file: ResourceLocation): Boolean {
         val plain = selected ?: return false
         replaced[file]?.let { return it }
-        val result = plain.view.replaces(file) || if (file.path.startsWith("models/")) hasReplacedTexture(plain, file, 0) || losesParent(plain, file) else hasReplacedModel(plain, file)
+        val result = plain.view.replaces(file) || if (file.isModel) hasReplacedTexture(plain, file, 0) || losesParent(plain, file) else hasReplacedModel(plain, file)
         replaced[file] = result
         return result
     }
@@ -108,7 +112,7 @@ class DefinitionAssets(val assets: AssetsManager) {
     }
 
     /** The parsed files of [assets]; readers share them and must not change them. */
-    open class Source(private val assets: AssetsManager) {
+    open class Source(private val assets: AssetsManager, private val budget: ModelBudget = ModelBudget()) {
         private val files = ConcurrentHashMap<ResourceLocation, Result<JsonObject?>>()
         private val copies = ConcurrentHashMap<ResourceLocation, List<Result<JsonObject>>>()
 
@@ -118,7 +122,9 @@ class DefinitionAssets(val assets: AssetsManager) {
         /** Like [json], but holds the error of an unreadable copy. */
         open fun read(file: ResourceLocation): Result<JsonObject?> = files.computeIfAbsent(file) {
             try {
-                Result.success(assets.getOrNull(it)?.readJsonObject()?.let { json -> if (OldItemDefinition.isUnlinked(json)) link(file, json) else json })
+                val stream = assets.getOrNull(it)
+                if (it.isModel) return@computeIfAbsent Result.success(stream?.let(ModelFiles::read)?.also { model -> (model[ModelFiles.ELEMENTS] as? ModelElements)?.count(budget) })
+                Result.success(stream?.readJsonObject()?.let { json -> if (OldItemDefinition.isUnlinked(json)) link(file, json) else json })
             } catch (error: Exception) {
                 Result.failure(error)
             }
@@ -137,13 +143,14 @@ class DefinitionAssets(val assets: AssetsManager) {
         }
     }
 
-    /** Files the default pack does not have are the same in [own]. */
-    private inner class PlainSource(val view: PackStackAssetsManager.PlainView) : Source(view) {
+    /** Files the default pack does not have are the same in [own], and so are the models of a selected pack. */
+    private inner class PlainSource(val view: PackStackAssetsManager.PlainView) : Source(view, budget) {
         override fun copies(file: ResourceLocation) = if (view.differs(file)) super.copies(file) else own.copies(file)
-        override fun read(file: ResourceLocation) = if (view.differs(file)) super.read(file) else own.read(file)
+        override fun read(file: ResourceLocation) = if (view.differs(file) && !(file.isModel && view.supplies(file))) super.read(file) else own.read(file)
     }
 
     private companion object {
         const val MAX_DEPTH = 64
+        val ResourceLocation.isModel get() = path.startsWith("models/")
     }
 }

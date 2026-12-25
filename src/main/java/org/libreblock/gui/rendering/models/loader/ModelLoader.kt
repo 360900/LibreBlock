@@ -66,15 +66,26 @@ class ModelLoader(
 
         fluids.load(latch)
         MountEquipment.clear()
-        loadDefinitions(latch) {
-            DefaultBlockEntityModels.load(this, latch)
-            DefaultEntityModels.load(this, latch)
-            MountEquipment.registerFound(this)
-        }
+        loadDefinitions(latch) { loadEntities(latch) }
 
         val time = now() - start
 
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loaded all registry models in ${time.format()}!" }
+    }
+
+    private fun loadEntities(latch: AbstractLatch?) {
+        DefaultBlockEntityModels.load(this, latch)
+        DefaultEntityModels.load(this, latch)
+        MountEquipment.registerFound(this)
+    }
+
+    /** Drops what a failed [loadRegistry] loaded. The renderers of the entities stay for the whole session, so they are registered again: the failure stopped them half way. */
+    fun forgetRegistry(latch: AbstractLatch?) {
+        cleanupRegistry()
+        skeletal.cleanup()
+        equipment.clear()
+        MountEquipment.clear()
+        loadEntities(latch)
     }
 
     /** Blocks, items and the [entities], some of which draw block models, share the parsed files; the loaders keep them until [cleanupRegistry]. */
@@ -98,6 +109,7 @@ class ModelLoader(
     fun bake(latch: AbstractLatch) {
         val start = now()
 
+        block.release()
         ParallelLoad.run({ block.bake(latch) }, { item.bake(latch) }, { skeletal.bake(latch) })
         ModelTextureProblems.log(block.problems() + item.problems)
 
@@ -133,6 +145,7 @@ class ModelLoader(
             context.textures.static.placeLate(frames)
             frames.work("model bake") {
                 reload.run {
+                    block.release()
                     block.bake(null) { reload.active }
                     if (reload.active) item.bake(null)
                     if (reload.active) ModelTextureProblems.log(block.problems() + item.problems)

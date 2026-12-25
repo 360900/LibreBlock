@@ -50,8 +50,9 @@ data class ModelElement(
             return vec / BLOCK_SIZE
         }
 
-        fun deserialize(data: JsonObject): ModelElement? {
-            val faces = ModelFace.deserialize(data["faces"].unsafeCast()) ?: return null
+        /** [names] shares the texture names between the faces of a model */
+        fun deserialize(data: JsonObject, names: MutableMap<String, String> = HashMap()): ModelElement? {
+            val faces = ModelFace.deserialize(data["faces"].unsafeCast(), names) ?: return null
             val from = position(data["from"])
             val to = position(data["to"])
 

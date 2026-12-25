@@ -56,6 +56,7 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
@@ -261,7 +262,8 @@ class TextureLoadingTest {
         assertThrows(IllegalArgumentException::class.java) { static.rebuild(0) }
         pack.remove(meta)
         pack.remove(file)
-        static.rebuild(0)
+        val lines = LogCapture.errors { static.rebuild(0) } // read on a worker
+        assertEquals(lines.filter { "WARN" in it && "reload.png" in it }, emptyList<String>()) // it left with its pack
         assertEquals(texture.size, Vec2i(16, 16))
         assertEquals(texture.argb(8, 0), 0xFFF800F8.toInt())
     }

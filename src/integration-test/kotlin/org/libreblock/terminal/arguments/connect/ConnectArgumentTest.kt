@@ -67,7 +67,7 @@ class ConnectArgumentTest {
     @BeforeMethod
     fun setup() {
         LibreBlockSIT.setup()
-        OtherProfileManager.selected = OtherProfile()
+        selectProfiles()
     }
 
     private class Command : CliktCommand() {
@@ -105,17 +105,6 @@ class ConnectArgumentTest {
     }
 
     fun `a release chosen by hand is joined through the translation`() {
-        ErosProfileManager.selected = ErosProfile()
-        AccountProfileManager.selected = AccountProfile()
-        ParticleProfileManager.selected = ParticleProfile()
-        AudioProfileManager.selected = AudioProfile()
-        EntityProfileManager.selected = EntityProfile()
-        ResourcesProfileManager.selected = ResourcesProfile()
-        RenderingProfileManager.selected = RenderingProfile()
-        BlockProfileManager.selected = BlockProfile()
-        SessionProfileManager.selected = SessionProfile()
-        GUIProfileManager.selected = GUIProfile()
-        ControlsProfileManager.selected = ControlsProfile()
         val command = Command().apply { parse(listOf("--address", "127.0.0.1:25999")) }
         for ((name, protocol) in mapOf("1.8.9" to 47, "1.20.4" to 765, VersionLoader.VANILLA to 778)) {
             val session = command.connect.create(command.connect.version(name)!!, OfflineAccount("Tester", null))
@@ -125,5 +114,24 @@ class ConnectArgumentTest {
         }
         assertNull(command.connect.version("1.7.10"))
         assertNull(command.connect.version("nope"))
+    }
+
+    companion object {
+
+        /** A join by address takes every selected profile. */
+        fun selectProfiles() {
+            OtherProfileManager.selected = OtherProfile()
+            ErosProfileManager.selected = ErosProfile()
+            AccountProfileManager.selected = AccountProfile()
+            ParticleProfileManager.selected = ParticleProfile()
+            AudioProfileManager.selected = AudioProfile()
+            EntityProfileManager.selected = EntityProfile()
+            ResourcesProfileManager.selected = ResourcesProfile()
+            RenderingProfileManager.selected = RenderingProfile()
+            BlockProfileManager.selected = BlockProfile()
+            SessionProfileManager.selected = SessionProfile()
+            GUIProfileManager.selected = GUIProfile()
+            ControlsProfileManager.selected = ControlsProfile()
+        }
     }
 }

@@ -19,6 +19,24 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 
 /** Fits a sprite's mip chain into the texture array's fixed level count. */
 object SpriteLevels {
+    /** The longest side of what stays of a released sprite */
+    const val RELEASED = 32
+
+    /** The first level of [chain] no larger than [RELEASED], halved further if there is none */
+    fun reduce(chain: Array<RGBA8Buffer>): RGBA8Buffer {
+        var level = chain.firstOrNull { small(it.size) } ?: chain.last()
+        while (!small(level.size)) level = nearestHalf(level) ?: break
+        return level
+    }
+
+    private fun small(size: Vec2i) = maxOf(size.x, size.y) <= RELEASED
+
+    /** A chain of [count] levels from [width] × [height] on, all sampled from [image] */
+    fun enlarge(image: RGBA8Buffer, width: Int, height: Int, count: Int): Array<RGBA8Buffer> = sizes(Vec2i(width, height), count - 1).map { size ->
+        val level = RGBA8Buffer(size)
+        for (y in 0 until size.y) for (x in 0 until size.x) level.setRGBA(x, y, image.getRGBA(x * image.size.x / size.x, y * image.size.y / size.y))
+        level
+    }.toTypedArray()
 
     /** Exactly [count] + 1 levels; levels past the chain sample its last level as nearest filtering of it would, and once a level cannot be halved any more it repeats. */
     fun fit(chain: Array<RGBA8Buffer>, count: Int): Array<TextureBuffer> {

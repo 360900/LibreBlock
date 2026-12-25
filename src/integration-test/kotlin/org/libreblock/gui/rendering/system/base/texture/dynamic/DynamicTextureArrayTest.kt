@@ -30,6 +30,8 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyDynamicTextureArra
 import org.libreblock.gui.rendering.textures.atlas.TextureSectionMeta
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
@@ -475,6 +477,19 @@ class DynamicTextureArrayTest {
         context.queue.work()
         assertEquals(texture.state, DynamicTextureState.LOADED)
         assertEquals(pushed!!.identifier, "B")
+    }
+
+    fun `a prepared reload reads nothing on the render thread`() {
+        val array = uploaded(context())
+        var reads = 0
+        val texture = array.pushStandalone("x", loader { reads++; TextureLoaderResult(buffer(16, if (reads == 1) RED else BLUE)) }, async = false)
+        val before = texture.data
+        val prepared = array.prepareReload()
+        assertEquals(reads, 2)
+        assertSame(texture.data, before)
+        array.reload(prepared)
+        assertEquals(reads, 2)
+        assertNotSame(texture.data, before)
     }
 
     fun `a reload uploads a standalone texture once`() {

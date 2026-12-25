@@ -30,25 +30,65 @@ import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import java.util.*
 
-class BakedModel(
-    val faces: Array<Array<BakedFace>>,
-    val properties: Array<SideProperties?>,
+class BakedModel private constructor(
+    private val source: Source,
     val display: Map<DisplayPositions, ModelDisplay>?,
     override val particle: Texture?,
-    override val ambientOcclusion: Boolean = true,
-    quads: Array<BakedFace> = faces.flatten().toTypedArray(),
-    /** Quads grouped by cull face (direction order, the last group has no cull face), repeated for each part */
-    val culled: Array<Array<BakedFace>> = group(quads),
+    override val ambientOcclusion: Boolean,
 ) : BlockRender {
-    override val translucent = faces.any { group -> group.any { it.transparency == TextureTransparencies.TRANSLUCENT } } ||
-        culled.any { group -> group.any { it.transparency == TextureTransparencies.TRANSLUCENT } }
-    override val cutout = faces.any { group -> group.any { it.transparency == TextureTransparencies.TRANSPARENT } } ||
-        culled.any { group -> group.any { it.transparency == TextureTransparencies.TRANSPARENT } }
+    constructor(
+        faces: Array<Array<BakedFace>>,
+        properties: Array<SideProperties?>,
+        display: Map<DisplayPositions, ModelDisplay>?,
+        particle: Texture?,
+        ambientOcclusion: Boolean = true,
+        quads: Array<BakedFace> = faces.flatten().toTypedArray(),
+        culled: Array<Array<BakedFace>> = group(quads),
+    ) : this(Geometry(faces, properties, culled), display, particle, ambientOcclusion)
 
-    init {
-        if (faces.size != Directions.SIZE) throw IllegalArgumentException()
-        if (properties.size != Directions.SIZE) throw IllegalArgumentException()
+    /** The faces of a large model are baked when they are first drawn: a pack can have thousands of its states, of which a world shows a few. */
+    constructor(display: Map<DisplayPositions, ModelDisplay>?, particle: Texture?, ambientOcclusion: Boolean, bake: () -> Geometry) : this(Deferred(bake), display, particle, ambientOcclusion)
+
+    /** What tells how a model occludes and is drawn; small enough to stay */
+    class Sides(val properties: Array<SideProperties?>, val translucent: Boolean, val cutout: Boolean)
+
+    private interface Source {
+        val geometry: Geometry
+        val sides: Sides
     }
+
+    class Geometry(
+        val faces: Array<Array<BakedFace>>,
+        properties: Array<SideProperties?>,
+        /** Quads grouped by cull face (direction order, the last group has no cull face), repeated for each part */
+        val culled: Array<Array<BakedFace>>,
+    ) : Source {
+        override val sides = Sides(properties, has(TextureTransparencies.TRANSLUCENT), has(TextureTransparencies.TRANSPARENT))
+        override val geometry get() = this
+
+        init {
+            if (faces.size != Directions.SIZE) throw IllegalArgumentException()
+            if (properties.size != Directions.SIZE) throw IllegalArgumentException()
+        }
+
+        private fun has(transparency: TextureTransparencies) = faces.any { group -> group.any { it.transparency == transparency } } || culled.any { group -> group.any { it.transparency == transparency } }
+    }
+
+    private class Deferred(bake: () -> Geometry) : Source {
+        @Volatile
+        private var known: Sides? = null
+        private val baked = SoftValue { bake().also { known = it.sides } }
+        override val geometry get() = baked.get()
+        override val sides get() = known ?: geometry.sides
+    }
+
+    val deferred get() = source is Deferred
+    val geometry get() = source.geometry
+    val faces get() = geometry.faces
+    val culled get() = geometry.culled
+    val properties get() = source.sides.properties
+    override val translucent get() = source.sides.translucent
+    override val cutout get() = source.sides.cutout
 
     override fun getProperties(direction: Directions) = properties[direction.ordinal]
 

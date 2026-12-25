@@ -46,7 +46,7 @@ class HeapFloatList(
         }
         var newSize = capacity
         while (newSize - size < needed) {
-            newSize += nextGrowStep
+            newSize += maxOf(nextGrowStep, newSize / 2) // a fixed step alone copies a large list over and over
         }
         grow(newSize)
     }

@@ -56,6 +56,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
                 client.abortPackReload(PackService.session)
             }
         }
+        PackService.freeMemory = { active && client.freeMemory() }
         PackService.awaitOverlay = ::awaitOverlay
         PackService.overlay = ::overlay
         PackService.fence = client.context.fence::exclusive
@@ -71,6 +72,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             PackService.ui = PackService.NOOP_UI
             PackService.listeners = 0
             PackService.abort = {}
+            PackService.freeMemory = { false }
             PackService.awaitOverlay = {}
             PackService.overlay = { {} }
             PackService.fence = { it() }

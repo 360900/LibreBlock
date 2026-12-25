@@ -83,21 +83,22 @@ sealed interface ItemModelNode {
             state.identity += this
             val transform = ItemTransform.compose(transform, transformation)
             val baked = baked ?: return ItemModelResolver.missing(state, ctx, transform)
+            val geometry = baked.geometry
             val colors = IntArray(tints.size) { tints[it].calculate(ctx) }
             for (color in colors) state.identity += color
             val layer = ItemRenderState.Layer(
-                quads = baked.quads,
+                quads = geometry.quads,
                 tints = colors,
                 glint = ItemGlint.kindForModel(ctx.stack, ctx.environment::compass),
                 display = ctx.context.toPosition()?.let { baked.display?.get(it) },
                 localTransform = transform,
                 guiLight = baked.guiLight,
                 particle = baked.particle,
-                renderType = baked.renderType,
-                extents = baked.extents,
+                renderType = geometry.renderType,
+                extents = geometry.extents,
                 model = model,
             )
-            state.add(layer, baked.animated)
+            state.add(layer, geometry.animated)
         }
     }
 
@@ -366,7 +367,7 @@ object ItemModelResolver {
     fun missing(state: ItemRenderState, ctx: ItemResolveContext, transform: Mat4f) {
         val missing = ctx.environment.missing
         state.identity += missing
-        state.add(ItemRenderState.Layer(quads = missing.quads, localTransform = transform, guiLight = GUILights.SIDE, particle = missing.particle, extents = missing.extents, model = MISSING))
+        state.add(ItemRenderState.Layer(quads = missing.quads, localTransform = transform, guiLight = GUILights.SIDE, particle = missing.particle, extents = missing.geometry.extents, model = MISSING))
     }
 
     val MISSING = minecraft("builtin/missing")

@@ -35,8 +35,8 @@ import java.util.*
 class BuiltModel(
     val parts: Array<BlockRender>,
 ) : BlockRender {
-    override val translucent = parts.any { it.translucent }
-    override val cutout = parts.any { it.cutout }
+    override val translucent by lazy(LazyThreadSafetyMode.PUBLICATION) { parts.any { it.translucent } }
+    override val cutout by lazy(LazyThreadSafetyMode.PUBLICATION) { parts.any { it.cutout } }
     override val ambientOcclusion get() = parts.first().ambientOcclusion
 
     override fun ambientOcclusion(random: Random?): Boolean {

@@ -30,6 +30,8 @@ import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.models.block.state.baked.SoftValue
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
 import org.libreblock.gui.rendering.models.loader.ModelTextureProblems
@@ -165,18 +167,25 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     fun bake() {
         missing = bakeMissing()
         val baked = HashMap<ResourceLocation, BakedItemModel?>()
+        val problems = HashMap<ResourceLocation, ModelTextureProblems>()
+        // what a model was baked from is let go before the next one
+        fun take(id: ResourceLocation) = models.remove(id)?.also { problems[id] = ModelTextureProblems.of(it.model, it.names, context.textures.atlases) }
         for (definition in pending) {
             if (Thread.interrupted()) throw InterruptedException()
-            definition.bake { baked.getOrPut(it) { bake(it) } }
+            definition.bake { id ->
+                if (id !in baked) baked[id] = bake(id, take(id))
+                baked[id]
+            }
         }
-        problems = models.entries.mapNotNull { (id, unbaked) -> unbaked?.let { id to ModelTextureProblems.of(it.model, it.names, context.textures.atlases) } }.toMap()
+        for (id in models.keys.toList()) take(id)
+        this.problems = problems
         pending.clear()
         models.clear()
     }
 
     /** A model that cannot be found is the missing model in its place (rendering/terrain 12); only a bake failure, null, breaks its definition (rendering/items 1). */
-    private fun bake(id: ResourceLocation): BakedItemModel? {
-        val unbaked = models[id] ?: return missing
+    private fun bake(id: ResourceLocation, unbaked: Unbaked?): BakedItemModel? {
+        if (unbaked == null) return missing
         return try {
             if (unbaked.generated) generated(id, unbaked) else elements(id, unbaked)
         } catch (error: InterruptedException) {
@@ -214,16 +223,17 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     private fun elements(id: ResourceLocation, unbaked: Unbaked): BakedItemModel {
         unbaked.apply?.model?.let { checkAtlases(id, it, it.bakedTextures) }
         val baked = unbaked.apply?.bake()
-        val quads = ArrayList<ItemQuad>()
-        var translucent = false
-        if (baked != null) for ((index, faces) in baked.faces.withIndex()) {
-            for (face in faces) {
-                quads += ItemQuad(face.positions, face.uv.raw, Directions.VALUES[index], face.tintIndex, face.lightEmission, face.texture)
-                translucent = translucent || face.texture.transparency == TextureTransparencies.TRANSLUCENT
-            }
+        val geometry: () -> BakedItemModel.Geometry = if (baked?.deferred == true) SoftValue { geometry(baked.faces) }::get else geometry(baked?.faces ?: emptyArray()).let { { it } }
+        return BakedItemModel(unbaked.model.display, unbaked.model.guiLight, unbaked.particle, id, geometry)
+    }
+
+    private fun geometry(faces: Array<Array<BakedFace>>): BakedItemModel.Geometry {
+        val translucent = faces.any { side -> side.any { it.texture.transparency == TextureTransparencies.TRANSLUCENT } }
+        val animated = faces.any { side -> side.any { it.texture.animation != null } }
+        val quads = faces.withIndex().flatMap { (index, side) ->
+            side.map { face -> ItemQuad(face.positions, face.uv.raw, Directions.VALUES[index], face.tintIndex, face.lightEmission, face.texture) }
         }
-        val type = if (translucent) ItemLayerRenderType.TRANSLUCENT else ItemLayerRenderType.CUTOUT
-        return BakedItemModel(quads, unbaked.model.display, unbaked.model.guiLight, unbaked.particle, type, quads.any { (it.texture as? Texture)?.animation != null }, id)
+        return BakedItemModel.Geometry(quads, if (translucent) ItemLayerRenderType.TRANSLUCENT else ItemLayerRenderType.CUTOUT, animated)
     }
 
     /** A model whose baked quads sample both the items and the blocks atlas fails to bake. */

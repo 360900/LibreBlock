@@ -58,15 +58,29 @@ class ItemQuad(
 
 /** A block model baked for items: quads, display transforms, gui light and particle sprite. */
 class BakedItemModel(
-    val quads: List<ItemQuad>,
     val display: Map<DisplayPositions, ModelDisplay>?,
     val guiLight: GUILights,
     val particle: ShaderTexture?,
-    val renderType: ItemLayerRenderType = ItemLayerRenderType.CUTOUT,
-    val animated: Boolean = false,
-    val id: ResourceLocation? = null,
+    val id: ResourceLocation?,
+    private val source: () -> Geometry,
 ) {
-    val extents = FloatArray(quads.size * 12).also { for ((index, quad) in quads.withIndex()) quad.positions.copyInto(it, index * 12) }
+    constructor(
+        quads: List<ItemQuad>,
+        display: Map<DisplayPositions, ModelDisplay>?,
+        guiLight: GUILights,
+        particle: ShaderTexture?,
+        renderType: ItemLayerRenderType = ItemLayerRenderType.CUTOUT,
+        animated: Boolean = false,
+        id: ResourceLocation? = null,
+    ) : this(display, guiLight, particle, id, Geometry(quads, renderType, animated).let { { it } })
+
+    val geometry get() = source()
+    val quads get() = geometry.quads
+    val extents get() = geometry.extents
+
+    class Geometry(val quads: List<ItemQuad>, val renderType: ItemLayerRenderType, val animated: Boolean) {
+        val extents = FloatArray(quads.size * 12).also { for ((index, quad) in quads.withIndex()) quad.positions.copyInto(it, index * 12) }
+    }
 }
 
 interface ItemLevelView {

@@ -114,11 +114,20 @@ class WorldFlows private constructor(
 
     private fun message(key: String) = host.show(WorldMessageScreen(gui, tr(key)))
 
+    private val account get() = gui.environment.account ?: gui.environment.profiles.account.selected
+
+    /** Without an account the accounts screen opens over the creation screen, before the world has a folder. */
+    private fun hasAccount(): Boolean {
+        if (account != null) return true
+        AccountsScreen.open(gui)
+        return false
+    }
+
     /** Statements 19 and 28; the creation screen is part 2 (spec ui/world-create), whose new world starts at once (its statement 83). */
     fun create(toTitle: Boolean = false, recreation: WorldRecreation? = null) {
         host.show(WorldMessageScreen(gui, tr("createWorld.preparing")))
         later {
-            host.show(CreateWorldScreen(gui, store, recreation, { world -> start(world, open = false) }) { if (toTitle) toTitle() else host.back(true) })
+            host.show(CreateWorldScreen(gui, store, recreation, { world -> start(world, open = false) }, ::hasAccount) { if (toTitle) toTitle() else host.back(true) })
         }
     }
 
@@ -331,7 +340,7 @@ class WorldFlows private constructor(
      */
     private fun start(world: SingleplayerWorld, lock: WorldStore.Access? = null, safeMode: Boolean = false, open: Boolean = true) {
         lock?.close()
-        if ((gui.environment.account ?: gui.environment.profiles.account.selected) == null) {
+        if (account == null) {
             abandon()
             host.back(true)
             return AccountsScreen.open(gui)

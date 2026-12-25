@@ -146,7 +146,7 @@ class Client(
     /** Loads ahead of the next join; idle only behind a menu. */
     val preload = JoinPreload { profiles, version ->
         ModelLoader.loadClasses()
-        SessionPreload(profiles, version, loadAtlases = { context.earlyAtlases(it, profiles) }).start()
+        SessionPreload(profiles, version, loadAtlases = { context.earlyAtlases(it, profiles, ::unwanted) }).start()
     }
     private var preloads = false
     private val shutdownPrepared = CountDownLatch(1)
@@ -882,6 +882,15 @@ class Client(
         val assets = startup ?: return
         if (state != ClientStates.TITLE || context.assetsProgress !== assets || assets.finished) return
         context.queue += { gui()?.let { finishStartup(it, assets) } }
+    }
+
+    /** A pack reload ran out of memory: gives up what else fills it, off the render thread. True if a world was left for it. */
+    internal fun freeMemory(): Boolean {
+        preload.release()
+        val left = context.session != null || context.preparing != null || current?.session != null
+        if (left) leavePlay()
+        System.gc()
+        return left
     }
 
     /** Disconnects from [session] and shows [reason] on the disconnect screen */

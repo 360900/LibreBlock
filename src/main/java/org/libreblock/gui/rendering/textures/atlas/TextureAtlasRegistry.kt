@@ -32,6 +32,10 @@ class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>
         return atlases[TextureAtlasType.ITEMS]?.sprites?.get(id) ?: atlases[TextureAtlasType.BLOCKS]?.sprites?.get(id)
     }
 
+    /** Gives up the texels the GPU has as well, once another registry is about to replace this one */
+    fun release() {
+        for (atlas in atlases.values) for (sprite in atlas.sprites.values) sprite.release()
+    }
 
     /** The atlas holding the sprite [id], in model lookup order. */
     fun spriteAtlas(id: ResourceLocation): TextureAtlasType? {
@@ -47,10 +51,10 @@ class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>
         /** Every id is missing: what a session draws with until the recovery of a failed [build] replaced it. */
         fun empty(assets: AssetsManager) = TextureAtlasRegistry(TextureAtlasType.ALL.associateWith { BuiltTextureAtlas.buildFromLoaded(it, listOf(SpriteLoader.createMissingSprite()), composite = false) }, assets)
 
-        fun build(assets: AssetsManager, requestedMipLevel: Int, filtering: TextureFiltering, anisotropy: Int, maxSide: Int): TextureAtlasRegistry {
+        fun build(assets: AssetsManager, requestedMipLevel: Int, filtering: TextureFiltering, anisotropy: Int, maxSide: Int, memory: TextureMemory = TextureMemory()): TextureAtlasRegistry {
             val start = System.nanoTime()
             val atlases = ParallelLoad.map(TextureAtlasType.ALL, { "Failed to build atlas ${it.atlasId}" }) { type ->
-                type to BuiltTextureAtlas.build(type, assets, requestedMipLevel, filtering, anisotropy, maxSide, type.vanillaSources, composite = false)
+                type to BuiltTextureAtlas.build(type, assets, requestedMipLevel, filtering, anisotropy, maxSide, type.vanillaSources, composite = false, memory)
             }.toMap()
             Log.log(LogMessageType.LOADING, LogLevels.INFO) { "Built ${atlases.size} texture atlases with ${atlases.values.sumOf { it.sprites.size }} sprites in ${(System.nanoTime() - start) / 1_000_000} ms" }
             return TextureAtlasRegistry(atlases, assets)

@@ -119,33 +119,104 @@ class PackReloadsTest {
         assertEquals(listOf("vanilla"), repository.selectedIds)
     }
 
-    @Test
-    fun `running out of memory goes to the main loop and keeps the packs`() {
-        val oom = OutOfMemoryError("atlas")
-        for (taken in listOf(true, false)) {
-            val repository = repository(vanilla, a)
-            repository.select(listOf("vanilla", "file/a.zip"))
-            val events = mutableListOf<String>()
-            val reloads = PackReloads(repository, object : ReloadHooks {
-                override fun apply(packs: List<Pack>) {
-                    if (packs.size > 1) throw oom
-                }
+    /** Fails with [oom] while more than [fits] packs are selected, [world] ones besides a world; [taken] is whether there is a main loop. */
+    private class Exhausted(private val oom: OutOfMemoryError, private val fits: Int, private val world: Int? = null, private val taken: Boolean = true) : ReloadHooks {
+        val events = mutableListOf<String>()
+        private var playing = world != null
 
-                override fun outOfMemory(error: OutOfMemoryError): Boolean {
-                    assertSame(oom, error)
-                    events += "out of memory"
-                    return taken
-                }
-
-                override fun recoverServerPacks() {
-                    events += "recover"
-                }
-            })
-            reloads.reload()
-            if (taken) reloads.failed(oom)
-            assertEquals(if (taken) listOf("out of memory", "out of memory") else listOf("out of memory", "recover"), events)
-            assertEquals(if (taken) listOf("vanilla", "file/a.zip") else listOf("vanilla"), repository.selectedIds)
+        override fun apply(packs: List<Pack>) {
+            events += "apply ${packs.joinToString(",") { it.id }}"
+            if (packs.size > (if (playing) world!! else fits)) throw oom
         }
+
+        override fun freeMemory(): Boolean {
+            events += "free"
+            return playing.also { playing = false }
+        }
+
+        override fun abort() {
+            events += "abort"
+        }
+
+        override fun crash(error: Throwable) {
+            assertSame(oom, error)
+            events += "crash"
+        }
+
+        override fun outOfMemory(error: OutOfMemoryError): Boolean {
+            assertSame(oom, error)
+            events += "out of memory"
+            return taken
+        }
+
+        override fun toast(title: String, message: String?) {
+            events += "toast $title"
+        }
+    }
+
+    @Test
+    fun `packs that do not fit into the memory are dropped like any that fail`() {
+        val oom = PackMemoryError("models")
+        val repository = repository(vanilla, a).apply { select(listOf("vanilla", "file/a.zip")) }
+        val hooks = Exhausted(oom, 1)
+        PackReloads(repository, hooks).reload()
+        assertEquals(listOf("apply vanilla,file/a.zip", "apply vanilla", "toast resourcePack.load_fail"), hooks.events)
+        assertEquals(listOf("vanilla"), repository.selectedIds)
+
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val outside = Exhausted(oom, 1)
+        PackReloads(repository, outside).failed(oom)
+        assertEquals(listOf("apply vanilla", "toast resourcePack.load_fail"), outside.events)
+    }
+
+    @Test
+    fun `running out of memory without a pack to drop goes to the main loop`() {
+        val oom = OutOfMemoryError("atlas")
+        val alone = Exhausted(oom, 0)
+        PackReloads(repository(vanilla), alone).run { reload(); failed(oom) }
+        assertEquals(listOf("apply vanilla", "out of memory", "out of memory"), alone.events)
+
+        val recovering = Exhausted(oom, 0)
+        PackReloads(repository(vanilla, a).apply { select(listOf("vanilla", "file/a.zip")) }, recovering).reload()
+        assertEquals(listOf("apply vanilla,file/a.zip", "free", "apply vanilla,file/a.zip", "apply vanilla", "out of memory"), recovering.events)
+    }
+
+    @Test
+    fun `without a main loop that takes it, running out of memory counts as any failure`() {
+        val oom = OutOfMemoryError("atlas")
+        val alone = Exhausted(oom, 0, taken = false)
+        PackReloads(repository(vanilla), alone).reload()
+        assertEquals(listOf("apply vanilla", "out of memory", "crash"), alone.events)
+
+        val recovering = Exhausted(PackMemoryError("models"), 0, taken = false)
+        val repository = repository(vanilla, a).apply { select(listOf("vanilla", "file/a.zip")) }
+        PackReloads(repository, recovering).reload()
+        assertEquals(listOf("apply vanilla,file/a.zip", "apply vanilla", "out of memory", "abort", "toast resourcePack.load_fail"), recovering.events)
+        assertEquals(listOf("vanilla"), repository.selectedIds)
+    }
+
+    @Test
+    fun `a world that filled the memory is left and the packs stay selected`() {
+        val oom = OutOfMemoryError("Java heap space")
+        val repository = repository(vanilla, a).apply { select(listOf("vanilla", "file/a.zip")) }
+        val hooks = Exhausted(oom, 2, world = 0)
+        PackReloads(repository, hooks).reload()
+        assertEquals(listOf("apply vanilla,file/a.zip", "free", "apply vanilla,file/a.zip", "toast libreblock:packs.memory.title"), hooks.events)
+        assertEquals(listOf("vanilla", "file/a.zip"), repository.selectedIds)
+
+        val outside = Exhausted(oom, 2, world = 0)
+        PackReloads(repository, outside).failed(oom)
+        assertEquals(listOf("free", "apply vanilla,file/a.zip", "toast libreblock:packs.memory.title"), outside.events)
+        assertEquals(listOf("vanilla", "file/a.zip"), repository.selectedIds)
+    }
+
+    @Test
+    fun `packs that run out of memory once more after everything else was freed are dropped`() {
+        val repository = repository(vanilla, a).apply { select(listOf("vanilla", "file/a.zip")) }
+        val hooks = Exhausted(OutOfMemoryError("Java heap space"), 1, world = 0)
+        PackReloads(repository, hooks).reload()
+        assertEquals(listOf("apply vanilla,file/a.zip", "free", "apply vanilla,file/a.zip", "apply vanilla", "toast resourcePack.load_fail"), hooks.events)
+        assertEquals(listOf("vanilla"), repository.selectedIds)
     }
 
     @Test

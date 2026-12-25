@@ -55,12 +55,14 @@ import java.nio.file.Path
 /**
  * The Create New World screen (spec ui/world-create): the Game, World and More tabs, Create and Cancel. [recreation] prefills it for Re-Create
  * (statement 84); [leave] runs on Cancel (back to the world list or the title screen) and [created] with the new store world after Create.
+ * Nothing is created while [ready] is false; it then shows what is missing over this screen.
  */
 class CreateWorldScreen(
     guiRenderer: GUIRenderer,
     val store: WorldStore = WorldStore(),
     recreation: WorldRecreation? = null,
     private val created: ((SingleplayerWorld) -> Unit)? = null,
+    private val ready: () -> Boolean = { true },
     private val leave: () -> Unit = { guiRenderer.gui.pop() },
 ) : WorldScreen(guiRenderer), EscapeHandler {
     enum class Tab(val key: String) { GAME("createWorld.tab.game.title"), WORLD("createWorld.tab.world.title"), MORE("createWorld.tab.more.title") }
@@ -263,6 +265,7 @@ class CreateWorldScreen(
 
     /** Statement 79 to 83: the warning, then the world folder, its packs and the store entry; the world then starts. */
     fun create() {
+        if (!ready()) return
         val packs = this.packs ?: CreationPacks(packFolder)
         val message = WorldMessageScreen(guiRenderer, tr("createWorld.preparing"))
         push(message)

@@ -38,8 +38,8 @@ data class ModelFace(
 
     companion object {
 
-        fun deserialize(data: JsonObject): ModelFace {
-            val texture = data["texture"]?.takeIf { it is String || it is Number || it is Boolean }?.toString() ?: throw IllegalArgumentException("Face without texture")
+        fun deserialize(data: JsonObject, names: MutableMap<String, String> = HashMap()): ModelFace {
+            val texture = data["texture"]?.takeIf { it is String || it is Number || it is Boolean }?.toString()?.let { names.getOrPut(it) { it } } ?: throw IllegalArgumentException("Face without texture")
 
             val uv = data["uv"]?.listCast<Number>()?.let { FaceUV(it[0].toFloat() / BLOCK_SIZE, it[1].toFloat() / BLOCK_SIZE, it[2].toFloat() / BLOCK_SIZE, it[3].toFloat() / BLOCK_SIZE) }
 
@@ -53,11 +53,11 @@ data class ModelFace(
             return ModelFace(texture, uv, rotation, tintIndex, cull)
         }
 
-        fun deserialize(data: Map<String, JsonObject>): Map<Directions, ModelFace>? {
+        fun deserialize(data: Map<String, JsonObject>, names: MutableMap<String, String>): Map<Directions, ModelFace>? {
             val map: MutableMap<Directions, ModelFace> = EnumMap(Directions::class.java)
 
             for ((key, value) in data) {
-                map[Directions[key]] = deserialize(value)
+                map[Directions[key]] = deserialize(value, names)
             }
 
             if (map.isEmpty()) return null

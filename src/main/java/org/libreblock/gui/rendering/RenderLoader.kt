@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
@@ -47,6 +48,7 @@ import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureMemory
 import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -130,21 +132,20 @@ object RenderLoader {
     private fun RenderContext.atlasSettings(config: TexturesC = profile.textures) =
         EarlyAtlases.Settings(config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, system.maxSingleAllocationBytes))
 
-    private fun RenderContext.buildAtlases() = atlasSettings().build(environment.assets)
+    private fun RenderContext.buildAtlases() = atlasSettings().build(environment.assets, TextureMemory { textures.atlases?.release() })
 
-    /** The atlases a join with [assets] and [profiles] will need, for any thread */
-    fun RenderContext.earlyAtlases(assets: AssetsManager, profiles: SelectedProfiles) = EarlyAtlases.build(atlasSettings(profiles.rendering.textures), assets)
+    /** The atlases a join with [assets] and [profiles] will need, for any thread, until they are [dropped]; the ones in use stay as they are */
+    fun RenderContext.earlyAtlases(assets: AssetsManager, profiles: SelectedProfiles, dropped: () -> Boolean) = EarlyAtlases.build(atlasSettings(profiles.rendering.textures), assets, TextureMemory(dropped = dropped))
 
-    /** Atlases the selected packs can not build fail like a reload: the packs are dropped by the recovery, which starts once the join released the fence. Running out of memory ends the join. */
-    private fun RenderContext.joinAtlases(session: PlaySession): TextureAtlasRegistry = try {
+    /** Atlases the selected packs can not build fail like a reload: the packs are dropped by the recovery, which starts once the join released the fence. Running out of memory ends the join, unless the packs are known to need too much. */
+    private fun RenderContext.joinAtlases(session: PlaySession, failed: (Throwable) -> Unit): TextureAtlasRegistry = try {
         session.takeAtlases()?.takeIf { it.fits(atlasSettings(), environment.assets) }?.registry ?: buildAtlases()
     } catch (error: InterruptedException) {
         throw error
-    } catch (error: OutOfMemoryError) {
-        throw error
     } catch (error: Throwable) {
+        if (error is OutOfMemoryError && error !is PackMemoryError) throw error
         Log.log(LogMessageType.LOADING, LogLevels.WARN) { error }
-        reloadFailed(error)
+        failed(error)
         TextureAtlasRegistry.empty(environment.assets)
     }
 
@@ -182,7 +183,9 @@ object RenderLoader {
         val session = requireSession()
         val latch = SimpleLatch(1)
         ModelLoader.loadClasses()
-        joinStep(timings, "atlases") { textures.atlases = joinAtlases(session) }
+        var recovering = false // one recovery drops the packs
+        val failed = { error: Throwable -> if (!recovering) reloadFailed(error); recovering = true }
+        joinStep(timings, "atlases") { textures.atlases = joinAtlases(session, failed) }
         // the arrays keep no more levels than the blocks atlas just built
         gl { joinStep(timings, "texture levels") { textures.static.rebuild(profile.textures.mipmaps, reload = false) } }
         textures.atlases?.let(textures.static::registerEarly)
@@ -208,7 +211,16 @@ object RenderLoader {
             { light.init() },
         )
         spread(setup.map { "camera, tints, skins, maps" to it }, timings, gl)
-        joinStep(timings, "registry models") { models.loadRegistry(latch) }
+        joinStep(timings, "registry models") {
+            try {
+                models.loadRegistry(latch)
+            } catch (error: PackMemoryError) {
+                // like atlases that can not be built: the recovery loads them without the packs
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { error }
+                models.forgetRegistry(latch)
+                failed(error)
+            }
+        }
         spread(renderer.playSteps(latch).map { "renderers init" to it }, timings, gl)
         compileShaders(timings, gl)
         joinStep(timings, "dynamic models") { models.loadDynamic(latch) }

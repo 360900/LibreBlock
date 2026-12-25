@@ -15,6 +15,8 @@ package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
@@ -23,6 +25,7 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.DefinitionAssets
+import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.session.packRevision
 import org.libreblock.client.resourcepack.PackService
@@ -42,9 +45,11 @@ import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRender
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FarmSkins
@@ -91,6 +96,8 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.TreeSet
@@ -854,6 +861,49 @@ class ModelPackReloadTest {
             assertSame(scene.context.session, scene.session)
             assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
             assertEquals(toasts, listOf("resourcePack.load_fail"))
+        }
+    }
+
+    /** Has no memory for the models of the selected packs, like a budget that is used up: not for the first one the entities ask for either, but theirs fit alone. */
+    private class Exhausted : AssetsManager {
+        private val frames = AtomicInteger()
+        val failed = AtomicBoolean()
+        override val loaded get() = true
+
+        override fun getOrNull(path: ResourceLocation): InputStream? {
+            if (PackService.repository.selected.size <= 1 || !path.path.startsWith("models/")) return null
+            if (path.path.endsWith("item_frame_map.json") || path.path.endsWith("item_frame.json") && frames.getAndIncrement() > 0) return null
+            failed.set(true)
+            throw PackMemoryError("models")
+        }
+
+        override fun get(path: ResourceLocation) = getOrNull(path) ?: throw FileNotFoundException(path.toString())
+        override fun load(latch: AbstractLatch?) = Unit
+        override fun unload() = Unit
+        override fun getAssetsManager(path: ResourceLocation): AssetsManager? = null
+    }
+
+    fun `packs whose models need too much memory at the join leave every entity its renderer`() = run { client, _, toasts ->
+        val exhausted = Exhausted()
+        val enter: (PlaySession) -> Unit = { session ->
+            for (type in session.registries.entityType) type.modelFactory = null
+            val managers = PriorityAssetsManager::class.java.getDeclaredField("managers").apply { isAccessible = true }.get(session.assets).unsafeCast<MutableSet<AssetsManager>>()
+            val others = managers.toList()
+            managers.clear()
+            managers += exhausted
+            managers += others
+            client.enterPlay(session)
+        }
+        client.play(base, enter) { scene ->
+            val recovered = CountDownLatch(1)
+            PackService.run { recovered.countDown() }
+            assertTrue(recovered.await(60, TimeUnit.SECONDS))
+            assertTrue(exhausted.failed.get())
+            assertEquals(toasts, listOf("resourcePack.load_fail"))
+            val without = scene.session.registries.entityType.filter { DefaultEntityModels[it.identifier] != null && it.modelFactory == null }
+            assertEquals(without.map { it.identifier }, emptyList<ResourceLocation>())
+            assertNotNull(scene.context.models.skeletal[BlockEntityModelRegistry.bell()])
+            assertNotNull(scene.context.models.skeletal[BlockEntityModelRegistry.shulker(null)])
         }
     }
 

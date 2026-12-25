@@ -34,6 +34,9 @@ import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -74,6 +77,28 @@ class JoinPreloadTest {
         assertEquals(1, created.size)
         assertSame(created[0], preload.take(profiles, version))
         assertNotNull(created[0].assets())
+    }
+
+    @Test
+    fun `memory given back at once includes what is being built`() {
+        val building = CountDownLatch(1)
+        val ended = AtomicBoolean()
+        val preload = JoinPreload({ packs }) { profiles, version ->
+            SessionPreload(profiles, version, { error("unused") }, { assets() }, loadAtlases = {
+                building.countDown()
+                while (!unwanted) Thread.sleep(1)
+                Thread.sleep(50)
+                ended.set(true)
+                error("given up")
+            }, loadLanguage = { _, _ -> error("unused") }).start().also { created += it }
+        }
+        preload.release() // nothing is loaded yet
+        preload.prepare(profiles, version)
+        assertTrue(building.await(10, TimeUnit.SECONDS))
+        preload.release()
+        assertTrue(ended.get())
+        assertNull(created.single().takeAtlases())
+        assertNotSame(created.single(), preload.take(profiles, version))
     }
 
     @Test

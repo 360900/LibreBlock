@@ -220,7 +220,7 @@ class ItemWorldDrawingTest {
     @Test
     fun `only baked faces count towards the atlases`() {
         val plane = model("""{"textures":{"a":"minecraft:item/stick","b":"minecraft:block/stone"},"elements":[{"from":[0,0,8],"to":[16,16,8],"faces":{"north":{"texture":"#a"},"south":{"texture":"#a"},"up":{"texture":"#b"}}}]}""")
-        assertEquals(listOf("#a", "#a"), plane.bakedTextures)
+        assertEquals(listOf("#a"), plane.bakedTextures)
         assertFalse(ItemModels.mixedAtlases(plane, plane.bakedTextures, items))
         assertTrue(ItemModels.mixedAtlases(plane, listOf("#a", "#b"), items))
     }

@@ -53,10 +53,12 @@ class AtlasLoader(val context: RenderContext, private val source: () -> AssetsMa
         if (built.isInitialized()) context.textures.gui = gui
     }
 
+    private fun exists(texture: ResourceLocation) = texture == MissingTexture.TEXTURE || TextureAssetAccess.existsTop(assets, texture) || AtlasTextureManager.spriteId(texture)?.let { gui?.contains(it) } == true
+
     fun loadElement(data: JsonObject): RawAtlasElement? {
         val textureName = data["texture"]?.toResourceLocation()?.texture() ?: throw IllegalArgumentException("Missing texture!")
 
-        if (textureName != MissingTexture.TEXTURE && !TextureAssetAccess.existsTop(assets, textureName) && AtlasTextureManager.spriteId(textureName)?.let { gui?.contains(it) } != true) return null
+        if (!exists(textureName)) return null
 
         return RawAtlasElement.deserialize(textureName, assets, data)
     }
@@ -105,6 +107,7 @@ class AtlasLoader(val context: RenderContext, private val source: () -> AssetsMa
             val data: MutableMap<String, AtlasElement> = HashMap()
 
             for ((elementName, element) in atlas) {
+                if (!exists(element.texture)) continue // the packs changed since the element was registered
                 data[elementName] = element.load(textures)
             }
             map[atlasName] = Atlas(data)

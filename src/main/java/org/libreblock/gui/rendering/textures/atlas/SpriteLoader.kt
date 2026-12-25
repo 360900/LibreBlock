@@ -124,20 +124,20 @@ object SpriteLoader {
         return SpriteAnimationSpec(entries, columns, rows, meta.interpolate)
     }
 
-    fun loadSprite(pending: PendingSprite, assets: AssetsManager, readsGuiMeta: Boolean): LoadedSprite? = when (pending) {
-        is PendingSprite.File -> loadFileSprite(pending, assets, readsGuiMeta)
-        is PendingSprite.UnstitchRegion -> loadUnstitchSprite(pending, assets)
-        is PendingSprite.Paletted -> loadPalettedSprite(pending, assets)
+    fun loadSprite(pending: PendingSprite, assets: AssetsManager, readsGuiMeta: Boolean, memory: TextureMemory = TextureMemory()): LoadedSprite? = when (pending) {
+        is PendingSprite.File -> loadFileSprite(pending, assets, readsGuiMeta, memory)
+        is PendingSprite.UnstitchRegion -> loadUnstitchSprite(pending, assets, memory)
+        is PendingSprite.Paletted -> loadPalettedSprite(pending, assets, memory)
     }
 
-    fun loadAll(pending: Collection<PendingSprite>, assets: AssetsManager, readsGuiMeta: Boolean): List<LoadedSprite> {
+    fun loadAll(pending: Collection<PendingSprite>, assets: AssetsManager, readsGuiMeta: Boolean, memory: TextureMemory = TextureMemory()): List<LoadedSprite> {
         val result = ArrayList<LoadedSprite>(pending.size + 1)
         result += createMissingSprite()
-        ParallelLoad.map(pending, { "Can not load texture ${it.id}" }) { loadSprite(it, assets, readsGuiMeta) }.filterNotNullTo(result)
+        ParallelLoad.map(pending, { "Can not load texture ${it.id}" }) { loadSprite(it, assets, readsGuiMeta, memory) }.filterNotNullTo(result)
         return result
     }
 
-    private fun loadFileSprite(pending: PendingSprite.File, assets: AssetsManager, readsGuiMeta: Boolean): LoadedSprite? {
+    private fun loadFileSprite(pending: PendingSprite.File, assets: AssetsManager, readsGuiMeta: Boolean, memory: TextureMemory): LoadedSprite? {
         val res = TextureAssetAccess.getTopWithMeta(assets, pending.file) ?: return null
         val metadata = try {
             TextureMetadataParser.parseForSprite(res.meta, readsGuiMeta)
@@ -146,7 +146,7 @@ object SpriteLoader {
             return null
         }
         val sheet = try {
-            TextureAssetAccess.decodePngRgba(res.data)
+            TextureAssetAccess.decodePngRgba(res.data, memory)
         } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Failed to decode PNG for ${pending.id}: $error" }
             return null
@@ -165,10 +165,10 @@ object SpriteLoader {
         return LoadedSprite(pending.id, pending.file, sheet, frameSize.x, frameSize.y, metadata, animSpec)
     }
 
-    private fun loadUnstitchSprite(pending: PendingSprite.UnstitchRegion, assets: AssetsManager): LoadedSprite {
+    private fun loadUnstitchSprite(pending: PendingSprite.UnstitchRegion, assets: AssetsManager, memory: TextureMemory): LoadedSprite {
         val copied = try {
             val bytes = TextureAssetAccess.getTopBytes(assets, pending.file) ?: throw IllegalStateException("Missing image ${pending.file}")
-            val source = TextureAssetAccess.decodePngRgba(bytes)
+            val source = TextureAssetAccess.decodePngRgba(bytes, memory)
             SpriteSourceRunner.copyUnstitched(source, pending.region, pending.divisorX, pending.divisorY)
         } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unstitch failed for ${pending.id}: $error" }
@@ -189,7 +189,7 @@ object SpriteLoader {
         )
     }
 
-    private fun loadPalettedSprite(pending: PendingSprite.Paletted, assets: AssetsManager): LoadedSprite? {
+    private fun loadPalettedSprite(pending: PendingSprite.Paletted, assets: AssetsManager, memory: TextureMemory): LoadedSprite? {
         return try {
             val baseBytes = TextureAssetAccess.getTopBytes(assets, pending.baseFile) ?: run {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing paletted base texture: ${pending.baseFile}" }
@@ -203,9 +203,9 @@ object SpriteLoader {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing paletted target palette: ${pending.targetPaletteFile}" }
                 return null
             }
-            val base = TextureAssetAccess.decodePngRgba(baseBytes)
-            val key = TextureAssetAccess.decodePngRgba(keyBytes)
-            val target = TextureAssetAccess.decodePngRgba(targetBytes)
+            val base = TextureAssetAccess.decodePngRgba(baseBytes, memory)
+            val key = TextureAssetAccess.decodePngRgba(keyBytes, memory)
+            val target = TextureAssetAccess.decodePngRgba(targetBytes, memory)
             val remapped = SpriteSourceRunner.applyPalette(base, key, target) ?: run {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Palette size mismatch for ${pending.id}" }
                 return null

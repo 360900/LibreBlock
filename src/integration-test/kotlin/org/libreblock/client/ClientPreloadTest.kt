@@ -29,9 +29,11 @@ import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.releaseTextures
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.PackSelectionScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -259,6 +261,38 @@ class ClientPreloadTest {
         client.openScreen { window.iconified = false }
         until("a new preload") { made.size == 2 }
         assertFalse(made[1].dropped)
+    }
+
+    fun `a reload short of memory gives up what was loaded for the next join`() = run { client, _ ->
+        client.context.releaseTextures()
+        assertTrue(made[0].dropped)
+        assertFalse(made.size > 1)
+    }
+
+    fun `a world that filled the memory is left by a pack reload, which keeps the packs`() = run { client, _ ->
+        val session = createPlaySession()
+        client.connect({ session }, starter = {})
+        until("the session") { client.session === session }
+        session.state = PlaySessionStates.PLAYING
+        until("playing") { client.state == ClientStates.PLAYING }
+        settle(client)
+        val toasts = CopyOnWriteArrayList<String>()
+        val toast = PackService.toast
+        PackService.toast = { title, message -> toasts += title; toast(title, message) }
+        val tries = CopyOnWriteArrayList<Boolean>()
+        PackService.reloadListeners += {
+            val playing = client.context.session != null
+            tries += playing
+            if (playing) throw OutOfMemoryError("world")
+        }
+        PackService.reload()
+        until("the second try") { toasts.isNotEmpty() }
+        assertEquals(tries, listOf(true, false))
+        assertEquals(toasts, listOf("libreblock:packs.memory.title"))
+        assertNull(client.session)
+        assertEquals(client.state, ClientStates.TITLE)
+        assertTrue("file/a.zip" in PackService.repository.selectedIds)
+        assertEquals(PackTexts.text("libreblock:packs.memory.title").message, "Not enough memory")
     }
 
     fun `after running out of memory nothing is loaded ahead`() = run { client, gui ->

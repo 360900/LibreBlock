@@ -64,6 +64,12 @@ class JoinPreload(private val packs: (ResourcesProfile) -> Any = PackService::st
         idle = null
     }
 
+    /** Gives the memory back at once: also what a build of the atlases that still runs holds. */
+    fun release() {
+        val dropped = synchronized(this) { idle?.preload.also { clear() } }
+        dropped?.awaitBuild()
+    }
+
     /** Nothing is loaded ahead any more; a join still gets its own with [take]. */
     @Synchronized
     fun stop() {

@@ -28,8 +28,14 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.nio.ByteBuffer
 
 object TextureAssetAccess {
+    /** Where the header of a png file has its width and height */
+    private const val PNG_SIZE = 16
+    private const val PNG_SIZE_END = PNG_SIZE + 8
+    private const val MAX_PNG_SIDE = 16384
+
     val STRICT_JSON: JsonMapper = JsonMapper.builder()
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
         .build()
@@ -75,6 +81,14 @@ object TextureAssetAccess {
         if (node !is ObjectNode) throw IOException("Expected JSON object")
         return node
     }
+
+    /** [decodePngRgba] once [memory] has room for the image */
+    fun decodePngRgba(bytes: ByteArray, memory: TextureMemory): RGBA8Buffer {
+        if (bytes.size >= PNG_SIZE_END) memory.require(int(bytes, PNG_SIZE), int(bytes, PNG_SIZE + 4))
+        return decodePngRgba(bytes)
+    }
+
+    private fun int(bytes: ByteArray, offset: Int) = ByteBuffer.wrap(bytes).getInt(offset).coerceIn(0, MAX_PNG_SIDE)
 
     fun decodePngRgba(bytes: ByteArray): RGBA8Buffer {
         val buf = ByteArrayInputStream(bytes).readTexture(RGBA8Buffer)

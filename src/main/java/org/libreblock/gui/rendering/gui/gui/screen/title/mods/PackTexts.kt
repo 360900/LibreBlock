@@ -16,20 +16,24 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.mods
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.pack.PackText
 import org.libreblock.client.Client
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 
-/** Game texts of the pack screens: the session's language, else our own English texts */
+/** Game texts of the pack screens: the session's language, else our own English texts; keys of LibreBlock are its own texts */
 object PackTexts {
+    private const val OWN = "${Namespaces.LIBREBLOCK}:"
     private val defaults: Translator? by lazy { LanguageUtil.loadLanguage(LanguageUtil.FALLBACK_LANGUAGE, IntegratedAssets.DEFAULTS, true, ResourceLocation("minecraft", "lang/")) }
 
     /** A [PackText] or any text component source */
     fun of(value: Any): ChatComponent = if (value is PackText) text(value.key) else ChatComponent.of(value)
 
     fun text(key: String, vararg args: Any?): ChatComponent {
+        if (key.startsWith(OWN)) return IntegratedLanguage.LANGUAGE.forceTranslate(ResourceLocation.of(key), data = args)
         val translator = Client.active?.session?.takeIf { runCatching { it.language }.isSuccess }?.languageView ?: defaults
         return translator?.forceTranslate(minecraft(key), *args) ?: ChatComponent.of(key)
     }

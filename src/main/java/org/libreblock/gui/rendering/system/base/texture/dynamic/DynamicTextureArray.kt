@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.system.base.texture.dynamic
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
@@ -23,6 +24,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.ShaderUniforms
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
@@ -149,26 +151,36 @@ abstract class DynamicTextureArray(
     }
 
     /** Missing files give the missing image; other failures too, unless [strict] and the texture already has an image. */
-    private fun DynamicTexture.loadStandalone(index: Int, strict: Boolean) {
-        synchronized(this) {
-            val result = try {
-                source!!.load(context)
-            } catch (error: Exception) {
-                if (strict && data != null && error !is FileNotFoundException) throw error
-                Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load standalone texture $identifier: $error" }
-                null
-            }
-            val buffer = result?.buffer ?: MissingTexture.createImage()
-            sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
-            samplerFlags = flags(sampler, buffer) or ShaderTextureIds.SINGLE_LEVEL
-            data = MipmapTextureData(buffer, 0)
-            visible = visible(buffer)
-            transparency = buffer.getTransparency()
+    private fun DynamicTexture.readStandalone(strict: Boolean): Standalone {
+        val result = try {
+            source!!.load(context)
+        } catch (error: Exception) {
+            if (strict && data != null && error !is FileNotFoundException) throw error
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load standalone texture $identifier: $error" }
+            null
         }
-        if (strict) return // a reload resizes and uploads every layer afterwards
+        val buffer = result?.buffer ?: MissingTexture.createImage()
+        return Standalone(buffer, result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE, visible(buffer), buffer.getTransparency())
+    }
+
+    private fun DynamicTexture.apply(standalone: Standalone) = synchronized(this) {
+        sampler = standalone.sampler
+        samplerFlags = flags(sampler, standalone.buffer) or ShaderTextureIds.SINGLE_LEVEL
+        data = MipmapTextureData(standalone.buffer, 0)
+        visible = standalone.visible
+        transparency = standalone.transparency
+    }
+
+    private fun DynamicTexture.loadStandalone(index: Int) {
+        synchronized(this) { apply(readStandalone(false)) } // a reload waits for it
         fit(data!!.buffer)
         upload(index, this)
     }
+
+    internal class Standalone(val buffer: TextureBuffer, val sampler: TextureSampler, val visible: VisibleTexels?, val transparency: TextureTransparencies)
+
+    /** The images of the standalone textures for a [reload] */
+    class Prepared internal constructor(internal val textures: List<Triple<Int, DynamicTexture, Standalone>>)
 
     fun pushRaw(identifier: Any, async: Boolean = true, creator: () -> ByteArray): DynamicTexture {
         return push(identifier, async) { ByteArrayInputStream(creator()).readTexture() }
@@ -180,7 +192,7 @@ abstract class DynamicTextureArray(
     fun pushSingle(identifier: Any, async: Boolean = true, creator: () -> TextureBuffer) = push(identifier, async, null) { load(it, creator, true) }
 
     /** A standalone texture file: one mip level, sampled as its metadata says and read again on every [reload]. */
-    fun pushStandalone(identifier: Any, loader: TextureLoader, async: Boolean = true) = push(identifier, async, loader) { loadStandalone(it, false) }
+    fun pushStandalone(identifier: Any, loader: TextureLoader, async: Boolean = true) = push(identifier, async, loader) { loadStandalone(it) }
 
     private fun push(identifier: Any, async: Boolean, source: TextureLoader?, read: DynamicTexture.(Int) -> Unit): DynamicTexture {
         lock.lock()
@@ -475,12 +487,16 @@ abstract class DynamicTextureArray(
         lock.unlock()
     }
 
+    /** Reads the standalone textures again, on any thread; they stay as they are until [reload] */
+    fun prepareReload(): Prepared {
+        val standalone = lock.locked { textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { it.source != null }?.let { index to it } } }
+        return Prepared(standalone.map { (index, texture) -> Triple(index, texture, synchronized(texture) { texture.readStandalone(true) }) })
+    }
+
     /** A resource reload: standalone textures are read again and uploaded. The other layers are only uploaded again for a storage of another size: replacing it waits until the driver is done with everything uploaded before. */
-    fun reload() {
-        lock.lock()
-        val standalone = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { it.source != null }?.let { index to it } }
-        lock.unlock()
-        for ((index, texture) in standalone) texture.loadStandalone(index, true)
+    fun reload(prepared: Prepared = prepareReload()) {
+        val standalone = lock.locked { prepared.textures.filter { (index, texture) -> textures.getOrNull(index)?.get() === texture } }
+        for ((_, texture, image) in standalone) texture.apply(image)
         refused = Long.MAX_VALUE
         resize()
         if (failed || allocatedLayers < capacity || allocatedResolution != resolution) return reupload()

@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.block.element.FaceCutter
 import org.libreblock.gui.rendering.models.block.element.ModelElement
+import org.libreblock.gui.rendering.models.block.element.PackedElements
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
@@ -60,6 +61,10 @@ data class SingleBlockStateApply(
         particle = model.getTexture(BlockModel.PARTICLE, textures)
         if (model.elements == null) return
 
+        (model.elements as? PackedElements)?.let { packed ->
+            for (name in packed.textures) model.getTexture(name, textures)
+            return
+        }
         for (element in model.elements) {
             element.load(model, textures)
         }
@@ -76,16 +81,28 @@ data class SingleBlockStateApply(
     override fun bake(): BakedModel? {
         cache?.let { return it }
         if (model.nameless) throw IllegalArgumentException("A face of model ${model.id} has an empty texture name")
-        if (model.elements == null) return particleOnly()
+        val elements = model.elements ?: return particleOnly()
+        val baked = if (elements is PackedElements) {
+            BakedModel(model.display, particle, model.ambientOcclusion) { geometry(elements) { it } }
+        } else {
+            val geometry = geometry(elements, BakedFaceArrays::intern)
+            BakedModel(geometry.faces, geometry.sides.properties, model.display, particle, model.ambientOcclusion, culled = geometry.culled)
+        }
+        this.cache = baked
+
+        return baked
+    }
+
+    private fun geometry(elements: List<ModelElement>, share: (FloatArray) -> FloatArray): BakedModel.Geometry {
 
         val bakedFaces: Array<MutableList<BakedFace>> = Array(Directions.SIZE) { mutableListOf() }
         val properties: Array<MutableList<FaceProperties>> = Array(Directions.SIZE) { mutableListOf() }
         val quads: MutableList<BakedFace> = mutableListOf()
 
-        for (element in model.elements) {
+        for (element in elements) {
             for ((direction, face) in element.faces) {
                 if (!FaceBaker.shouldBake(element, direction)) continue
-                val baked = bake(element, direction, face)
+                val baked = bake(element, direction, face, share)
                 quads += baked
                 val first = baked.firstOrNull() ?: continue
                 bakedFaces[first.direction.ordinal] += baked
@@ -93,9 +110,7 @@ data class SingleBlockStateApply(
             }
         }
 
-        val baked = BakedModel(bakedFaces.compact(), properties.compactProperties(), model.display, this.particle, model.ambientOcclusion, quads.toTypedArray())
-        this.cache = baked
-        return baked
+        return BakedModel.Geometry(bakedFaces.compact(), properties.compactProperties(), BakedModel.group(quads.toTypedArray()))
     }
 
     /** A texture-only model draws nothing but keeps its particle texture (other/gaps-11 statements 9 and 10). */
@@ -106,7 +121,7 @@ data class SingleBlockStateApply(
 
     fun empty() = BakedModel(Array(Directions.SIZE) { emptyArray() }, arrayOfNulls(Directions.SIZE), model.display, particle, model.ambientOcclusion, emptyArray())
 
-    private fun bake(element: ModelElement, direction: Directions, face: ModelFace): List<BakedFace> {
+    private fun bake(element: ModelElement, direction: Directions, face: ModelFace, share: (FloatArray) -> FloatArray): List<BakedFace> {
         val texture = model.getTexture(face.texture) ?: return emptyList()
         val quad = FaceBaker.bake(element, direction, face, rotation, uvLock)
 
@@ -125,7 +140,7 @@ data class SingleBlockStateApply(
                 uv[index * 2 + 0] = transformed.x
                 uv[index * 2 + 1] = transformed.y
             }
-            BakedFace(BakedFaceArrays.intern(positions), UnpackedUVArray(BakedFaceArrays.intern(uv)), shade.shade, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency, part.cut)
+            BakedFace(share(positions), UnpackedUVArray(share(uv)), shade.shade, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency, part.cut, share)
         }
     }
 

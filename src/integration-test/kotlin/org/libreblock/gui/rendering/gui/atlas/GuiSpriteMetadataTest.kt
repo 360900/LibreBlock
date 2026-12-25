@@ -38,7 +38,9 @@ import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
@@ -84,6 +86,25 @@ class GuiSpriteMetadataTest {
         assertEquals(buffer.size, Vec2i(16, 16))
         assertEquals(rgb(0, 0), 0x000000)
         assertEquals(rgb(8, 0), 0xF800F8)
+    }
+
+    fun `a texture that left with its pack before it is read has no element`() {
+        val name = minecraft("test")
+        val panorama = "textures/gui/title/background/panorama_0.png"
+        val lower = memory("textures/gui/menu_background.png" to png(0x24538B))
+        val stack = PackStackAssetsManager(lower, listOf(PackSources.vanilla { AssetsManagerPackResources(lower) }, pack(memory(panorama to png(0x24538B))))).also { it.load() }
+        val assets = session(stack)
+        val context = RenderContext::class.java.allocate()
+        context.environment = RenderEnvironment(createProfiles(), assets, null)
+        val loader = AtlasLoader(context) { assets }
+        loader.load(name, listOf("menu_background", "title/background/panorama_0").associateWith { mapOf("0" to mapOf("texture" to "minecraft:gui/$it", "resolution" to listOf(1, 1))) })
+        stack.reload(emptyList())
+        val warnings = LogCapture.warnings("Missing GUI texture") {
+            val atlas = loader.prepare().first.getValue(name)
+            assertNotNull(atlas["menu_background"])
+            assertNull(atlas["title/background/panorama_0"])
+        }
+        assertEquals(warnings, emptyList<String>())
     }
 
     fun `metadata in a higher layer applies to a lower PNG`() {

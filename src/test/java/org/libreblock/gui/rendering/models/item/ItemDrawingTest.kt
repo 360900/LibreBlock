@@ -374,8 +374,36 @@ class ItemDrawingTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun guiOrderCache(): MutableMap<Any?, Any?> =
-        (ItemStackDrawer::class.java.getDeclaredField("guiOrder").apply { isAccessible = true }.get(ItemStackDrawer) as MutableMap<Any?, Any?>)
+    private fun guiOrderCache() =
+        (ItemStackDrawer::class.java.getDeclaredField("guiOrder").apply { isAccessible = true }.get(ItemStackDrawer) as WeightedCache<Any, Any>)
+
+    @Test
+    fun `the depth orders of large items do not pile up`() {
+        val texture = shaderTexture()
+        val cache = guiOrderCache()
+        cache.clear()
+        for (index in 0 until 8) {
+            val quad = ItemQuad(floatArrayOf(0.25f, 0.75f, 0.5f, 0.75f, 0.75f, 0.5f, 0.75f, 0.25f, 0.5f, 0.25f, 0.25f, 0.5f), FloatArray(8) { 0.05f + index * 0.01f }, Directions.SOUTH, texture = texture)
+            val state = ItemRenderState(DisplayContext.GUI).apply { add(ItemRenderState.Layer(quads = List(100_000) { quad }, guiLight = GUILights.FRONT)) }
+            ItemStackDrawer.gui(renderContext(), state, ItemTestUtil.stack("a"), Vec2f.EMPTY, Vec2f(16.0f), guiConsumer { _, _ -> }, null)
+        }
+        assertTrue(cache.size in 1..7 && cache.total <= 64L shl 20, "${cache.size} ${cache.total}")
+        cache.clear()
+    }
+
+    @Test
+    fun `the memory limit of the depth orders has room for an inventory of large items`() {
+        val texture = shaderTexture()
+        val cache = guiOrderCache()
+        cache.clear()
+        for (index in 0 until 45) {
+            val quad = ItemQuad(floatArrayOf(0.25f, 0.75f, 0.5f, 0.75f, 0.75f, 0.5f, 0.75f, 0.25f, 0.5f, 0.25f, 0.25f, 0.5f), FloatArray(8) { 0.05f + index * 0.01f }, Directions.SOUTH, texture = texture)
+            val state = ItemRenderState(DisplayContext.GUI).apply { add(ItemRenderState.Layer(quads = List(2_000) { quad }, guiLight = GUILights.FRONT)) }
+            ItemStackDrawer.gui(renderContext(), state, ItemTestUtil.stack("a"), Vec2f.EMPTY, Vec2f(16.0f), guiConsumer { _, _ -> }, null)
+        }
+        assertEquals(45, cache.size)
+        cache.clear()
+    }
 
     @Test
     fun `a gui item pop animation reuses its depth order`() {

@@ -54,7 +54,10 @@ interface ReloadHooks {
 
     fun crash(error: Throwable): Unit = throw error
 
-    /** Running out of memory is no fault of the packs: hands [error] to the main loop, which leaves the session. False if there is none, it then counts as any failure */
+    /** Memory ran out, which can be the fault of whatever else fills it: gives that up, a world too. True if a world was left for it. */
+    fun freeMemory(): Boolean = false
+
+    /** Out of memory without packs to drop: hands [error] to the main loop, which leaves the session. False if there is none, it then counts as any failure */
     fun outOfMemory(error: OutOfMemoryError): Boolean = false
 }
 
@@ -119,10 +122,11 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         run(null, manual)
     }
 
-    private fun run(recovery: Throwable?, manual: Boolean = false, message: String? = null) {
+    /** [freed] is set for the second try with the same packs after [ReloadHooks.freeMemory], to its result */
+    private fun run(recovery: Throwable?, manual: Boolean = false, message: String? = null, freed: Boolean? = null) {
         val recovered = recovery != null || message != null
         hooks.reloading(manual, repository.selected, recovery)
-        val finished = hooks.started(recovered)
+        val finished = hooks.started(recovered || freed != null)
         // The overlay can take a while to cover the screen.
         val failure = try {
             if (hooks.active()) hooks.apply(repository.selected)
@@ -140,10 +144,11 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         if (!hooks.active()) return
         if (failure == null) {
             hooks.succeeded()
-            if (recovered) hooks.toast(LOAD_FAIL, message)
+            if (recovered) hooks.toast(LOAD_FAIL, message) else if (freed == true) hooks.toast(OUT_OF_MEMORY, WORLD_LEFT)
             return
         }
-        if (failure is OutOfMemoryError && hooks.outOfMemory(failure)) return
+        if (!recovered && freed == null && innocent(failure)) return retry()
+        if ((recovered || !droppable) && failure is OutOfMemoryError && hooks.outOfMemory(failure)) return
         if (recovered) {
             hooks.serverRecoveryFailed()
             hooks.abort()
@@ -158,7 +163,8 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
     fun failed(error: Throwable) {
         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Resource reload failed: $error" }
         if (!hooks.active()) return
-        if (error is OutOfMemoryError && hooks.outOfMemory(error)) return
+        if (innocent(error)) return retry()
+        if (!droppable && error is OutOfMemoryError && hooks.outOfMemory(error)) return
         recoverOrCrash(error)
     }
 
@@ -178,8 +184,20 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         }
     }
 
+    /** Whether memory ran out without the packs being known as the cause */
+    private fun innocent(error: Throwable) = droppable && error is OutOfMemoryError && error !is PackMemoryError
+
+    /** Tries the same packs again with all the memory there is: only packs that fail then as well are dropped. */
+    private fun retry() {
+        val left = hooks.freeMemory()
+        if (hooks.active()) run(null, freed = left)
+    }
+
+    /** Whether there are packs a recovery may drop */
+    private val droppable get() = repository.selected.size > 1
+
     private fun recoverOrCrash(failure: Throwable) {
-        if (repository.selected.size > 1) recover(failure) else hooks.crash(failure)
+        if (droppable) recover(failure) else hooks.crash(failure)
     }
 
     private fun recover(failure: Throwable? = null, message: String? = null) {
@@ -195,6 +213,8 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
     companion object {
         const val LOAD_FAIL = "resourcePack.load_fail"
         const val RUNTIME_FAILURE = "resourcePack.runtime_failure"
+        const val OUT_OF_MEMORY = "libreblock:packs.memory.title"
+        const val WORLD_LEFT = "libreblock:packs.memory.message"
         const val RETENTION = 0.85
 
         /** Shown loading progress after [ticks] ticks moving towards [actual] */
