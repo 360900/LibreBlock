@@ -18,6 +18,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
@@ -25,6 +26,7 @@ import org.libreblock.gui.rendering.gui.hud.HUDElement
 import org.libreblock.gui.rendering.gui.hud.Skippable
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GuiCacheCheck
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.input.count.MouseClickCounter
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -34,6 +36,7 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.util.Initializable
 import org.libreblock.util.collections.floats.FloatListUtil
+import org.libreblock.util.collections.floats.FloatListUtil.sameBits
 import org.libreblock.util.collections.ints.IntListUtil
 
 open class GUIMeshElement<T : Element>(
@@ -44,6 +47,9 @@ open class GUIMeshElement<T : Element>(
     private val clickCounter = MouseClickCounter()
     private val data = FloatListUtil.direct(1024, false)
     private val index = IntListUtil.direct(1024 / 4, false)
+    /** What [mesh] was built from */
+    private val uploaded = FloatListUtil.direct(1024, false)
+    private val check by lazy { GuiCacheCheck() }
     var mesh: Mesh? = null
     private var unloaded = false
     override val skip get() = if (element is Skippable) element.skip else false
@@ -75,6 +81,11 @@ open class GUIMeshElement<T : Element>(
 
     override fun tick() {
         element.tick()
+        redraw()
+    }
+
+    protected fun redraw() {
+        if (element is TickDrawn) element.cacheUpToDate = false
     }
 
     override fun init() {
@@ -94,19 +105,23 @@ open class GUIMeshElement<T : Element>(
     fun prepareAsync(offset: Vec2f) {
         synchronized(this) {
             if (unloaded) return
-            val builder = GuiMeshBuilder(context, guiRenderer.halfSize, this.data, this.index)
+            val builder = GuiMeshBuilder(context, guiRenderer.halfSize, this.data, this.index, kept = true)
             element.render(offset, builder, null)
-
-
-            val revision = element.cache.revision
-            if (revision != lastRevision) {
-                builder.fixIndex()
-                this.mesh?.let { context.queue += { it.dispose() } }
-                val data = builder._data
-                this.mesh = if (data == null || data.isEmpty) null else builder.bake()
-                this.lastRevision = revision
-            }
+            upload(builder)
+            if (RenderingOptions.debugGuiCache) check.check(element, uploaded, element.cache, System.nanoTime())
         }
+    }
+
+    private fun upload(builder: GuiMeshBuilder) {
+        val revision = element.cache.revision
+        if (revision == lastRevision) return
+        lastRevision = revision
+        if (uploaded.sameBits(data)) return
+        uploaded.clear()
+        uploaded.add(data)
+        builder.fixIndex()
+        this.mesh?.let { context.queue += { it.dispose() } }
+        this.mesh = if (data.isEmpty) null else builder.bake()
     }
 
     open fun postPrepare() {
@@ -134,15 +149,17 @@ open class GUIMeshElement<T : Element>(
     }
 
     override fun onCharPress(char: Int): Boolean {
-        return element.onCharPress(char)
+        return element.onCharPress(char).also { redraw() }
     }
 
     override fun onMouseMove(position: Vec2f): Boolean {
         lastPosition = position
-        return element.onMouseMove(position, position)
+        return element.onMouseMove(position, position).also { redraw() }
     }
 
-    override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+    override fun onKey(code: KeyCodes, change: KeyChangeTypes) = key(code, change).also { redraw() }
+
+    private fun key(code: KeyCodes, change: KeyChangeTypes): Boolean {
         val mouseButton = MouseButtons[code] ?: return element.onKey(code, change)
         val position = (lastPosition ?: return false)
 
@@ -158,7 +175,7 @@ open class GUIMeshElement<T : Element>(
 
     override fun onScroll(scrollOffset: Vec2f): Boolean {
         val position = (lastPosition ?: return false)
-        return element.onScroll(position, scrollOffset)
+        return element.onScroll(position, scrollOffset).also { redraw() }
     }
 
     override fun onDragMove(position: Vec2f, dragged: Dragged): Element? {
@@ -200,6 +217,7 @@ open class GUIMeshElement<T : Element>(
         check(state != ElementStates.OPENED) { "Element already active!" }
         state = ElementStates.OPENED
         element.onOpen()
+        redraw()
         if (guiRenderer.pointerShown) onMouseMove(guiRenderer.currentMousePosition)
     }
 
@@ -208,6 +226,7 @@ open class GUIMeshElement<T : Element>(
         state = ElementStates.HIDDEN
         element.onHide()
         element.onMouseLeave()
+        redraw()
     }
 
     override fun unload() {
@@ -222,6 +241,9 @@ open class GUIMeshElement<T : Element>(
 
             this.index.free()
             this::index.forceSet(null)
+
+            this.uploaded.free()
+            this::uploaded.forceSet(null)
         }
     }
 }

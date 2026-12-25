@@ -27,6 +27,8 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
@@ -58,6 +60,13 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     private val models: MutableMap<ResourceLocation, Unbaked?> = HashMap()
     override var missing = BakedItemModel(emptyList(), null, GUILights.SIDE, null)
         private set
+
+    /** Rises whenever models are baked. */
+    @Volatile
+    private var revision = 0
+
+    /** The GUI drawings of these models. */
+    val gui = GuiItemQuads { context.textures.static.revision }
 
     /** What the models of the last [bake] ask for and do not find. */
     var problems: Map<ResourceLocation, ModelTextureProblems> = emptyMap()
@@ -165,6 +174,8 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     }
 
     fun bake() {
+        gui.clear()
+        revision++
         missing = bakeMissing()
         val baked = HashMap<ResourceLocation, BakedItemModel?>()
         val problems = HashMap<ResourceLocation, ModelTextureProblems>()
@@ -251,6 +262,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     }
 
     fun clear() {
+        gui.clear()
         definitions.clear()
         pending.clear()
         models.clear()
@@ -260,6 +272,18 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
 
     fun resolve(stack: ItemStack?, display: DisplayContext, owner: ItemOwnerView?, seed: Int): ItemRenderState {
         return ItemModelResolver.resolve(stack, display, owner?.level ?: context.session?.world?.let { ClientItemLevel(it) }, owner, seed, this)
+    }
+
+    /** Adds what the GUI drawing of [stack] held by [owner] depends on to [state]. */
+    fun drawn(state: DrawnState, stack: ItemStack?, owner: Entity?, seed: Int) {
+        state.add(stack)
+        if (stack == null) return
+        state.add(stack.popTime)
+        state.add(stack.bundleSelectedIndex)
+        state.add(revision)
+        state.add(tags)
+        val definition = ItemStackComponents.itemModel(stack)?.let { definitions[it] }
+        state.same(if (definition == null || definition.fixed) definition else resolve(stack, DisplayContext.GUI, owner, seed).identity)
     }
 
     override val registries get() = context.session?.registries
@@ -282,12 +306,31 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
 
     override fun grass(temperature: Float, downfall: Float) = ItemTintSource.opaque(context.tints.grass.lookupClamped(temperature, downfall))
 
-    override fun specialExtents(type: ResourceLocation, data: de.bixilon.kutil.json.JsonObject, stack: ItemStack, model: org.libreblock.gui.rendering.chunk.entities.model.SpecialModel?) =
-        ItemStackDrawer.specialExtents(context, type, data, stack, model)
+    /** The geometry of special models by model, until a texture gains or loses its layer: a model without its texture has none. */
+    private val extents = object : LinkedHashMap<SpecialModel, FloatArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SpecialModel, FloatArray>) = size > EXTENTS
+    }
+    private var extentsRevision = -1
+
+    override fun specialExtents(type: ResourceLocation, data: de.bixilon.kutil.json.JsonObject, stack: ItemStack, model: SpecialModel?): FloatArray {
+        if (model == null) return ItemStackDrawer.specialExtents(context, type, data, stack, null)
+        val revision = context.textures.static.revision
+        synchronized(extents) {
+            if (extentsRevision != revision) {
+                extents.clear()
+                extentsRevision = revision
+            }
+            extents[model]?.let { return it }
+        }
+        val made = ItemStackDrawer.specialExtents(context, type, data, stack, model)
+        synchronized(extents) { if (extentsRevision == revision) extents[model] = made }
+        return made
+    }
 
     companion object {
         val GENERATED = minecraft("builtin/generated")
         private const val MAX_DEPTH = 32
+        private const val EXTENTS = 128
 
         /**
          * Whether the [textures] of [model] sample both the items and the blocks atlas.

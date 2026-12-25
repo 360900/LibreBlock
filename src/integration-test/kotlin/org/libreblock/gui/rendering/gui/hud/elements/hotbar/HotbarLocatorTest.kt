@@ -217,6 +217,33 @@ class HotbarLocatorTest {
         assertEquals(recorder.chars.map { it.start }, List(200) { Vec2f(-20 + 5 * it, y) })
     }
 
+    fun `the hot bar is drawn again only when something on it changed`() {
+        val session = createSession()
+        session.world.loaded = true
+        session.player.testGamemode(Gamemodes.SURVIVAL)
+        session.player.items.hotbar = 0
+        val (_, hotbar) = renderer(session)
+        fun drawn(): Boolean {
+            hotbar.cacheUpToDate = true
+            hotbar.drawAsync()
+            return !hotbar.cacheUpToDate
+        }
+        assertTrue(drawn())
+        assertFalse(drawn())
+        session.player.items.hotbar = 3
+        assertTrue(drawn())
+        assertFalse(drawn())
+        session.player.items.inventory.setItem(37, writtenBook(session, "Book"))
+        assertTrue(drawn())
+        assertFalse(drawn())
+        session.player.healthCondition = HealthCondition(hp = 20.0f, hunger = 9, saturation = 5.0f)
+        assertTrue(drawn())
+        assertFalse(drawn())
+        session.player.experienceCondition = ExperienceCondition(level = 7, bar = 0.5f)
+        assertTrue(drawn())
+        assertFalse(drawn())
+    }
+
     fun `locator bar without camera entity draws only its background`() {
         val session = createSession()
         session.player.testGamemode(Gamemodes.CREATIVE)

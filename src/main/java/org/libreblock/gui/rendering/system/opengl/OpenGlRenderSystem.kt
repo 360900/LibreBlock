@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.system.opengl.error.OpenGlException
 import org.libreblock.gui.rendering.system.opengl.query.OpenGlQuery
 import org.libreblock.gui.rendering.system.opengl.shader.OpenGlShaderManagement
 import org.libreblock.gui.rendering.system.opengl.shader.cache.OpenGlProgramCache
+import org.libreblock.gui.rendering.system.opengl.texture.LayerRevisions
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlArrayStorage
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlFloatTable
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlTransparencyTargets
@@ -125,6 +126,7 @@ class OpenGlRenderSystem(
     val textureNames = GlNamePool { gl { glGenTextures(it) } }
     val vertexArrayNames = GlNamePool { gl { glGenVertexArrays(it) } }
     lateinit var arrayStorage: OpenGlArrayStorage
+    val layerRevisions = LayerRevisions()
     var nextUniformBufferIndex = 0
     private val freeUniformBindings = TreeSet<Int>()
     override val textureUnits = TextureUnits()
@@ -569,6 +571,12 @@ class OpenGlRenderSystem(
     override fun flush() = gl { glFlush() }
 
     override fun prepareFrame() = arena.advance()
+
+    override fun awaitSwap() {
+        val fence = gl { GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0) }
+        gl { GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, 0L) }
+        gl { GL32.glDeleteSync(fence) }
+    }
 
     override fun getErrors(): List<OpenGlError> {
         val error = glGetError()

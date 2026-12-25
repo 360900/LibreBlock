@@ -36,6 +36,23 @@ class ClientTickTimerTest {
     private fun target(level: TickRateManager) = TickTimer.target(true, level.runningNormally, level.millisPerTick)
 
     @Test
+    fun `the time until the next tick`() {
+        val timer = TickTimer()
+        timer.restart(1000L)
+        timer.advance(1000L, TickTimer.BASE)
+        assertEquals(50L, timer.untilTick(1000L))
+        assertEquals(20L, timer.untilTick(1030L))
+        assertEquals(1L, timer.untilTick(1050L))
+        assertEquals(1L, timer.untilTick(2000L))
+        for (start in 0L until 200L) {
+            assertEquals(0, timer.advance(timer.last + 1L, TickTimer.BASE).coerceAtMost(0))
+            val due = timer.last + timer.untilTick(timer.last)
+            val copy = TickTimer().apply { follow(timer) }
+            assertEquals(1, copy.advance(due + 1L, TickTimer.BASE), "$start")
+        }
+    }
+
+    @Test
     fun `game time delta follows the tick rate target`() {
         val timer = TickTimer()
         timer.advance(0L, 100.0f)

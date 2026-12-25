@@ -20,6 +20,8 @@ object RenderingOptions {
     var debugGpuMemoryLeaks = false
     /** Reads the driver's error flag after every frame: a sync point for threaded drivers, so only on request */
     var glErrors = false
+    /** Draws every GUI element a second time without its kept drawing and reports differences */
+    var debugGuiCache = false
     /** Keeps driver binaries of the shader programs between runs and the programs of the last join, to warm them before the next */
     var programCache = true
     /** Initial windowed size of the launch arguments, null for the default */

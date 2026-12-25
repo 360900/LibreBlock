@@ -58,17 +58,17 @@ open class LayoutedGUIElement<T : LayoutedElement>(
             }
             // move out
             this.lastPosition = null
-            return element.onMouseLeave()
+            return element.onMouseLeave().also { redraw() }
         }
 
         val previousOutside = lastPosition == null
         this.lastPosition = offset
 
         if (previousOutside) {
-            return element.onMouseEnter(offset, position)
+            return element.onMouseEnter(offset, position).also { redraw() }
         }
 
-        return element.onMouseMove(offset, position)
+        return element.onMouseMove(offset, position).also { redraw() }
     }
 
     /** The content moved under a still pointer; a held button places it on its release. */

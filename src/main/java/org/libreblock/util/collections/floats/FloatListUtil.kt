@@ -13,8 +13,10 @@
 
 package org.libreblock.util.collections.floats
 
+import de.bixilon.kutil.collections.primitive.floats.FloatList
 import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import org.libreblock.util.collections.MemoryOptions
+import org.lwjgl.system.MemoryUtil
 import java.nio.FloatBuffer
 
 object FloatListUtil {
@@ -26,6 +28,18 @@ object FloatListUtil {
         !MemoryOptions.native -> HeapFloatList(initialSize)
         fragmented -> FragmentedFloatList(initialSize)
         else -> BufferFloatList(initialSize)
+    }
+
+    /** Whether both hold the same bits: colours and textures are bits in a float, many of them NaN, which a float comparison takes for equal. */
+    fun FloatList.sameBits(other: FloatList): Boolean {
+        val size = size
+        if (size != other.size) return false
+        if (size == 0) return true
+        val a = toUnsafeNativeBuffer()
+        val b = other.toUnsafeNativeBuffer()
+        if (a != null && b != null) return MemoryUtil.memByteBuffer(MemoryUtil.memAddress(a, 0), size * Float.SIZE_BYTES).mismatch(MemoryUtil.memByteBuffer(MemoryUtil.memAddress(b, 0), size * Float.SIZE_BYTES)) < 0
+        for (index in 0 until size) if (this[index].toRawBits() != other[index].toRawBits()) return false
+        return true
     }
 
     fun FloatBuffer.copy(sourceOffset: Int, destination: FloatBuffer, destinationOffset: Int, length: Int) {

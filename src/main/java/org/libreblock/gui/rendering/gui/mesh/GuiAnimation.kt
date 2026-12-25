@@ -25,6 +25,16 @@ object GuiAnimation {
     /** Starts a cache scope; returns the state of the enclosing scope */
     fun enter(): Boolean = drawn.get().also { drawn.set(false) }
 
+    /** Runs [draw] for a drawing nobody sees: what it marks does not count. */
+    fun ignore(draw: () -> Unit) {
+        val outer = drawn.get()
+        try {
+            draw()
+        } finally {
+            drawn.set(outer)
+        }
+    }
+
     /** Ends a cache scope started by [enter]; returns whether the scope drew anything animated */
     fun leave(outer: Boolean): Boolean = drawn.get().also { drawn.set(outer || it) }
 }

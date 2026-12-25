@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
+import org.libreblock.gui.rendering.gui.gui.TickDrawn
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
@@ -44,6 +45,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
@@ -67,15 +69,12 @@ internal class AdvancementWidgetViews<T>(private val create: (AdvancementWidget)
 }
 
 /** The advancements screen (spec ui/advancements-stats statements 6 to 26). */
-class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen {
+class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen, TickDrawn {
     private val session = context.requireSession()
     private val advancements = session.advancements
     private val done = ButtonElement(guiRenderer, ScreenText.tr(context, "gui.done")) { guiRenderer.gui.pop() }
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
-    override var cacheEnabled: Boolean
-        get() = false
-        set(value) = Unit
 
     private val views = AdvancementWidgetViews(this::view)
     private val state = AdvancementTabs(advancements, views::rebuild)
@@ -142,6 +141,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
+        (consumer as? GuiMeshCache)?.framebuffer = Vec2f(context.window.size)
         val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
         val title = translate("gui.advancements")
         canvas.text(title, (canvas.width - canvas.width(title)) / 2, (33 - 9) / 2)

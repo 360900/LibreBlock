@@ -33,7 +33,6 @@ import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
-import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.FocusDirection
@@ -65,6 +64,11 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
     private var grab: Float? = null
     private var overBar = false
     private var mouse: Pair<Vec2f, Vec2f>? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            cacheUpToDate = false // the hovered row
+        }
 
     private val widgetRows get() = items.isNotEmpty() && items.all { it is WidgetRow }
 
@@ -209,13 +213,12 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
         cacheUpToDate = false
     }
 
-    /** The row under the pointer in mouse mode while no overlay is shown, recomputed each frame the pointer is over the list. */
+    /** The row under the pointer in mouse mode while no overlay is shown. */
     var hovered: Element? = null
         private set
 
     private fun updateHovered() {
         val position = mouse?.first
-        if (position != null) GuiAnimation.mark()
         val row = if (position == null || guiRenderer.widgetInput.inputType.isKeyboard || guiRenderer.overlay != null) null else getAt(Vec2f(floor(position.x), floor(position.y)))?.first
         if (row === hovered) return
         hovered?.cacheUpToDate = false

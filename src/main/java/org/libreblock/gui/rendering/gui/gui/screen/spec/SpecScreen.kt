@@ -180,7 +180,8 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     }
 
     override fun drawAsync() {
-        if (animated || context.session == null) cacheUpToDate = false
+        super<Screen>.drawAsync()
+        if (animated) cacheUpToDate = false
     }
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {

@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -39,8 +40,17 @@ class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
+    private val drawn = DrawnState()
+
     override fun drawAsync() {
-        cacheUpToDate = false
+        val drawn = drawn.begin()
+        drawn.add(hiddenByScreen)
+        for (effect in player.effects.values()) {
+            drawn.add(effect)
+            drawn.add(effect.remaining > HudSpec.EFFECT_ORDER_LIMIT) // all count down together, so only this changes their order
+            if (effect.remaining in 0..FADING) drawn.add(effect.remaining)
+        }
+        if (drawn.changed()) cacheUpToDate = false
     }
 
     override fun forceSilentApply() {
@@ -48,9 +58,10 @@ class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         cacheUpToDate = false
     }
 
+    private val hiddenByScreen get() = ((guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? ContainerScreen<*>)?.hidesHudEffects() == true
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val top = guiRenderer.gui.elementOrder.firstOrNull()
-        if (top is LayoutedGUIElement<*> && (top.layout as? ContainerScreen<*>)?.hidesHudEffects() == true) return
+        if (hiddenByScreen) return
         val effects = player.effects.values().sortedWith(compareBy(HudSpec.EFFECT_ORDER) { key(it) }).reversed().filter { it.showIcon }
         if (effects.isEmpty()) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
@@ -66,6 +77,9 @@ class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
     companion object : HUDBuilder<LayoutedGUIElement<EffectsElement>> {
         override val identifier = libreblock("effects")
+
+        /** The remaining ticks from which on an icon blinks. */
+        private const val FADING = 200
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<EffectsElement> {
             return LayoutedGUIElement(EffectsElement(guiRenderer))

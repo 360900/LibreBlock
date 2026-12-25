@@ -75,6 +75,7 @@ abstract class StaticTextureArray(
         private set
 
     /** Rises whenever textures gain, lose or change their layers */
+    @Volatile
     var revision = 0
         private set
 

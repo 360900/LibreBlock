@@ -35,6 +35,17 @@ class ItemDefinition(
 ) {
     var broken = false
 
+    /** Whether the drawing of a stack depends on the stack alone, not on time, input, its holder or a texture that is still loading. */
+    val fixed by lazy { fixed(model) }
+
+    private fun fixed(node: ItemModelNode): Boolean = when (node) {
+        is ItemModelNode.Empty -> true
+        is ItemModelNode.Model -> node.tints.none { it is ItemTintSource.Team }
+        is ItemModelNode.Composite -> node.models.all(::fixed)
+        is ItemModelNode.Special -> node.type.path != "player_head"
+        else -> false
+    }
+
     /**
      * Bakes every model node through [models]; a `minecraft:model` that fails (null) breaks the definition, a special one only its node (rules 1 and 14).
      * A model baked as the missing model, one that cannot be found (rendering/terrain 12), is the missing model of rule 15 in its node only.

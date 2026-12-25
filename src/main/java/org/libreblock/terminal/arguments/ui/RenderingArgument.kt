@@ -38,6 +38,7 @@ class RenderingArgument : OptionGroup(), AppliedArgument {
     val profileFrames by option("--profile-frames", help = "Write what the slowest frames spent their time on to debug/libreblock.perf in the home folder").flag(default = RenderingOptions.profileFrames)
     val debugGpuMemoryLeaks by option("--debug-gpu-memory-leaks", help = "Report graphics memory that was never freed").flag(default = RenderingOptions.debugGpuMemoryLeaks)
     val debugGlErrors by option("--debug-gl-errors", help = "Check for OpenGL errors after each call (slow)").flag(default = RenderingOptions.glErrors)
+    val debugGuiCache by option("--debug-gui-cache", help = "Report menus and HUD elements that show something outdated (slow)").flag(default = RenderingOptions.debugGuiCache)
     val noProgramCache by option("--no-program-cache", help = "Compile the shaders again at every start").flag(default = !RenderingOptions.programCache)
     val width by option("--width", help = "Width of the window in pixels").int()
     val height by option("--height", help = "Height of the window in pixels").int()
@@ -54,6 +55,7 @@ class RenderingArgument : OptionGroup(), AppliedArgument {
         RenderingOptions.profileFrames = profileFrames
         RenderingOptions.debugGpuMemoryLeaks = debugGpuMemoryLeaks
         RenderingOptions.glErrors = debugGlErrors
+        RenderingOptions.debugGuiCache = debugGuiCache
         RenderingOptions.programCache = !noProgramCache
         RenderingOptions.width = width
         RenderingOptions.height = height

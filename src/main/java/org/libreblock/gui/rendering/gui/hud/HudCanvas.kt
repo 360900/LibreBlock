@@ -21,7 +21,6 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
-import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
@@ -127,15 +126,13 @@ class HudCanvas(
     fun text(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true, scale: Float = 1.0f, wrap: Boolean = true, maxWidth: Float? = null) {
         if (color ushr 24 == 0) return
         val properties = properties(shadow, scale * this.scale, color)
-        val element = if (wrap) textElement(gui, text, properties.copy(allowNewLine = true), maxWidth?.let { it * this.scale }) else line(gui, text, properties)
-        draw(element, x, y, color)
+        gui.texts.use(text, properties, !wrap, if (wrap) maxWidth?.let { it * this.scale } else null) { draw(it, x, y, color) }
     }
 
     /** Draws [text] on one line, cut off at [maxWidth] GUI pixels, or at the GUI width when null. */
     fun boundedText(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true) {
         if (color ushr 24 == 0) return
-        val element = textElement(gui, text, properties(shadow, this.scale, color).copy(allowNewLine = false), null)
-        draw(element, x, y, color)
+        gui.texts.use(text, properties(shadow, this.scale, color).copy(allowNewLine = false), false, null) { draw(it, x, y, color) }
     }
 
     private fun draw(element: Element, x: Float, y: Float, color: Int) {
@@ -158,11 +155,10 @@ class HudCanvas(
 
     /** Draws [letters], placed by the width of [text]. */
     fun centredLineWithBackdrop(text: ChatComponent, y: Int, color: Int, letters: ChatComponent = text) {
-        val line = line(gui, letters, properties(true, scale, color))
         val width = width(text)
         val x = -width / 2
         textBackdrop(x, y, width, color, 0.0f)
-        element(line, x.toFloat(), y.toFloat(), (color ushr 24) / 255.0f)
+        gui.texts.use(letters, properties(true, scale, color), true, null) { element(it, x.toFloat(), y.toFloat(), (color ushr 24) / 255.0f) }
     }
 
     private fun textBackdrop(x: Int, y: Int, width: Int, color: Int, defaultOpacity: Float) {
@@ -174,9 +170,10 @@ class HudCanvas(
 
     /** Draws [text] on one unbounded line as a scrolling label in the box ([left], [top]) to ([right], [bottom]), centred on [centre]; returns the width it was laid out with. */
     fun label(text: ChatComponent, left: Int, right: Int, top: Int, bottom: Int, color: Int = WHITE, centre: Int = (left + right) / 2): Int {
-        val element = line(gui, text, properties(true, scale, color))
-        element.renderLabel(offset, left, right, top, bottom, consumer, options, centre)
-        return element.textWidth
+        return gui.texts.use(text, properties(true, scale, color), true, null) { element ->
+            element.renderLabel(offset, left, right, top, bottom, consumer, options, centre)
+            element.textWidth
+        }
     }
 
     /** A text selection highlight over w by h at (x, y) (ui/widgets statement 57 step 10). */
@@ -213,6 +210,6 @@ class HudCanvas(
         fun line(gui: GUIRenderer, text: ChatComponent, properties: TextRenderProperties) = textElement(gui, text, properties.copy(allowNewLine = false, wordWrap = false)).apply { widen(Float.MAX_VALUE) }
 
         /** The natural width of [text] on one line, also beyond the GUI width. */
-        fun width(gui: GUIRenderer, text: ChatComponent) = TextLayout.width(text, gui.context.font)
+        fun width(gui: GUIRenderer, text: ChatComponent) = gui.texts.width(text)
     }
 }

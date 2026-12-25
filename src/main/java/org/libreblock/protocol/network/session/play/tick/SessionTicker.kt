@@ -18,7 +18,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.pool.ThreadPool
-import de.bixilon.kutil.concurrent.schedule.RepeatedTask
+import de.bixilon.kutil.concurrent.schedule.QueuedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
@@ -54,10 +54,9 @@ class SessionTicker(private val session: PlaySession) {
     private val lock = Lock.lock()
     private val running = AtomicBoolean(false)
     private val frame = ReentrantLock()
-    private val driver = RepeatedTask(POLL, priority = ThreadPool.Priorities.HIGH) { run() }
+    /** The next wake up; null while the render loop ticks the session. */
+    private var driver: QueuedTask? = null
     private var registered = false
-    /** Whether [driver] is scheduled: it rests while the render loop ticks the session. */
-    private var scheduled = false
     /** The timer of everything drawn: of the session once it is attached, of the menus before. */
     val timer get() = TickTimer.GAME
     /** The session's time while it is not drawn and the menus use [timer]; each goes on where the other stopped. */
@@ -161,20 +160,23 @@ class SessionTicker(private val session: PlaySession) {
 
     /** The driver for a session no render loop draws; a drawn session is ticked by the main loop through [frame]. */
     private fun run() {
-        if (background(TickTimer.millis()) == null) rest()
-    }
-
-    private fun rest() = lock.locked {
-        if (!scheduled || !drawn) return
-        TaskScheduler -= driver
-        scheduled = false
+        try {
+            background(TickTimer.millis())
+        } finally {
+            lock.locked { if (registered && !drawn) drive() else driver = null }
+        }
     }
 
     /** The render loop stopped drawing the session, after which nothing else calls [frame]. */
-    fun undrawn() = lock.locked {
-        if (!registered || scheduled) return
-        TaskScheduler += driver
-        scheduled = true
+    fun undrawn() = lock.locked { if (registered && driver == null) drive() }
+
+    /** Wakes up for the next tick. */
+    private fun drive() {
+        driver?.let { TaskScheduler -= it } // of a run that ended after the session registered again
+        val wait = (if (separate) own else timer).untilTick(TickTimer.millis()).milliseconds.coerceAtMost(LONGEST)
+        val task = QueuedTask(wait, priority = ThreadPool.Priorities.HIGH) { run() }
+        driver = task
+        TaskScheduler += task
     }
 
     /** Advances the session, not drawn, to [now] and runs the due ticks; null once it is drawn. */
@@ -281,10 +283,8 @@ class SessionTicker(private val session: PlaySession) {
 
         own.restart(TickTimer.millis())
         separate = !drawn
-        TaskScheduler += driver
-
-        scheduled = true
         registered = true
+        drive()
         lock.unlock()
     }
 
@@ -294,8 +294,8 @@ class SessionTicker(private val session: PlaySession) {
         }
         lock.lock()
 
-        TaskScheduler -= driver
-        scheduled = false
+        driver?.let { TaskScheduler -= it }
+        driver = null
         registered = false
         lock.unlock()
     }
@@ -321,7 +321,8 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     private companion object {
-        val POLL = 5.milliseconds
         const val OTHER = "other"
+        /** Of a server with slow ticks, too: it can go back to the usual rate in between. */
+        val LONGEST = 50.milliseconds
     }
 }

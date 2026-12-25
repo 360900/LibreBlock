@@ -50,7 +50,8 @@ class WorldIterator(
         val minY = world.dimension.minY
         val maxY = world.dimension.maxY
 
-        for (position in iterator) {
+        while (iterator.hasNext()) {
+            val position = iterator.advance()
             if (position.y !in minY..maxY) continue
             val chunkPosition = position.chunkPosition
 

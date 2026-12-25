@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.collections.primitive.floats.FloatList
 import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
@@ -28,6 +29,10 @@ class GuiMeshCache(
     override var data: FloatList = HeapFloatList(estimate * PrimitiveTypes.QUAD.vertices * GuiMeshBuilder.GUIMeshStruct.floats),
 ) : CachedGuiVertexConsumer {
     override val white = context.textures.whiteTexture.texture
+    override val marked get() = context.packText != null
+
+    /** Set for drawing whose scissors round to framebuffer pixels */
+    override var framebuffer: Vec2f? = null
 
     var revision = 0L
     var offset: Vec2f = Vec2f.EMPTY
@@ -36,11 +41,36 @@ class GuiMeshCache(
     /** The font revision the cached drawing was built with (RenderContext.fontRevision) */
     var fonts = -1
 
+    /** The revision of the static textures the cached drawing was built with: a sprite that was still loading is left out of it */
+    var textures = -1
+
     /** The input type the cached drawing was built with: it decides between hover and focus highlights */
     var input = InputType.NONE
 
+    /** Whether the reload overlay covered the cached drawing: nothing is hovered below it */
+    private var covered = false
+
     /** Whether the cached drawing changes every frame, see [GuiAnimation] */
     var animated = false
+
+    /** Whether something every drawing depends on changed since [remember]. */
+    fun outdated(gui: GUIRenderer, offset: Vec2f, options: GUIVertexOptions?): Boolean {
+        if (fonts != context.fontRevision || textures != context.textures.static.revision) return true
+        if (gui.resolutionUpdate || halfSize != gui.halfSize || this.offset != offset || this.options != options) return true
+        return input != gui.widgetInput.inputType || covered != (gui.overlay != null)
+    }
+
+    /** Starts a new drawing: called before it, so that what changes during it counts for the next one. */
+    fun remember(gui: GUIRenderer, offset: Vec2f, options: GUIVertexOptions?) {
+        clear()
+        fonts = context.fontRevision
+        textures = context.textures.static.revision
+        input = gui.widgetInput.inputType
+        halfSize = gui.halfSize
+        this.offset = offset
+        this.options = options
+        covered = gui.overlay != null
+    }
 
     fun clear() {
         data.clear()

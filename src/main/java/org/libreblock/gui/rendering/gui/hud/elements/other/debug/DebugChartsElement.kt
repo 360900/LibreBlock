@@ -77,8 +77,12 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
 
     private val overlayShown get() = context.debug.overlayVisible
 
+    private var drawn = false
+
     override fun drawAsync() {
-        cacheUpToDate = false
+        val shown = overlayShown && (toggles.fps || toggles.network || toggles.profiler)
+        if (shown || drawn) cacheUpToDate = false // also once after turning them off, to clear them
+        drawn = shown
     }
 
     /** The pie is part of this element's output: the overlay shows, at least one entry is enabled and the profiler chart is on. */

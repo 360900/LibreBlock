@@ -20,6 +20,9 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 class SoundCaptions<T> {
     val captions: MutableList<Caption<T>> = mutableListOf()
 
+    val empty: Boolean
+        @Synchronized get() = captions.all { it.locations.isEmpty() }
+
     @Synchronized
     fun play(text: T, location: Vec3d, range: Double, looping: Boolean, time: Long) {
         val caption = captions.find { it.text == text } ?: Caption(text, range, looping).also { captions += it }

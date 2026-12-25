@@ -14,6 +14,12 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.captions
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.sound.AudioPlayer
+import org.libreblock.test.ITUtil.allocate
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertFalse
@@ -31,12 +37,20 @@ class SoundCaptionsElementTest {
     }
 
     fun `the last captions are cleared once subtitles are turned off`() {
-        val gui = GuiRenderTestUtil.create(SessionTestUtil.createSession())
+        val session = SessionTestUtil.createSession()
+        val gui = GuiRenderTestUtil.create(session)
+        val audio = AudioPlayer::class.java.allocate()
+        val captions = SoundCaptions<ChatComponent>()
+        audio::captions.forceSet(captions)
+        session.world.audio = audio
         val profile = gui.context.environment.profiles.gui.hud
         val previous = profile.subtitles
         try {
             profile.subtitles = true
             val element = SoundCaptionsElement(gui)
+            assertFalse(redraws(element)) // no caption, nothing to draw
+            captions.play(TextComponent("Rain"), Vec3d.EMPTY, 16.0, false, 0L)
+            assertTrue(redraws(element))
             assertTrue(redraws(element))
             profile.subtitles = false
             assertTrue(redraws(element))

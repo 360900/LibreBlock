@@ -43,6 +43,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.WaypointStyles
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -86,8 +87,92 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         forceSilentApply()
     }
 
+    private val drawn = DrawnState()
+
     override fun drawAsync() {
-        cacheUpToDate = false
+        if (changed(drawn.begin())) cacheUpToDate = false
+    }
+
+    /** Whether anything that the bars, hearts, items and texts show changed. */
+    private fun changed(drawn: DrawnState): Boolean {
+        val gamemode = player.localGamemode
+        val viewed = viewed
+        val partial = session.world.environment.partial
+        drawn.add(gamemode)
+        drawn.add(viewed)
+        drawn.add(session.world.hardcore)
+        val vehicle = viewed?.attachment?.vehicle as? LivingEntity
+        drawn.add(vehicle)
+        if (vehicle != null) {
+            drawn.add(vehicle.attributes[MinecraftAttributes.MAX_HEALTH])
+            drawn.add(vehicle.health)
+        }
+        if (viewed != null && gamemode.survival) {
+            drawn.add(health.displayed)
+            drawn.add(HudSpec.blink(health.blinkDeadline, guiTick))
+            drawn.add(viewed.health)
+            drawn.add(viewed.playerAbsorptionHearts)
+            drawn.add(viewed.attributes[MinecraftAttributes.MAX_HEALTH])
+            drawn.add(viewed.attributes[MinecraftAttributes.ARMOR])
+            drawn.add(viewed.effects[DamageEffect.Poison] != null)
+            drawn.add(viewed.effects[DamageEffect.Wither] != null)
+            drawn.add(viewed.effects[OtherEffect.Hunger] != null)
+            drawn.add(viewed.ticksFrozen >= FULLY_FROZEN)
+            drawn.add(viewed.airSupply)
+            drawn.add(viewed.physics.submersion.eye is WaterFluid)
+            val condition = (viewed as? LocalPlayerEntity)?.healthCondition
+            drawn.add(condition?.hunger ?: MAX_FOOD)
+            val saturation = condition?.saturation ?: DEFAULT_SATURATION
+            drawn.add(saturation)
+            // hearts, food and bubbles that shake move with the tick
+            val shaking = ceil(viewed.health).toInt() + ceil(viewed.playerAbsorptionHearts).toInt() <= LOW_HEALTH || saturation <= 0.0f || viewed.airSupply <= 0
+            drawn.add(if (shaking || viewed.effects[DamageEffect.Regeneration] != null) guiTick else -1L)
+        }
+
+        val bar = bar
+        drawn.add(bar)
+        if (bar == HudSpec.ContextualBar.LOCATOR) return drawn.changed() or true // its dots follow the camera
+        if (bar == HudSpec.ContextualBar.EXPERIENCE) drawn.add(player.experienceCondition.bar)
+        if (bar == HudSpec.ContextualBar.JUMP) {
+            val physics = player.physics()
+            drawn.add(physics.jumpRidingScale)
+            drawn.add(physics.jumpableVehicle?.jumpCooldown ?: 0)
+        }
+        drawn.add(player.experienceCondition.level)
+        val menu = session.camera.interactions.spectatorMenu.displayed
+        drawn.add(menu)
+        if (menu) return drawn.changed() or true // it slides in, and entries change with the players
+        if (viewed != null) drawnItems(drawn, viewed, partial)
+
+        val timer = selectedName.timer
+        val alpha = if (timer > 0) HudSpec.selectedNameAlpha(timer) else 0
+        drawn.add(alpha)
+        if (alpha > 0) {
+            drawn.add(selectedName.remembered)
+            drawn.add(HudCanvas.backdrop(guiRenderer, 0.0f))
+        }
+        return drawn.changed()
+    }
+
+    private fun drawnItems(drawn: DrawnState, viewed: PlayerEntity, partial: Float) {
+        val local = viewed is LocalPlayerEntity
+        drawn.add(if (local) player.items.hotbar else 0)
+        drawn.add(viewed.mainArm)
+        for (slot in 0 until 9) {
+            drawnItem(drawn, viewed, if (local) player.items.inventory.getHotbarSlot(slot) else if (slot == 0) viewed.equipment[EquipmentSlots.MAIN_HAND] else null, slot + 1, partial)
+        }
+        drawnItem(drawn, viewed, viewed.equipment[EquipmentSlots.OFF_HAND], 10, partial)
+        val strength = if (profile.attackIndicator == HudC.AttackIndicators.HOTBAR) attackStrength() else 1.0f
+        drawn.add(if (strength < 1.0f) HudSpec.hotbarAttackProgress(strength) else -1)
+    }
+
+    private fun drawnItem(drawn: DrawnState, owner: PlayerEntity, stack: ItemStack?, seed: Int, partial: Float) {
+        val models = context.models.item.models
+        drawn.add(models.loaded)
+        models.drawn(drawn, stack, owner, seed)
+        if (stack == null) return
+        if (stack.popTime > 0) drawn.add(partial)
+        drawn.add(player.items.cooldown.fraction(stack, partial))
     }
 
     override fun forceSilentApply() {
@@ -117,7 +202,6 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             experienceRecent = HudSpec.experienceRecent(player.experienceDisplayStart, player.age),
         )
         if (choice != bar) bar = choice
-        cacheUpToDate = false
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -447,6 +531,9 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         private val OUTLINE = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
         private const val MAX_AIR = 300
         private const val FULLY_FROZEN = 140
+
+        /** Health and absorption up to which the hearts shake. */
+        private const val LOW_HEALTH = 4
         const val MAX_FOOD = 20
         private const val DEFAULT_SATURATION = 5.0f
         private val ITEM_SIZE = Vec2f(16, 16)

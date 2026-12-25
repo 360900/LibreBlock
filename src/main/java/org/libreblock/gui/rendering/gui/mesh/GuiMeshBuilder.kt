@@ -20,6 +20,7 @@ import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
+import org.libreblock.gui.rendering.shader.pack.text.PackGuiMesh
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -32,15 +33,18 @@ class GuiMeshBuilder(
     override val halfSize: Vec2f,
     data: FloatList,
     index: IntList,
+    /** Whether [data] is what a cache keeps, which the next drawing clears itself */
+    kept: Boolean = false,
 ) : QuadMeshBuilder(context, GUIMeshStruct, 0, data = data, index = index), CachedGuiVertexConsumer {
     override val white = context.textures.whiteTexture.texture
     override val framebuffer: Vec2f get() = Vec2f(context.window.size)
+    override val marked get() = context.packText != null
     private val floatsPerQuad = PrimitiveTypes.QUAD.vertices * struct.floats
     private val indicesPerQuad = if (remap) 2 * PrimitiveTypes.TRIANGLE.vertices else PrimitiveTypes.QUAD.vertices
     private val quadCount get() = data.size / floatsPerQuad
 
     init {
-        this.data.clear()
+        if (!kept) this.data.clear()
     }
 
     override val reused get() = true
@@ -49,6 +53,17 @@ class GuiMeshBuilder(
 
     override fun bake(): Mesh {
         val native = data.toUnsafeNativeBuffer()
+        if (context.packText != null) {
+            val array = data.toArray()
+            val pack = PackGuiMesh.Builder(context, halfSize, framebuffer, indicesPerQuad).build(array) { index, value -> if (native != null) native.put(index, value) else array[index] = value }
+            if (pack != null) {
+                if (native == null) {
+                    data.clear()
+                    data.add(array)
+                }
+                return pack(createVertexBuffer())
+            }
+        }
         val array = if (native == null) data.toArray() else null
         val runs = GuiMesh.runs(quadCount, indicesPerQuad) {
             val index = it * floatsPerQuad + TEXTURE_OFFSET

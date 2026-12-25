@@ -21,6 +21,7 @@ object NvidiaOpenGlVendor : OpenGlVendor {
     override val hacks = DriverHacks.set(
         DriverHacks.UNIFORM_ARRAY_AS_ARRAY,
         DriverHacks.USE_QUADS_OVER_TRIANGLE,
+        DriverHacks.SPINS_AFTER_SWAP,
     )
 
     override fun toString() = "nvidia"

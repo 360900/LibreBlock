@@ -43,6 +43,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
+import org.libreblock.gui.rendering.gui.gui.TickDrawn
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
@@ -57,6 +58,8 @@ import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.SelectionList
@@ -66,16 +69,13 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 
 /** The statistics screen. */
-class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen {
+class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen, TickDrawn {
     private val session = context.requireSession()
     private val registries = session.registries
     private val counter = session.player.statistics ?: StatisticsCounter()
     private val done = ButtonElement(guiRenderer, translate("gui.done")) { guiRenderer.gui.pop() }
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
-    override var cacheEnabled: Boolean
-        get() = false
-        set(value) = Unit
 
     private val tabNames = listOf("stat.generalButton", "stat.itemsButton", "stat.mobsButton").map { translate(it) }
     private var initialized = false
@@ -172,6 +172,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         load()
+        (consumer as? GuiMeshCache)?.framebuffer = Vec2f(context.window.size)
         val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
         canvas.tile(ScreenSprites.TAB_HEADER_BACKGROUND, 16, 16, 0, 0, width, 24)
         canvas.tile(ScreenSprites.IN_WORLD_MENU_BACKGROUND, 32, 32, 0, 24, width, height)
@@ -185,6 +186,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     }
 
     private fun loading(canvas: ScreenCanvas) {
+        GuiAnimation.mark()
         val top = 24 + (height - 33 - 24 - 28) / 2
         val message = translate("multiplayer.downloadingStats")
         canvas.text(message, (width - canvas.width(message)) / 2, top + 2)

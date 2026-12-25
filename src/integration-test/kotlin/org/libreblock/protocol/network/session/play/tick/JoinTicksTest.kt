@@ -16,7 +16,7 @@ package org.libreblock.protocol.network.session.play.tick
 
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
-import de.bixilon.kutil.concurrent.schedule.RepeatedTask
+import de.bixilon.kutil.concurrent.schedule.QueuedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import de.bixilon.kutil.profiler.stack.StackedSegment
@@ -34,7 +34,6 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -80,7 +79,7 @@ class JoinTicksTest {
             val ticker = SessionTicker(session).apply { init() }
             session::ticker.forceSet(ticker)
             session.state = PlaySessionStates.SPAWNING
-            TaskScheduler -= DRIVER.get(ticker) as RepeatedTask // the test polls
+            TaskScheduler -= DRIVER.get(ticker) as QueuedTask // the test polls
             val start = TickTimer.millis()
             TickTimer.GAME.paused = false
             TickTimer.GAME.restart(start - menuAhead)
@@ -155,27 +154,35 @@ class JoinTicksTest {
         until(517L)
         val before = ticks
         session.state = PlaySessionStates.SPAWNING
-        TaskScheduler -= DRIVER.get(session.ticker) as RepeatedTask
+        TaskScheduler -= DRIVER.get(session.ticker) as QueuedTask
         until(SECOND)
         assertEquals(ticks - before, 10)
         assertEquals(client, 20)
     }
 
-    /** The poll of a session that is not drawn would wake two threads 200 times per second for nothing. */
-    fun `nothing polls a drawn session`() = join {
-        val driver = DRIVER.get(session.ticker) as RepeatedTask
-        TaskScheduler += driver
-        assertTrue(polled(driver))
+    /** Waking up for a drawn session would only cost: the render loop ticks it. */
+    fun `nothing wakes up for a drawn session`() = join {
+        RUN.invoke(session.ticker)
+        assertTrue(waiting())
         context.session = session
         RUN.invoke(session.ticker)
-        assertFalse(polled(driver))
+        assertNull(DRIVER.get(session.ticker))
         context.session = null
-        assertTrue(polled(driver))
+        assertTrue(waiting())
         context.session = session
         RUN.invoke(session.ticker)
         session.state = PlaySessionStates.DISCONNECTED
         context.session = null
-        assertFalse(polled(driver))
+        assertNull(DRIVER.get(session.ticker))
+    }
+
+    /** Whether the ticker's next wake up is scheduled, also while one just ends */
+    private fun Join.waiting(): Boolean {
+        repeat(1000) {
+            if (LOCK.locked { DRIVER.get(session.ticker) in QUEUED }) return true
+            Thread.sleep(10L)
+        }
+        return false
     }
 
     fun `the audio player is ticked once while its session is prepared`() = join {
@@ -219,10 +226,8 @@ class JoinTicksTest {
         val TICK_GAME = RenderLoop::class.java.getDeclaredMethod("tickGame", Long::class.java).apply { isAccessible = true }
         val DRIVER = SessionTicker::class.java.getDeclaredField("driver").apply { isAccessible = true }
         val RUN = SessionTicker::class.java.getDeclaredMethod("run").apply { isAccessible = true }
-        val REPEATED = TaskScheduler::class.java.getDeclaredField("repeated").apply { isAccessible = true }.get(TaskScheduler) as Set<*>
+        val QUEUED = TaskScheduler::class.java.getDeclaredField("queued").apply { isAccessible = true }.get(TaskScheduler) as Set<*>
         val LOCK = TaskScheduler::class.java.getDeclaredField("lock").apply { isAccessible = true }.get(TaskScheduler) as Lock
-
-        fun polled(driver: RepeatedTask) = LOCK.locked { driver in REPEATED }
 
         val ASSETS = AudioPlayer::class.java.getDeclaredMethod("getAssets").apply { isAccessible = true }
     }

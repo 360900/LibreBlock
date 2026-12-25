@@ -422,12 +422,15 @@ object HudSpec {
 
     data class EffectKey(val ambient: Boolean, val infinite: Boolean, val duration: Int, val color: Int)
 
+    /** Effects that both last longer than this are ordered without their duration */
+    const val EFFECT_ORDER_LIMIT = 32147
+
     /** Natural effect instance order (statement 42); the HUD draws it reversed. */
     val EFFECT_ORDER = Comparator<EffectKey> { a, b ->
         val ambient = a.ambient.compareTo(b.ambient)
         when {
             ambient != 0 -> ambient
-            (a.duration <= 32147 || b.duration <= 32147) && !(a.ambient && b.ambient) -> compareValuesBy(a, b, { it.infinite }, { it.duration }, { it.color })
+            (a.duration <= EFFECT_ORDER_LIMIT || b.duration <= EFFECT_ORDER_LIMIT) && !(a.ambient && b.ambient) -> compareValuesBy(a, b, { it.infinite }, { it.duration }, { it.color })
             else -> a.color.compareTo(b.color)
         }
     }

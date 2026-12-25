@@ -37,6 +37,8 @@ import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.frame.FrameLimiter
+import org.libreblock.gui.rendering.frame.SwapPacer
+import org.libreblock.gui.rendering.system.base.driver.DriverHacks
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.GUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
@@ -70,6 +72,7 @@ class RenderLoop(
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val limiter = FrameLimiter()
+    private val pacer = SwapPacer { context.system.awaitSwap() }
     private var titleKey: TitleKey? = null
     private var baseTitle: String? = null
     private var recovering = false
@@ -195,6 +198,7 @@ class RenderLoop(
             context.framebuffer.clear()
         }
         context.profiler("shaders") { context.system.shader.prepare(context.session == null) }
+        context.profiler("pack shaders") { context.packShaders.frame() }
         context.profiler("buffers") { context.system.prepareFrame() }
 
         val renderStart = System.nanoTime()
@@ -229,6 +233,7 @@ class RenderLoop(
             context.profiler("end") {
                 context.framebuffer.present()
                 context.window.end()
+                if (context.window.swapInterval != 0 && DriverHacks.SPINS_AFTER_SWAP in context.system.vendor.hacks) pacer.swapped() else pacer.reset()
             }
         } else {
             context.system.flush()

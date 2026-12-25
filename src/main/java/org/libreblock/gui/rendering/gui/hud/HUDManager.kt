@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.tab.TabListElement
 import org.libreblock.gui.rendering.gui.hud.elements.title.TitleElement
 import org.libreblock.gui.rendering.gui.hud.elements.wawla.WawlaHUDElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
@@ -201,7 +202,11 @@ class HUDManager(
         if (!backgroundCaptions) return
         val captions = (hudElements[SoundCaptionsElement.identifier] as? LayoutedGUIElement<*>)?.layout as? SoundCaptionsElement ?: return
         captions.forceRender(offset, consumer, options)
+        if (captions.shown) GuiAnimation.mark()
     }
+
+    /** Whether the background stage of the open screen holds captions, which fade in every frame. */
+    val backgroundCaptionsShown get() = backgroundCaptions && (hudElements[SoundCaptionsElement.identifier] as? LayoutedGUIElement<*>)?.layout.let { it is SoundCaptionsElement && it.shown }
 
     override fun draw() {
         drawElements(values)

@@ -33,6 +33,9 @@ enum class DriverHacks {
 
     /** The device mishandles anisotropic filtering; Fabulous uses RGSS instead. */
     ANISOTROPY_QUIRK,
+
+    /** With vsync the driver spins until the display took the last frame, see [org.libreblock.gui.rendering.frame.SwapPacer]. */
+    SPINS_AFTER_SWAP,
     ;
 
 

@@ -65,7 +65,7 @@ abstract class MeshBuilder(
     private fun createNativeData(): FloatBuffer {
         val data = this._data
 
-        val native = data?.toUnsafeNativeBuffer()
+        val native = data?.toUnsafeNativeBuffer()?.let { if (reused) it.duplicate() else it } // the position is the size of the list, which stays in use
         val buffer = native ?: data?.toBuffer { MemoryOptions.allocateFloat(it) } ?: MemoryOptions.allocateFloat(0)
 
         buffer.limit(data?.size ?: 0); buffer.position(0)

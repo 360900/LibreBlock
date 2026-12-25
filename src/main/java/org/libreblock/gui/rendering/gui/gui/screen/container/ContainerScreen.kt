@@ -49,6 +49,7 @@ import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.GUIMeshElement
+import org.libreblock.gui.rendering.gui.gui.TickDrawn
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -57,7 +58,11 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.mesh.GuiCacheCheck.Companion.sameBits
+import org.libreblock.gui.rendering.gui.mesh.KeptContent
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -81,7 +86,7 @@ abstract class ContainerScreen<C : Container>(
     val container: C,
     var imageWidth: Int = 176,
     var imageHeight: Int = 166,
-) : Screen(guiRenderer), AsyncDrawable, NarratableScreen {
+) : Screen(guiRenderer), AsyncDrawable, NarratableScreen, TickDrawn {
     val session = container.session
     override val menuBlur get() = false
     override val isInGameInterface get() = true
@@ -252,9 +257,18 @@ abstract class ContainerScreen<C : Container>(
         if (element != null) guiRenderer.gui.pop(element) else if (!stale) container.close()
     }
 
+    override fun addDrawn(state: DrawnState) {
+        super.addDrawn(state)
+        state.add(container.revision)
+        state.add(session.player.items.inventory.revision)
+        state.add(container.floating)
+        input.addDrag(state)
+    }
+
     override fun drawAsync() {
         input.refreshDrag()
-        cacheUpToDate = false
+        recipeBook?.frame()
+        super<Screen>.drawAsync()
     }
 
     override fun forceSilentApply() {
@@ -271,7 +285,6 @@ abstract class ContainerScreen<C : Container>(
         }
         recipeBook?.tick()
         onTick()
-        cacheUpToDate = false
     }
 
     protected open fun onTick() = Unit
@@ -280,9 +293,11 @@ abstract class ContainerScreen<C : Container>(
         super.forceRender(offset, consumer, options)
         guiRenderer.hud?.drawBackgroundCaptions(offset, consumer, options)
         updateLayout()
-        recipeBook?.frame()
-        val hud = HudCanvas(guiRenderer, offset, consumer, options)
-        val canvas = ContainerSprites.Canvas(hud)
+        recipeBook?.let {
+            it.frame()
+            if (it.moving) GuiAnimation.mark()
+        }
+        val canvas = ContainerSprites.Canvas(HudCanvas(guiRenderer, offset, consumer, options))
         val mx = mouseX.toInt()
         val my = mouseY.toInt()
         val narrowBook = refreshHover()
@@ -305,9 +320,20 @@ abstract class ContainerScreen<C : Container>(
         }
 
         drawBackground(canvas, mx, my)
+        content.draw(offset, consumer, options, !cacheUpToDate) { target ->
+            drawContent(ContainerSprites.Canvas(HudCanvas(guiRenderer, offset, target, options)), mx, my, effect?.first)
+            // Tooltip, in its own layer above the composition popup
+            recordTooltip(mx, my, effectTooltip)
+        }
+    }
 
+    /** Everything above the background: kept while only a portrait in the background moves. */
+    private val content by lazy { KeptContent(guiRenderer) }
+
+    private fun drawContent(canvas: ContainerSprites.Canvas, mx: Int, my: Int, effects: List<Draw>?) {
+        val book = recipeBook
         // The title covers the background and the widgets, the inventory label and the slots cover the title
-        effect?.let { drawPlan(canvas, it.first) }
+        effects?.let { drawPlan(canvas, it) }
         book?.drawToggle(canvas, mx, my, tabOrder.focused)
         drawWidgets(canvas, mx, my)
         drawLabels(canvas)
@@ -326,9 +352,6 @@ abstract class ContainerScreen<C : Container>(
 
         drawCarried(canvas, mx, my)
         drawOverCarried(canvas)
-
-        // Tooltip, in its own layer above the composition popup
-        recordTooltip(mx, my, effectTooltip)
     }
 
     private val tooltipRecorder by lazy { GuiMeshCache(context, guiRenderer.halfSize) }
@@ -342,7 +365,7 @@ abstract class ContainerScreen<C : Container>(
         recorder.halfSize = guiRenderer.halfSize
         drawTooltip(ContainerSprites.Canvas(HudCanvas(guiRenderer, Vec2f.EMPTY, recorder, null)), mouseX, mouseY, effectTooltip)
         val drawn = recorder.data.toArray()
-        if (drawn contentEquals tooltip) return
+        if (drawn.sameBits(tooltip)) return
         tooltip = drawn
         tooltipLayer.element.cacheUpToDate = false
     }
@@ -360,6 +383,7 @@ abstract class ContainerScreen<C : Container>(
     /** The follow rule: [entity] drawn inside ([x0], [y0]) to ([x1], [y1]) relative to the image at [scale] pixels per block, facing the mouse. */
     protected fun drawEntity(canvas: ContainerSprites.Canvas, entity: Entity, x0: Int, y0: Int, x1: Int, y1: Int, scale: Float, offset: Float, mouseX: Int, mouseY: Int) {
         val portrait = portrait(entity) ?: return
+        GuiAnimation.mark()
         val divisor = (entity as? LivingEntity)?.let { it.attributes[MinecraftAttributes.SCALE].toFloat() } ?: 1.0f
         val height = entity.dimensions.y / divisor
         val (body, head, pitch) = ContainerFormulas.follow(left + x0, top + y0, left + x1, top + y1, scale, offset, height, entity.eyeHeight / divisor, mouseX, mouseY)
@@ -512,7 +536,10 @@ abstract class ContainerScreen<C : Container>(
         }
         if (!decorations) return
         drawDurabilityBar(hud, stack, x, y)
-        HudSpec.cooldownOverlay(y, session.player.items.cooldown.fraction(stack, session.world.environment.partial))?.let { (top, bottom) -> hud.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
+        HudSpec.cooldownOverlay(y, session.player.items.cooldown.fraction(stack, session.world.environment.partial))?.let { (top, bottom) ->
+            GuiAnimation.mark()
+            hud.fill(x, top, x + 16, bottom, COOLDOWN_COLOR)
+        }
         val count = countOverride ?: stack.count
         if (count != 1) {
             val label = TextComponent(count)
@@ -543,6 +570,7 @@ abstract class ContainerScreen<C : Container>(
             } else {
                 carriedX = ContainerFormulas.carriedStep(carriedX, target.first.toDouble(), elapsed)
                 carriedY = ContainerFormulas.carriedStep(carriedY, target.second.toDouble(), elapsed)
+                if (carriedX.roundToInt() != target.first || carriedY.roundToInt() != target.second) GuiAnimation.mark()
             }
             Pair(carriedX.roundToInt(), carriedY.roundToInt())
         } else {

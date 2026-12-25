@@ -33,12 +33,15 @@ import org.libreblock.gui.rendering.sound.SoundEngine
 class SoundCaptionsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
     private val profile = context.environment.profiles.gui.hud
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
-    private var enabled = false
+    private var drawn = false
+
+    /** Whether captions show, which fade and turn with the camera in every frame. */
+    val shown get() = profile.subtitles && (context.session?.world?.audio as? AudioPlayer)?.captions?.empty == false
 
     override fun drawAsync() {
-        val enabled = profile.subtitles
-        if (enabled || this.enabled) cacheUpToDate = false // also once after turning them off, to clear the last ones
-        this.enabled = enabled
+        val shown = shown
+        if (shown || this.drawn) cacheUpToDate = false // also once after the last one, to clear it
+        this.drawn = shown
     }
 
     override fun forceSilentApply() {

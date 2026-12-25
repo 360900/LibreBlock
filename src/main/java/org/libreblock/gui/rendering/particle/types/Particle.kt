@@ -193,7 +193,7 @@ abstract class Particle(
         var dx = x
         var dy = y
         var dz = z
-        if (physics && (x != 0.0 || y != 0.0 || z != 0.0) && x * x + y * y + z * z < MAX_COLLISION_SPEED) {
+        if (physics && (x != 0.0 || y != 0.0 || z != 0.0) && x * x + y * y + z * z < MAX_COLLISION_SPEED && !CollisionShape.isFree(session.world, aabb, x, y, z)) {
             val collided = collide(x, y, z)
             dx = collided[0]; dy = collided[1]; dz = collided[2]
         }
@@ -205,7 +205,7 @@ abstract class Particle(
         if (z != dz) velocityZ = 0.0
     }
 
-    private fun collide(x: Double, y: Double, z: Double): DoubleArray {
+    protected open fun collide(x: Double, y: Double, z: Double): DoubleArray {
         val box = aabb
         val shape = CollisionShape(session.world, ParticleCollisionContext(this, box), box, Vec3d(x, y, z), null)
         try {

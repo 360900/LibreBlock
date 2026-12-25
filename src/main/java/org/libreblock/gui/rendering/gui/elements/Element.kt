@@ -18,11 +18,13 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.gui.rendering.RenderConstants
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.DragTarget
 import org.libreblock.gui.rendering.gui.input.InputElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.mesh.GuiCacheCheck
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
@@ -34,6 +36,7 @@ import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.horizontal
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.vertical
 import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.gui.widgets.Composition
+import java.util.concurrent.atomic.AtomicInteger
 
 abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : InputElement, DragTarget, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -62,8 +65,23 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
             field = value
             parent?.cacheEnabled = value
         }
+    /** The thread that draws the element now; what another thread changes meanwhile may be missing in that drawing. */
+    @Volatile
+    private var drawing: Thread? = null
+
+    /** Counts the changes of other threads while the element is drawn. */
+    private val missed = AtomicInteger()
+
+    @Volatile
     open var cacheUpToDate: Boolean = false
         set(value) {
+            if (!value) {
+                val drawing = drawing
+                if (drawing != null && drawing !== Thread.currentThread()) {
+                    missed.incrementAndGet() // before the flag: the end of the drawing looks at them the other way round
+                    parent?.cacheUpToDate = false
+                }
+            }
             if (field == value) {
                 return
             }
@@ -164,7 +182,7 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
         }
 
         val clipped = consumer as? ClippedGuiVertexConsumer
-        if (RenderConstants.DISABLE_GUI_CACHE || !cacheEnabled || (consumer !is CachedGuiVertexConsumer && clipped?.cached == null)) {
+        if (RenderConstants.DISABLE_GUI_CACHE || GuiCacheCheck.bypass || !cacheEnabled || (consumer !is CachedGuiVertexConsumer && clipped?.cached == null)) {
             if (direct) {
                 cache.clear()
             }
@@ -175,23 +193,29 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
             return
         }
 
-        val fonts = context.fontRevision
-        val input = guiRenderer.widgetInput.inputType
-        if (!cacheUpToDate || cache.animated || cache.fonts != fonts || cache.input != input || cache.offset != offset || guiRenderer.resolutionUpdate || cache.options != options || cache.halfSize != guiRenderer.halfSize) {
-            this.cache.clear()
-            cache.fonts = fonts
-            cache.input = input
-            cache.halfSize = guiRenderer.halfSize
-            cache.offset = offset
-            cache.options = options
-            val outer = GuiAnimation.enter()
-            forceRender(offset, cache, options)
-            cache.animated = GuiAnimation.leave(outer)
-            cacheUpToDate = true
+        if (!cacheUpToDate || cache.animated || cache.outdated(guiRenderer, offset, options)) {
+            val missed = missed.get()
+            drawing = Thread.currentThread()
+            try {
+                cache.remember(guiRenderer, offset, options)
+                val outer = GuiAnimation.enter()
+                forceRender(offset, cache, options)
+                cache.animated = GuiAnimation.leave(outer)
+                cacheUpToDate = true
+                if (this.missed.get() != missed) cacheUpToDate = false
+            } finally {
+                drawing = null
+            }
+            check?.reset()
+        } else if (RenderingOptions.debugGuiCache) {
+            val check = check ?: GuiCacheCheck().also { check = it }
+            check.check(this, cache, System.nanoTime()) { forceRender(offset, it, options) }
         }
 
         if (clipped != null) clipped.add(cache) else if (!direct) (consumer as CachedGuiVertexConsumer).add(cache)
     }
+
+    private var check: GuiCacheCheck? = null
 
     /**
      * Force renders the element to the cache/vertex consumer

@@ -210,6 +210,9 @@ interface RenderSystem {
     /** Before each frame: goes on with the work that is spread over frames */
     fun prepareFrame() = Unit
 
+    /** Returns once the display took the last swapped frame, where the driver would wait for it in the next draw. */
+    fun awaitSwap() = Unit
+
     /** Collects the driver's debug messages for crash reports. */
     fun pollDebugMessages() = Unit
 

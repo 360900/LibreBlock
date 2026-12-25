@@ -19,6 +19,7 @@ import org.libreblock.data.container.ContainerClicks
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 
 /**
  * The mouse and keyboard model of a container screen (spec inventory/containers, Client click model rules 2 to 6 and 14 to 16).
@@ -107,6 +108,15 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         if (!dragging || dragSlots.size < 2) return
         val carried = carried ?: return
         if (dragSlots.removeIf { !Container.canQuickReplace(it, carried, true) || !container.canDragTo(it) }) updateRemainder()
+    }
+
+    /** What the preview of the drag shows; [refreshDrag] can change it between two mouse moves. */
+    fun addDrag(state: DrawnState) {
+        state.add(dragging)
+        if (!dragging) return
+        state.add(dragType)
+        state.add(remainder)
+        for (slot in dragSlots) state.add(slot.index)
     }
 
     private fun updateRemainder() {

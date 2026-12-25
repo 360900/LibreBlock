@@ -106,6 +106,28 @@ class TabListElementTest {
         assertEquals(faces(online = true, hosted = true, published = true), 4)
     }
 
+    fun `the list is drawn again only when something in it changed`() {
+        val session = createSession()
+        val player = PlayerAdditional("Pebble")
+        session.tabList.uuid[UUID(0L, 1L)] = player
+        val element = TabListElement(GuiRenderTestUtil.create(session))
+        fun drawn(): Boolean {
+            element.cacheUpToDate = true
+            element.drawAsync()
+            return !element.cacheUpToDate
+        }
+        assertEquals(drawn(), true)
+        assertEquals(drawn(), false)
+        player.ping = 700
+        assertEquals(drawn(), true)
+        assertEquals(drawn(), false)
+        session.tabList.uuid[UUID(0L, 2L)] = PlayerAdditional("Juniper")
+        assertEquals(drawn(), true)
+        session.tabList.header = TextComponent("hi")
+        assertEquals(drawn(), true)
+        assertEquals(drawn(), false)
+    }
+
     fun `negative heart scores place containers starting at the rounded up half score`() {
         val session = createSession()
         val player = PlayerAdditional("Pebble", displayName = TextComponent("ff"))

@@ -242,6 +242,42 @@ class CollisionShape(
 
 
     companion object {
+        private const val FREE_CELLS = 100
+
+        /**
+         * Whether no block is near enough to stop a box without an entity that moves by ([x], [y], [z]). Allocates nothing and may answer false where the shape turns out empty.
+         * The cells are those of the shape: of the outermost ones only blocks reaching out of their own cell count.
+         */
+        fun isFree(world: World, box: AABB, x: Double, y: Double, z: Double): Boolean {
+            val minX = ((box.min.x + minOf(x, 0.0) - 1.0E-7).floor - 1).clampX()
+            val minY = ((box.min.y + minOf(y, 0.0) - 1.0E-7).floor - 1).clampY()
+            val minZ = ((box.min.z + minOf(z, 0.0) - 1.0E-7).floor - 1).clampZ()
+            val maxX = ((box.max.x + maxOf(x, 0.0) + 1.0E-7).floor + 1).clampX()
+            val maxY = ((box.max.y + maxOf(y, 0.0) + 1.0E-7).floor + 1).clampY()
+            val maxZ = ((box.max.z + maxOf(z, 0.0) + 1.0E-7).floor + 1).clampZ()
+            if ((maxX - minX + 1L) * (maxY - minY + 1L) * (maxZ - minZ + 1L) !in 1L..FREE_CELLS) return false
+
+            val bottom = maxOf(minY, world.dimension.minY)
+            val top = minOf(maxY, world.dimension.maxY)
+            var chunk: Chunk? = null
+            for (blockZ in minZ..maxZ) for (blockX in minX..maxX) {
+                val sides = (if (blockX == minX || blockX == maxX) 1 else 0) + (if (blockZ == minZ || blockZ == maxZ) 1 else 0)
+                val chunkPosition = BlockPosition(blockX, bottom, blockZ).chunkPosition
+                if (chunk == null || chunk.position != chunkPosition) chunk = world.chunks[chunkPosition]
+                if (chunk == null) continue
+                for (blockY in bottom..top) {
+                    val faces = sides + if (blockY == minY || blockY == maxY) 1 else 0
+                    if (faces == 3) continue
+                    val state = chunk[BlockPosition(blockX, blockY, blockZ).inChunkPosition] ?: continue
+                    if (BlockStateFlags.COLLISIONS !in state.flags) continue
+                    if (faces == 2 && state.block.identifier != MinecraftBlocks.MOVING_PISTON) continue
+                    if (faces == 1 && BlockStateFlags.FULL_COLLISION in state.flags) continue
+                    return false
+                }
+            }
+            return true
+        }
+
         private const val MAX_CELLS = 1L shl 20
         private const val MAX_MOVEMENT = 6.0E7
         private const val MAX_HALVINGS = 32

@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import org.libreblock.util.MonotonicClock
+import kotlin.math.ceil
 import kotlin.time.Duration.Companion.milliseconds
 
 /** The client tick timer: target interval, residual ticks and partial tick selection (world/time-weather-sync). */
@@ -56,6 +57,10 @@ class TickTimer {
         last = now
         return ticks
     }
+
+    /** The milliseconds from [now] until [advance] has a tick to run, at least 1. */
+    @Synchronized
+    fun untilTick(now: Long): Long = (ceil((1.0f - residual) * target).toLong() - (now - last)).coerceAtLeast(1L)
 
     /** Counts from [now], without a remainder. */
     @Synchronized

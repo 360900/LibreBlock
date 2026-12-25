@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -35,8 +36,21 @@ class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
+    private val drawn = DrawnState()
+
     override fun drawAsync() {
-        cacheUpToDate = false
+        val drawn = drawn.begin()
+        val bars = manager.ordered()
+        smoothed.keys.retainAll(bars.toSet())
+        val now = System.currentTimeMillis()
+        for (bar in bars) {
+            drawn.add(bar)
+            drawn.text(bar.title)
+            drawn.add(bar.color.ordinal)
+            drawn.add(bar.notches.ordinal)
+            drawn.add(progressWidth(bar, now))
+        }
+        if (drawn.changed()) cacheUpToDate = false
     }
 
     override fun forceSilentApply() {
@@ -46,7 +60,6 @@ class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val bars = manager.ordered()
-        smoothed.keys.retainAll(bars.toSet())
         if (bars.isEmpty()) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val now = System.currentTimeMillis()
@@ -55,7 +68,7 @@ class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         for (bar in bars) {
             val color = COLORS[bar.color.ordinal]
             val notches = NOTCHES[bar.notches.ordinal]
-            val width = HudSpec.bossProgressWidth(smoothed.getOrPut(bar) { Smoothed(bar.progress) }.value(bar.progress, now))
+            val width = progressWidth(bar, now)
             draw(canvas, left, y, 182, color, notches, "background")
             if (width > 0) draw(canvas, left, y, width, color, notches, "progress")
             val name = bar.title
@@ -64,6 +77,8 @@ class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             if (y >= canvas.height / 3) break
         }
     }
+
+    private fun progressWidth(bar: Bossbar, now: Long) = HudSpec.bossProgressWidth(smoothed.getOrPut(bar) { Smoothed(bar.progress) }.value(bar.progress, now))
 
     private fun draw(canvas: HudCanvas, x: Int, y: Int, width: Int, color: String, notches: String?, part: String) {
         canvas.sprite("boss_bar/${color}_$part", 182, 5, 0, 0, x, y, width, 5)

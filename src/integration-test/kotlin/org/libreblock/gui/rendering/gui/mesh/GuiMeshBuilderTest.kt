@@ -84,6 +84,7 @@ class GuiMeshBuilderTest {
             val size = index.size
             index.toUnsafeNativeBuffer()?.let { assertEquals(it.limit(), size) }
             val mesh = builder.bake()
+            assertEquals(data.size, quads * 4 * builder.struct.floats, "the list keeps its content")
             try {
                 mesh.load()
                 mesh.draw()

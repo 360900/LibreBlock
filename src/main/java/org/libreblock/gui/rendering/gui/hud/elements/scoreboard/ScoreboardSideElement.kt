@@ -18,6 +18,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.scoreboard.ScoreboardObjective
 import org.libreblock.data.scoreboard.ScoreboardPositions
 import org.libreblock.data.scoreboard.ScoreboardScore
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -27,6 +28,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -37,8 +39,28 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
+    private val drawn = DrawnState()
+
     override fun drawAsync() {
-        cacheUpToDate = false
+        val drawn = drawn.begin()
+        val objective = objective()
+        drawn.add(objective)
+        if (objective != null) {
+            drawn.text(objective.displayName)
+            drawn.format(objective.format)
+            drawn.add(HudCanvas.backdrop(guiRenderer, 0.4f))
+            drawn.add(HudCanvas.backdrop(guiRenderer, 0.3f))
+            objective.scores.lock.acquire()
+            for ((owner, score) in objective.scores.unsafe) {
+                drawn.add(owner)
+                drawn.add(score.value)
+                drawn.text(score.display)
+                drawn.format(score.format)
+                drawn.team(session.scoreboard.getTeam(owner))
+            }
+            objective.scores.lock.release()
+        }
+        if (drawn.changed()) cacheUpToDate = false
     }
 
     override fun forceSilentApply() {
@@ -84,6 +106,14 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
             canvas.text(entry.first, left, y, HudCanvas.WHITE, false, wrap = false)
             canvas.text(entry.second, right - canvas.width(entry.second), y, HudCanvas.WHITE, false, wrap = false)
         }
+    }
+
+    /** Adds how [team] decorates the names of its members. */
+    private fun DrawnState.team(team: Team?) {
+        val formatting = team?.formatting
+        text(formatting?.prefix)
+        text(formatting?.suffix)
+        add(formatting?.color?.rgb ?: -1)
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<ScoreboardSideElement>> {

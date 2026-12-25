@@ -45,6 +45,10 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.*
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
@@ -57,6 +61,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
+import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.input.interaction.InteractionManagerKeys
@@ -460,6 +465,81 @@ class ContainerFocusAndClickFixesTest {
         screen.forceRender(Vec2f.EMPTY, sink, null)
         assertFalse(layer.cacheUpToDate)
         assertEquals(layer(), drawn)
+    }
+
+    /** Colours are bits in a float and mostly not a number: two of them compare as equal. */
+    fun `a tooltip that only changes its colour is rebuilt`() {
+        val s = createSession()
+        val gui = gui(s).apply { context.font = NO_GLYPHS }
+        var color = 0xFFFFFFFF.toInt()
+        val screen = object : ChestScreen(gui, ContainerTestUtil.createChest(s)) {
+            override fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) = canvas.hud.fill(0, 0, 4, 4, color)
+        }.apply { onOpen() }
+        val layer = screen.tooltipLayer.element
+        fun frame() {
+            screen.cacheUpToDate = false
+            screen.render(Vec2f.EMPTY, GuiMeshCache(gui.context, gui.halfSize), null)
+        }
+        fun layer() = GuiMeshCache(gui.context, gui.halfSize).also { layer.render(Vec2f.EMPTY, it, null) }
+        frame()
+        layer()
+        frame()
+        assertTrue(layer.cacheUpToDate)
+        color = 0xFFFFFF55.toInt()
+        frame()
+        assertFalse(layer.cacheUpToDate)
+    }
+
+    fun `an open container is drawn again only when something changed`() {
+        val s = createSession()
+        val gui = gui(s).apply { context.font = NO_GLYPHS }
+        val container = ContainerTestUtil.createChest(s)
+        var draws = 0
+        val screen = object : ChestScreen(gui, container) {
+            override fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) { draws++ }
+        }.apply { onOpen() }
+        fun frame() {
+            screen.drawAsync()
+            screen.render(Vec2f.EMPTY, GuiMeshCache(gui.context, gui.halfSize), null)
+        }
+        repeat(2) { frame() }
+        draws = 0
+        repeat(5) { frame() }
+        assertEquals(draws, 0)
+        container.setItem(3, s.item("bread"))
+        repeat(3) { frame() }
+        assertEquals(draws, 1)
+        s.player.items.inventory.setItem(40, s.item("emerald"))
+        repeat(3) { frame() }
+        assertEquals(draws, 2)
+    }
+
+    fun `an open container follows the drag, also when no mouse move is behind it`() {
+        val s = createSession()
+        val gui = gui(s).apply { context.font = NO_GLYPHS }
+        val container = ContainerTestUtil.createChest(s)
+        container.floating = s.item("stone", 10)
+        var draws = 0
+        val screen = object : ChestScreen(gui, container) {
+            override fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) { draws++ }
+        }.apply { onOpen() }
+        fun redraws(name: String, change: () -> Unit) {
+            change()
+            draws = 0
+            repeat(3) {
+                screen.drawAsync()
+                screen.render(Vec2f.EMPTY, GuiMeshCache(gui.context, gui.halfSize), null)
+            }
+            assertEquals(draws, 1, name)
+        }
+        redraws("the start") { screen.cacheUpToDate = false }
+        redraws("the press") { screen.input.press(0, container.slots[0], false, ContainerInput.Modifiers(), 0L) }
+        redraws("the first slot") { screen.input.drag(container.slots[0]) }
+        redraws("the second slot") { screen.input.drag(container.slots[1]) }
+        redraws("the third slot") { screen.input.drag(container.slots[2]) }
+        redraws("a slot that no longer fits") { container.setItem(1, s.item("bread")) }
+        assertEquals(screen.input.dragSlots.map { it.index }, listOf(0, 2))
+        redraws("the end") { screen.input.endDrag() }
     }
 
     fun `discounted single-item cost draws its struck-through count 1`() {
@@ -1003,5 +1083,17 @@ class ContainerFocusAndClickFixesTest {
         val panel = invoke(screen, "getRecipeBook") as RecipeBookPanel
         val toggle = RecipeBookPanel::class.java.getDeclaredField("STOP_TOGGLE").apply { isAccessible = true }.get(null)
         screen.focusedTooltip(toggle, Pair(panel.toggleX - screen.left + 4, panel.toggleY - screen.top + 4)) { canvas, x, y -> panel.drawTooltip(canvas, x, y) { _, _, _, _ -> } }
+    }
+
+    private companion object {
+        val NO_GLYPHS = FontManager(object : FontType {
+            override fun get(codePoint: Int) = object : CodePointRenderer {
+                override val advance = 5.0f
+                override val quadWidth = 5.0f
+                override val quadHeight = 8.0f
+                override val topOffset = 0.0f
+                override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) = Unit
+            }
+        })
     }
 }

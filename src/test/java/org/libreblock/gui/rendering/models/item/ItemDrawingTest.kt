@@ -373,36 +373,28 @@ class ItemDrawingTest {
         assertEquals(5, count)
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun guiOrderCache() =
-        (ItemStackDrawer::class.java.getDeclaredField("guiOrder").apply { isAccessible = true }.get(ItemStackDrawer) as WeightedCache<Any, Any>)
-
     @Test
     fun `the depth orders of large items do not pile up`() {
         val texture = shaderTexture()
-        val cache = guiOrderCache()
-        cache.clear()
+        val cache = GuiItemQuads()
         for (index in 0 until 8) {
             val quad = ItemQuad(floatArrayOf(0.25f, 0.75f, 0.5f, 0.75f, 0.75f, 0.5f, 0.75f, 0.25f, 0.5f, 0.25f, 0.25f, 0.5f), FloatArray(8) { 0.05f + index * 0.01f }, Directions.SOUTH, texture = texture)
-            val state = ItemRenderState(DisplayContext.GUI).apply { add(ItemRenderState.Layer(quads = List(100_000) { quad }, guiLight = GUILights.FRONT)) }
-            ItemStackDrawer.gui(renderContext(), state, ItemTestUtil.stack("a"), Vec2f.EMPTY, Vec2f(16.0f), guiConsumer { _, _ -> }, null)
+            val state = ItemRenderState(DisplayContext.GUI).apply { add(ItemRenderState.Layer(quads = List(100_000) { quad }, guiLight = GUILights.FRONT)); identity += index }
+            ItemStackDrawer.gui(renderContext(), state, ItemTestUtil.stack("a"), Vec2f.EMPTY, Vec2f(16.0f), guiConsumer { _, _ -> }, null, cache)
         }
-        assertTrue(cache.size in 1..7 && cache.total <= 64L shl 20, "${cache.size} ${cache.total}")
-        cache.clear()
+        assertTrue(cache.size in 1..7 && cache.bytes <= 64L shl 20, "${cache.size} ${cache.bytes}")
     }
 
     @Test
     fun `the memory limit of the depth orders has room for an inventory of large items`() {
         val texture = shaderTexture()
-        val cache = guiOrderCache()
-        cache.clear()
+        val cache = GuiItemQuads()
         for (index in 0 until 45) {
             val quad = ItemQuad(floatArrayOf(0.25f, 0.75f, 0.5f, 0.75f, 0.75f, 0.5f, 0.75f, 0.25f, 0.5f, 0.25f, 0.25f, 0.5f), FloatArray(8) { 0.05f + index * 0.01f }, Directions.SOUTH, texture = texture)
-            val state = ItemRenderState(DisplayContext.GUI).apply { add(ItemRenderState.Layer(quads = List(2_000) { quad }, guiLight = GUILights.FRONT)) }
-            ItemStackDrawer.gui(renderContext(), state, ItemTestUtil.stack("a"), Vec2f.EMPTY, Vec2f(16.0f), guiConsumer { _, _ -> }, null)
+            val state = ItemRenderState(DisplayContext.GUI).apply { add(ItemRenderState.Layer(quads = List(2_000) { quad }, guiLight = GUILights.FRONT)); identity += index }
+            ItemStackDrawer.gui(renderContext(), state, ItemTestUtil.stack("a"), Vec2f.EMPTY, Vec2f(16.0f), guiConsumer { _, _ -> }, null, cache)
         }
         assertEquals(45, cache.size)
-        cache.clear()
     }
 
     @Test
@@ -414,26 +406,27 @@ class ItemDrawingTest {
             Directions.SOUTH,
             texture = texture,
         )
+        val quads = listOf(quad)
         fun state() = ItemRenderState(DisplayContext.GUI).apply {
-            add(ItemRenderState.Layer(quads = listOf(quad), guiLight = GUILights.FRONT))
+            identity += "model"
+            add(ItemRenderState.Layer(quads = quads, guiLight = GUILights.FRONT))
         }
         var emitted: FloatArray? = null
         val consumer = guiConsumer { positions, _ -> emitted = positions.copyOf() }
         val context = renderContext()
         val stack = ItemTestUtil.stack("a")
-        val cache = guiOrderCache()
-        cache.clear()
+        val cache = GuiItemQuads()
         val baseOffset = Vec2f(3.0f, 5.0f)
-        ItemStackDrawer.gui(context, state(), stack, baseOffset, Vec2f(16.0f), consumer, null)
+        ItemStackDrawer.gui(context, state(), stack, baseOffset, Vec2f(16.0f), consumer, null, cache)
         val base = emitted!!
         assertEquals(1, cache.size)
-        val cached = cache.values.single()
+        val made = cache.get(state()) { error("not kept") }
         val unit = FloatArray(8) { i -> (base[i] - if (i % 2 == 0) baseOffset.x else baseOffset.y) / 16.0f }
         for ((size, offset) in listOf(12.0f to Vec2f(2.0f, 3.0f), 8.0f to Vec2f(4.0f, 6.0f), 16.0f to baseOffset)) {
             emitted = null
-            ItemStackDrawer.gui(context, state(), stack, offset, Vec2f(size), consumer, null)
+            ItemStackDrawer.gui(context, state(), stack, offset, Vec2f(size), consumer, null, cache)
             assertEquals(1, cache.size)
-            assertTrue(cached === cache.values.single())
+            assertTrue(made === cache.get(state()) { error("not kept") })
             for (i in 0 until 8) {
                 val expected = (if (i % 2 == 0) offset.x else offset.y) + unit[i] * size
                 assertEquals(expected, emitted!![i], 1.0E-3f)
@@ -450,24 +443,25 @@ class ItemDrawingTest {
             Directions.SOUTH,
             texture = texture,
         )
-        val quads = List(90) { quad(it) }
+        val quads = List(90) { listOf(quad(it)) }
         fun state(index: Int) = ItemRenderState(DisplayContext.GUI).apply {
-            add(ItemRenderState.Layer(quads = listOf(quads[index]), guiLight = GUILights.FRONT))
+            identity += "model"
+            identity += index
+            add(ItemRenderState.Layer(quads = quads[index], guiLight = GUILights.FRONT))
         }
         val consumer = guiConsumer { _, _ -> }
         val context = renderContext()
         val stack = ItemTestUtil.stack("a")
-        val cache = guiOrderCache()
-        cache.clear()
+        val cache = GuiItemQuads()
         for (index in quads.indices) {
-            ItemStackDrawer.gui(context, state(index), stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
+            ItemStackDrawer.gui(context, state(index), stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null, cache)
         }
         assertEquals(quads.size, cache.size)
-        val cached = cache.values.toList()
+        val cached = quads.indices.map { cache.get(state(it)) { error("not kept") } }
         for (index in quads.indices) {
-            ItemStackDrawer.gui(context, state(index), stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
+            ItemStackDrawer.gui(context, state(index), stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null, cache)
         }
         assertEquals(quads.size, cache.size)
-        for (entry in cached) assertTrue(cache.values.any { it === entry })
+        for (index in quads.indices) assertTrue(cached[index] === cache.get(state(index)) { error("not kept") })
     }
 }

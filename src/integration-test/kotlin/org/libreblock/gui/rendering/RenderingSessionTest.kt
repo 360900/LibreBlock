@@ -1127,10 +1127,17 @@ class RenderingSessionTest {
         rendering.detachSession()
         try {
             assertTrue(total > 2)
+            var failed = 0
             for (failing in 1..total) {
                 val error = IllegalStateException("broken step $failing")
                 var steps = 0
                 val thrown = runCatching { rendering.attachSession(session) { if (++steps == failing) throw error; false } }.exceptionOrNull()
+                if (steps < failing) { // steps that fit into one frame run together, so a faster attach has fewer of them
+                    assertNull(thrown)
+                    rendering.detachSession()
+                    continue
+                }
+                failed++
                 assertSame(thrown, error, "step $failing of $total: ${thrown?.stackTraceToString()}")
                 assertEquals(error.suppressed.map { it.toString() }, emptyList<String>(), "step $failing of $total")
                 assertNull(context.session)
@@ -1140,6 +1147,7 @@ class RenderingSessionTest {
                 session.world.environment.camera()
                 assertTrue(rendering.runOnRenderThread {}, "the render loop stopped")
             }
+            assertTrue(failed > 2)
         } finally {
             if (context.session == null) rendering.attachSession(session)
         }

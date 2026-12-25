@@ -60,6 +60,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.c
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.map.GuiMapDrawer
@@ -596,6 +597,7 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
 
     /** The book inside (14, 14) to (52, 45), placed by [bookMatrix], culled, depth tested and clipped to that rectangle. */
     private fun drawBook(canvas: ContainerSprites.Canvas) {
+        if (bookOpen != previousOpen || bookFlip != previousFlip) GuiAnimation.mark()
         val p = bookPartial(session.world.runsNormally, session.world.environment.partial)
         val open = previousOpen + p * (bookOpen - previousOpen)
         val flip = previousFlip + p * (bookFlip - previousFlip)
@@ -829,6 +831,7 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
         fun append(plan: MutableList<Draw.Sprite>, x: Int, y: Int, partial: Float) {
             if (icons.isEmpty()) return
             val alpha = if (icons.size == 1 || ticks < CYCLE_TICKS) 1.0f else minOf(ticks % CYCLE_TICKS + partial, FADE_TICKS) / FADE_TICKS
+            if (icons.size > 1 && ticks >= CYCLE_TICKS && ticks % CYCLE_TICKS <= FADE_TICKS) GuiAnimation.mark()
             if (alpha < 1.0f) plan += icon(Math.floorMod(index - 1, icons.size), x, y, 1.0f - alpha)
             plan += icon(index, x, y, alpha)
         }

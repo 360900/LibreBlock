@@ -261,6 +261,9 @@ class RecipeBookPanel(
 
     fun frame() = element.frame()
 
+    /** Whether a tab or a button is squeezed, which eases back in every frame. */
+    val moving get() = visible && widget.squeezed
+
     private fun focus(): RecipeBookElement.Focus {
         val keyboard = screen.keyboardInput && visible
         val focused = screen.tabOrder.focused

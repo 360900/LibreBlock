@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.gui.GUIMeshElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -86,12 +87,27 @@ abstract class Screen(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-        val blurred = menuBlur && (context.environmentOrNull?.profiles?.gui?.menuBackgroundBlur ?: 0) >= 1
+        val blurred = menuBlur && blurs
         ScreenBackground.draw(canvas, if (isInGameInterface) SpecScreen.Backgrounds.IN_GAME else SpecScreen.Backgrounds.MENU, blurred, panorama)
     }
 
+    private val drawn = DrawnState()
+
+    /** Adds what the screen shows that changes without an event of its own. */
+    protected open fun addDrawn(state: DrawnState) {
+        state.add(menuBlur && blurs)
+        state.add(panorama)
+        state.add(context.inWorld)
+        state.add(context.session)
+        state.add(guiRenderer.hud?.backgroundCaptionsShown == true)
+    }
+
+    private val blurs get() = (context.environmentOrNull?.profiles?.gui?.menuBackgroundBlur ?: 0) >= 1
+
     override fun drawAsync() {
-        if (context.session == null) cacheUpToDate = false
+        drawn.begin()
+        addDrawn(drawn)
+        if (drawn.changed()) cacheUpToDate = false
     }
 
     /** Whether the screen below this one is drawn behind its menu blur. */

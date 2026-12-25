@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -53,8 +54,45 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
+    private val drawn = DrawnState()
+
     override fun drawAsync() {
-        cacheUpToDate = false
+        val drawn = drawn.begin()
+        val objective = session.scoreboard.positions[ScoreboardPositions.TAB_LIST]
+        drawn.add(online)
+        drawn.text(session.tabList.header)
+        drawn.text(session.tabList.footer)
+        drawn.add(cellColor())
+        drawn.add(objective)
+        drawn.add(objective?.unit)
+        drawn.format(objective?.format)
+        if (objective?.unit == CreateObjectiveS2CP.ObjectiveUnits.HEARTS) drawn.add(tick) // hearts blink
+        for ((uuid, player) in session.tabList.uuid) {
+            drawn.add(player.listed)
+            if (!player.listed) continue
+            drawn.add(player)
+            drawn.add(player.name)
+            drawn.text(player.displayName)
+            drawn.add(player.ping)
+            drawn.add(player.gamemode)
+            drawn.add(player.listPriority)
+            drawn.add(player.hat)
+            val formatting = player.team?.formatting
+            drawn.add(player.team?.name)
+            drawn.text(formatting?.prefix)
+            drawn.text(formatting?.suffix)
+            drawn.add(formatting?.color?.rgb ?: -1)
+            if (online) {
+                val texture = context.textures.skins.getSkin(uuid, player.properties)?.texture
+                drawn.add(texture)
+                drawn.add(texture?.state)
+                drawn.add(flipped(uuid, player))
+            }
+            val score = objective?.scores?.get(player.name) ?: continue
+            drawn.add(score.value)
+            drawn.format(score.format)
+        }
+        if (drawn.changed()) cacheUpToDate = false
     }
 
     override fun postInit() {
@@ -209,10 +247,12 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
             face.texture = texture
             hat.texture = texture
         }
-        val flipped = session.world.entities[uuid] is PlayerEntity && EntityEasterEggs.isFlipName(player.name)
+        val flipped = flipped(uuid, player)
         face.flip(FACE_START, FACE_END, flipped)
         hat.flip(HAT_START, HAT_END, flipped)
     }
+
+    private fun flipped(uuid: UUID, player: PlayerAdditional) = EntityEasterEggs.isFlipName(player.name) && session.world.entities[uuid] is PlayerEntity
 
     private fun DynamicImageElement.flip(start: Vec2f, end: Vec2f, flipped: Boolean) {
         val uvStart = if (flipped) Vec2f(start.x, end.y) else start

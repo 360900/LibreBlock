@@ -38,7 +38,10 @@ class AABBIterator(
         return count < size
     }
 
-    override fun next(): BlockPosition {
+    override fun next(): BlockPosition = advance()
+
+    /** As [next], which boxes every position. */
+    fun advance(): BlockPosition {
         if (!hasNext()) throw IllegalStateException("No positions available anymore!")
 
         val current = current

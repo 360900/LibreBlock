@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.hud.HUDManager
+import org.libreblock.gui.rendering.gui.hud.TextCache
 import org.libreblock.gui.rendering.gui.hud.HudCarry
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.reload.ReloadFrames
@@ -124,6 +125,12 @@ class GUIRenderer(
     val widgetInput = WidgetInputTracker()
     private var cursorState: CursorState? = null
     private val cursor: CursorState get() = cursorState ?: CursorState().also { cursorState = it }
+
+    private var _texts: TextCache? = null
+
+    /** The laid out texts of the HUD and the screens. */
+    val texts: TextCache
+        get() = _texts ?: synchronized(this) { _texts ?: TextCache(this).also { _texts = it } }
 
     private var _menuItems: MenuItems? = null
 

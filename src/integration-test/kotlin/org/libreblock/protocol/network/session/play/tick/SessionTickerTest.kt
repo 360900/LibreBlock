@@ -16,6 +16,8 @@ package org.libreblock.protocol.network.session.play.tick
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.concurrent.schedule.QueuedTask
+import org.libreblock.util.MonotonicClock
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.options.GameOptionsManager
@@ -81,6 +83,7 @@ import org.testng.annotations.Test
 import java.util.Random
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @Test(groups = ["network"], singleThreaded = true)
 class SessionTickerTest {
@@ -125,6 +128,35 @@ class SessionTickerTest {
             session.state = PlaySessionStates.DISCONNECTED
         }
         assertFalse(ticker.driving)
+    }
+
+    /** A session without a window sleeps until its next tick instead of polling. */
+    fun `a session that is not drawn wakes up for its next tick`() {
+        val session = createSession()
+        session.state = PlaySessionStates.JOINING
+        val ticker = SessionTicker(session)
+        val ticks = AtomicInteger()
+        ticker += Runnable { ticks.incrementAndGet() }
+        ticker.init()
+        val driver = SessionTicker::class.java.getDeclaredField("driver").apply { isAccessible = true }
+        val run = SessionTicker::class.java.getDeclaredMethod("run").apply { isAccessible = true }
+        val nanos = MonotonicClock::class.java.getDeclaredField("frozenNanos").apply { isAccessible = true }
+        MonotonicClock.freeze()
+        val start = MonotonicClock.millis
+        try {
+            session.state = PlaySessionStates.SPAWNING
+            for (time in 0L until 1000L step 10L) {
+                nanos.set(MonotonicClock, (start + time) * 1_000_000L)
+                run.invoke(ticker) // the scheduler may run it as well: the time stands still, so nothing changes
+                val rest = 50L - time % 50L
+                assertTrue((driver.get(ticker) as QueuedTask).delay.inWholeMilliseconds in rest..rest + 1L, "after $time ms")
+            }
+            assertEquals(ticks.get(), 19)
+        } finally {
+            session.state = PlaySessionStates.DISCONNECTED
+            MonotonicClock.unfreeze()
+        }
+        assertNull(driver.get(ticker))
     }
 
     fun `level time and sky darkening update at the start of a tick even while frozen`() {
