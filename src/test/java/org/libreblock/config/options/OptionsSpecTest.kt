@@ -104,10 +104,4 @@ class OptionsSpecTest {
         assertEquals(6000.0, OptionsSpec.subtitleDurationMs(2.0))
         assertEquals(60, OptionsSpec.heldItemTicks(1.5))
     }
-
-    @Test
-    fun `panorama spin wraps to -180 to 180`() {
-        assertEquals(-179.9f, OptionsSpec.panoramaSpin(179.9f, 2.0f, 1.0), 1e-4f)
-        assertEquals(10.05f, OptionsSpec.panoramaSpin(10.0f, 1.0f, 0.5), 1e-5f)
-    }
 }

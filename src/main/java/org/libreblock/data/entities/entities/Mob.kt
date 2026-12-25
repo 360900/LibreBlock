@@ -26,6 +26,7 @@ import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
 
@@ -116,7 +117,7 @@ abstract class Mob(session: PlaySession, entityType: EntityType, data: EntityDat
 
     /** Clamps the head yaw to the body yaw (armadillo and camel, entity/client-entities 29). */
     fun clampHeadToBody(max: Float) {
-        val difference = EntityAngles.wrap(bodyYaw - physics.headYaw)
+        val difference = VanillaMath.wrapDegrees(bodyYaw - physics.headYaw)
         setHeadRotation(physics.headYaw + difference - difference.coerceIn(-max, max))
     }
 

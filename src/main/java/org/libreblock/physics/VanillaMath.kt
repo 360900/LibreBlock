@@ -27,6 +27,21 @@ object VanillaMath {
 
     fun cos(radians: Float): Float = SineTable.cos(radians.toDouble())
 
+    /** [degrees] in -180 (inclusive) to 180 (exclusive). */
+    fun wrapDegrees(degrees: Float): Float {
+        var wrapped = degrees % 360.0f
+        if (wrapped >= 180.0f) wrapped -= 360.0f
+        if (wrapped < -180.0f) wrapped += 360.0f
+        return wrapped
+    }
+
+    fun wrapDegrees(degrees: Double): Double {
+        var wrapped = degrees % 360.0
+        if (wrapped >= 180.0) wrapped -= 360.0
+        if (wrapped < -180.0) wrapped += 360.0
+        return wrapped
+    }
+
     val Float.yawRad: Float get() = this * DEGREES_TO_RADIANS
 
     fun MVec3d.vanillaNormalizeAssign() {

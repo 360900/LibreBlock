@@ -32,6 +32,7 @@ import org.libreblock.data.world.environment.Timeline
 import org.libreblock.data.world.environment.Timelines
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.input.controls.DebugActions
+import org.libreblock.physics.VanillaMath
 import org.libreblock.util.nbt.Snbt
 import java.util.Locale
 import kotlin.math.ceil
@@ -60,18 +61,9 @@ object DebugFormat {
 
     fun sectionRelative(x: Int, y: Int, z: Int) = format("%02d %02d %02d", x and 15, y and 15, z and 15)
 
-    fun wrap(angle: Float): Float {
-        val wrapped = angle % 360.0f
-        return when {
-            wrapped >= 180.0f -> wrapped - 360.0f
-            wrapped < -180.0f -> wrapped + 360.0f
-            else -> wrapped
-        }
-    }
-
     fun facing(yaw: Float, pitch: Float): String {
         val (direction, axis) = DIRECTIONS[floor(yaw / 90.0 + 0.5).toInt() and 3]
-        return "$direction ($axis) (${format("%.1f", wrap(yaw))} / ${format("%.1f", wrap(pitch))})"
+        return "$direction ($axis) (${format("%.1f", VanillaMath.wrapDegrees(yaw))} / ${format("%.1f", VanillaMath.wrapDegrees(pitch))})"
     }
 
     fun speed(x: Double, y: Double, z: Double) = format("%.3f blocks/tick", kotlin.math.sqrt(x * x + y * y + z * z))

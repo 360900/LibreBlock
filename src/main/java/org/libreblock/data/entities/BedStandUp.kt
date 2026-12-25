@@ -18,7 +18,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
@@ -90,7 +89,7 @@ object BedStandUp {
         val z = bed.z + 0.5 - position.z
         val length = kotlin.math.sqrt(x * x + y * y + z * z)
         if (length == 0.0) return -90.0f
-        return EntityAngles.wrap((ApproxMath.atan2(z / length, x / length) * 180.0 / VanillaMath.PI - 90.0).toFloat())
+        return VanillaMath.wrapDegrees((ApproxMath.atan2(z / length, x / length) * 180.0 / VanillaMath.PI - 90.0).toFloat())
     }
 
     private fun stand(entity: LivingEntity, cell: BlockPosition, safe: Boolean): Vec3d? {

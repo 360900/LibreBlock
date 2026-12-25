@@ -15,7 +15,6 @@ package org.libreblock.physics.entities.living.animal
 
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
-import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.physics.VanillaMath
@@ -85,7 +84,7 @@ class NautilusPhysics(entity: AbstractNautilus) : LivingEntityPhysics<AbstractNa
 
         val targetYaw = passenger.physics.rotation.yaw
         val targetPitch = passenger.physics.rotation.pitch * 0.5f
-        val newYaw = rotation.yaw + EntityAngles.wrap(targetYaw - rotation.yaw) * 0.5f
+        val newYaw = rotation.yaw + VanillaMath.wrapDegrees(targetYaw - rotation.yaw) * 0.5f
         setRiddenRotation(newYaw, targetPitch)
 
         val riddenInput = computeRiddenInput(passenger)

@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import kotlin.math.floor
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.IntegratedAssets
@@ -355,9 +356,10 @@ class TitleScreen(
         }
         if (!loading) return
 
-        progressLabel.render(offset + Vec2f((width - progressLabel.size.x) / 2.0f, height * 0.36f), consumer, options)
-        val left = (width - TitleButtonElement.WIDTH) / 2.0f
-        val top = height * 0.36f + progressLabel.size.y + 4.0f
+        val labelTop = floor(height * 0.36f)
+        progressLabel.render(offset + Vec2f(floor((width - progressLabel.size.x) / 2.0f), labelTop), consumer, options)
+        val left = floor((width - TitleButtonElement.WIDTH) / 2.0f)
+        val top = labelTop + progressLabel.size.y + 4.0f
         canvas.fill(left, top, left + TitleButtonElement.WIDTH, top + 2.0f, 0x80000000.toInt())
         canvas.fill(left, top, left + TitleButtonElement.WIDTH * fraction, top + 2.0f, HudCanvas.WHITE)
     }

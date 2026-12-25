@@ -16,6 +16,7 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.assets.pack.ResourceFilter
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.gui.rendering.textures.atlas.SpriteSource
 import org.libreblock.protocol.via.ViaTranslation
 
 /**
@@ -114,7 +115,11 @@ class RenamedFiles private constructor(private val steps: List<Step>) {
         "single" -> listOf(rename(source, "resource", "sprite"))
         "unstitch" -> listOf(rename(source, "resource") + ("regions" to (source["regions"] as? List<*>)?.map { if (it is Map<*, *>) rename(it, "sprite") else it }))
         // Its sprites are named after the texture, models ask for those by the old name.
-        "paletted_permutations" -> listOf(source + ("textures" to (source["textures"] as? List<*>)?.flatMap { listOf(reference(it, TEXTURES), it).distinct() }))
+        "paletted_permutations" -> {
+            val names = (source["textures"] as? List<*>)?.map { it to reference(it, TEXTURES) }
+            val renamed = names?.filter { (old, today) -> old != today }?.toMap() ?: emptyMap()
+            listOf(source + ("textures" to names?.flatMap { (old, today) -> listOf(today, old).distinct() }) + if (renamed.isEmpty()) emptyMap() else mapOf(SpriteSource.PalettedPermutations.RENAMED to renamed))
+        }
         "directory" -> listOf(source) + moved(source, has)
         "filter" -> listOfNotNull(source, hidden(source["pattern"] as? Map<*, *>)?.let { mapOf("type" to "minecraft:filter", "pattern" to mapOf("namespace" to MINECRAFT, "path" to it)) })
         else -> listOf(source)

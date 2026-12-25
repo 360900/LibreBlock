@@ -43,6 +43,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.ambient.AmbientEmit
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.physics.VanillaMath
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.util.math.ApproxMath
 import kotlin.math.abs
@@ -393,12 +394,7 @@ class ContainerReactions(private val use: UseHandler) {
         }
 
         /** Statement 38: whether [player] faces the front of a sign at [sign]. */
-        fun facesFront(player: Float, sign: Float): Boolean {
-            var difference = (player - sign) % 360.0f
-            if (difference >= 180.0f) difference -= 360.0f
-            if (difference < -180.0f) difference += 360.0f
-            return abs(difference) <= 90.0f
-        }
+        fun facesFront(player: Float, sign: Float) = abs(VanillaMath.wrapDegrees(player - sign)) <= 90.0f
 
         /** Statement 41: the slot hit at ([x], [y], [z]) from the block's minimum corner on [face] of a block facing [facing], null without one. */
         fun slot(facing: Directions, face: Directions, x: Double, y: Double, z: Double, rows: Int, columns: Int): Int? {

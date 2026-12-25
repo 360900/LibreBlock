@@ -71,6 +71,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
+import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
@@ -411,14 +412,14 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         val z = position.z - old.z
         if (!((x * x + z * z).toFloat() > WALK_DIRECTION_THRESHOLD)) return bodyYaw // also not-a-number, which would stay
         val walk = atan2(z, x).toFloat() * (180.0f / PI.toFloat()) - 90.0f
-        val difference = abs(EntityAngles.wrap(yaw) - walk)
+        val difference = abs(VanillaMath.wrapDegrees(yaw) - walk)
         return if (difference > 95.0f && difference < 265.0f) walk - 180.0f else walk
     }
 
     /** Default turning (entity/client-entities 26). */
     open fun turnBody(target: Float) {
-        bodyYaw += EntityAngles.wrap(target - bodyYaw) * 0.3f
-        val difference = EntityAngles.wrap(physics.rotation.yaw - bodyYaw)
+        bodyYaw += VanillaMath.wrapDegrees(target - bodyYaw) * 0.3f
+        val difference = VanillaMath.wrapDegrees(physics.rotation.yaw - bodyYaw)
         val max = maxBodyDifference
         if (abs(difference) > max) bodyYaw += difference - sign(difference) * max
     }

@@ -32,6 +32,7 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -112,7 +113,7 @@ open class Guardian(session: PlaySession, entityType: EntityType, data: EntityDa
         }
     }
 
-    private fun step(current: Float, target: Float, max: Float) = current + EntityAngles.wrap(target - current).coerceIn(-max, max)
+    private fun step(current: Float, target: Float, max: Float) = current + VanillaMath.wrapDegrees(target - current).coerceIn(-max, max)
 
     /** Guardian client movement step (entity/mob-client-ticks 18). */
     override fun movementStep() {

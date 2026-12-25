@@ -23,20 +23,20 @@ If present, rendering and the JavaFX dialogs will be disabled.
 
 Common options:
 
-| Argument             | Description                                                                                                                                                                      | Example  | Default              |
-|----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|----------------------|
-| `--protocol-version` | Use a specific version to connect                                                                                                                                                | `1.20.4` | `automatic`          |
-| `--account`          | UUID of the account to use. You can create an account with the `account` cli command. If the account does not exist, a temporary account with that name is automatically created | `moritz` | Username of computer |
+| Argument             | Description                                                                                                                                                            | Example  | Default                                                                   |
+|----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|---------------------------------------------------------------------------|
+| `--protocol-version` | Use a specific version to connect                                                                                                                                      | `1.20.4` | `automatic`                                                               |
+| `--account`          | Id of a saved account, or a name to play offline. You can save an account with the `account` cli command. A name without a saved account is used for this start only   | `moritz` | The selected account, or an offline account with the computer's user name |
 
 Without a window the client ends with the connection: with exit code `0` when it left itself, otherwise with `1`, after a line in the log that names the reason the server gave or says that the server closed the connection.
 
 ### Local
 
-| Argument            | Description                  | Example                 | Default  |
-|---------------------|------------------------------|-------------------------|----------|
-| `--local`           | Set connection mode to local | -                       | -        |
-| `--world-generator` | Type of the world generator  | `debug`, `flat`, `void` | `debug`  |
-| `--world-storage`   | Type of the world storage    | `debug`, `memory`       | `memory` |
+| Argument            | Description                  | Example                 | Default                                               |
+|---------------------|------------------------------|-------------------------|-------------------------------------------------------|
+| `--local`           | Set connection mode to local | -                       | -                                                     |
+| `--world-generator` | Type of the world generator  | `debug`, `flat`, `void` | `flat`                                                |
+| `--world-storage`   | Type of the world storage    | `debug`, `memory`       | `memory`, or `debug` with the `debug` world generator |
 
 Example: `java -jar LibreBlock.jar --local`
 
@@ -47,7 +47,7 @@ Example: `java -jar LibreBlock.jar --local`
 | `--connect` | Set connection mode to server              | -             | -       |
 | `--address` | Address (with optional port) to connect to | `hypixel.net` | -       |
 
-Example: `java -jar LibreBlock.jar --connect --address=hypixel.net --protocol-version=1.19.4 --account=9e6ce7c5-40d3-483e-8e5a-b6350987d65f`
+Example: `java -jar LibreBlock.jar --connect --address=hypixel.net --protocol-version=1.19.4 --account=moritz`
 
 ## CLI
 
@@ -56,6 +56,7 @@ LibreBlock features a command line shell, that can be used to manage it. Auto co
 ### Account
 
 - `account add online`
+- `account add offline moritz`
 - `account list`
 - `account list @[type=libreblock:microsoft_account]`
 
@@ -66,13 +67,13 @@ LibreBlock features a command line shell, that can be used to manage it. Auto co
 
 ### Connect
 
-- `connect hypixel.net 1.19.4`
+- `connect hypixel.net 1.19.4` (needs a selected account)
 
 ### Connection
 
 - `session list`
 - `session disconnect @`
-- `session select 1` (The current selected session is used for session specific other commands)
+- `session select 0` (The current selected session is used for session specific other commands. `session list` shows the ids; a single session needs no selecting)
 
 ### Say
 

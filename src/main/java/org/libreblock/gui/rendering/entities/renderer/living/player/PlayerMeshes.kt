@@ -22,7 +22,6 @@ import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.replace
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.Lcg48
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
-import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.wrapDegrees
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import kotlin.math.PI
@@ -35,6 +34,7 @@ import kotlin.math.min
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
+import org.libreblock.physics.VanillaMath
 
 /** The player meshes and formulas of rendering/entity-models behaviors 30 to 37. */
 object PlayerMeshes {
@@ -197,7 +197,7 @@ object PlayerMeshes {
     fun <T> elytraTexture(skinElytra: T?, skinCape: T?, capeShown: Boolean): T? = skinElytra ?: if (capeShown) skinCape else null
 
     /** Behavior 37: spin attack box Y angles wrapped to -180..180 degrees. */
-    fun spinBoxAngle(age: Float, boxIndex: Int) = wrapDegrees(age * if (boxIndex == 0) -50.0f else -55.0f)
+    fun spinBoxAngle(age: Float, boxIndex: Int) = VanillaMath.wrapDegrees(age * if (boxIndex == 0) -50.0f else -55.0f)
 
     /** Behavior 32: stuck object placement (arrow or stinger). */
     data class StuckPlacement(val part: String, val mx: Float, val my: Float, val mz: Float, val yawDeg: Float, val rollDeg: Float)

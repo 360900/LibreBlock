@@ -45,6 +45,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.libreblock.physics.VanillaMath
 
 /** Behavior and test vectors of spec ui/debug-overlay. */
 class DebugOverlayTest {
@@ -286,7 +287,7 @@ class DebugOverlayTest {
         assertEquals("north (Towards negative Z) (-180.0 / 0.0)", DebugFormat.facing(180.0f, 0.0f))
         assertEquals("south (Towards positive Z) (0.0 / 90.0)", DebugFormat.facing(0.0f, 90.0f))
         assertEquals("west (Towards negative X) (90.0 / 0.0)", DebugFormat.facing(90.0f, 0.0f))
-        assertEquals(-180.0f, DebugFormat.wrap(-540.0f))
+        assertEquals(-180.0f, VanillaMath.wrapDegrees(-540.0f))
     }
 
     @Test

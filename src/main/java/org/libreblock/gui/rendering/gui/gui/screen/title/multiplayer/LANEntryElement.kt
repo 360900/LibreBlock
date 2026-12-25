@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import kotlin.math.floor
 import org.libreblock.client.server.LANServerListener
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.RowNarration
@@ -74,7 +75,7 @@ class LANHeaderElement(
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         renderBackground(offset, consumer, options)
         val y = (ROW_HEIGHT - 2 * 9.0f) / 2.0f
-        scanning.render(offset + Vec2f((size.x - scanning.size.x) / 2.0f, y), consumer, options)
-        dots.render(offset + Vec2f((size.x - dots.size.x) / 2.0f, y + 9.0f), consumer, options)
+        scanning.render(offset + Vec2f(floor((size.x - scanning.size.x) / 2.0f), y), consumer, options)
+        dots.render(offset + Vec2f(floor((size.x - dots.size.x) / 2.0f), y + 9.0f), consumer, options)
     }
 }

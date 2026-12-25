@@ -45,7 +45,14 @@ sealed interface SpriteSource {
         val paletteKey: ResourceLocation,
         val permutations: Map<String, ResourceLocation>,
         val separator: String = "_",
-    ) : SpriteSource
+        /** Old to today's name of [textures] that no pack may have under their old name. */
+        val renamed: Map<ResourceLocation, ResourceLocation> = emptyMap(),
+    ) : SpriteSource {
+        companion object {
+            /** Only LibreBlock writes it, into the atlases of packs of older servers. */
+            const val RENAMED = "libreblock:renamed"
+        }
+    }
 }
 
 sealed interface PendingSprite {
@@ -151,6 +158,7 @@ object AtlasDefinitionParser {
                     paletteKey = paletteKey,
                     permutations = perms,
                     separator = optString(obj, "separator") ?: "_",
+                    renamed = (obj.get(SpriteSource.PalettedPermutations.RENAMED) as? ObjectNode)?.properties()?.associate { (old, today) -> TextureAssetAccess.parseIdentifier(old) to TextureAssetAccess.parseIdentifier(today.asText()) } ?: emptyMap(),
                 )
             }
             else -> throw IllegalArgumentException("Unknown sprite source type: $type")
@@ -260,7 +268,7 @@ object SpriteSourceRunner {
     private fun runPaletted(src: SpriteSource.PalettedPermutations, assets: AssetsManager, out: MutableMap<ResourceLocation, PendingSprite>) {
         val keyFile = paletteFile(src.paletteKey)
         for (tex in src.textures) {
-            val baseFile = textureFile(tex)
+            val baseFile = listOfNotNull(tex, src.renamed[tex]).map(::textureFile).let { files -> files.find { TextureAssetAccess.existsTop(assets, it) } ?: files.last() }
             if (!TextureAssetAccess.existsTop(assets, baseFile)) {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing paletted base texture: $baseFile" }
                 continue

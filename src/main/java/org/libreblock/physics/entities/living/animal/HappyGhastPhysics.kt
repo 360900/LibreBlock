@@ -21,7 +21,6 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
-import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
@@ -69,7 +68,7 @@ class HappyGhastPhysics(entity: HappyGhast) : LivingEntityPhysics<HappyGhast>(en
 
         val targetYaw = passenger.physics.rotation.yaw
         val targetPitch = passenger.physics.rotation.pitch * 0.5f
-        val newYaw = rotation.yaw + EntityAngles.wrap(targetYaw - rotation.yaw) * 0.08f
+        val newYaw = rotation.yaw + VanillaMath.wrapDegrees(targetYaw - rotation.yaw) * 0.08f
         setRiddenRotation(newYaw, targetPitch)
 
         val riddenInput = computeRiddenInput(passenger)

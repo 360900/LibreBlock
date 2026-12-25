@@ -21,7 +21,6 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.monster.Monster
-import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -66,7 +65,7 @@ class WitherBoss(session: PlaySession, entityType: EntityType, data: EntityData,
         return Vec3d(position.x + VanillaMath.cos(angle) * 1.3 * scale, position.y + 2.2 * scale, position.z + VanillaMath.sin(angle) * 1.3 * scale)
     }
 
-    private fun step(current: Float, target: Float, max: Float) = current + EntityAngles.wrap(target - current).coerceIn(-max, max)
+    private fun step(current: Float, target: Float, max: Float) = current + VanillaMath.wrapDegrees(target - current).coerceIn(-max, max)
 
     private fun tickHeads() {
         val targets = arrayOf(leftHeadTargetEntityId, rightHeadTargetEntityId)

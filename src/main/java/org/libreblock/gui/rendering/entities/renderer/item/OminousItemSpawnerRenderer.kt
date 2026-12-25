@@ -24,11 +24,11 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
-import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.wrapDegrees
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
+import org.libreblock.physics.VanillaMath
 
 /** Behavior 85: the ominous item spawner, a growing and spinning item cluster at full-bright light; no shadow. */
 class OminousItemSpawnerRenderer(renderer: EntitiesRenderer, entity: OminousItemSpawner) : EntityRenderer<OminousItemSpawner>(renderer, entity) {
@@ -63,7 +63,7 @@ class OminousItemSpawnerRenderer(renderer: EntitiesRenderer, entity: OminousItem
         override fun create(renderer: EntitiesRenderer, entity: OminousItemSpawner) = OminousItemSpawnerRenderer(renderer, entity)
 
         /** The Y turn in degrees: (a × 40) wrapped to −180 through 180. */
-        fun spin(age: Float) = wrapDegrees(age * SPIN)
+        fun spin(age: Float) = VanillaMath.wrapDegrees(age * SPIN)
 
         /** Scale a/50 while a is at most 50, then the Y turn. */
         fun transform(matrix: MMat4f, age: Float) {

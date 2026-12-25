@@ -18,6 +18,7 @@ import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -73,8 +74,8 @@ class PlayerFaceS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         /** Statement 36: a non-finite angle keeps the [current] one. */
         fun rotation(dx: Double, dy: Double, dz: Double, current: EntityRotation): EntityRotation {
             val horizontal = sqrt(dx * dx + dz * dz)
-            val pitch = (HudSpec.wrapDegrees((-(HudSpec.fastAtan2(dy, horizontal) * 180.0 / PI_F)).toFloat()) % 360.0f).coerceIn(-90.0f, 90.0f)
-            val yaw = HudSpec.wrapDegrees((HudSpec.fastAtan2(dz, dx) * 180.0 / PI_F).toFloat() - 90.0f)
+            val pitch = (VanillaMath.wrapDegrees((-(HudSpec.fastAtan2(dy, horizontal) * 180.0 / PI_F)).toFloat()) % 360.0f).coerceIn(-90.0f, 90.0f)
+            val yaw = VanillaMath.wrapDegrees((HudSpec.fastAtan2(dz, dx) * 180.0 / PI_F).toFloat() - 90.0f)
             return EntityRotation(if (yaw.isFinite()) yaw else current.yaw, if (pitch.isFinite()) pitch else current.pitch)
         }
     }

@@ -139,6 +139,17 @@ class OpenGlArrayGrowthTest {
         Rendering.runInContext(scene.context) { scene.action() }
     }
 
+    @Test
+    fun `an upload without new textures changes nothing for the shaders`() = scene(false) {
+        add(3)
+        val revision = static.revision
+        add(0)
+        assertEquals(revision, static.revision)
+        add(1)
+        assertNotEquals(revision, static.revision)
+        assertDrawn()
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
     fun `a static array grows ahead in frames and keeps every texture`(direct: Boolean) = scene(direct) {
@@ -528,6 +539,47 @@ class OpenGlArrayGrowthTest {
 
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
+    fun `a reload whose larger layers are refused keeps the pictures and no other storage`(direct: Boolean) = dynamic(direct) { array ->
+        var size = 16
+        val file = object : TextureLoader {
+            override fun load(context: RenderContext) = TextureLoaderResult(pixels(color(0), size))
+        }
+        val images = listOf(array.pushStandalone("file", file, async = false)) + (1 until 4).map { array.pushOrUpdate(it, pixels(color(it), 16)) }
+        frame()
+        fun assertDrawn() {
+            for ((index, image) in images.withIndex()) {
+                assertEquals(DynamicTextureState.LOADED, image.state)
+                assertEquals(color(index), layer(array.index, index, 0))
+            }
+            assertEquals(GL_NO_ERROR, glGetError())
+        }
+        val textures = textureCount()
+
+        size = 64
+        storage.largest = 16
+        repeat(3) {
+            storage.requests.clear()
+            array.reload()
+            assertEquals(2, storage.requests.size)
+            assertEquals(16, array.resolution)
+            assertDrawn()
+            assertEquals(textures, textureCount())
+        }
+
+        storage.refuse = true
+        array.reload()
+        assertEquals(textures - 1, textureCount())
+
+        storage.refuse = false
+        storage.largest = Int.MAX_VALUE
+        array.reload()
+        assertEquals(64, array.resolution)
+        assertDrawn()
+        assertEquals(textures, textureCount())
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
     fun `an image next to a refused larger one loads in full`(direct: Boolean) = dynamic(direct) { array ->
         storage.largest = 512
         val images = listOf(1024, 128, 16).mapIndexed { index, size -> array.pushOrUpdate(index, pixels(color(index), size)).also { frame() } }
@@ -607,6 +659,9 @@ class OpenGlArrayGrowthTest {
 
     private companion object {
         const val NULL = 0L
+
+        /** The textures that are not deleted */
+        fun textureCount() = (1..4096).count { glIsTexture(it) }
 
         fun color(index: Int) = (index + 1) * 0x01357B and 0xFFFFFF
 

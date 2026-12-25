@@ -20,23 +20,9 @@ import org.libreblock.util.math.SineTable
 /** Angle arithmetic of entity/client-entities, Notation. */
 object EntityAngles {
 
-    fun wrap(angle: Float): Float {
-        var value = angle % 360.0f
-        if (value >= 180.0f) value -= 360.0f
-        if (value < -180.0f) value += 360.0f
-        return value
-    }
+    fun lerpAngle(delta: Float, from: Float, to: Float) = from + delta * VanillaMath.wrapDegrees(to - from)
 
-    fun wrap(angle: Double): Double {
-        var value = angle % 360.0
-        if (value >= 180.0) value -= 360.0
-        if (value < -180.0) value += 360.0
-        return value
-    }
-
-    fun lerpAngle(delta: Float, from: Float, to: Float) = from + delta * wrap(to - from)
-
-    fun lerpAngle(delta: Double, from: Double, to: Double) = from + delta * wrap(to - from)
+    fun lerpAngle(delta: Double, from: Double, to: Double) = from + delta * VanillaMath.wrapDegrees(to - from)
 
     fun lerp(delta: Float, from: Float, to: Float) = from + delta * (to - from)
 
@@ -45,7 +31,7 @@ object EntityAngles {
     fun lerp(delta: Double, from: Vec3d, to: Vec3d) = Vec3d(lerp(delta, from.x, to.x), lerp(delta, from.y, to.y), lerp(delta, from.z, to.z))
 
     /** Clamp-towards: [target] moved back towards [base] so they differ by at most [max]. */
-    fun clampTowards(base: Float, target: Float, max: Float) = target - wrap(target - base).coerceIn(-max, max)
+    fun clampTowards(base: Float, target: Float, max: Float) = target - VanillaMath.wrapDegrees(target - base).coerceIn(-max, max)
 
     /** Shifts [old] by ±360 until [current] − old lies in [−180, 180). */
     fun rebase(current: Float, old: Float): Float {

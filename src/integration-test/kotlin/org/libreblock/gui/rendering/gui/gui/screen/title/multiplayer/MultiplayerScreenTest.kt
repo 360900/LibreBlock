@@ -52,6 +52,7 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.RenderLoader.loadBase
 import org.libreblock.gui.rendering.RenderUtil.unload
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
@@ -193,6 +194,17 @@ class MultiplayerScreenTest {
         val scanning = LANHeaderElement::class.java.getDeclaredField("scanning").apply { isAccessible = true }.get(screen.entries[1]) as TextElement
         assertEquals(scanning.chatComponent.message, ScreenText.tr(context, "lanServer.scanning").message)
         render(context)
+    }
+
+    fun `the LAN header draws its lines at whole pixels`() = withRendering(environment()) { guiRenderer, context ->
+        context.font = GuiRenderTestUtil.font()
+        val header = LANHeaderElement(guiRenderer, MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local")))
+        for (width in listOf(304.0f, 305.0f)) {
+            header.size = Vec2f(width, 36.0f)
+            val chars = RecordingGuiConsumer().also { header.forceRender(Vec2f.EMPTY, it, null) }.chars
+            assertTrue(chars.isNotEmpty())
+            assertEquals(chars.map { it.start.x }.filter { it % 1.0f != 0.0f }, emptyList<Float>())
+        }
     }
 
     /** The code of conduct and reconfiguring screens use the client language. */

@@ -162,9 +162,7 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
                 it.render(offset + Vec2f(PADDING, PADDING), consumer, renderOptions)
             }
 
-            val textSize = textElement.size
-            val textWidth = size.x - headSize - PADDING * 3
-            textElement.render(offset + Vec2f(headSize + PADDING * 2 + (textWidth - textSize.x) / 2, (size.y - textSize.y) / 2), consumer, renderOptions)
+            textElement.renderLabel(offset, (headSize + PADDING * 2).toInt(), (size.x - PADDING).toInt(), 0, size.y.toInt(), consumer, renderOptions)
         }
 
         override fun forceSilentApply() {

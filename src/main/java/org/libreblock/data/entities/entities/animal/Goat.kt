@@ -19,7 +19,6 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
-import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -29,7 +28,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class Goat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
     /** entity/interpolation-tracking 29a. */
-    override fun setHeadYaw(headYaw: Float) = setHeadRotation(bodyYaw + EntityAngles.wrap(headYaw - bodyYaw).coerceIn(-MAX_HEAD_TURN, MAX_HEAD_TURN))
+    override fun setHeadYaw(headYaw: Float) = setHeadRotation(bodyYaw + VanillaMath.wrapDegrees(headYaw - bodyYaw).coerceIn(-MAX_HEAD_TURN, MAX_HEAD_TURN))
 
     override fun passengerPoint(index: Int) = super.passengerPoint(index).let { if (pose == Poses.LONG_JUMPING) it * 0.7f.toDouble() else it }
 

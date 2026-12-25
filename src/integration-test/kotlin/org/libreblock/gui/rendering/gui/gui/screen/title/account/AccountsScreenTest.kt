@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.account
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.LibreBlockSIT
 import org.libreblock.client.Client
@@ -26,6 +27,8 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -114,6 +117,28 @@ class AccountsScreenTest {
 
             assertTrue(profiles.account.entries.containsKey("Test"))
             assertTrue(profiles.account.selected is OfflineAccount)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `account rows draw their text at whole pixels`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val profiles = createProfiles()
+        AccountService.addOffline(profiles.account, "Test")
+        val client = Client(profiles)
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+            val drawn = RecordingGuiConsumer()
+            runOnRenderThread(client.context) {
+                client.context.font = GuiRenderTestUtil.font()
+                gui.push(AccountsScreen)
+                ((gui.elementOrder.first() as LayoutedGUIElement<*>).layout as AccountsScreen).forceRender(Vec2f.EMPTY, drawn, null)
+            }
+            assertTrue(drawn.chars.isNotEmpty())
+            assertEquals(drawn.chars.map { it.start }.filter { it.x % 1.0f != 0.0f || it.y % 1.0f != 0.0f }, emptyList<Vec2f>())
         } finally {
             client.stop()
         }

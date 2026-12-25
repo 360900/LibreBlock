@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.accessibility
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import kotlin.math.floor
 import kotlin.math.sqrt
+import org.libreblock.physics.VanillaMath
 
 /** Accessibility option formulas of ui/social-accessibility 3 not owned by another renderer. */
 object AccessibilityEffects {
@@ -33,13 +34,6 @@ object AccessibilityEffects {
 
     // rotate with minecart (3.11)
 
-    fun wrapDegrees(value: Float): Float {
-        var wrapped = value % 360.0f
-        if (wrapped >= 180.0f) wrapped -= 360.0f
-        if (wrapped < -180.0f) wrapped += 360.0f
-        return wrapped
-    }
-
     class MinecartRotation(var cart: Float = 0.0f, var player: Float = 0.0f) {
 
         fun mount() {
@@ -53,7 +47,7 @@ object AccessibilityEffects {
 
         /** Positions the rider and returns its new yaw. */
         fun position(yaw: Float): Float {
-            val target = player + 0.5f * wrapDegrees(cart - player)
+            val target = player + 0.5f * VanillaMath.wrapDegrees(cart - player)
             val result = yaw - (target - player)
             player = target
             return result

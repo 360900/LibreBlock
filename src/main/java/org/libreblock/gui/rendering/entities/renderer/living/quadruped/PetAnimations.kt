@@ -18,7 +18,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.animal.Armadillo
 import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.model.code.cos
 import org.libreblock.gui.rendering.entities.model.code.sin
@@ -26,6 +25,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.min
+import org.libreblock.physics.VanillaMath
 
 /** Animations for rabbit, wolf, feline, fox, iron golem, snow golem, strider, armadillo, goat, panda and polar bear. */
 object PetAnimations {
@@ -116,7 +116,7 @@ object PetAnimations {
 
     /** Feline animation. */
     object Feline {
-        fun blend(x: Float, t: Float, y: Float): Float = x + t * EntityRenderLogic.wrapDegrees(y - x)
+        fun blend(x: Float, t: Float, y: Float): Float = x + t * VanillaMath.wrapDegrees(y - x)
 
         fun catLieTransform(lieDown: Float, onSleepingPlayer: Boolean): FloatArray {
             val x = 0.4f * lieDown

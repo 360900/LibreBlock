@@ -23,6 +23,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.sqrt
+import org.libreblock.physics.VanillaMath
 
 /** Shared formulas of rendering/entity-models: placement, death, shadows and small helpers. */
 object EntityRenderLogic {
@@ -37,14 +38,6 @@ object EntityRenderLogic {
     fun rad(degrees: Float) = Math.toRadians(degrees.toDouble()).toFloat()
     fun deg(radians: Float) = Math.toDegrees(radians.toDouble()).toFloat()
 
-    /** Wraps degrees into −180 inclusive through 180 exclusive. */
-    fun wrapDegrees(value: Float): Float {
-        var wrapped = value % 360.0f
-        if (wrapped >= 180.0f) wrapped -= 360.0f
-        if (wrapped < -180.0f) wrapped += 360.0f
-        return wrapped
-    }
-
     /** Wraps radians into −π inclusive through π exclusive. */
     fun wrapRadians(value: Float): Float {
         val tau = (2 * PI).toFloat()
@@ -57,7 +50,7 @@ object EntityRenderLogic {
     fun lerp(t: Float, a: Float, b: Float) = a + t * (b - a)
 
     /** Shortest-arc blend in degrees: start + amount × wrap(target − start). */
-    fun rotLerpDegrees(amount: Float, start: Float, target: Float) = start + amount * wrapDegrees(target - start)
+    fun rotLerpDegrees(amount: Float, start: Float, target: Float) = start + amount * VanillaMath.wrapDegrees(target - start)
 
     /** Shortest-path blend: start + amount × wrap(target − start). */
     fun rotlerp(amount: Float, start: Float, target: Float) = start + amount * wrapRadians(target - start)
@@ -170,7 +163,7 @@ object EntityRenderLogic {
 
     /** Behavior 10: body rotation while riding a living vehicle (degrees). */
     fun ridingBodyRotation(vehicleBody: Float, headYaw: Float): Float {
-        val difference = wrapDegrees(headYaw - vehicleBody).coerceIn(-85.0f, 85.0f)
+        val difference = VanillaMath.wrapDegrees(headYaw - vehicleBody).coerceIn(-85.0f, 85.0f)
         var body = headYaw - difference
         if (kotlin.math.abs(difference) > 50.0f) body += difference * 0.2f
         return body

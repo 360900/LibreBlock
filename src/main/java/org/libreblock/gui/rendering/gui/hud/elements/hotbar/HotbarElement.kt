@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import java.util.Random
@@ -299,7 +300,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val camera = session.camera.entity ?: return
         val view = context.camera.view.view
         val eye = view.eyePosition
-        val yaw = HudSpec.wrapDegrees(view.rotation.yaw)
+        val yaw = VanillaMath.wrapDegrees(view.rotation.yaw)
         val pitch = view.rotation.pitch
         val feet = camera.physics.position
         val top = HudSpec.contextualBarY(canvas.height)

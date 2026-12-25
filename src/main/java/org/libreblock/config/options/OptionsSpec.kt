@@ -179,13 +179,6 @@ object OptionsSpec {
         return Pair(-(time % 110_000L) / 110_000.0, (time % 30_000L) / 30_000.0)
     }
 
-    fun panoramaSpin(spin: Float, delta: Float, speed: Double): Float {
-        var next = spin + (delta * speed * 0.1).toFloat()
-        while (next >= 180.0f) next -= 360.0f
-        while (next < -180.0f) next += 360.0f
-        return next
-    }
-
     /** Next song delay in ticks without situational music. */
     fun musicDelay(frequency: String) = when (frequency) {
         "FREQUENT" -> 12_000

@@ -17,6 +17,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.data.world.time.MoonPhases
+import org.libreblock.physics.VanillaMath
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -43,17 +44,11 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
 
         /** Partial tick interpolation with degree wrapping; 90 degrees or more jump to the current sample. */
         fun wrapped(t: Float, from: Float, to: Float): Float {
-            val difference = wrapDegrees(to - from)
+            val difference = VanillaMath.wrapDegrees(to - from)
             if (abs(difference) >= 90.0f) return to
             return from + t * difference
         }
 
-        fun wrapDegrees(value: Float): Float {
-            var wrapped = value % 360.0f
-            if (wrapped >= 180.0f) wrapped -= 360.0f
-            if (wrapped < -180.0f) wrapped += 360.0f
-            return wrapped
-        }
     }
 
     class ColorKind(val alpha: Boolean) : AttributeKind<EnvColor>(true) {

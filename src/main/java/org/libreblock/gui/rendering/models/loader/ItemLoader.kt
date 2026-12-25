@@ -88,6 +88,8 @@ class ItemLoader(private val loader: ModelLoader) {
             ItemModel.deserialize(parent, data)
         } catch (error: ParentLoopException) {
             throw error
+        } catch (error: InterruptedException) {
+            throw error
         } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.ERROR) { "Can not read item model $name: $error" }
             return null
@@ -122,6 +124,7 @@ class ItemLoader(private val loader: ModelLoader) {
         val renders = HashMap<Item, ItemRender>()
         for (item in session.registries.item) {
             if (!active()) return
+            if (Thread.interrupted()) throw InterruptedException()
             loadItemDefinition(item, session.registries, definitions, tints)?.let { renders[item] = it; continue }
             if (!needsLegacyModel(item, models)) continue
             renders[item] = loadItem(item, definitions)?.load(loader.context.textures) ?: continue
@@ -136,6 +139,8 @@ class ItemLoader(private val loader: ModelLoader) {
             val modelData = data["model"]
             runCatching { ItemTintSource.ofDefinition(modelData) }.onSuccess { tints[item.identifier] = it }
             ItemDefinitionNode.parse(modelData)
+        } catch (error: InterruptedException) {
+            throw error
         } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Dropping item definition $file: ${error.message}" }
             return null

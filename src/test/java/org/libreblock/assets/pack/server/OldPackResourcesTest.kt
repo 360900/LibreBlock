@@ -280,6 +280,28 @@ class OldPackResourcesTest {
         assertEquals(setOf("item/iron_chain_gold", "item/chain_gold"), sprites("""{"type":"paletted_permutations","textures":["item/chain"],"palette_key":"trims/key","permutations":{"gold":"trims/gold"}}""").keys)
     }
 
+    /** The sprites of a palette source of [texture] in a pack of 1.21.8 or 1.12.2 over [lower], and the files they are made of. */
+    private fun paletted(texture: String, lower: Pair<Int, List<String>>, own: List<String> = emptyList(), protocol: Int = 770): Map<String, String> {
+        fun files(names: List<String>) = names.associate { "assets/minecraft/textures/$it.png" to "" }
+        val atlas = """{"sources":[{"type":"paletted_permutations","textures":["$texture"],"palette_key":"key","permutations":{"gold":"gold"}}]}"""
+        val assets = join(lower.first to files(lower.second), protocol to files(own) + ("assets/minecraft/atlases/items.json" to atlas))
+        val pending = SpriteSourceRunner.run(AtlasDefinitionParser.parse(assets[TextureAtlasType.ITEMS.definitionPath].use { it.readBytes() })!!, assets)
+        assets.unload()
+        return pending.entries.associate { (id, sprite) -> id.path to (sprite as PendingSprite.Paletted).baseFile.path.removePrefix("textures/").removeSuffix(".png") }
+    }
+
+    @Test
+    fun `palette variants of a renamed texture that only a lower pack has`() {
+        val today = ProtocolDefinition.PROTOCOL_VERSION to listOf("item/iron_chain")
+        val variants = mapOf("item/iron_chain_gold" to "item/iron_chain", "item/chain_gold" to "item/iron_chain")
+        assertEquals(variants, paletted("item/chain", today))
+        assertEquals(variants, paletted("minecraft:item/chain", today))
+        assertEquals(mapOf("item/iron_chain_gold" to "item/iron_chain", "item/chain_gold" to "item/chain"), paletted("item/chain", 770 to listOf("item/chain")))
+        assertEquals(mapOf("item/iron_chain_gold" to "item/iron_chain", "item/chain_gold" to "item/chain"), paletted("item/chain", today, own = listOf("item/chain")))
+        assertEquals(emptyMap<String, String>(), paletted("item/chain", ProtocolDefinition.PROTOCOL_VERSION to listOf("item/apple")))
+        assertEquals(mapOf("item/red_dye_gold" to "item/red_dye", "items/dye_powder_red_gold" to "item/red_dye"), paletted("items/dye_powder_red", ProtocolDefinition.PROTOCOL_VERSION to listOf("item/red_dye"), protocol = 340))
+    }
+
     @Test
     fun `directories and filters of an atlas know the old names`() {
         val directory = """{"type":"directory","source":"item","prefix":"other/"}"""

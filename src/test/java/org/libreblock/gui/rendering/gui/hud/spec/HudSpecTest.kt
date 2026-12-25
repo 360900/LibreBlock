@@ -24,6 +24,7 @@ import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.libreblock.physics.VanillaMath
 
 class HudSpecTest {
     @Test
@@ -303,8 +304,8 @@ class HudSpecTest {
 
     @Test
     fun `locator angles and sprites`() {
-        assertEquals(30.0f, HudSpec.wrapDegrees(390.0f), 0.0001f)
-        assertEquals(-135.0f, HudSpec.wrapDegrees(225.0f), 0.0001f)
+        assertEquals(30.0f, VanillaMath.wrapDegrees(390.0f), 0.0001f)
+        assertEquals(-135.0f, VanillaMath.wrapDegrees(225.0f), 0.0001f)
         assertEquals(519, HudSpec.locatorDotX(960, 30.0f))
         assertEquals(411, HudSpec.locatorDotX(960, -45.0f))
         val angle = HudSpec.waypointAngle(-5.5, -5.5)

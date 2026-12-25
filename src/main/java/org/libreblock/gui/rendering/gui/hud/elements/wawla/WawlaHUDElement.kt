@@ -26,42 +26,61 @@ import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.Skippable
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
-import org.libreblock.gui.rendering.gui.hud.elements.wawla.block.BlockWawlaElement
-import org.libreblock.gui.rendering.gui.hud.elements.wawla.entity.EntityWawlaElement
+import org.libreblock.gui.rendering.gui.hud.elements.wawla.block.BlockWawlaRows
+import org.libreblock.gui.rendering.gui.hud.elements.wawla.block.WawlaBreakProgress
+import org.libreblock.gui.rendering.gui.hud.elements.wawla.entity.EntityWawlaRows
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.floor
 
 class WawlaHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, Skippable {
-    private var element: WawlaElement? = null
+    var element: WawlaElement? = null
+        private set
+    /** What the texts of [element] were laid out for */
+    private var fonts = -1
+    private var screen = Vec2f.EMPTY
 
     val profile = guiRenderer.environment.profiles.gui.hud.wawla
 
     override val layoutOffset: Vec2f
-        get() = Vec2f((guiRenderer.scaledSize.x - ((element?.size?.x ?: 0.0f) + BACKGROUND_SIZE)) / 2, BACKGROUND_SIZE)
+        get() = Vec2f(floor((guiRenderer.scaledSize.x - ((element?.size?.x ?: 0.0f) + 2 * BACKGROUND_SIZE)) / 2), BACKGROUND_SIZE)
 
     override val skip get() = !profile.enabled
 
 
     override fun drawAsync() {
-        val target = context.requireSession().camera.target.target
-
-        if (target == null) {
+        val session = context.requireSession()
+        val rows = rows(session)
+        if (rows == null) {
             if (this.element == null) return
             this.element = null
             forceSilentApply()
             return
         }
+        val target = session.camera.target.target
+        val progress = if (target is BlockTarget) WawlaBreakProgress.of(session) else null
+
+        var element = this.element
+        if (element == null || element.rows != rows || fonts != context.fontRevision || screen != guiRenderer.scaledSize) {
+            fonts = context.fontRevision
+            screen = guiRenderer.scaledSize
+            element = WawlaElement(this, rows)
+            this.element = element
+        } else if (element.progress == progress) return
+        element.progress = progress
+        forceSilentApply()
+    }
+
+    private fun rows(session: PlaySession): List<WawlaRow>? {
+        val target = session.camera.target.target ?: return null
         val distance = target.distance
-
-
-        val element: WawlaElement? = when {
-            target is BlockTarget && profile.block.enabled && (!profile.limitReach || distance <= context.requireSession().player.reachDistance) -> BlockWawlaElement(this, target)
-            target is EntityTarget && profile.entity.enabled && (!profile.limitReach || distance <= 3.0) -> EntityWawlaElement(this, target) // TODO: use constant for distance
+        return when {
+            target is BlockTarget && profile.block.enabled && (!profile.limitReach || distance <= session.player.reachDistance) -> BlockWawlaRows.of(session, profile, target)
+            target is EntityTarget && profile.entity.enabled && (!profile.limitReach || distance <= 3.0) -> EntityWawlaRows.of(session, profile, target) // TODO: use constant for distance
             else -> null
         }
-        this.element = element
-        forceSilentApply()
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -82,7 +101,7 @@ class WawlaHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<WawlaHUDElement>> {
-        private const val BACKGROUND_SIZE = 5.0f
+        const val BACKGROUND_SIZE = 5.0f
         override val identifier = libreblock("wawla")
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<WawlaHUDElement> {

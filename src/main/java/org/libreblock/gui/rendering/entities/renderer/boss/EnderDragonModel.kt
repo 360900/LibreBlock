@@ -16,12 +16,12 @@ package org.libreblock.gui.rendering.entities.renderer.boss
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
-import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.wrapDegrees
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import org.libreblock.physics.VanillaMath
 
 /** The ender dragon mesh, flight history and animation (rendering/entity-models behaviors 69 and 103). */
 object EnderDragonModel {
@@ -116,17 +116,17 @@ object EnderDragonModel {
 
         val baseYaw = flight.yaw(6, partial)
         val baseY = flight.y(6, partial)
-        val r2 = wrapDegrees(flight.yaw(5, partial) - flight.yaw(10, partial))
-        val r = wrapDegrees(flight.yaw(5, partial) + r2 / 2.0f)
+        val r2 = VanillaMath.wrapDegrees(flight.yaw(5, partial) - flight.yaw(10, partial))
+        val r = VanillaMath.wrapDegrees(flight.yaw(5, partial) + r2 / 2.0f)
         var x = 0.0f
         var y = 20.0f
         var z = -12.0f
         for (i in 0 until NECKS) {
             val k = 5 - i
             val neck = pose["neck_$i"]
-            neck.yaw = rad(wrapDegrees(flight.yaw(k, partial) - baseYaw)) * 1.5f
+            neck.yaw = rad(VanillaMath.wrapDegrees(flight.yaw(k, partial) - baseYaw)) * 1.5f
             neck.pitch = cos(0.45f * i + f) * 0.15f + rad(offset(i, baseY, flight.y(k, partial), phase, egg)) * 7.5f
-            neck.roll = -rad(wrapDegrees(flight.yaw(k, partial) - r)) * 1.5f
+            neck.roll = -rad(VanillaMath.wrapDegrees(flight.yaw(k, partial) - r)) * 1.5f
             neck.offset(x, y, z)
             x -= sin(neck.yaw) * cos(neck.pitch) * 10.0f
             y += sin(neck.pitch) * 10.0f
@@ -134,9 +134,9 @@ object EnderDragonModel {
         }
         pose["head"].apply {
             offset(x, y, z)
-            yaw = rad(wrapDegrees(flight.yaw(0, partial) - baseYaw))
-            pitch = rad(wrapDegrees(offset(6, baseY, flight.y(0, partial), phase, egg))) * 7.5f
-            roll = -rad(wrapDegrees(flight.yaw(0, partial) - r))
+            yaw = rad(VanillaMath.wrapDegrees(flight.yaw(0, partial) - baseYaw))
+            pitch = rad(VanillaMath.wrapDegrees(offset(6, baseY, flight.y(0, partial), phase, egg))) * 7.5f
+            roll = -rad(VanillaMath.wrapDegrees(flight.yaw(0, partial) - r))
         }
         pose["body"].roll = -rad(r2) * 1.5f
 
@@ -164,9 +164,9 @@ object EnderDragonModel {
             val k = 12 + i
             bend += sin(0.45f * i + f) * 0.05f
             val tail = pose["tail_$i"]
-            tail.yaw = rad(wrapDegrees(flight.yaw(k, partial) - tailYaw) * 1.5f + 180.0f)
+            tail.yaw = rad(VanillaMath.wrapDegrees(flight.yaw(k, partial) - tailYaw) * 1.5f + 180.0f)
             tail.pitch = bend + rad((flight.y(k, partial) - tailY).toFloat()) * 7.5f
-            tail.roll = rad(wrapDegrees(flight.yaw(k, partial) - r)) * 1.5f
+            tail.roll = rad(VanillaMath.wrapDegrees(flight.yaw(k, partial) - r)) * 1.5f
             tail.offset(x, y, z)
             y += sin(tail.pitch) * 10.0f
             z -= cos(tail.yaw) * cos(tail.pitch) * 10.0f

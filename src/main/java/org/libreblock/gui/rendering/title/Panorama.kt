@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.title
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
+import org.libreblock.physics.VanillaMath
 
 /** The title panorama cube (spec ui/screens statement 17): spin state shared by every screen and the projection of its faces. */
 object Panorama {
@@ -43,14 +44,7 @@ object Panorama {
 
     /** Adds real-time [deltaTicks] times [speed] times 0.1 degrees, wrapped into -180..180. */
     fun advance(deltaTicks: Float, speed: Float) {
-        spin = wrap(spin + deltaTicks * speed * SPEED)
-    }
-
-    fun wrap(degrees: Float): Float {
-        var value = degrees % 360.0f
-        if (value >= 180.0f) value -= 360.0f
-        if (value < -180.0f) value += 360.0f
-        return value
+        spin = VanillaMath.wrapDegrees(spin + deltaTicks * speed * SPEED)
     }
 
     /** File suffix of each cube face: the view's X-axis inversion puts cubemap layer +Z (`_0`) in front, +X (`_1`) right, -Z (`_2`) behind, -X (`_3`) left, -Y (`_4`) on top and +Y (`_5`) below. */

@@ -114,7 +114,6 @@ class OpenGlFramebuffer(
     }
 
     private fun unsafeBind() {
-        system.log { "Binding framebuffer $this" }
         gl { glBindFramebuffer(GL_FRAMEBUFFER, id) }
     }
 

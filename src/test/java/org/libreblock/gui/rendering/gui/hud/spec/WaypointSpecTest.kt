@@ -22,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.libreblock.physics.VanillaMath
 
 /** Test vectors of spec world/waypoints. */
 class WaypointSpecTest {
@@ -39,7 +40,7 @@ class WaypointSpecTest {
 
     @Test
     fun `third person front view yaw`() {
-        val yaw = HudSpec.wrapDegrees(0.0f - 180.0f)
+        val yaw = VanillaMath.wrapDegrees(0.0f - 180.0f)
         assertEquals(-180.0f, yaw)
         val camera = Vec3d(0.5, 64.5, 0.5)
         val south = HudSpec.positionTarget(Vec3i(0, 64, 10), null, null, 0.0f, 0.0f)

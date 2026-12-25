@@ -79,10 +79,13 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
 
     private fun load(assets: DefinitionAssets, ids: Collection<ResourceLocation>) {
         for (id in ids) {
+            if (Thread.interrupted()) throw InterruptedException()
             val definition = try {
                 val file = ResourceLocation(id.namespace, "items/${id.path}.json")
                 val data = assets[file].json(file) ?: continue
                 ItemDefinition.parse(data).also { collect(it.model, assets) }
+            } catch (error: InterruptedException) {
+                throw error
             } catch (error: Exception) {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not parse item model definition $id: $error" }
                 continue
@@ -122,13 +125,15 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
 
     private fun unbaked(id: ResourceLocation, source: DefinitionAssets.Source): Unbaked? = try {
         read(id, source)
+    } catch (error: InterruptedException) {
+        throw error
     } catch (error: Exception) {
         Log.log(LogMessageType.LOADING, LogLevels.ERROR) { "Can not load item model $id: $error" }
         null
     }
 
     private fun read(id: ResourceLocation, source: DefinitionAssets.Source): Unbaked? {
-        val (model, generated) = block(id, source, 0) ?: return null.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $id" } }
+        val (model, generated) = block(id, source, 0) ?: return null
         val textures = context.textures
         if (generated && model.elements == null) {
             val layers = GeneratedItemModel.SLOTS.asSequence().map { model.getOrNullTexture(it, textures) }.takeWhile { it != null }.filterNotNull().toList()
@@ -141,10 +146,18 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         return Unbaked(model, false, emptyList(), apply, model.getTexture(BlockModel.PARTICLE, textures))
     }
 
+    /** A parent that cannot be found is the missing model, its children keep what they set themselves; null without a model [id] or for a loop. */
     private fun block(id: ResourceLocation, source: DefinitionAssets.Source, depth: Int): Pair<BlockModel, Boolean>? {
         if (id == GENERATED) return Pair(BlockModel(GUILights.FRONT, null, null, mapOf(BlockModel.PARTICLE to GeneratedItemModel.SLOTS[0])), true)
-        if (depth > MAX_DEPTH) return null
-        val data = source.json(id.model()) ?: return null
+        if (depth > MAX_DEPTH) {
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Item model $id has a parent loop" }
+            return null
+        }
+        val data = source.json(id.model())
+        if (data == null) {
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $id" }
+            return if (depth == 0) null else Pair(BlockModel.MISSING, false)
+        }
         val parent = data["parent"]?.let { block(ResourceLocation.of(it.toString()), source, depth + 1) ?: return null }
         return Pair(BlockModel.deserialize(parent?.first, data), parent?.second ?: false)
     }
@@ -152,7 +165,10 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     fun bake() {
         missing = bakeMissing()
         val baked = HashMap<ResourceLocation, BakedItemModel?>()
-        for (definition in pending) definition.bake { baked.getOrPut(it) { bake(it) } }
+        for (definition in pending) {
+            if (Thread.interrupted()) throw InterruptedException()
+            definition.bake { baked.getOrPut(it) { bake(it) } }
+        }
         problems = models.entries.mapNotNull { (id, unbaked) -> unbaked?.let { id to ModelTextureProblems.of(it.model, it.names, context.textures.atlases) } }.toMap()
         pending.clear()
         models.clear()
@@ -163,6 +179,8 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         val unbaked = models[id] ?: return missing
         return try {
             if (unbaked.generated) generated(id, unbaked) else elements(id, unbaked)
+        } catch (error: InterruptedException) {
+            throw error
         } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not bake item model $id: $error" }
             null

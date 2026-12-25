@@ -13,8 +13,13 @@
 
 package org.libreblock.gui.rendering.models.item
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.pack.DefinitionAssets
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.glint.GlintManager
+import org.libreblock.gui.rendering.models.loader.ItemLoader
+import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
@@ -22,10 +27,17 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
 
 @Test(groups = ["rendering"])
 class ItemModelsBatchTest {
+    private val apple = mapOf(
+        minecraft("textures/item/apple.png") to png(16, 16, 0xFFFFFFFF.toInt()),
+        minecraft("models/item/apple.json") to """{"parent":"builtin/generated","textures":{"layer0":"minecraft:item/apple"}}""".toByteArray(),
+        minecraft("items/apple.json") to """{"model":{"type":"minecraft:model","model":"minecraft:item/apple"}}""".toByteArray(),
+    )
+
     fun `a later batch keeps the models baked before`() {
         val context = EntityRendererTestUtil.create().context
         context.prepare(listOf("apple", "stick").flatMap { name ->
@@ -49,6 +61,47 @@ class ItemModelsBatchTest {
         models.bake()
         assertSame(baked("apple"), apple)
         assertNotNull(baked("stick"))
+    }
+
+    /** Runs [action] on an interrupted thread; the flag is taken by whoever stops */
+    private fun interrupted(action: () -> Unit) {
+        Thread.currentThread().interrupt()
+        try {
+            assertThrows(InterruptedException::class.java) { action() }
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
+    fun `a cancelled reload loads and bakes no more items`() {
+        val context = EntityRendererTestUtil.create().context
+        context.prepare(apple, mutableMapOf())
+        val models = ItemModels(context)
+        val assets = context.requireSession().assets
+        interrupted { models.load(assets, listOf(minecraft("apple"))) }
+        assertNull(models.definition(minecraft("apple")))
+
+        models.load(assets, listOf(minecraft("apple")))
+        context.upload()
+        interrupted { models.bake() }
+        fun baked() = (models.definition(minecraft("apple"))!!.model as ItemModelNode.Model).baked
+        assertNull(baked())
+        models.bake()
+        assertNotNull(baked())
+    }
+
+    fun `a cancelled reload keeps the drawn items`() {
+        val context = EntityRendererTestUtil.create().context
+        context.prepare(apple, mutableMapOf())
+        context::glint.forceSet(GlintManager(context))
+        val loader = ItemLoader(ModelLoader(context))
+        val definitions = DefinitionAssets(context.requireSession().assets)
+        val drawn = loader.models
+        interrupted { loader.load(definitions, null) }
+        loader.load(definitions, null)
+        context.upload()
+        interrupted { loader.bake(null) }
+        assertSame(loader.models, drawn)
     }
 
     fun `malformed files break only their own item`() {

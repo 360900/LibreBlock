@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.elements.layout
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import kotlin.math.floor
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.narrator.NarratableWidget
@@ -97,7 +98,7 @@ class TextRowElement(
                 Vec2f(0.0f, 1.0f) to Vec2f(1.0f, ROW_HEIGHT - 2.0f), Vec2f(size.x - 1.0f, 1.0f) to Vec2f(1.0f, ROW_HEIGHT - 2.0f),
             )) ColorElement(guiRenderer, size, OUTLINE_COLOR).render(offset + position, consumer, options)
         }
-        textElement.render(offset + Vec2f(PADDING, (ROW_HEIGHT - textElement.size.y) / 2.0f), consumer, options)
+        textElement.render(offset + Vec2f(PADDING, floor((ROW_HEIGHT - textElement.size.y) / 2.0f)), consumer, options)
     }
 
     override fun onFocusChange(focused: Boolean) {

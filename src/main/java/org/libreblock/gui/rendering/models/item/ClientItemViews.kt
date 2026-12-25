@@ -32,6 +32,7 @@ import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.world.World
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.physics.VanillaMath
 
 /** The visual yaw of rendering/items rule 22b for an entity owner, in degrees. */
 fun visualYaw(entity: Entity, local: Boolean): Float = when {
@@ -50,14 +51,7 @@ fun frameYaw(facing: Directions, itemRotation: Int): Float {
         Directions.UP -> 90; Directions.DOWN -> -90
         else -> 0
     }
-    return wrapDegrees(180.0f + 90.0f * index + 45.0f * itemRotation + correction)
-}
-
-private fun wrapDegrees(degrees: Float): Float {
-    var value = degrees % 360.0f
-    if (value >= 180.0f) value -= 360.0f
-    if (value < -180.0f) value += 360.0f
-    return value
+    return VanillaMath.wrapDegrees(180.0f + 90.0f * index + 45.0f * itemRotation + correction)
 }
 
 /** The client world as seen by item model properties. */

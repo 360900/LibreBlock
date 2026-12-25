@@ -27,7 +27,6 @@ import org.libreblock.data.entities.entities.animal.Animal
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
-import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.entities.leash.QuadLeash
@@ -133,7 +132,7 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
             passenger.clampHeadToBody(passenger.maxHeadTurn)
             return 0.0f
         }
-        val difference = EntityAngles.wrap(rotation.yaw - body)
+        val difference = VanillaMath.wrapDegrees(rotation.yaw - body)
         val correction = difference.coerceIn(-MAX_TURN, MAX_TURN) - difference
         passenger.physics.forceSetRotation(EntityRotation(rotation.yaw + correction, rotation.pitch))
         return correction

@@ -29,6 +29,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.NumberFormat
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.StyledFormat
 import org.libreblock.util.math.SineTable
@@ -704,13 +705,6 @@ object HudSpec {
 
     // locator bar
 
-    fun wrapDegrees(value: Float): Float {
-        var result = value % 360.0f
-        if (result >= 180.0f) result -= 360.0f
-        if (result < -180.0f) result += 360.0f
-        return result
-    }
-
     fun fastAtan2(y0: Double, x0: Double): Double {
         var y = y0
         var x = x0
@@ -748,7 +742,7 @@ object HudSpec {
 
     fun azimuthAngle(radians: Float): Float = radians * DEGREES
 
-    fun yawAngle(waypointAngle: Float, cameraYaw: Float): Float = wrapDegrees(waypointAngle - cameraYaw)
+    fun yawAngle(waypointAngle: Float, cameraYaw: Float): Float = VanillaMath.wrapDegrees(waypointAngle - cameraYaw)
 
     /** The locator dot is drawn unless the angle is at most -60 or above 60; NaN passes (statement 40). */
     fun locatorVisible(angle: Float) = !(angle <= -60.0f || angle > 60.0f)

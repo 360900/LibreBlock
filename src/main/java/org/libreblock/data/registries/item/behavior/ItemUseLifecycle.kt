@@ -106,10 +106,7 @@ open class ItemUseState {
     /** Statement 9: clamp head yaw relative to body yaw to ±15 degrees while blocking. */
     fun clampHeadYaw(headYaw: Float, bodyYaw: Float): Float {
         if (!isBlocking()) return headYaw
-        var diff = (headYaw - bodyYaw) % 360.0f
-        if (diff >= 180.0f) diff -= 360.0f
-        if (diff < -180.0f) diff += 360.0f
-        return bodyYaw + diff.coerceIn(-15.0f, 15.0f)
+        return bodyYaw + VanillaMath.wrapDegrees(headYaw - bodyYaw).coerceIn(-15.0f, 15.0f)
     }
 }
 

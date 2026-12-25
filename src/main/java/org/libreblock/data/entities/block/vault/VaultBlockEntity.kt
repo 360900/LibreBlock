@@ -27,6 +27,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.facing
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.UUID
 
@@ -105,18 +106,12 @@ class VaultBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
 
     override fun tick() {
         previousSpin = spin
-        var next = spin + 10.0f
-        if (next >= 180.0f) next -= 360.0f
-        if (next < -180.0f) next += 360.0f
-        spin = next
+        spin = VanillaMath.wrapDegrees(spin + 10.0f)
         tickEffects()
     }
 
     fun drawn(partial: Float): Float {
-        var delta = spin - previousSpin
-        if (delta >= 180.0f) delta -= 360.0f
-        if (delta < -180.0f) delta += 360.0f
-        return previousSpin + delta * partial
+        return previousSpin + VanillaMath.wrapDegrees(spin - previousSpin) * partial
     }
 
     fun copies(): Int = when {

@@ -203,7 +203,7 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
         neck.offset(s1 * 5.5f * ct, (hy + st * 5.5f).toDouble(), -c1 * 5.5f * ct)
         for (k in 0 until 3) {
             val index = 12 + k * 2
-            val rotation = r1 + EntityAngles.wrap(historyYaw(index) - historyYaw(5)) * K
+            val rotation = r1 + VanillaMath.wrapDegrees(historyYaw(index) - historyYaw(5)) * K
             val s = VanillaMath.sin(rotation)
             val c = VanillaMath.cos(rotation)
             val dd = (k + 1) * 2.0f
@@ -229,7 +229,7 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
         if (random.nextInt(10) == 0) findCrystal()
         val velocity = physics.velocity
         flap += if (isSitting) 0.1f else (0.2 / (sqrt(velocity.x * velocity.x + velocity.z * velocity.z).toFloat() * 10.0f + 1.0f)).toFloat() * 2.0.pow(velocity.y).toFloat()
-        physics.forceSetRotation(EntityRotation(EntityAngles.wrap(physics.rotation.yaw), physics.rotation.pitch))
+        physics.forceSetRotation(EntityRotation(VanillaMath.wrapDegrees(physics.rotation.yaw), physics.rotation.pitch))
         if (!hasAi) {
             flap = 0.5f
             return

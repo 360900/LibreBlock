@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.libreblock.physics.VanillaMath
 
 class TitleSpecTest {
 
@@ -56,7 +57,7 @@ class TitleSpecTest {
 
     @Test
     fun `panorama spin wraps into -180 to 180`() {
-        assertEquals(-179.95f, Panorama.wrap(179.95f + TitleSpec.realTimeDelta(50) * 1.0f * Panorama.SPEED), 1.0e-3f)
+        assertEquals(-179.95f, VanillaMath.wrapDegrees(179.95f + TitleSpec.realTimeDelta(50) * 1.0f * Panorama.SPEED), 1.0e-3f)
     }
 
     @Test
@@ -66,9 +67,9 @@ class TitleSpecTest {
         Panorama.update(1_000_000_000L)
         val start = Panorama.spin
         Panorama.update(1_400_000_000L)
-        assertEquals(Panorama.wrap(start + 0.05f), Panorama.spin, 1.0e-4f)
+        assertEquals(VanillaMath.wrapDegrees(start + 0.05f), Panorama.spin, 1.0e-4f)
         Panorama.update(1_450_000_000L, 0.0f)
-        assertEquals(Panorama.wrap(start + 0.05f), Panorama.spin, 1.0e-4f)
+        assertEquals(VanillaMath.wrapDegrees(start + 0.05f), Panorama.spin, 1.0e-4f)
     }
 
     @Test
@@ -78,7 +79,7 @@ class TitleSpecTest {
             Panorama.update(now, 0.0f)
             val start = Panorama.spin
             repeat(fps) { Panorama.update(now + (it + 1) * 1_000_000_000L / fps) }
-            assertEquals(2.0f, Panorama.wrap(Panorama.spin - start), 1.0e-2f, "$fps frames per second")
+            assertEquals(2.0f, VanillaMath.wrapDegrees(Panorama.spin - start), 1.0e-2f, "$fps frames per second")
         }
     }
 
