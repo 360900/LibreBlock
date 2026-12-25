@@ -14,9 +14,11 @@
 
 package org.libreblock.data.container.types
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.data.Trade
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.ContainerClicks
 import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
@@ -30,6 +32,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.TradeC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.via.ViaTranslation
 import kotlin.math.floor
 
 /** loom: banner, dye, pattern, result and the selected pattern data slot (Animated widgets, Loom). */
@@ -248,7 +251,13 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
         return y != null && pays(costB, y) && y.count >= costB.count
     }
 
-    private fun pays(cost: ItemStack, stack: ItemStack) = cost.item == stack.item && cost.components.added.all { (type, value) -> ItemDefaults.equals(ItemRules.component(session, stack, type), value) }
+    private fun pays(cost: ItemStack, stack: ItemStack): Boolean {
+        if (cost.item != stack.item) return false
+        val noted = ViaTranslation.older(session.connection, ProtocolVersion.v1_21_4) // the notes of the translation differ between a cost and the stack that pays it
+        val own = if (noted) stack.copy(components = ViaTranslation.original(stack.components)) else stack
+        val required = if (noted) ViaTranslation.original(cost.components) else cost.components
+        return required.added.all { (type, value) -> ItemDefaults.equals(ItemRules.component(session, own, type), value) }
+    }
 
     /** Statement 14, steps 2 and 3, after the whole result was removed and derived again. */
     private fun trade() {
@@ -314,6 +323,13 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     fun selectTrade(index: Int) {
         selected = index
         hint = index
+        if (ViaTranslation.fillsTradesOnClient(session.connection.serverProtocol)) {
+            // before the packet: the translation answers it with the server's whole menu
+            clickTrade(offers.getOrNull(index))
+            derive()
+            session.connection.send(TradeC2SP(index))
+            return changed()
+        }
         var cleared = true
         for (slot in 0..1) {
             if (slots[slot].stack != null && move(slot, 3, 39, true) == null) {
@@ -329,6 +345,45 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
         derive()
         session.connection.send(TradeC2SP(index))
         changed()
+    }
+
+    /** The same moves as clicks, for a server that does not make them itself. */
+    private fun clickTrade(offer: Trade?) {
+        if (floating != null) return
+        for (slot in 0..1) {
+            if (slots[slot].stack != null && !clickBack(slot)) return
+        }
+        if (offer == null) return
+        clickPayment(0, discountedStack(offer))
+        clickPayment(1, offer.input2)
+    }
+
+    /** Puts the payment in [slot] back. A 1.8 server refuses the quick move of a payment and ignores every click until that is confirmed. */
+    private fun clickBack(slot: Int): Boolean {
+        ContainerClicks.click(this, slot, 0, PICKUP)
+        val stack = floating ?: return false
+        val merging = (38 downTo 3).filter { index -> slots[index].stack?.let { ItemRules.same(it, stack) && it.count < ItemRules.maxStackSize(it) } == true }
+        for (index in merging + (38 downTo 3).filter { slots[it].stack == null }) {
+            ContainerClicks.click(this, index, 0, PICKUP)
+            if (floating == null) return true
+        }
+        ContainerClicks.click(this, slot, 0, PICKUP)
+        return false
+    }
+
+    private fun clickPayment(target: Int, cost: ItemStack?) {
+        if (cost == null) return
+        for (index in 3 until 39) {
+            val stack = slots[index].stack ?: continue
+            if (!pays(cost, stack)) continue
+            val existing = slots[target].stack
+            if (existing != null && !ItemRules.same(existing, stack)) continue
+            if (existing != null && existing.count >= ItemRules.maxStackSize(cost)) break
+            ContainerClicks.click(this, index, 0, PICKUP)
+            if (floating == null) return // not sent
+            ContainerClicks.click(this, target, 0, PICKUP)
+            if (floating != null) ContainerClicks.click(this, index, 0, PICKUP)
+        }
     }
 
     private fun fillPayment(target: Int, cost: ItemStack?) {

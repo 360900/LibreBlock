@@ -143,7 +143,8 @@ class LocalPlayerEntity(
     override val uuid: UUID
         get() = super.uuid ?: session.account.uuid
 
-    override var id: Int = -1
+    /** Negative ids are valid: the translation gives one to an entity an old server calls 0. */
+    override var id: Int = NO_ID
 
     /** The flag bit 0x08 of entity data 0; a local start or stop also replaces the sprint modifier (other/gaps-12 statements 1 and 2). */
     override var isSprinting: Boolean
@@ -266,7 +267,7 @@ class LocalPlayerEntity(
         val velocity = Vec3d(physics.velocity); val rotation = physics.rotation
         val oldHealth = healthCondition.hp; val oldData = data.snapshot()
         val oldInput = physics.sender.inputFlags; val oldSprinting = isSprinting
-        val oldId = id.takeIf { it >= 0 } ?: session.world.entities.getId(old); val oldUuid = session.world.entities.getUUID(old) ?: uuid
+        val oldId = id.takeIf { it != NO_ID } ?: session.world.entities.getId(old); val oldUuid = session.world.entities.getUUID(old) ?: uuid
         val inWorld = old in session.world.entities.entities
         old.items.closeForRespawn(); old.items.creative.unload(); old.sounds.removed = true; session.world.entities.remove(old)
 
@@ -274,7 +275,7 @@ class LocalPlayerEntity(
         val nextProfile = PlayerAdditional(profile.name, ping = 0, displayName = entry.displayName, properties = entry.properties, scoreboard = session.scoreboard)
         val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile)
         next.localGamemode = localGamemode; next.previousGamemode = previousGamemode; next.random = random
-        next.startInit(); next.spawnHead(); next.id = oldId ?: -1
+        next.startInit(); next.spawnHead(); next.id = oldId ?: NO_ID
         next.statistics = statistics; next.recipeBook = recipeBook; next.items.respawned(items); next.reducedDebugInfo = reducedDebugInfo; next.showDeathScreen = showDeathScreen
         next.distortion.copyIntensity(distortion); next.totemActivation.copyFrom(totemActivation)
         if (entityData) {
@@ -359,6 +360,7 @@ class LocalPlayerEntity(
         }
 
     private companion object {
+        const val NO_ID = -1
         const val HEALTH_DEFAULT = 1.0f
         const val MAX_HEALTH_DEFAULT = 20.0f
         val EXPERIENCE_SCREENS = setOf(minecraft("anvil"), minecraft("enchantment"))

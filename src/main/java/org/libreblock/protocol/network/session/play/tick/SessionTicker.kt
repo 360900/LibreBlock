@@ -86,7 +86,10 @@ class SessionTicker(private val session: PlaySession) {
         session.world.music.clientTick(timer.paused) { session.world.audio?.tick(it) }
     }
 
+    val teleports = TeleportAnswers { session.connection.send(it) }
+
     private fun addDefault() {
+        tasks += Runnable { teleports.tick() }
         tasks += Runnable { session.load.tick() }
         tasks += Runnable { if (!session.world.loaded) session.camera.effect.clear() }
         tasks += Runnable { session.camera.interactions.tick(timer.paused) }

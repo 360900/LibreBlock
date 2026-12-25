@@ -166,7 +166,7 @@ sealed interface ItemTintSource {
                 "model" -> (data["tints"] as? List<*>)?.map { parse(it) } ?: emptyList()
                 "composite" -> (data["models"] as? List<*>)?.firstNotNullOfOrNull { ofDefinition(it).ifEmpty { null } } ?: emptyList()
                 "condition" -> ofDefinition(data["on_false"])
-                "select", "range_dispatch" -> ofDefinition(data["fallback"])
+                "select", "range_dispatch", "overrides" -> ofDefinition(data["fallback"])
                 else -> emptyList()
             }
         }

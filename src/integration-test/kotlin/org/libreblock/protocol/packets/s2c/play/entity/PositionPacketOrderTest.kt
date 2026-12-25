@@ -125,6 +125,28 @@ class PositionPacketOrderTest {
         packets[1].assertAccept(2, Vec3d(11.0, 64.0, 10.0), EntityRotation(0.0f, 0.0f))
     }
 
+    /** A 1.20.1 server finds the translated answer too quick until its next tick and teleports again: a hundred times in a tick when it is answered at once. */
+    fun `an older server gets one answer at once and the others with the next tick`() {
+        TickTimer.GAME.paused = false
+        val session = session()
+        (session.connection as TestNetwork).serverProtocol = 763
+        session.ticker::class.java.getDeclaredField("registered").apply { isAccessible = true }.setBoolean(session.ticker, true)
+        fun answers() = session.packets().map { (it as? ConfirmTeleportC2SP)?.teleportId ?: it::class }
+        for (id in 1..3) session.position(id, Vec3d(100.0 * id, 64.0, 0.0))
+        assertEquals(answers(), listOf(1))
+        assertEquals(session.player.physics.position, Vec3d(300.0, 64.0, 0.0))
+        tick.invoke(session.ticker)
+        assertEquals(answers(), listOf(2, 3, ClientTickEndC2SP::class))
+        session.position(4, Vec3d(0.0, 64.0, 0.0))
+        assertEquals(answers(), listOf<Any>())
+        tick.invoke(session.ticker)
+        assertEquals(answers(), listOf(4, ClientTickEndC2SP::class))
+        tick.invoke(session.ticker)
+        session.packets()
+        session.position(5, Vec3d(0.0, 64.0, 0.0))
+        assertEquals(answers(), listOf(5))
+    }
+
     fun `a running block break is aborted after the accept`() {
         val session = session()
         session.camera.interactions.breaking::destroying.forceSet(true)

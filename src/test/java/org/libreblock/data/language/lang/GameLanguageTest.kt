@@ -282,4 +282,19 @@ class GameLanguageTest {
             manager.unload()
         }
     }
+
+    /** Seen on servers of 1.8.9 (effects, minecarts, achievements), 1.13.2, 1.16.5 and 1.18.2 (commands, renamed things). */
+    @Test
+    fun `texts only older servers send are there`() {
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
+        val language = LanguageUtil.loadSession("en_us", assets(IntegratedAssets.DEFAULTS))
+        val keys = listOf(
+            "potion.moveSpeed", "potion.wither", "options.saturation", "entity.MinecartTNT.name", "container.minecart", "achievement.openInventory", "commands.achievement.alreadyHave", "commands.generic.double.tooBig",
+            "attribute.unknown", "effect.effectNotFound", "enchantment.unknown", "entity.notFound", "commands.replaceitem.entity.failed", "commands.locate.failed", "commands.locate.invalid",
+            "commands.locatebiome.invalid", "commands.locatebiome.notFound", "commands.locatebiome.success", "commands.placefeature.invalid", "commands.placefeature.success",
+            "block.minecraft.grass_path", "item.minecraft.rose_red", "item.minecraft.cactus_green", "item.minecraft.dandelion_yellow", "item.minecraft.zombie_pigman_spawn_egg", "entity.minecraft.zombie_pigman",
+        )
+        assertEquals(emptyList<String>(), keys.filter { language.template(minecraft(it)) == null })
+        assertEquals("Couldn't put Stone in slot 500", language.forceTranslate(minecraft("commands.replaceitem.entity.failed"), data = arrayOf("Stone", "500")).message)
+    }
 }

@@ -19,10 +19,15 @@ import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSourceProvider
 import org.libreblock.assets.pack.PackText
 import org.libreblock.assets.pack.PackSources
+import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.via.ViaTranslation
 
 /** Offers the packs activated by the server pack manager */
 class ServerPackSource(var serial: Int = 0) : PackSourceProvider {
     var world = false
+
+    /** The protocol of the server the packs come from. */
+    var protocol: () -> Int = { ProtocolDefinition.PROTOCOL_VERSION }
 
     @Volatile
     var packs: List<Pack> = emptyList()
@@ -38,9 +43,20 @@ class ServerPackSource(var serial: Int = 0) : PackSourceProvider {
             val id = PackSources.serverId(serial++, entry.id)
             val path = entry.path
             val pack = path?.let { PackSources.filePack(id, PackText("resourcePack.server.name"), it, if (world) PackSource.WORLD else PackSource.SERVER, true, PackPosition.TOP, true, null) }
-            if (pack == null) failed = true else result += pack
+            if (pack == null) failed = true else result += if (world) pack else current(pack)
         }
         return if (failed) null else result
+    }
+
+    /** [pack] in today's layout. */
+    private fun current(pack: Pack): Pack {
+        val protocol = protocol()
+        val renamed = RenamedFiles.since(protocol)
+        val overrides = ViaTranslation.hasModelOverrides(protocol)
+        if (renamed.isEmpty && !overrides) return pack
+        val named = ViaTranslation.namesItemModels(protocol)
+        val metadata = pack.metadata.filter?.let { pack.metadata.filtered(renamed.filter(it)) } ?: pack.metadata
+        return Pack(pack.id, pack.title, pack.source, pack.required, pack.position, pack.fixed, pack.known, metadata) { OldPackResources(pack.open(), renamed, overrides, named) }
     }
 }
 

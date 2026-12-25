@@ -12,6 +12,7 @@
 """Run with: python3 util/data/test_generate.py"""
 import json
 import unittest
+import unittest.mock
 
 import block_states
 import builtin_registries
@@ -19,6 +20,7 @@ import core_pack
 import entity_types
 import item_defaults
 import packet_ids
+import renamed_files
 import sound_events
 import sound_subtitles
 import spec
@@ -697,6 +699,64 @@ GENERATORS = (builtin_registries, sound_events, sound_subtitles, block_states, i
 
 def specs(generator):
     return getattr(generator, "SPECS", (generator.SPEC,))
+
+
+class RenamedFilesTest(unittest.TestCase):
+    PAGE = """An introduction.
+== Models ==
+=== Block model files ===
+{|
+!Old
+!New
+|-
+|acacia_wall_gate_open||acacia_fence_gate_open_wall
+|-
+|unpowered||―
+|-
+|stone||stone
+|}
+=== Item model files ===
+{|
+|-
+|web||cobweb
+|}
+== Textures ==
+=== Blocks ===
+{|
+|-
+|web
+|cobweb
+|}
+=== Items ===
+{|
+|-
+|apple_golden||golden_apple
+|}
+"""
+
+    def test_page(self):
+        corrections = {"models/block": {("acacia_wall_gate_open", "acacia_fence_gate_open_wall"): ("acacia_wall_gate_open", "acacia_fence_gate_wall_open")}}
+        with unittest.mock.patch.object(renamed_files, "CORRECTIONS", corrections):
+            self.assertEqual(renamed_files.flattened(self.PAGE), {
+                "models/block": {"acacia_wall_gate_open": "acacia_fence_gate_wall_open"},
+                "models/item": {"web": "cobweb"},
+                "textures/block": {"web": "cobweb"},
+                "textures/item": {"apple_golden": "golden_apple"},
+            })
+
+    def test_a_correction_the_page_no_longer_needs(self):
+        with self.assertRaisesRegex(ValueError, "the page does not have"):
+            renamed_files.flattened(self.PAGE)
+
+    def test_unknown_names(self):
+        known = renamed_files.Known()
+        self.assertEqual(renamed_files.unknown({"models/block": {"a": "acacia_fence_gate_open_wall", "b": "grass"}}, renamed_files.RENAMES, known), [("models/block", "a", "acacia_fence_gate_open_wall")])
+        self.assertEqual(renamed_files.unknown({"models/block": {"b": "grass"}}, {}, known), [("models/block", "b", "grass")])
+
+    def test_integrated_files(self):
+        flat, renames = (json.loads((renamed_files.OUTPUT / f"{name}.json").read_text(encoding="utf-8")) for name in ("flattened_files", "renamed_files"))
+        self.assertEqual(renames, renamed_files.RENAMES)
+        self.assertEqual(renamed_files.unknown(flat, renames, renamed_files.Known()), [])
 
 
 @unittest.skipUnless(all((spec.SPECS / f"{name}.md").exists() for generator in GENERATORS for name in specs(generator)), "needs the reviewed specs")

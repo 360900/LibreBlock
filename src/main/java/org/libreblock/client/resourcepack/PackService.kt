@@ -42,6 +42,7 @@ import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -89,7 +90,7 @@ object PackService {
     }
 
     private fun vanilla(profile: ResourcesProfile?) = PackSources.vanilla(PackMetadata.vanilla(vanillaRoot(profile), PackSources.VANILLA_METADATA)) { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
-    val server = ServerPackSource()
+    val server = ServerPackSource().also { it.protocol = { session?.connection?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION } }
     val repository = PackRepository(listOf(
         PackSourceProvider { consumer -> storeProfile.let { PackSources.builtIn(vanilla(it), builtInRoots, detector, it?.let(store) ?: emptyMap()) }.discover(consumer) },
         server,

@@ -20,6 +20,7 @@ import org.libreblock.assets.minecraft.MinecraftPackFormat
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.models.item.OldItemDefinition
 import org.libreblock.gui.rendering.models.loader.BlockLoader.Companion.blockId
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -117,7 +118,7 @@ class DefinitionAssets(val assets: AssetsManager) {
         /** Like [json], but holds the error of an unreadable copy. */
         open fun read(file: ResourceLocation): Result<JsonObject?> = files.computeIfAbsent(file) {
             try {
-                Result.success(assets.getOrNull(it)?.readJsonObject())
+                Result.success(assets.getOrNull(it)?.readJsonObject()?.let { json -> if (OldItemDefinition.isUnlinked(json)) link(file, json) else json })
             } catch (error: Exception) {
                 Result.failure(error)
             }
@@ -125,6 +126,9 @@ class DefinitionAssets(val assets: AssetsManager) {
 
         /** Every copy of [file], the topmost first. */
         open fun copies(file: ResourceLocation): List<Result<JsonObject>> = copies.computeIfAbsent(file) { assets.getAllOrNull(it)?.map(::parse) ?: emptyList() }
+
+        /** A pack replaces whole files: the [definition] of an old pack applies over the nearest one of today's format, those of other old packs between them are gone. */
+        private fun link(file: ResourceLocation, definition: JsonObject) = OldItemDefinition.link(definition, copies(file).firstNotNullOfOrNull { copy -> copy.getOrNull()?.takeUnless(OldItemDefinition::isUnlinked) })
 
         private fun parse(stream: InputStream): Result<JsonObject> = try {
             Result.success(stream.readJsonObject())

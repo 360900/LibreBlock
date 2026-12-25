@@ -73,6 +73,7 @@ sealed interface ItemDefinitionNode {
                 }
 
                 "composite" -> Composite((data["models"] as? List<*>)?.map { parse(it, wallClock, monotonicClock) } ?: emptyList())
+                "overrides" -> parse(data["fallback"], wallClock, monotonicClock)
                 "condition" -> parse(data["on_false"], wallClock, monotonicClock)
                 "select" -> select(data, wallClock, monotonicClock)
                 "range_dispatch" -> parse(data["fallback"], wallClock, monotonicClock)

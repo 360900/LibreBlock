@@ -28,6 +28,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacke
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
+import org.libreblock.protocol.packets.c2s.play.TradeC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -147,6 +148,86 @@ class MerchantMenuTest {
         assertEquals(offers[1].uses, 12)
         assertNull(menu[2])
         assertEquals(menu.experience, 24)
+    }
+
+    private fun MerchantMenu.sent() = generateSequence { (session.connection as TestNetwork).take() }.map {
+        when (it) {
+            is ContainerClickC2SP -> "click ${it.slot} ${it.mode}"
+            is TradeC2SP -> "trade ${it.id}"
+            else -> it.toString()
+        }
+    }.toList()
+
+    private fun chosen(protocol: Int): MerchantMenu {
+        val menu = menu()
+        (menu.session.connection as TestNetwork).serverProtocol = protocol
+        menu.update(listOf(menu.offer(1, "apple"), Trade(menu.stack("emerald", 5), menu.stack("bread"), menu.stack("wheat", 2), true, 0, 12, 1, 0, 0.0f, 0)), 1, 0, true, false)
+        menu.setItem(0, menu.stack("apple", 3))
+        menu.setItem(30, menu.stack("emerald", 40)); menu.setItem(31, menu.stack("wheat", 10)); menu.setItem(32, menu.stack("emerald", 30))
+        menu.selectTrade(1)
+        assertNull(menu.floating)
+        assertEquals(listOf(menu[0]!!.count, menu[1]!!.count), listOf(64, 10))
+        assertEquals(listOf(menu.count("emerald"), menu.count("apple"), menu.count("wheat")), listOf(6, 3, 0))
+        assertEquals(menu[2]!!.item.identifier, minecraft("bread"))
+        return menu
+    }
+
+    /** As a 1.8.9 server needs it: it takes the clicks and only notes the choice. */
+    fun `a server before 1_14 gets the payment by clicks, then the choice`() {
+        val clicks = listOf("click 0 0", "click 38 0", "click 30 0", "click 0 0", "click 32 0", "click 0 0", "click 32 0", "click 31 0", "click 1 0", "trade 1")
+        for (protocol in listOf(47, 340, 404)) assertEquals(chosen(protocol).sent(), clicks, "protocol $protocol")
+    }
+
+    /** A 1.8.9 server refuses a quick move of a payment. */
+    fun `another choice before 1_14 puts the first payment back by plain clicks`() {
+        val menu = menu()
+        (menu.session.connection as TestNetwork).serverProtocol = 47
+        menu.update(listOf(menu.offer(1, "apple"), Trade(menu.stack("wheat", 3), menu.stack("bread"), null, true, 0, 12, 1, 0, 0.0f, 0)), 1, 0, true, false)
+        menu.setItem(30, menu.stack("emerald", 64)); menu.setItem(31, menu.stack("wheat", 10)); menu.setItem(32, menu.stack("emerald", 6))
+        menu.selectTrade(0)
+        menu.sent()
+        menu.selectTrade(1)
+        assertEquals(menu.sent(), listOf("click 0 0", "click 32 0", "click 38 0", "click 31 0", "click 0 0", "trade 1"))
+        assertEquals(menu[0]!!.item.identifier, minecraft("wheat"))
+        assertEquals(menu.count("emerald"), 70)
+        assertNull(menu.floating)
+    }
+
+    fun `a server since 1_14 moves the payment itself`() {
+        for (protocol in listOf(477, 763, 778)) assertEquals(chosen(protocol).sent(), listOf("trade 1"), "protocol $protocol")
+    }
+
+    fun `a carried stack stays carried when a trade is chosen on a server before 1_14`() {
+        val menu = menu()
+        (menu.session.connection as TestNetwork).serverProtocol = 47
+        menu.update(listOf(menu.offer(1, "apple")), 1, 0, true, false)
+        menu.setItem(30, menu.stack("emerald", 4))
+        menu.floating = menu.stack("bread")
+        menu.selectTrade(0)
+        assertEquals(menu.sent(), listOf("trade 0"))
+        assertEquals(menu.floating!!.item.identifier, minecraft("bread"))
+        assertNull(menu[0])
+    }
+
+    /** Seen on 1.8.9: ViaVersion notes the hashes of each stack it changed in the stack itself. */
+    fun `the notes of the translation do not stop a payment`() {
+        fun MerchantMenu.noted(name: String, count: Int, hash: Int, own: Map<String, Any> = emptyMap()) = stack(name, count).let {
+            it.copy(components = it.components.copy(added = it.components.added + (minecraft("custom_data") to mapOf("VV|custom_data" to 1.toByte(), "VV|original_hashes" to mapOf("30" to hash)) + own)))
+        }
+        fun paid(protocol: Int, own: Map<String, Any> = emptyMap()): Int? {
+            val menu = menu()
+            (menu.session.connection as TestNetwork).serverProtocol = protocol
+            menu.update(listOf(Trade(menu.noted("emerald", 5, 1, own), menu.stack("bread"), null, true, 0, 12, 1, 0, 0.0f, 0)), 1, 0, true, false)
+            menu.setItem(30, menu.noted("emerald", 40, 2))
+            menu.selectTrade(0)
+            menu.sent()
+            return menu[0]?.count.also { assertEquals(menu[2] != null, it != null) }
+        }
+        for (protocol in listOf(47, 340, 763)) {
+            assertEquals(paid(protocol), 40, "protocol $protocol")
+            assertNull(paid(protocol, mapOf("own" to 1)))
+        }
+        assertNull(paid(778))
     }
 
     fun `the hint picks the offer`() {

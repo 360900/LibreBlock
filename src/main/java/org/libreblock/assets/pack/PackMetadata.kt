@@ -49,6 +49,8 @@ class PackMetadata(
 
     fun described(description: Any) = PackMetadata(description, range, overlays, features, filter, languages, type)
 
+    fun filtered(filter: ResourceFilter?) = PackMetadata(description, range, overlays, features, filter, languages, type)
+
     companion object {
         private val LOG: (String) -> Unit = { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { it } }
         private val OVERLAY_DIRECTORY = Regex("[a-zA-Z0-9_.-]+")

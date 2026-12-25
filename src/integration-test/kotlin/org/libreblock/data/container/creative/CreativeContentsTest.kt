@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.entity.EntityEventS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.tags.TagManager
@@ -57,6 +58,26 @@ class CreativeContentsTest {
     }
 
     // building contents
+
+    private fun offered(protocol: Int) = CreativeContents(CreativeTestUtil.parameters(protocol = protocol))[CreativeTabs.SEARCH].items.mapTo(HashSet()) { it.id }
+
+    /** What a real 1.8.9 server makes of them: every bed is red, the others are stone. */
+    fun `an older server is offered only what it has`() {
+        val all = offered(ProtocolDefinition.PROTOCOL_VERSION)
+        assertEquals(all, ids(CreativeTabs.SEARCH).toSet())
+        val beds = all.filter { it.endsWith("_bed") && it != "straw_bed" }
+        assertEquals(beds.size, 16)
+        for (protocol in listOf(47, 210, 316)) assertEquals(offered(protocol).filter { it.endsWith("_bed") }, listOf("red_bed"), "protocol $protocol")
+        for (protocol in listOf(335, 340, 404, 763)) assertEquals(offered(protocol).filter { it.endsWith("_bed") }.toSet(), beds.toSet(), "protocol $protocol")
+
+        val old = offered(47)
+        for (id in listOf("stone", "granite", "blue_wool", "diamond_sword", "creeper_spawn_egg", "enchanted_book", "skeleton_skull", "white_banner")) assertTrue(id in old, id)
+        for (id in listOf("shield", "elytra", "shulker_box", "white_concrete", "magma_block", "netherite_sword", "copper_ingot")) assertFalse(id in old, id)
+    }
+
+    fun `another server's items rebuild the contents`() {
+        assertFalse(CreativeTestUtil.parameters(protocol = 47).matches(CreativeTestUtil.parameters()))
+    }
 
     fun `entity events 24 to 28 set the permission level`() {
         val session = CreativeTestUtil.session()

@@ -22,6 +22,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -38,7 +39,8 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val entity = session.player
         if (entity.attachment.vehicle == null) teleport(entity, position, velocity, rotation, flags)
 
-        session.connection.send(ConfirmTeleportC2SP(teleportId, entity.physics.position, entity.physics.rotation))
+        val answer = ConfirmTeleportC2SP(teleportId, entity.physics.position, entity.physics.rotation)
+        if (ViaTranslation.older(session.connection, ViaTranslation.CLIENT)) session.ticker.teleports.send(answer, session.ticker.driving) else session.connection.send(answer)
         session.camera.interactions.breaking.stop()
 
         if (session.state == PlaySessionStates.SPAWNING) {

@@ -29,6 +29,8 @@ The client's own tables of the game's data are generated from the reviewed specs
 - `python3 util/data/entity_types.py`: `entity_types.json`, the `entity_type` registry in protocol id order, from the type table of `entity/types`; its count and default must agree with `data/builtin-registries`.
 - `python3 util/data/core_pack.py`: the built-in data pack the client reads synchronized registry entries listed without data from, `core_pack/<registry path>.json` per synchronized registry (entries in the data form of the registry's network schema, by entry path) and `known_packs.json`, the known packs the client trusts, from `data/core-pack-world`, `data/core-pack-items`, `data/core-pack-variants` and `data/core-pack-blocks`; keyframes come from `rendering/sky` and the default states of copied blocks from `data/block-states`.
 
+The names that block and item files of resource packs had in older releases come from the Minecraft Wiki, not from a spec: `python3 util/data/renamed_files.py <page>` writes `flattened_files.json` (1.13) and `renamed_files.json` (later releases) into `src/main/resources/assets/libreblock/mapping`. The script names the pages, the revision to save as `<page>` and the corrections to it, and stops at a new name that the client's own tables do not have.
+
 Test with `python3 util/data/test_generate.py`.
 
 ## Fonts

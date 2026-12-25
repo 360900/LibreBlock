@@ -29,6 +29,7 @@ class CreativeParameters(
     val hasPermissions: Boolean,
     val registries: Registries,
     val tags: TagManager = TagManager(),
+    /** The server's; an older release lacks items of this one. */
     val protocol: Int = ProtocolDefinition.PROTOCOL_VERSION,
 ) {
     private val revision = registries.revision
@@ -71,7 +72,7 @@ class CreativeTabOutput(val parameters: CreativeParameters) {
         if (visibility != CreativeVisibility.PARENT) search.putIfAbsent(entry, stack)
     }
 
-    /** In 26.4 every item requires only `minecraft:vanilla` (rule 9); an older server has fewer items. */
+    /** In 26.4 every item requires only `minecraft:vanilla`. An older server would take another item in its place. */
     private fun enabled(item: Item) = VANILLA in parameters.features && ViaTranslation.hasItem(parameters.protocol, registries.item.getId(item))
 
     fun item(id: String) = registries.item[minecraft(id)]

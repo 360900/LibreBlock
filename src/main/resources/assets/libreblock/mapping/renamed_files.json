@@ -1,0 +1,125 @@
+{
+ "1.14": {
+  "blockstates": {
+   "stone_slab": "smooth_stone_slab"
+  },
+  "models/block": {
+   "stone_slab": "smooth_stone_slab",
+   "stone_slab_top": "smooth_stone_slab_top",
+   "stone_slab_double": "smooth_stone_slab_double"
+  },
+  "models/item": {
+   "stone_slab": "smooth_stone_slab",
+   "sign": "oak_sign",
+   "rose_red": "red_dye",
+   "cactus_green": "green_dye",
+   "dandelion_yellow": "yellow_dye"
+  },
+  "textures/block": {
+   "stone_slab_side": "smooth_stone_slab_side",
+   "stone_slab_top": "smooth_stone"
+  },
+  "textures/item": {
+   "sign": "oak_sign",
+   "rose_red": "red_dye",
+   "cactus_green": "green_dye",
+   "dandelion_yellow": "yellow_dye"
+  }
+ },
+ "1.16": {
+  "models/item": {
+   "zombie_pigman_spawn_egg": "zombified_piglin_spawn_egg"
+  }
+ },
+ "1.17": {
+  "blockstates": {
+   "grass_path": "dirt_path"
+  },
+  "models/block": {
+   "grass_path": "dirt_path"
+  },
+  "models/item": {
+   "grass_path": "dirt_path"
+  },
+  "textures/block": {
+   "grass_path_side": "dirt_path_side",
+   "grass_path_top": "dirt_path_top"
+  }
+ },
+ "1.20": {
+  "models/item": {
+   "pottery_shard_archer": "archer_pottery_sherd",
+   "pottery_shard_arms_up": "arms_up_pottery_sherd",
+   "pottery_shard_prize": "prize_pottery_sherd",
+   "pottery_shard_skull": "skull_pottery_sherd"
+  },
+  "textures/item": {
+   "pottery_shard_archer": "archer_pottery_sherd",
+   "pottery_shard_arms_up": "arms_up_pottery_sherd",
+   "pottery_shard_prize": "prize_pottery_sherd",
+   "pottery_shard_skull": "skull_pottery_sherd"
+  }
+ },
+ "1.20.3": {
+  "blockstates": {
+   "grass": "short_grass"
+  },
+  "models/item": {
+   "grass": "short_grass"
+  },
+  "models/block": {
+   "grass": "short_grass"
+  },
+  "textures/block": {
+   "grass": "short_grass"
+  }
+ },
+ "1.20.5": {
+  "models/item": {
+   "scute": "turtle_scute"
+  },
+  "textures/item": {
+   "scute": "turtle_scute"
+  }
+ },
+ "1.21.4": {
+  "models/item": {
+   "broken_elytra": "elytra_broken"
+  },
+  "textures/item": {
+   "broken_elytra": "elytra_broken"
+  }
+ },
+ "1.21.9": {
+  "blockstates": {
+   "chain": "iron_chain"
+  },
+  "items": {
+   "chain": "iron_chain"
+  },
+  "models/block": {
+   "chain": "iron_chain"
+  },
+  "textures/block": {
+   "chain": "iron_chain"
+  },
+  "models/item": {
+   "chain": "iron_chain"
+  },
+  "textures/item": {
+   "chain": "iron_chain"
+  }
+ },
+ "26.2": {
+  "textures/block": {
+   "quartz_pillar": "quartz_pillar_side",
+   "purpur_pillar": "purpur_pillar_side"
+  }
+ },
+ "26.3": {
+  "textures/item": {
+   "trial_chamber_map": "buried_trial_chambers_map",
+   "jungle_temple_map": "jungle_pyramid_map"
+  }
+ }
+}

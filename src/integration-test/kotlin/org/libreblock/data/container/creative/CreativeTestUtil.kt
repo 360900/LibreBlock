@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
@@ -93,7 +94,7 @@ object CreativeTestUtil {
         ),
     )
 
-    fun parameters(hasPermissions: Boolean = false, registries: Registries = registries(), tags: TagManager = tags()) = CreativeParameters(VANILLA, hasPermissions, registries, tags)
+    fun parameters(hasPermissions: Boolean = false, registries: Registries = registries(), tags: TagManager = tags(), protocol: Int = ProtocolDefinition.PROTOCOL_VERSION) = CreativeParameters(VANILLA, hasPermissions, registries, tags, protocol)
 
     fun contents(hasPermissions: Boolean = false, registries: Registries = registries()) = CreativeContents(parameters(hasPermissions, registries))
 

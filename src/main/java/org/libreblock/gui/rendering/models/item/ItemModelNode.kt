@@ -186,6 +186,22 @@ sealed interface ItemModelNode {
         }
     }
 
+    /** See [OldItemDefinition]. */
+    class Overrides(val cases: List<Pair<List<Predicate>, ItemModelNode>>, val fallback: ItemModelNode) : ItemModelNode {
+
+        class Predicate(val value: (ItemResolveContext) -> Float?, val threshold: Float) {
+            fun matches(ctx: ItemResolveContext) = value(ctx)?.let { it >= threshold } ?: false
+        }
+
+        override fun resolve(state: ItemRenderState, ctx: ItemResolveContext, transform: Mat4f) {
+            state.identity += this
+            val node = cases.lastOrNull { (predicates, _) -> predicates.all { it.matches(ctx) } }?.second ?: fallback
+            node.resolve(state, ctx, transform)
+        }
+
+        override fun children() = cases.map { it.second } + fallback
+    }
+
     class Special(val base: ResourceLocation, val type: ResourceLocation, val data: JsonObject, val transformation: Mat4f) : ItemModelNode {
         var baked: BakedItemModel? = null
 
@@ -260,6 +276,7 @@ sealed interface ItemModelNode {
             @Suppress("UNCHECKED_CAST")
             data as JsonObject
             val type = ResourceLocation.of(data["type"]?.toString() ?: throw ItemDefinitionParseException("Missing model type"))
+            if (type == OldItemDefinition.TYPE) return OldItemDefinition.parse(data)
             if (type.namespace != Namespaces.MINECRAFT) throw ItemDefinitionParseException("Unknown model type: $type")
             val transformation = if (type.path in NO_TRANSFORMATION) ItemTransform.IDENTITY else ItemTransform.parseTransformation(data["transformation"])
             return when (type.path) {

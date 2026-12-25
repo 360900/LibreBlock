@@ -17,18 +17,18 @@ import com.viaversion.viaversion.ViaManagerImpl
 import com.viaversion.viaversion.api.Via
 import com.viaversion.viaversion.api.connection.StorableObject
 import com.viaversion.viaversion.api.connection.UserConnection
-import com.viaversion.viaversion.api.minecraft.item.DataItem
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem
 import com.viaversion.viaversion.api.protocol.ProtocolManager
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import com.viaversion.viaversion.api.protocol.version.VersionType
 import com.viaversion.viaversion.api.type.Types
 import com.viaversion.viaversion.commands.ViaCommandHandler
+import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
-import com.viaversion.viaversion.connection.UserConnectionImpl
 import io.netty.channel.Channel
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.container.stack.ItemComponents
@@ -46,6 +46,9 @@ import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.BitSet
+import java.util.concurrent.ConcurrentHashMap
+import com.viaversion.viaversion.api.minecraft.item.Item as ViaItem
 
 /** The embedded ViaVersion, which lets this client (protocol 778 only) join servers of older releases by translating every packet between the two protocols. */
 object ViaTranslation {
@@ -59,9 +62,6 @@ object ViaTranslation {
     private val ATTACK_RANGE = minecraft("attack_range")
     private val TOOLTIP_DISPLAY = minecraft("tooltip_display")
     private val CUSTOM_DATA = minecraft("custom_data")
-
-    /** Stone's numeric id before 1.13. */
-    private const val OLD_STONE = 1
 
     /** Prefix of the keys ViaVersion keeps its notes under in the custom data. */
     private const val NOTE = "VV|"
@@ -112,24 +112,44 @@ object ViaTranslation {
     /** Whether a server speaking [protocol] leaves picking an item to the client: the pick requests are newer (1.21.4), the translation drops them. */
     fun picksOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
 
+    /** Whether a server speaking [protocol] only notes the chosen trade: moving the payment by itself is newer (1.14), before that the client clicks it in. */
+    fun fillsTradesOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_14)
+
+    /** Whether the item models of a pack for a server speaking [protocol] hold `overrides`: item definitions are newer (1.21.4). */
+    fun hasModelOverrides(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
+
+    /** Whether a stack of a server speaking [protocol] can name its item model (1.21.2). */
+    fun namesItemModels(protocol: Int) = !older(protocol, ProtocolVersion.v1_21_2)
+
+    /** Items by id each older protocol lacks. */
+    private val lacking = ConcurrentHashMap<Int, BitSet>()
+
     /** Whether the release behind [protocol] has the item with this client's id [item]; the translation would hand the server another one. */
     fun hasItem(protocol: Int, item: Int): Boolean {
         if (!supports(protocol)) return true
-        var id = item
-        // from this client towards the server
-        for (entry in Via.getManager().protocolManager.getProtocolPath(CLIENT, ProtocolVersion.getProtocol(VersionType.RELEASE, protocol)) ?: return true) {
-            val mappings = entry.protocol().mappingData?.itemMappings
-            if (mappings != null) {
-                id = mappings.inverse().getNewId(id)
-                if (id < 0) return false
-            } else if (entry.outputProtocolVersion().olderThan(ProtocolVersion.v1_13)) {
-                // No id tables between these; the translation hands stone over for what is newer. An id here holds the damage in its lower four bits.
-                val rewriter = entry.protocol().itemRewriter ?: continue
-                val old = rewriter.handleItemToServer(UserConnectionImpl(null, true), DataItem(id shr 4, 1, (id and 0xF).toShort(), null)) ?: continue
-                if (old.identifier() == OLD_STONE && id shr 4 != OLD_STONE) return false
+        return !lacking.computeIfAbsent(protocol, ::lacking)[item]
+    }
+
+    /** The items that do not come back as themselves from [protocol]: the id mappings alone miss what the releases before 1.12 lack, such as the coloured beds. */
+    private fun lacking(protocol: Int): BitSet {
+        loadMappings(protocol)
+        val items = BitSet()
+        val path = Via.getManager().protocolManager.getProtocolPath(CLIENT, ProtocolVersion.getProtocol(VersionType.RELEASE, protocol)) ?: return items
+        val user = UserConnectionImpl(null, true)
+        val protocols = path.map { it.protocol() }
+        for (step in protocols.asReversed()) step.init(user)
+        for (id in 1 until protocols.first().mappingData!!.itemMappings!!.mappedSize()) {
+            try {
+                var item: ViaItem? = StructuredItem(id, 1)
+                for (step in protocols) item = (step.itemRewriter ?: continue).handleItemToServer(user, item)
+                for (step in protocols.asReversed()) item = (step.itemRewriter ?: continue).handleItemToClient(user, item)
+                if (item?.identifier() != id) items.set(id)
+            } catch (error: Exception) {
+                items.set(id)
+                Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Can not translate item $id to protocol $protocol: $error" }
             }
         }
-        return true
+        return items
     }
 
     /** [components] of a stack without what the translation adds to it for servers older than 1.21.4: its notes, an attack range and a tooltip display that hides nothing. */
@@ -146,8 +166,13 @@ object ViaTranslation {
         return components.copy(added = added)
     }
 
-    /** Starts ViaVersion once and waits until the mappings for [protocol] are loaded, so that joining does not stall the network thread. */
+    /** Starts ViaVersion once and waits until everything for [protocol] is loaded, so that joining does not stall the network thread. */
     fun prepare(protocol: Int) {
+        loadMappings(protocol)
+        lacking.computeIfAbsent(protocol, ::lacking)
+    }
+
+    private fun loadMappings(protocol: Int) {
         load()
         val manager = Via.getManager().protocolManager
         val path = manager.getProtocolPath(CLIENT, ProtocolVersion.getProtocol(VersionType.RELEASE, protocol)) ?: throw IllegalArgumentException("No translation from ${CLIENT.name} to protocol $protocol")

@@ -27,6 +27,7 @@ import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -41,6 +42,20 @@ class RespawnReferencesTest {
         val listeners = session.events.toList().size
         repeat(5) { session.player.respawn(false, false) }
         assertEquals(session.events.toList().size, listeners)
+    }
+
+    /** The first player on a fresh server of before 1.13 has the id 0, which the translation replaces with a negative one. */
+    fun `a dead player keeps a negative id`() {
+        val session = createSession(1)
+        session::util.forceSet(SessionUtil(session))
+        val id = -1662033751
+        session.world.entities.remove(session.player)
+        session.player.id = id
+        session.world.entities.add(id, session.player.uuid, session.player)
+        session.world.entities.remove(session.player) // the death animation ended
+        session.player.respawn(false, false)
+        assertEquals(session.player.id, id)
+        assertSame(session.world.entities[id], session.player)
     }
 
     fun `the equipment overlay follows the new player`() {
