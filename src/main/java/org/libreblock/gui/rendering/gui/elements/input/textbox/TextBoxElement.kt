@@ -128,6 +128,7 @@ open class TextBoxElement(
         }
 
     init {
+        keepsSize = true
         size = Vec2f(0.0f, HEIGHT)
     }
 

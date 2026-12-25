@@ -38,14 +38,23 @@ class RenderUtilTest {
         window.onCursorMode = { changes += Thread.currentThread() }
         val enabled = ClientCrashes.enabled
         val crashed = CrashReportState.crashed
+        var worker: Thread? = null
         try {
             ClientCrashes.enabled = false
             CrashReportState.crashed = true // no report, nothing is shut down
-            context.runAsync(forcePool = true) { throw IllegalStateException("Test") }
+            context.runAsync(forcePool = true) {
+                worker = Thread.currentThread()
+                throw IllegalStateException("Test")
+            }
             val end = TimeSource.Monotonic.markNow() + 10.seconds
             while (changes.isEmpty()) {
                 check(!end.hasPassedNow()) { "Timed out" }
                 context.queue.work()
+                Thread.sleep(5)
+            }
+            // it files its report after the cursor is free, and without the flags that would end the test process
+            while (worker!!.stackTrace.any { it.className.startsWith(RenderUtilTest::class.java.name) }) {
+                check(!end.hasPassedNow()) { "Timed out" }
                 Thread.sleep(5)
             }
         } finally {

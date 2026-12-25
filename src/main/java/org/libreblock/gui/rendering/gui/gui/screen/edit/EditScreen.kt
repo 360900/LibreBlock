@@ -119,8 +119,6 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     /** Key handling after the focused widget did not take [key]. */
     protected open fun keyAfter(key: KeyCodes): Boolean = false
 
-    protected open fun onKeyRelease(key: KeyCodes) = Unit
-
     protected open fun clickBefore(x: Int, y: Int, button: MouseButtons): Boolean = false
 
     fun add(element: Element, rect: Rect, focusable: Boolean = true, focusOnClick: Boolean = true, bordered: Boolean = false, centered: Boolean = false, tooltip: ChatComponent? = null): Widget {
@@ -371,11 +369,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         val focused = focused?.takeIf { it.visible }
-        if (type == KeyChangeTypes.RELEASE) {
-            val taken = focused?.element?.onKey(key, type) == true
-            onKeyRelease(key)
-            return taken
-        }
+        if (type == KeyChangeTypes.RELEASE) return focused?.element?.onKey(key, type) == true
         if (keyBefore(key)) return true
         val element = focused?.element
         val confirm = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER

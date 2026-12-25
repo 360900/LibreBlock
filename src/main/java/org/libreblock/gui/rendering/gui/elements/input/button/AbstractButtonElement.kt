@@ -138,6 +138,9 @@ abstract class AbstractButtonElement(
     private val defaultSize get() = Vec2f(textElement.size.x + TEXT_PADDING * 2, maxOf(ButtonWidgets.HEIGHT.toFloat(), textElement.size.y + TEXT_PADDING * 2))
 
     init {
+        keepsSize = true
+        textElement.keepsSize = true // one line, however wide: the label scrolls
+        textElement.forceSilentApply()
         size = defaultSize
         labelColor()
     }

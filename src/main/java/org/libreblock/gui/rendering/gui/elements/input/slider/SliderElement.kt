@@ -100,7 +100,10 @@ class SliderElement(
     }
 
     init {
+        keepsSize = true
         textElement = TextElement(guiRenderer, getDisplayText(), background = null, parent = this)
+        textElement.keepsSize = true
+        textElement.forceSilentApply()
         updateText()
         size = Vec2f(textElement.size.x + TEXT_PADDING * 2, SLIDER_HEIGHT)
     }

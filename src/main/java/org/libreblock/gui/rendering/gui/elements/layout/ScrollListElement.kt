@@ -115,8 +115,9 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
     var focusedWidget: Element? = null
         private set
 
-    fun fit(height: Float) {
-        this.height = maxOf(height.toInt(), rowHeight.toInt() + 2 * PADDING)
+    /** Never lower than [minimum], by default one row; a screen that fixes what is below the list passes 0. */
+    fun fit(height: Float, minimum: Int = rowHeight.toInt() + 2 * PADDING) {
+        this.height = maxOf(height.toInt(), minimum)
         scroll = scroll
         forceSilentApply()
     }

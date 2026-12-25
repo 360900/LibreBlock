@@ -81,7 +81,7 @@ class MultiplayerScreen(
 
     override fun forceSilentApply() {
         super.forceSilentApply()
-        list.fit(size.y - HEADER - FOOTER)
+        list.fit(size.y - HEADER - FOOTER, 0)
     }
 
     override fun placeRows(width: Int, height: Int) = layout(width, height, list.size.x.toInt())

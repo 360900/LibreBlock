@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
@@ -804,6 +805,43 @@ class GuiManagerStackTest {
             assertTrue(gui.elementOrder.isEmpty())
             key(KeyCodes.KEY_ESCAPE, KeyChangeTypes.REPEAT)
             assertTrue(top() is PauseMenu)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `a held Escape closes one screen per repeat, then pauses and resumes by turns`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val context = client.context
+            val renderer = context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            fun escape(change: KeyChangeTypes): Any? {
+                runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, change)) }
+                return (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
+            }
+            val lower = TestScreen(renderer)
+            var answers = 0
+            runOnRenderThread(context) {
+                gui.push(lower)
+                gui.push(URLConfirmationDialog(renderer, "https://example.org") { answers++ })
+                gui.push(TestScreen(renderer))
+            }
+
+            assertTrue(escape(KeyChangeTypes.PRESS) is URLConfirmationDialog)
+            assertSame(escape(KeyChangeTypes.REPEAT), lower)
+            assertEquals(answers, 1)
+            assertNull(escape(KeyChangeTypes.REPEAT))
+            repeat(2) {
+                assertTrue(escape(KeyChangeTypes.REPEAT) is PauseMenu)
+                assertNull(escape(KeyChangeTypes.REPEAT))
+            }
+            assertNull(escape(KeyChangeTypes.RELEASE))
         } finally {
             client.stop()
         }
