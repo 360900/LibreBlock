@@ -587,7 +587,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     }
 
     override fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
-        if (ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.CHAT, key) && !repeat && container.tab != CreativeTabs.SEARCH) {
+        if (ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.CHAT, key) && container.tab != CreativeTabs.SEARCH) {
             selectTab(CreativeTabs.SEARCH)
             suppressChar = true
             ignoringText = true

@@ -191,7 +191,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
             requested = true
             session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.REQUEST_GAME_RULE_VALUES))
         }
-        val stack = (width - stackWidth()) / 2
+        val stack = ScreenSpec.frameX(width, stackWidth())
         move(search, stack + (stackWidth() - SEARCH_WIDTH) / 2, STACK_TOP + ScreenSpec.FONT_HEIGHT + STACK_SPACING)
         scroll = scroll.coerceIn(0.0, maxScroll(height).toDouble())
         val clip = Rect(0, HEADER, width, listHeight(height))
@@ -296,7 +296,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
 
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr("editGamerule.title")
-        canvas.text(title, (width - stackWidth()) / 2 + (stackWidth() - canvas.width(title)) / 2, STACK_TOP)
+        canvas.text(title, ScreenSpec.frameX(width, stackWidth()) + (stackWidth() - canvas.width(title)) / 2, STACK_TOP)
         if (!edits.received) return drawLoading(canvas)
         val list = HudCanvas(guiRenderer, canvas.offset, canvas.consumer.scissor(canvas.offset.x, canvas.offset.y + HEADER, canvas.offset.x + width, canvas.offset.y + HEADER + listHeight(height)), canvas.options)
         val left = contentLeft(width)

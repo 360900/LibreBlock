@@ -278,7 +278,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         bodyWidth = blocks.maxOfOrNull { it.width } ?: 0
         bodyHeight = if (blocks.isEmpty()) 0 else blocks.sumOf { it.height } + DialogLogic.BODY_SPACING * (blocks.size - 1)
         layout = DialogLogic.layout(height, footerHeight, bodyHeight)
-        bodyX = (width - (bodyWidth + 2 * DialogLogic.SCROLL_RESERVE)) / 2 + DialogLogic.SCROLL_RESERVE
+        bodyX = ScreenSpec.frameX(width, bodyWidth + 2 * DialogLogic.SCROLL_RESERVE) + DialogLogic.SCROLL_RESERVE
         var top = 0
         for (block in blocks) {
             val left = bodyX + (bodyWidth - block.width) / 2
@@ -288,7 +288,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         scroll = scroll.coerceIn(0.0, layout.maxScroll.toDouble())
 
         val spacing = if (dialog.type is DialogType.Notice || dialog.type is DialogType.Confirmation) DialogLogic.FOOTER_SPACING else 0
-        var left = (width - (footer.sumOf { it.size.x.toInt() } + spacing * (footer.size - 1))) / 2
+        var left = ScreenSpec.frameX(width, footer.sumOf { it.size.x.toInt() } + spacing * (footer.size - 1))
         val footerY = height - footerHeight + ScreenSpec.alignY(footerHeight, DialogLogic.BUTTON_HEIGHT)
         for (button in footer) {
             positions[button] = Vec2f(left, footerY)

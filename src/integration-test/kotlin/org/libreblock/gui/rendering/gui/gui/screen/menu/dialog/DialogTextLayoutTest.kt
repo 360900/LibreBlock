@@ -321,7 +321,7 @@ class DialogTextLayoutTest {
         )), session)
         val box = body(screen).filterIsInstance<DialogEditBox>().single()
         assertScrollsPast(screen, box, Vec2f(600, 512))
-        assertEquals((positions(screen)[box] as Vec2f).x, ((427 - 620) / 2 + 10).toFloat())
+        assertEquals((positions(screen)[box] as Vec2f).x, 10.0f)
     }
 
     fun `a text input larger than the window wraps at its own width and keeps all lines and the caret`() {
@@ -438,9 +438,9 @@ class DialogTextLayoutTest {
         assertEquals(listOf(option.size, slider.size, button.size), listOf(Vec2f(1000, 20), Vec2f(900, 20), Vec2f(1024, 20)))
         assertEquals(listOf(option.textElement, button.textElement).map { it.size.x }, listOf(149 * 4.0f, 149 * 4.0f))
         assertEquals(listOf(option.textElement, slider.textElement, button.textElement).map { it.info.lines.size }, listOf(1, 1, 1))
-        // body and footer are centred, reaching past both window edges
-        assertEquals((positions(screen)[option] as Vec2f).x, ((427 - 1020) / 2 + 10).toFloat())
-        assertEquals((positions(screen)[button] as Vec2f).x, ((427 - 1024) / 2).toFloat())
+        // body and footer start at the left edge, reaching past the right one
+        assertEquals((positions(screen)[option] as Vec2f).x, 10.0f)
+        assertEquals((positions(screen)[button] as Vec2f).x, 0.0f)
         val widths = screen.drawn().map { (start, end) -> end.x - start.x }
         for (width in listOf(1000.0f, 900.0f, 1024.0f)) assertTrue(width in widths, widths.toString())
     }
