@@ -200,6 +200,8 @@ MODEL_PARENTS = {
 # What an editor writes for a face without a texture.
 MISSING = "#missing"
 FLAT_SIDES = (("east", "west"), ("up", "down"), ("north", "south"))
+# The axis and the end of the block each side lies on.
+BLOCK_SIDES = {"west": (0, 0), "east": (0, 16), "down": (1, 0), "up": (1, 16), "north": (2, 0), "south": (2, 16)}
 
 
 def summary(source):
@@ -328,6 +330,14 @@ def fill_missing(element):
     return True
 
 
+def outer_faces(element):
+    """The faces of an unrotated element that fill a whole side of the block."""
+    if "rotation" in element:
+        return []
+    return [side for side in element.get("faces", {}) for axis, end in [BLOCK_SIDES[side]]
+            if element["to" if end else "from"][axis] == end and all(element["from"][other] == 0 and element["to"][other] == 16 for other in range(3) if other != axis)]
+
+
 def upstream_model(name, model):
     """Bring a model to the current format and to texture names that exist; true if it changed."""
     changed = False
@@ -337,6 +347,11 @@ def upstream_model(name, model):
             if element.pop("shade") is False:
                 element.setdefault("shade_direction_override", "up")
         changed |= fill_missing(element)
+        if name.startswith("models/block/"):
+            for side in outer_faces(element):
+                if "cullface" not in element["faces"][side]:
+                    changed = True
+                    element["faces"][side]["cullface"] = side
     textures = model.get("textures", {})
     parent, inputs = MODEL_PARENTS.get(model.get("parent", "").removeprefix("minecraft:"), (None, set()))
     if parent and model.get("elements") and not inputs & textures.keys():
@@ -353,7 +368,7 @@ def upstream_model(name, model):
 
 def upstream_asset(name, data, source):
     """Bring a file of either upstream pack to the current format."""
-    if name.startswith("models/") and name.endswith(".json") and (b'"shade"' in data or b'"textures"' in data or b'"#missing"' in data):
+    if name.startswith("models/") and name.endswith(".json") and (b'"elements"' in data or b'"textures"' in data):
         model = json.loads(data)
         return (derive.json_bytes(model), "derived") if upstream_model(name, model) else (data, source)
     if re.fullmatch(r"textures/entity/shield/(?!shield_base)\w+\.png", name):

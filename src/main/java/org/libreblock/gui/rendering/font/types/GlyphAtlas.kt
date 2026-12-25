@@ -19,13 +19,14 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.A8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
-/** Packs the RGBA glyphs of bitmap fonts into [PAGE_SIZE] pixel pages, one pixel apart */
-class GlyphAtlas(private val build: FontBuild?) {
+/** Packs the RGBA glyphs of bitmap fonts into [PAGE_SIZE] pixel pages, one pixel apart; pages of [white] glyphs keep only their alpha until the upload, a quarter of the memory */
+class GlyphAtlas(private val build: FontBuild?, private val white: Boolean = false) {
     private var buffer: TextureBuffer? = null
     private var texture: Texture? = null
     private var x = 0
@@ -35,7 +36,7 @@ class GlyphAtlas(private val build: FontBuild?) {
     val sheets = ArrayList<GlyphSheet>()
 
     private fun page() {
-        val buffer = RGBA8Buffer(Vec2i(PAGE_SIZE))
+        val buffer = if (white) A8Buffer(Vec2i(PAGE_SIZE), true) else RGBA8Buffer(Vec2i(PAGE_SIZE))
         val page = arrayOf<TextureBuffer?>(buffer)
         val texture = Texture(MemoryLoader { page[0]!!.also { page[0] = null } }, 0) // handed over once, so the pixels go once the layer is uploaded
         build?.let { it += texture }

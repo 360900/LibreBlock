@@ -89,7 +89,15 @@ class BitmapFontType(
         override fun build(build: FontBuild, data: JsonObject): BitmapFontType {
             val definition = parse(data)
             val buffer = build.assets[textureFile(definition.file)].readPng()
-            return load(buffer, GlyphAtlas(build), definition, build.missingGlyph)
+            return load(buffer, GlyphAtlas(build, isWhite(buffer)), definition, build.missingGlyph)
+        }
+
+        /** Whether every pixel that shows is white */
+        private fun isWhite(buffer: TextureBuffer): Boolean {
+            for (y in 0 until buffer.size.y) for (x in 0 until buffer.size.x) {
+                if (buffer.getA(x, y) != 0 && (buffer.getR(x, y) and buffer.getG(x, y) and buffer.getB(x, y)) != 0xFF) return false
+            }
+            return true
         }
 
         fun actualWidth(buffer: TextureBuffer, x: Int, y: Int, width: Int, height: Int): Int {

@@ -20,9 +20,11 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import java.nio.ByteBuffer
 
+/** One byte per pixel: gray coverage, or the alpha of [white] pixels */
 class A8Buffer(
     override var size: Vec2i,
     override var data: ByteBuffer,
+    val white: Boolean = false,
 ) : TextureBuffer {
     override val bits get() = 8
     override val bytes get() = 1
@@ -30,7 +32,7 @@ class A8Buffer(
     override val alpha get() = true
 
     constructor(size: Vec2i, array: ByteArray) : this(size, ByteBuffer.wrap(array))
-    constructor(size: Vec2i) : this(size, ByteBuffer.allocateDirect(size.x * size.y * 1))
+    constructor(size: Vec2i, white: Boolean = false) : this(size, ByteBuffer.allocateDirect(size.x * size.y * 1), white)
 
 
     fun setA(x: Int, y: Int, alpha: Int) {
@@ -44,9 +46,9 @@ class A8Buffer(
     override fun setRGB(x: Int, y: Int, value: RGBColor) = Broken("No alpha!")
     override fun setRGBA(x: Int, y: Int, value: RGBAColor) = setA(x, y, value.alpha)
 
-    override fun copy() = A8Buffer(size, ByteBuffer.allocateDirect(data.limit()).apply { put(data) })
+    override fun copy() = A8Buffer(size, ByteBuffer.allocateDirect(data.limit()).apply { put(data) }, white)
 
-    override fun create(size: Vec2i) = A8Buffer(size)
+    override fun create(size: Vec2i) = A8Buffer(size, white)
 
     private operator fun get(index: Int): Int {
         return data[index].toInt() and 0xFF
@@ -55,21 +57,23 @@ class A8Buffer(
     override fun getRGBA(x: Int, y: Int): RGBAColor {
         val offset = offset(x, y)
         val alpha = this[offset + 0]
-        return RGBAColor(alpha, alpha, alpha, alpha)
+        val color = if (white) 0xFF else alpha
+        return RGBAColor(color, color, color, alpha)
     }
 
     override fun getRGB(x: Int, y: Int): RGBColor {
-        val offset = offset(x, y)
-        val alpha = this[offset + 0]
-        return RGBColor(alpha, alpha, alpha)
+        val color = color(x, y)
+        return RGBColor(color, color, color)
     }
 
 
-    override fun getR(x: Int, y: Int) = this[offset(x, y)]
-    override fun getG(x: Int, y: Int) = this[offset(x, y)]
-    override fun getB(x: Int, y: Int) = this[offset(x, y)]
+    override fun getR(x: Int, y: Int) = color(x, y)
+    override fun getG(x: Int, y: Int) = color(x, y)
+    override fun getB(x: Int, y: Int) = color(x, y)
     override fun getA(x: Int, y: Int) = this[offset(x, y)]
 
+
+    private fun color(x: Int, y: Int) = if (white) 0xFF else this[offset(x, y)]
 
     private fun offset(x: Int, y: Int): Int {
         if (x >= size.x || y >= size.y) throw IllegalArgumentException("Can not access pixel at ($x,$y), exceeds size: $size")

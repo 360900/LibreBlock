@@ -173,7 +173,7 @@ abstract class FontTextureArray(
         /** The part of a layer of [layer] pixels that a page of [size] pixels covers from its top left corner, null if all of it */
         fun uvEnd(size: Vec2i, layer: Int) = if (size.x == layer && size.y == layer) null else Vec2f(size) / layer
 
-        /** Glyph textures as RGBA: colored glyphs keep their colors, grayscale coverage goes into all four channels */
+        /** Glyph textures as RGBA: colored and white glyphs keep their colors, grayscale coverage goes into all four channels */
         fun rgba(buffer: TextureBuffer): RGBA8Buffer {
             if (buffer is RGBA8Buffer) return buffer
             val output = RGBA8Buffer(buffer.size)
@@ -183,7 +183,8 @@ abstract class FontTextureArray(
                 val rgba = ByteArray(pixels * 4)
                 for (index in 0 until pixels) {
                     val value = coverage[index]
-                    rgba[index * 4] = value; rgba[index * 4 + 1] = value; rgba[index * 4 + 2] = value; rgba[index * 4 + 3] = value
+                    val color = if (buffer.white) -1 else value
+                    rgba[index * 4] = color; rgba[index * 4 + 1] = color; rgba[index * 4 + 2] = color; rgba[index * 4 + 3] = value
                 }
                 output.data.put(0, rgba)
                 return output

@@ -75,7 +75,8 @@
             16,
             16
           ],
-          "texture": "#plate"
+          "texture": "#plate",
+          "cullface": "south"
         },
         "west": {
           "uv": [

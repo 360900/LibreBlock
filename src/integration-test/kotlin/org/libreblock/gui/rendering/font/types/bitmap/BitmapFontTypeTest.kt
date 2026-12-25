@@ -22,7 +22,9 @@ import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyFontTextureArray
@@ -134,5 +136,26 @@ class BitmapFontTypeTest {
         for (y in 0 until 8) for (x in 0 until 3) image.raster.setPixel(x, y, IntArray(4) { 0xFFFF })
         val font = build(image.encode("png"))
         assertEquals((font['a'.code] as TextureGlyph).advance, 4.0f)
+    }
+
+    private fun page(color: Int): TextureBuffer {
+        val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
+        image.setRGB(0, 0, 0xFFFFFFFF.toInt()); image.setRGB(1, 0, color)
+        return ((build(image.encode("png"))['a'.code] as TextureGlyph).texture.loader as MemoryLoader).loader()
+    }
+
+    fun `pages of white glyphs take one byte per pixel and are uploaded white`() {
+        val page = page(0x80FFFFFF.toInt())
+        assertEquals(page.data.capacity(), GlyphAtlas.PAGE_SIZE * GlyphAtlas.PAGE_SIZE)
+        val layer = FontTextureArray.rgba(page)
+        assertEquals(layer.getRGBA(0, 0).rgba, 0xFFFFFFFF.toInt())
+        assertEquals(layer.getRGBA(1, 0).rgba, 0xFFFFFF80.toInt())
+        assertEquals(layer.getA(2, 0), 0)
+    }
+
+    fun `pages of colored glyphs keep their colors`() {
+        val layer = FontTextureArray.rgba(page(0x80FF0000.toInt()))
+        assertEquals(layer.getRGBA(0, 0).rgba, 0xFFFFFFFF.toInt())
+        assertEquals(layer.getRGBA(1, 0).rgba, 0xFF000080.toInt())
     }
 }

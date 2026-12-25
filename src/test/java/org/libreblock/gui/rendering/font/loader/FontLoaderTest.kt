@@ -67,6 +67,17 @@ class FontLoaderTest {
     }
 
     @Test
+    fun `fonts that name the same provider share one`() {
+        val shared = space("a" to 7)
+        val filtered = shared.dropLast(1) + ""","filter":{"uniform":true}}"""
+        val assets = PriorityAssetsManager().apply { this += pack("test:f" to providers(shared), "test:g" to providers(space("b" to 3), shared), "test:h" to providers(filtered)) }
+        var built = 0
+        val fonts = FontLoader.resolveFonts(FontLoader.definitions(assets), null, setOf(FontOptions.UNIFORM), missing) { built++; build(it) }
+        assertEquals(2, built)
+        for (id in listOf("test:f", "test:g", "test:h")) assertEquals(7.0f, fonts[font(id)]!!['a'.code].advance, id)
+    }
+
+    @Test
     fun `packs concatenate their providers, the highest first`() {
         val high = pack("test:f" to providers(space("a" to 7)))
         val low = pack("test:f" to providers(space("a" to 3, "b" to 4)))

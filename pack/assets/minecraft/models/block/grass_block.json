@@ -103,6 +103,7 @@
             16
           ],
           "texture": "#overlay",
+          "cullface": "north",
           "tintindex": 0
         }
       }
@@ -127,6 +128,7 @@
             16
           ],
           "texture": "#overlay",
+          "cullface": "south",
           "tintindex": 0
         }
       }
@@ -151,6 +153,7 @@
             16
           ],
           "texture": "#overlay",
+          "cullface": "west",
           "tintindex": 0
         }
       }
@@ -175,6 +178,7 @@
             16
           ],
           "texture": "#overlay",
+          "cullface": "east",
           "tintindex": 0
         }
       }

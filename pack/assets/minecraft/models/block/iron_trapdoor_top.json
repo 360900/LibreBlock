@@ -96,7 +96,8 @@
             16,
             16
           ],
-          "texture": "#plate"
+          "texture": "#plate",
+          "cullface": "up"
         },
         "down": {
           "uv": [

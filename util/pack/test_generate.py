@@ -403,6 +403,20 @@ class GeneratePackTest(unittest.TestCase):
             faces = self.upstream("models/block/melon_stem_stage1.json", model)["elements"][0]["faces"]
             self.assertEqual(faces, {sides: face, other: {**face, "uv": uv}}, (sides, rotation))
 
+    def test_outer_faces_are_culled(self):
+        """A face that fills a side of the block is hidden with it; every other face stays without a cull face."""
+        face = {"texture": "#1"}
+        def culled(**element):
+            faces = self.upstream("models/block/x.json", {"textures": {"1": "block/stone"}, "elements": [element]})["elements"][0]["faces"]
+            return {side: face["cullface"] for side, face in faces.items() if "cullface" in face}
+
+        faces = {side: face for side in ("down", "up", "north", "south", "west", "east")}
+        self.assertEqual(culled(**{"from": [0, 0, 0], "to": [16, 16, 16]}, faces=faces), {side: side for side in faces})
+        self.assertEqual(culled(**{"from": [0, 0, 0], "to": [16, 1, 16]}, faces=faces), {"down": "down"})
+        self.assertEqual(culled(**{"from": [1, 0, 0], "to": [15, 16, 16]}, faces=faces), {})
+        self.assertEqual(culled(**{"from": [0, 0, 0], "to": [16, 16, 16]}, rotation={"origin": [8, 8, 8], "axis": "y", "angle": 45}, faces=faces), {})
+        self.assertEqual(culled(**{"from": [0, 0, 0], "to": [16, 16, 16]}, faces={"up": {**face, "cullface": "down"}}), {"up": "down"})
+
     def test_a_face_without_a_texture_fails(self):
         model = {"elements": [{"from": [0, 0, 0], "to": [1, 1, 1], "faces": {"up": {"texture": "#missing"}}}]}
         with self.assertRaisesRegex(ValueError, "#missing: models/block/x.json"):
@@ -811,6 +825,14 @@ class BuiltPackTest(unittest.TestCase):
         # The mace may not mix block and item textures, and a plain bookshelf is not a chiseled one.
         keep = {"item/heavy_core", "block/bookshelf_top"}
         self.assertEqual({texture: copies[picture(texture)] for texture in used - plain - keep if not texture.startswith("#") and picture(texture) in copies}, {})
+
+    def test_faces_between_full_blocks_are_culled(self):
+        """Else they are drawn inside of every wall of such blocks."""
+        prefix = pack.PREFIX + "models/block/"
+        for name in self.zip.namelist():
+            if name.startswith(prefix) and name.endswith(".json"):
+                for element in json.loads(self.zip.read(name)).get("elements", ()):
+                    self.assertEqual([side for side in pack.outer_faces(element) if "cullface" not in element["faces"][side]], [], name)
 
     def test_every_drawn_texture_is_defined(self):
         """A model with a texture has to define every texture its faces and entries name."""

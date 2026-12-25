@@ -200,15 +200,16 @@ object FontLoader {
 
     private class Failed : Exception(null, null, false, false)
 
-    /** Builds every font and selects the glyphs of [options] once; a glyph that fails to load fails the whole load */
+    /** What [entry] is built from: fonts of a pack often name the same sheets, which would take their memory once for each font */
+    private fun source(entry: Entry) = Pair(entry.factory, entry.data - "filter")
+
+    /** Builds every font, equal providers once, and selects the glyphs of [options] once; a glyph that fails to load fails the whole load */
     fun resolveFonts(definitions: Map<ResourceLocation, List<Entry>>, latch: AbstractLatch?, options: Set<FontOptions>, missing: CodePointRenderer, build: (Entry) -> FontType): Map<ResourceLocation, Font> {
+        val equal = definitions.values.flatten().filter { it.factory !== ReferenceFontType }.groupBy(::source).values
         val built: MutableMap<Entry, Result<FontType>> = IdentityHashMap()
         val worker = UnconditionalWorker { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { it } }
-        for (entries in definitions.values) {
-            for (entry in entries) {
-                if (entry.factory === ReferenceFontType) continue
-                worker += { val result = runCatching { build(entry) }; synchronized(built) { built[entry] = result } }
-            }
+        for (entries in equal) {
+            worker += { val result = runCatching { build(entries.first()) }; synchronized(built) { for (entry in entries) built[entry] = result } }
         }
         worker.work(latch)
 

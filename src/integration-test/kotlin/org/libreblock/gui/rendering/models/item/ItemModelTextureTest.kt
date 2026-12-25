@@ -13,14 +13,18 @@
 
 package org.libreblock.gui.rendering.models.item
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -83,5 +87,25 @@ class ItemModelTextureTest {
         assertTrue(built.baked.quads.isEmpty())
         assertSame(built.baked.particle, built.context.textures.debugTexture)
         assertEquals(built.problems, setOf("particle"))
+    }
+
+    fun `a model whose parent does not exist keeps its own display`() {
+        val built = build("""{"parent":"builtin/entity","gui_light":"front","textures":{"particle":"block/stone"},"display":{"fixed":{"rotation":[0,180,0],"translation":[-2,4,-5],"scale":[0.5,0.5,0.5]}}}""")
+        assertFalse(built.definition.broken)
+        assertEquals(built.baked.display!![DisplayPositions.FIXED]!!.scale, Vec3f(0.5f))
+        assertEquals(built.baked.guiLight, GUILights.FRONT)
+        assertSame(built.baked.particle, built.context.textures.model(minecraft("textures/block/stone.png")))
+        assertEquals(built.baked.quads.map { it.texture }, List(6) { built.context.textures.debugTexture })
+    }
+
+    fun `a model whose parent does not exist keeps its own elements`() {
+        val built = build(cube("block/stone", "#a").replaceFirst("{", """{"parent":"item/none","""))
+        assertEquals(built.baked.quads.size, 2)
+        assertTrue(built.baked.quads.none { it.texture === built.context.textures.debugTexture })
+    }
+
+    fun `a model whose parents loop is not used`() {
+        val built = build("""{"parent":"item/test","gui_light":"front"}""")
+        assertNull((built.definition.model as ItemModelNode.Model).baked) // drawn as the missing model
     }
 }
