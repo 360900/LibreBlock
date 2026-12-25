@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.events.input.MouseEnterEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
@@ -45,6 +46,7 @@ import org.libreblock.gui.rendering.input.key.GlobalHotkeyGuard
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.window.HeldButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.KeymapWatcher
 import org.libreblock.gui.rendering.system.window.SharedContext
@@ -66,6 +68,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
+import org.libreblock.util.system.SystemUtil
 import org.lwjgl.glfw.Callbacks.glfwFreeCallbacks
 import org.lwjgl.glfw.GLFW.*
 import org.lwjgl.glfw.GLFWDropCallback
@@ -91,7 +94,8 @@ class GlfwWindow(
     private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode, ::layoutKeyName) }
     private var keymapPoll = 0L
     override val keymap get() = keyNames.revision
-    private val events = WindowEventOrder<RenderEvent> { it.context.events.fire(it) }
+    private val events = WindowEventOrder<RenderEvent>(::fetchClipboard) { it.context.events.fire(it) }
+    private val buttons = HeldButtons()
 
 
     // TODO: on poll events get correct window and fire event there
@@ -220,15 +224,7 @@ class GlfwWindow(
                 val padded = windowsBorderless
                 fullscreenValue = false
                 windowsBorderless = false
-                val restoreSize = WindowStartup.clampSize(windowedSize.x, windowedSize.y)
-                val restorePos = if (hasWindowedPos) windowedPos else desktopMode(currentMonitor())?.let {
-                    Vec2i((it.width - restoreSize.x) / 2, (it.height - restoreSize.y) / 2)
-                } ?: windowedPos
-                val restored = glfwSucceeded {
-                    glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE)
-                    glfwSetWindowMonitor(window, 0, restorePos.x, restorePos.y, restoreSize.x, restoreSize.y, GLFW_DONT_CARE)
-                }
-                if (!restored) {
+                if (!restoreWindowed()) {
                     windowsBorderless = padded && glfwGetWindowAttrib(window, GLFW_DECORATED) == GLFW_FALSE
                     fullscreenValue = windowsBorderless || glfwGetWindowMonitor(window) != MemoryUtil.NULL
                 }
@@ -250,6 +246,27 @@ class GlfwWindow(
         windowedPos = Vec2i(x[0], y[0])
         hasWindowedPos = true
         windowedSize = WindowStartup.clampSize(_size.x, _size.y)
+    }
+
+    private fun restoreWindowed(): Boolean {
+        val size = WindowStartup.clampSize(windowedSize.x, windowedSize.y)
+        val pos = windowedPos.takeIf { hasWindowedPos && onScreen(it, size) } ?: centered(currentMonitor(), size) ?: windowedPos
+        return glfwSucceeded {
+            glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE)
+            glfwSetWindowMonitor(window, 0, pos.x, pos.y, size.x, size.y, GLFW_DONT_CARE)
+        }
+    }
+
+    /** Whether a window at [pos] can be reached on any monitor: the one it was on may be gone. */
+    private fun onScreen(pos: Vec2i, size: Vec2i) = findMonitor { monitor, mode ->
+        val visible = minOf(pos.x + size.x, monitor.x + mode.width) - maxOf(pos.x, monitor.x)
+        visible >= minOf(size.x, REACHABLE_WIDTH) && pos.y >= monitor.y && pos.y < monitor.y + mode.height
+    } != MemoryUtil.NULL
+
+    private fun centered(monitor: Long, size: Vec2i): Vec2i? {
+        val mode = desktopMode(monitor) ?: return null
+        val pos = monitorPos(monitor)
+        return Vec2i(pos.x + (mode.width - size.x) / 2, pos.y + (mode.height - size.y) / 2)
     }
 
     private fun desktopMode(monitor: Long) = if (monitor == MemoryUtil.NULL) null else glfwGetVideoMode(monitor)?.toVideoMode()
@@ -320,21 +337,29 @@ class GlfwWindow(
     private fun GLFWVidMode.toVideoMode() = WindowStartup.VideoMode(width(), height(), redBits(), greenBits(), blueBits(), refreshRate())
 
     private fun currentMonitor(): Long {
-        val monitors = glfwGetMonitors() ?: return glfwGetPrimaryMonitor()
         val x = IntArray(1)
         val y = IntArray(1)
         glfwGetWindowPos(window, x, y)
         val centerX = x[0] + _size.x / 2
         val centerY = y[0] + _size.y / 2
+        val monitor = findMonitor { pos, mode -> centerX >= pos.x && centerX < pos.x + mode.width && centerY >= pos.y && centerY < pos.y + mode.height }
+        return if (monitor == MemoryUtil.NULL) glfwGetPrimaryMonitor() else monitor
+    }
+
+    private fun monitorPos(monitor: Long): Vec2i {
+        val x = IntArray(1)
+        val y = IntArray(1)
+        glfwGetMonitorPos(monitor, x, y)
+        return Vec2i(x[0], y[0])
+    }
+
+    private inline fun findMonitor(matches: (pos: Vec2i, mode: WindowStartup.VideoMode) -> Boolean): Long {
+        val monitors = glfwGetMonitors() ?: return MemoryUtil.NULL
         for (index in 0 until monitors.limit()) {
-            val monitor = monitors[index]
-            val mode = glfwGetVideoMode(monitor) ?: continue
-            val mx = IntArray(1)
-            val my = IntArray(1)
-            glfwGetMonitorPos(monitor, mx, my)
-            if (centerX >= mx[0] && centerX < mx[0] + mode.width() && centerY >= my[0] && centerY < my[0] + mode.height()) return monitor
+            val mode = desktopMode(monitors[index]) ?: continue
+            if (matches(monitorPos(monitors[index]), mode)) return monitors[index]
         }
-        return glfwGetPrimaryMonitor()
+        return MemoryUtil.NULL
     }
 
     override var swapInterval: Int = -1
@@ -458,7 +483,10 @@ class GlfwWindow(
         val options = GameOptionsManager.options
         val next = WindowStartup.reconcileFullscreen(fullscreenValue, options.exclusiveFullscreen.value, actual, actualExclusive) ?: return
         fullscreenValue = next.fullscreen
-        if (!actual) windowsBorderless = false
+        if (!actual) {
+            windowsBorderless = false
+            restoreWindowed() // GLFW ends fullscreen on a removed monitor, at a place and size of its own
+        }
         options.exclusiveFullscreen.set(next.exclusive)
         options.fullscreen.set(next.fullscreen)
         GameOptionsManager.save()
@@ -621,6 +649,8 @@ class GlfwWindow(
         log { "Focus (window=$window, focused=$focused)" }
         if (window != this.window) return
         this.focused = focused
+        if (!focused) return buttons.focusLost()
+        for (button in buttons.focusGained()) onKeyInput(window, button, 0, GLFW_RELEASE, 0)
     }
 
     override var iconified by observed(false)
@@ -689,6 +719,7 @@ class GlfwWindow(
     }
 
     private fun onMouseKeyInput(windowId: Long, button: Int, action: Int, modifierKey: Int) {
+        if (windowId == window && !buttons.input(button, action == GLFW_PRESS)) return
         onKeyInput(windowId, button, 0, action, modifierKey)
     }
 
@@ -808,16 +839,25 @@ class GlfwWindow(
         images.free()
     }
 
+    /** A paste key waits for the clipboard, which another program hands out, while the frames go on. */
+    private fun fetchClipboard(event: RenderEvent): (() -> Boolean)? {
+        if (event !is KeyInputEvent || event.change != KeyChangeTypes.PRESS || layoutKey(event.code) != KeyCodes.KEY_V) return null
+        if (context.input.handler.handler == null || !context.input.isKeyDown(ModifierKeys.shortcut())) return null
+        return SystemUtil.api?.fetchClipboard()?.let { it::isDone }
+    }
+
     private fun fire(event: RenderEvent): Boolean {
         // It looks like glfwPollEvents is mixing threads
         if (Rendering.currentContext != event.context) {
             events.defer(event)
             return false
         }
-        return events.fire(event)
+        return if (event is WindowCloseEvent) events.pass(event) else events.fire(event)
     }
 
     companion object {
+        /** Pixels of a window that have to be on a monitor for a hand to move it. */
+        private const val REACHABLE_WIDTH = 100
         private const val KEYMAP_POLL_NANOS = 250_000_000L
         private val initLatch = SimpleLatch(1)
 

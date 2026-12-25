@@ -199,6 +199,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val properties = properties()
         return ChatWrapper.wrap(text, ChatLayout.wrapWidth(chatProfile.width, scale, entry.tag), ::advance).map {
             val element = TextElement(guiRenderer, BaseComponent(it.content.toMutableList<ChatComponent>()), background = null, properties = properties)
+            element.prefMaxSize = Vec2f.MAX // wrapped already, by the options and not by the window
             Line(it.display(::visual), element, if (it.indent) advance(' '.code, it.pieces.first()) else 0.0f)
         }
     }

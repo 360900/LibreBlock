@@ -14,6 +14,7 @@
 package org.libreblock.util.system
 
 import java.io.File
+import java.util.concurrent.Future
 
 interface SystemAPI {
 
@@ -22,5 +23,8 @@ interface SystemAPI {
 
     // TODO: mime support
     fun getClipboard(): String?
+
+    /** Starts reading the clipboard for the next [getClipboard]; null when that never waits. */
+    fun fetchClipboard(): Future<*>? = null
     fun setClipboard(data: String)
 }

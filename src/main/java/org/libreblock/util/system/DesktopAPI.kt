@@ -32,8 +32,10 @@ import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.Future
 
 open class DesktopAPI : SystemAPI {
+    private val clipboard = ClipboardReader { text(Toolkit.getDefaultToolkit().systemClipboard) }
 
     init {
         setTaskbarIcon()
@@ -59,14 +61,15 @@ open class DesktopAPI : SystemAPI {
 
     override fun getClipboard(): String? {
         if (GraphicsEnvironment.isHeadless()) return glfwGetClipboardString(MemoryUtil.NULL)
-        return text(Toolkit.getDefaultToolkit().systemClipboard)
+        return clipboard.get()
     }
+
+    override fun fetchClipboard(): Future<*>? = if (GraphicsEnvironment.isHeadless()) null else clipboard.fetch()
 
     override fun setClipboard(data: String) {
         if (GraphicsEnvironment.isHeadless()) return glfwSetClipboardString(MemoryUtil.NULL, data)
-        val clipboard = Toolkit.getDefaultToolkit().systemClipboard
-
-        clipboard.setContents(StringSelection(data), null)
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(data), null)
+        clipboard.forget()
     }
 
     private fun Taskbar.setDockIcon() {
@@ -81,12 +84,15 @@ open class DesktopAPI : SystemAPI {
 
     private fun setTaskbarIcon() {
         System.setProperty("java.awt.headless", headless(PlatformInfo.OS, System.getenv()).toString())
+        if (System.getProperty(CLIPBOARD_TIMEOUT) == null) System.setProperty(CLIPBOARD_TIMEOUT, "1000") // 10 s by default, per request
         if (Taskbar.isTaskbarSupported()) {
             Taskbar.getTaskbar().initialize()
         }
     }
 
     companion object {
+        private const val CLIPBOARD_TIMEOUT = "sun.awt.datatransfer.timeout"
+
         /** The desktop classes of Java only know X11 on Linux and fail in a pure Wayland session. */
         fun headless(os: OSTypes, environment: Map<String, String>) = os == OSTypes.LINUX && environment["DISPLAY"].isNullOrEmpty()
 

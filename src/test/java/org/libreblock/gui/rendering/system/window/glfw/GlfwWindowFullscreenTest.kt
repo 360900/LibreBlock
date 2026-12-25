@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.lwjgl.glfw.GLFW.*
 
 class GlfwWindowFullscreenTest {
@@ -86,5 +87,63 @@ class GlfwWindowFullscreenTest {
             exclusive.set(previous)
             glfwTerminate()
         }
+    }
+
+    /** A removed monitor makes GLFW end fullscreen itself, at a place and size of its own. */
+    private fun removeMonitor(saved: Vec2i, expected: Vec2i) = GlfwPlatform().use { select ->
+        select(GLFW_PLATFORM_NULL)
+        val options = GameOptionsManager.options
+        val previous = options.exclusiveFullscreen.value to options.fullscreen.value
+        try {
+            assertTrue(glfwInit())
+            val context = UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext
+            val renderer = UnsafeUtil.UNSAFE.allocateInstance(RendererManager::class.java) as RendererManager
+            RendererManager::class.java.getDeclaredField("renderers").apply { isAccessible = true }.set(renderer, LinkedHashMap<Any, Any>())
+            RenderContext::class.java.getDeclaredField("renderer").apply { isAccessible = true }.set(context, renderer)
+            val window = GlfwWindow(context)
+            val type = GlfwWindow::class.java
+            glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API)
+            val handle = glfwCreateWindow(640, 360, "LibreBlock", 0, 0)
+            assertNotEquals(handle, 0L)
+            type.getDeclaredField("window").apply { isAccessible = true }.setLong(window, handle)
+            try {
+                glfwSetWindowPos(handle, saved.x, saved.y)
+                type.getDeclaredMethod("fireSizeEvents").apply { isAccessible = true }.invoke(window)
+                window.fullscreen = true
+                glfwSetWindowMonitor(handle, 0, -900, 700, 800, 600, GLFW_DONT_CARE)
+                type.getDeclaredMethod("pollDisplayState").apply { isAccessible = true }.invoke(window)
+                assertEquals(false, window.fullscreen)
+                val x = IntArray(1)
+                val y = IntArray(1)
+                glfwGetWindowPos(handle, x, y)
+                assertEquals(expected, Vec2i(x[0], y[0]))
+                glfwGetWindowSize(handle, x, y)
+                assertEquals(Vec2i(640, 360), Vec2i(x[0], y[0]))
+            } finally {
+                window.destroy()
+            }
+        } finally {
+            options.exclusiveFullscreen.set(previous.first)
+            options.fullscreen.set(previous.second)
+            glfwTerminate()
+        }
+    }
+
+    @Test
+    @Timeout(10)
+    fun `a monitor removed in fullscreen gives back the windowed geometry`() {
+        removeMonitor(saved = Vec2i(73, 58), expected = Vec2i(73, 58))
+    }
+
+    @Test
+    @Timeout(10)
+    fun `a window saved on the removed monitor comes back in the middle of another`() {
+        removeMonitor(saved = Vec2i(5000, 100), expected = Vec2i((1920 - 640) / 2, (1080 - 360) / 2))
+    }
+
+    @Test
+    @Timeout(10)
+    fun `a window of which only an edge is left comes back in the middle`() {
+        removeMonitor(saved = Vec2i(1900, 100), expected = Vec2i((1920 - 640) / 2, (1080 - 360) / 2))
     }
 }
