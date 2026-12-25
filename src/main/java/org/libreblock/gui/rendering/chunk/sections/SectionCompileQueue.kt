@@ -68,13 +68,18 @@ class SectionCompileQueue<T> {
     }
 
     @Synchronized
-    fun poll(camera: Vec3d): Task<T>? {
+    fun count(predicate: (Task<T>) -> Boolean) = tasks.count { !it.cancelled && predicate(it) }
+
+    /** Takes the next task, of those [accepted] */
+    @Synchronized
+    fun poll(camera: Vec3d, accepted: (Task<T>) -> Boolean = { true }): Task<T>? {
         tasks.removeIf { it.cancelled }
         var initial: Task<T>? = null
         var initialDistance = 0.0
         var rebuild: Task<T>? = null
         var rebuildDistance = 0.0
         for (task in tasks) {
+            if (!accepted(task)) continue
             val distance = task.distance2(camera)
             if (task.initial) {
                 if (initial == null || distance < initialDistance) { initial = task; initialDistance = distance }

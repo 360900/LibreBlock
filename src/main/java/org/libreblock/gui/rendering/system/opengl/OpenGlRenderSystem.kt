@@ -441,6 +441,8 @@ class OpenGlRenderSystem(
 
     private val arena = OpenGlTexelArena(this)
 
+    override val texelsGrowing get() = arena.growing
+
     override fun createTexelBuffer(data: IntBuffer, shared: Boolean) = if (shared) OpenGlArenaTexelBuffer(this, arena, data) else OpenGlTexelBuffer(this, data)
 
     fun bindBuffer(target: Int, buffer: Int) {
@@ -565,6 +567,8 @@ class OpenGlRenderSystem(
     }
 
     override fun flush() = gl { glFlush() }
+
+    override fun prepareFrame() = arena.advance()
 
     override fun getErrors(): List<OpenGlError> {
         val error = glGetError()

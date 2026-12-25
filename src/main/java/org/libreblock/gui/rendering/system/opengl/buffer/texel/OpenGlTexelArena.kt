@@ -13,102 +13,171 @@
 
 package org.libreblock.gui.rendering.system.opengl.buffer.texel
 
-import org.libreblock.gui.rendering.system.base.buffer.texel.TexelAllocator
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
-import org.lwjgl.opengl.GL30.*
-import org.lwjgl.opengl.GL31.GL_COPY_READ_BUFFER
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import org.lwjgl.opengl.GL15.glBindBuffer
 import org.lwjgl.opengl.GL31.GL_COPY_WRITE_BUFFER
-import org.lwjgl.opengl.GL31.GL_MAX_TEXTURE_BUFFER_SIZE
-import org.lwjgl.opengl.GL31.GL_TEXTURE_BUFFER
-import org.lwjgl.opengl.GL31.glCopyBufferSubData
-import org.lwjgl.opengl.GL31.glTexBuffer
 import java.nio.IntBuffer
 
-/** One RGBA32UI buffer texture holding the texels of many [OpenGlArenaTexelBuffer]s, so terrain draws need no texture bind in between; it grows by copying on the GPU. */
-class OpenGlTexelArena(private val system: OpenGlRenderSystem) {
-    private var allocator: TexelAllocator? = null
-    private var buffer = -1
-    private var texture = -1
+/**
+ * One buffer texture holding the texels of many [OpenGlArenaTexelBuffer]s, so terrain draws need no texture bind in between.
+ * It grows over several frames, as Mesa clears new memory in the call that allocates it: [storage] makes the larger buffer, [SLICE] texels a frame are copied to it, then it takes over between two frames.
+ * Until then what does not fit goes to small pages beside it, and moves over once there is room, [SLICE] texels a frame too. Nothing is allocated before something does not fit.
+ */
+class OpenGlTexelArena(private val system: OpenGlRenderSystem, private val storage: OpenGlTexelStorage = OpenGlTexelStorage(system)) {
+    private var main: OpenGlTexelPage? = null
+    private val pages = ArrayList<OpenGlTexelPage>()
+    private val waiting = LinkedHashSet<OpenGlArenaTexelBuffer>()
+    @Volatile private var next: Growth? = null
+    val growing get() = next != null
+    /** Buffers nobody wants any more, before they are there */
+    private val dropped = ArrayList<OpenGlTexelStorage.Pending>()
+    /** [main] may have room for what is [waiting] */
+    private var room = false
+    /** The texels of the largest buffer texture */
     private var limit = 0
+    /** The texels a refused growth would have added: the next one asks for fewer */
+    private var refused = Int.MAX_VALUE
 
-    /** The start of [size] texels, -1 when they do not fit into the largest buffer texture */
-    fun allocate(size: Int): Int {
-        val allocator = allocator ?: create()
-        allocator.allocate(size).let { if (it >= 0) return it }
-        val capacity = maxOf(allocator.capacity + allocator.capacity / 2, allocator.capacity + size).coerceAtMost(limit)
-        if (capacity - allocator.capacity < size) return -1
-        grow(allocator, capacity)
-        return allocator.allocate(size)
+    /** The next buffer, of [capacity] texels: those before [copied] are in it already */
+    private class Growth(val capacity: Int) {
+        var pending: OpenGlTexelStorage.Pending? = null
+        var buffer = -1
+        var copied = 0
     }
 
-    fun free(start: Int, size: Int) {
-        val allocator = allocator ?: return
-        allocator.free(start, size)
-        if (allocator.used == 0) release()
+    /** Gives [buffer] a place; false if the GPU has none */
+    fun place(buffer: OpenGlArenaTexelBuffer): Boolean {
+        val main = main ?: create() ?: return false
+        if (buffer.texels > limit) return false
+        if (place(buffer, main)) return true
+        if (next == null) next = growth(main, buffer.texels)
+        if (pages.none { place(buffer, it) }) {
+            val capacity = maxOf(PAGE.coerceAtMost(limit), buffer.texels)
+            val page = OpenGlTexelPage(system, storage.create(bytes(capacity)) ?: return false, capacity)
+            pages += page
+            place(buffer, page)
+        }
+        waiting += buffer
+        return true
     }
 
-    fun upload(start: Int, data: IntBuffer) {
-        system.bindBuffer(GL_TEXTURE_BUFFER, buffer)
-        system.bufferSubData(GL_TEXTURE_BUFFER, start.toLong() * TexelBuffer.BYTES, data)
+    private fun place(buffer: OpenGlArenaTexelBuffer, page: OpenGlTexelPage): Boolean {
+        val start = page.allocator.allocate(buffer.texels)
+        if (start < 0) return false
+        buffer.place(page, start)
+        return true
     }
 
-    fun bind(unit: Int) {
-        system.activeTexture(unit)
-        gl { glBindTexture(GL_TEXTURE_BUFFER, texture) }
-        system.boundTexture = -1
+    private fun growth(main: OpenGlTexelPage, size: Int): Growth? {
+        val capacity = main.allocator.capacity
+        var added = maxOf(capacity / 2, size).coerceAtMost(limit - capacity)
+        if (added >= refused) added = refused / 2
+        if (added < size || (refused != Int.MAX_VALUE && added < MIN_GROWTH)) return null
+        return Growth(capacity + added)
     }
 
-    private fun create(): TexelAllocator {
-        limit = gl { glGetInteger(GL_MAX_TEXTURE_BUFFER_SIZE) }.let { if (it <= 0) Int.MAX_VALUE else it }.coerceAtMost(Int.MAX_VALUE / TexelBuffer.BYTES)
+    fun free(buffer: OpenGlArenaTexelBuffer, page: OpenGlTexelPage, start: Int) {
+        waiting -= buffer
+        page.allocator.free(start, buffer.texels)
+        if (page !== main && page.allocator.used == 0) {
+            page.delete()
+            pages -= page
+        }
+        if (page === main) room = true
+        if (main?.allocator?.used == 0 && pages.isEmpty()) release()
+    }
+
+    fun upload(page: OpenGlTexelPage, start: Int, data: IntBuffer) {
+        val position = data.position()
+        page.upload(start, data)
+        val next = next?.takeIf { page === main && start < it.copied } ?: return
+        gl { glBindBuffer(GL_COPY_WRITE_BUFFER, next.buffer) }
+        system.bufferSubData(GL_COPY_WRITE_BUFFER, start.toLong() * TexelBuffer.BYTES, data.position(position))
+    }
+
+    /** Between two frames: goes on with a growth */
+    fun advance() {
+        dropped.removeIf { pending -> pending.done.also { if (it) pending.take()?.let { buffer -> OpenGlTexelPage.delete(system, buffer) } } }
+        val main = main ?: return
+        val next = next ?: return settle(main)
+        if (next.buffer < 0) {
+            val pending = next.pending ?: storage.prepare(bytes(next.capacity)).also { next.pending = it }
+            if (!pending.done) return
+            next.buffer = pending.take() ?: return refuse(main, next)
+        }
+        val left = main.allocator.capacity - next.copied
+        if (left > 0) {
+            val count = minOf(left, SLICE)
+            OpenGlTexelPage.copy(main.buffer, next.copied, next.buffer, next.copied, count)
+            next.copied += count
+            if (count < left) return
+        }
+        this.next = null
+        main.replace(next.buffer, next.capacity)
+        room = true
+        settle(main)
+    }
+
+    /** Moves what is [waiting] to [main] while it has [room]: at least one, up to [SLICE] texels */
+    private fun settle(main: OpenGlTexelPage) {
+        if (!room) return
+        var moved = 0
+        for (buffer in waiting.toList()) {
+            if (moved > 0 && moved + buffer.texels > SLICE) return
+            if (move(buffer, main)) moved += buffer.texels
+        }
+        room = false
+    }
+
+    private fun move(buffer: OpenGlArenaTexelBuffer, main: OpenGlTexelPage): Boolean {
+        val page = buffer.page ?: return false
+        val start = buffer.start
+        if (!place(buffer, main)) return false
+        OpenGlTexelPage.copy(page.buffer, start, main.buffer, buffer.start, buffer.texels)
+        free(buffer, page, start)
+        return true
+    }
+
+    private fun refuse(main: OpenGlTexelPage, next: Growth) {
+        refused = next.capacity - main.allocator.capacity
+        this.next = null
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "The GPU has no memory for ${bytes(next.capacity) / (1024 * 1024)} MiB of terrain in one buffer" }
+    }
+
+    private fun create(): OpenGlTexelPage? {
+        limit = storage.limit()
         val capacity = INITIAL.coerceAtMost(limit)
-        buffer = system.bufferNames.next()
-        system.bindBuffer(GL_TEXTURE_BUFFER, buffer)
-        gl { glBufferData(GL_TEXTURE_BUFFER, capacity.toLong() * TexelBuffer.BYTES, USAGE) }
-        texture = system.textureNames.next()
-        system.activeTexture(system.textureUnits.texelBuffer)
-        gl { glBindTexture(GL_TEXTURE_BUFFER, texture) }
-        gl { glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32UI, buffer) }
-        system.boundTexture = -1
-        return TexelAllocator(capacity).also { allocator = it }
+        return OpenGlTexelPage(system, storage.create(bytes(capacity)) ?: return null, capacity).also { main = it }
     }
 
-    private fun grow(allocator: TexelAllocator, capacity: Int) {
-        val previous = buffer
-        buffer = system.bufferNames.next()
-        gl { glBindBuffer(GL_COPY_WRITE_BUFFER, buffer) }
-        gl { glBufferData(GL_COPY_WRITE_BUFFER, capacity.toLong() * TexelBuffer.BYTES, USAGE) }
-        gl { glBindBuffer(GL_COPY_READ_BUFFER, previous) }
-        gl { glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0L, 0L, allocator.capacity.toLong() * TexelBuffer.BYTES) }
-        delete(previous)
-        system.activeTexture(system.textureUnits.texelBuffer)
-        gl { glBindTexture(GL_TEXTURE_BUFFER, texture) }
-        gl { glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32UI, buffer) }
-        system.boundTexture = -1
-        allocator.grow(capacity)
+    /** Frees everything once no texels are left */
+    private fun release() {
+        next?.let { next -> if (next.buffer >= 0) OpenGlTexelPage.delete(system, next.buffer) else next.pending?.let { dropped += it } }
+        next = null
+        refused = Int.MAX_VALUE
+        room = false
+        main?.delete()
+        main = null
     }
 
-    private fun delete(buffer: Int) {
-        gl { glDeleteBuffers(buffer) }
-        if (system.boundBuffer[GL_TEXTURE_BUFFER] == buffer) system.boundBuffer.remove(GL_TEXTURE_BUFFER)
-    }
-
-    /** Frees the buffer and the texture once no texels are left */
-    fun release() {
-        if (allocator == null) return
-        delete(buffer)
-        gl { glDeleteTextures(texture) }
-        buffer = -1
-        texture = -1
-        allocator = null
-    }
+    private fun bytes(texels: Int) = texels.toLong() * TexelBuffer.BYTES
 
     companion object {
         /** 32 MiB */
         const val INITIAL = 1 shl 21
 
-        /** NVIDIA keeps dynamic buffers in system memory: the first upload after growing waits until the copy came back (1 ms per MiB) */
-        const val USAGE = GL_STATIC_DRAW
+        /** 16 MiB */
+        const val PAGE = 1 shl 20
+
+        /** 32 MiB: the most that is copied in a frame, an integrated GPU needs 2.5 ms */
+        const val SLICE = 1 shl 21
+
+        /** 8 MiB: a refused growth is tried again with half as much, down to this */
+        const val MIN_GROWTH = 1 shl 19
     }
 }

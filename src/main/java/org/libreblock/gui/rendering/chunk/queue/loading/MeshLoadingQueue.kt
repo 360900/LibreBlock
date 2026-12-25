@@ -21,6 +21,7 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
+import kotlin.math.abs
 
 class MeshLoadingQueue(
     private val renderer: ChunkRenderer,
@@ -44,12 +45,21 @@ class MeshLoadingQueue(
 
 
 
-    /** Uploads every finished build (world/client-chunks 6.6.4): once per frame, with no limit. */
+    /** Whether every build may start */
+    val open get() = size < max
+
+    /** Whether builds may start whose mesh never [waits]: the waiting ones may fill the queue while the texel buffers grow, so these have as much room again. */
+    val urgentOpen get() = open || (renderer.context.system.texelsGrowing && size < 2 * max)
+
+    /** Uploads every finished build: once per frame, with no limit. Only a mesh that [waits] stays the few frames in which the texel buffers grow. */
     fun work() {
         if (meshes.isEmpty()) return
         lock.locked {
-            while (meshes.isNotEmpty()) {
-                val mesh = this.meshes.removeFirst()
+            val iterator = meshes.iterator()
+            while (iterator.hasNext()) {
+                val mesh = iterator.next()
+                if (renderer.context.system.texelsGrowing && waits(mesh.position, !renderer.sections.hasMesh(mesh.position))) continue
+                iterator.remove()
                 this.positions -= mesh.position
                 if (renderer.world.chunks[mesh.position.chunkPosition] == null) mesh.forgetEntities() // its column unloaded while it compiled
 
@@ -61,6 +71,13 @@ class MeshLoadingQueue(
         }
     }
 
+
+    /** Whether the mesh at [position] waits while the texel buffers grow: the [initial] one of a section away from the camera */
+    fun waits(position: SectionPosition, initial: Boolean): Boolean {
+        if (!initial) return false
+        val camera = renderer.sections.cameraBlock.sectionPosition
+        return maxOf(abs(position.x - camera.x), abs(position.y - camera.y), abs(position.z - camera.z)) > NEAR
+    }
 
     operator fun plusAssign(mesh: ChunkMeshes) = lock.locked {
         if (closed) return@locked mesh.drop()
@@ -118,5 +135,8 @@ class MeshLoadingQueue(
 
     companion object {
         const val BATCH_SIZE = 5
+
+        /** Sections around the camera whose meshes never wait */
+        const val NEAR = 2
     }
 }

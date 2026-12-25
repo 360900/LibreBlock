@@ -37,7 +37,12 @@ class ProgramCompiler(contexts: List<SharedContext>, private val attach: () -> U
         internal val latch = CountDownLatch(1)
         internal var abandoned = false
 
-        /** The program, or other object, once [done]; null when it did not link */
+        /** A thread took it; false once [done] if the last thread ended before */
+        @Volatile
+        var started = false
+            internal set
+
+        /** The program, or other object, once [done]; null when it failed */
         var program: Int? = null
             internal set
         val done: Boolean get() = latch.count == 0L
@@ -51,10 +56,15 @@ class ProgramCompiler(contexts: List<SharedContext>, private val attach: () -> U
 
     /** Runs [create] on one of the threads before the queued programs, and waits for the object it made; null when it failed or there is no thread */
     fun run(create: () -> Int?): Int? {
-        val job = Job(create)
-        synchronized(queue) { if (working > 0) queue.addFirst(job) else job.latch.countDown() }
+        val job = start(create) ?: return null
         job.latch.await()
         return job.program
+    }
+
+    /** Runs [create] on one of the threads, before the queued programs; null without a thread */
+    fun start(create: () -> Int?): Job? {
+        val job = Job(create)
+        return synchronized(queue) { if (working > 0) job.also(queue::addFirst) else null }
     }
 
     /** Waits for the program of [job]; null when it failed or no thread took it yet, which it then never does */
@@ -99,6 +109,7 @@ class ProgramCompiler(contexts: List<SharedContext>, private val attach: () -> U
 
     private fun run(job: Job) {
         var program: Int? = null
+        job.started = true
         try {
             program = job.action()
         } catch (error: Throwable) { // linked again, and reported, by whoever takes it

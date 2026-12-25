@@ -138,6 +138,8 @@ class DummyRenderSystem(
         return DummyFloatUniformBuffer(data)
     }
 
+    override var texelsGrowing = false
+
     override fun createTexelBuffer(data: IntBuffer, shared: Boolean) = DummyTexelBuffer(data)
 
     /** Quads drawn by [drawQuads] */

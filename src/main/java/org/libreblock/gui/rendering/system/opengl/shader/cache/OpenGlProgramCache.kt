@@ -309,6 +309,9 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     /** Creates an object with a shared context while this thread, not the render thread, waits; null when it failed, or when the driver needs no such context */
     fun create(action: () -> Int?): Int? = compiler?.run(action)
 
+    /** Runs [create] with a shared context on another thread; null when the driver needs no such context */
+    fun start(create: () -> Int?) = compiler?.start(create)
+
     fun destroy() {
         compiler?.close()
         compiler = null

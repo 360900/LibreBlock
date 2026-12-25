@@ -174,6 +174,9 @@ interface RenderSystem {
     /** A texel buffer of [data], four ints per texel; the buffer frees [data] once uploaded or dropped. [shared] buffers may share one texture (see [TexelBuffer.start]). */
     fun createTexelBuffer(data: IntBuffer, shared: Boolean = false): TexelBuffer
 
+    /** Shared texel buffers have no room in the common texture for the next frames: each more would cost its draws a bind */
+    val texelsGrowing: Boolean get() = false
+
     /** Byte alignment of uniform buffer ranges */
     val uniformBufferAlignment: Int get() = 256
 
@@ -203,6 +206,9 @@ interface RenderSystem {
     fun clear(vararg buffers: IntegratedBufferTypes)
 
     fun flush() = Unit
+
+    /** Before each frame: goes on with the work that is spread over frames */
+    fun prepareFrame() = Unit
 
     /** Collects the driver's debug messages for crash reports. */
     fun pollDebugMessages() = Unit

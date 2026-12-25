@@ -19,7 +19,7 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.util.collections.MemoryOptions
 import java.nio.IntBuffer
 
-/** Texels placed in the [arena]; when they do not fit, they get a buffer texture of their own. */
+/** Texels placed in the [arena]; if it has no memory for them, they get a buffer texture of their own. */
 class OpenGlArenaTexelBuffer(
     private val system: OpenGlRenderSystem,
     private val arena: OpenGlTexelArena,
@@ -30,19 +30,25 @@ class OpenGlArenaTexelBuffer(
     override val texels = data!!.limit() / TexelBuffer.INTS
     override var start = 0
         private set
+    var page: OpenGlTexelPage? = null
+        private set
     private var own: OpenGlTexelBuffer? = null
-    override val texture: Any get() = own ?: arena
+    override val texture: Any get() = page ?: own ?: this
+
+    /** The [arena] put this at [start] of [page] */
+    fun place(page: OpenGlTexelPage, start: Int) {
+        this.page = page
+        this.start = start
+    }
 
     override fun init() {
         check(state == GpuBufferStates.PREPARING) { "Already initialized: $state" }
         val data = data!!
-        start = arena.allocate(texels)
-        if (start < 0) {
-            start = 0
-            own = OpenGlTexelBuffer(system, data).apply { init() }
-        } else {
-            arena.upload(start, data.position(0))
+        if (arena.place(this)) {
+            arena.upload(page!!, start, data.position(0))
             MemoryOptions.free(data)
+        } else {
+            own = OpenGlTexelBuffer(system, data).apply { init() }
         }
         this.data = null
         state = GpuBufferStates.INITIALIZED
@@ -51,18 +57,17 @@ class OpenGlArenaTexelBuffer(
     override fun update(offset: Int, data: IntArray, from: Int, to: Int) {
         check(state == GpuBufferStates.INITIALIZED) { "Not uploaded: $state" }
         own?.let { return it.update(offset, data, from, to) }
-        arena.upload(start + offset, IntBuffer.wrap(data, from, to - from))
+        arena.upload(page!!, start + offset, IntBuffer.wrap(data, from, to - from))
     }
 
     override fun bind(unit: Int) {
-        own?.let { return it.bind(unit) }
-        arena.bind(unit)
+        check(state == GpuBufferStates.INITIALIZED) { "Not uploaded: $state" }
+        page?.bind(unit) ?: own!!.bind(unit)
     }
 
     override fun unload() {
         check(state == GpuBufferStates.INITIALIZED) { "Not uploaded: $state" }
-        val own = own
-        if (own != null) own.unload() else arena.free(start, texels)
+        own?.unload() ?: arena.free(this, page!!, start)
         state = GpuBufferStates.UNLOADED
     }
 

@@ -96,7 +96,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
 
     @Volatile var camera = Vec3d.EMPTY
         private set
-    var cameraBlock = BlockPosition.EMPTY
+    @Volatile var cameraBlock = BlockPosition.EMPTY
         private set
 
     private data class SelectedSection(val position: SectionPosition, val playerCaused: Boolean, val snapshot: SectionSnapshot)
@@ -267,11 +267,15 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         while (true) (sorted.poll() ?: return)()
     }
 
+    private fun isUrgent(task: SectionCompileQueue.Task<Long>) = !renderer.loadingQueue.waits(task.position, task.initial)
+
     /** Starts workers while builds are queued; each worker polls the queue as it frees. */
     fun work() {
+        val loading = renderer.loadingQueue
+        var urgent = if (!loading.open && loading.urgentOpen) queue.count(::isUrgent) else 0
         while (true) {
             val count = workers.get()
-            if (count >= maxWorkers || queue.size == 0 || renderer.loadingQueue.size >= renderer.loadingQueue.max) return
+            if (count >= maxWorkers || queue.size == 0 || (!loading.open && urgent-- <= 0)) return
             if (!workers.compareAndSet(count, count + 1)) continue
             DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.LOW) { poll() }
         }
@@ -279,8 +283,10 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
 
     private fun poll() {
         try {
-            while (renderer.loadingQueue.size < renderer.loadingQueue.max) {
-                val task = synchronized(queue) { queue.poll(camera)?.also { if (it.sort == null) running.put(it.position, it)?.cancelled = true } } ?: break
+            val loading = renderer.loadingQueue
+            while (loading.urgentOpen) {
+                val open = loading.open
+                val task = synchronized(queue) { queue.poll(camera) { open || isUrgent(it) }?.also { if (it.sort == null) running.put(it.position, it)?.cancelled = true } } ?: break
                 try {
                     if (task.sort != null) task.sort.invoke() else build(task)
                 } catch (error: Throwable) {

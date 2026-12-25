@@ -26,41 +26,62 @@ import org.lwjgl.opengl.GL11.glGetError
 import org.lwjgl.opengl.GL15.GL_BUFFER_SIZE
 import org.lwjgl.opengl.GL15.GL_BUFFER_USAGE
 import org.lwjgl.opengl.GL15.GL_STATIC_DRAW
+import org.lwjgl.opengl.GL15.glBindBuffer
 import org.lwjgl.opengl.GL15.glGetBufferParameteri
 import org.lwjgl.opengl.GL15.glGetBufferSubData
+import org.lwjgl.opengl.GL30.glGetTexLevelParameteri
+import org.lwjgl.opengl.GL31.GL_COPY_READ_BUFFER
 import org.lwjgl.opengl.GL31.GL_TEXTURE_BUFFER
-import java.nio.IntBuffer
+import org.lwjgl.opengl.GL31.GL_TEXTURE_BUFFER_DATA_STORE_BINDING
+import org.lwjgl.system.MemoryUtil.memAllocInt
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class OpenGlTexelArenaTest {
 
-    private fun arena(action: OpenGlTexelArena.() -> Unit) = OffscreenGl.use {
+    private fun arena(action: OpenGlTexelArena.(OpenGlRenderSystem) -> Unit) = OffscreenGl.use {
         val context = UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext
         context::thread.forceSet(Thread.currentThread())
         Rendering.runInContext(context) {
-            val arena = OpenGlTexelArena(OpenGlRenderSystem(context, log = false).also { context::system.forceSet(it) })
-            arena.action()
+            val system = OpenGlRenderSystem(context, log = false).also { context::system.forceSet(it) }
+            OpenGlTexelArena(system).action(system)
             assertEquals(GL_NO_ERROR, glGetError())
         }
     }
 
-    /** Uploads [ints] to a new range of [size] texels, which binds the buffer; its start */
-    private fun OpenGlTexelArena.put(size: Int, vararg ints: Int) = allocate(size).also { upload(it, IntBuffer.wrap(ints)) }
+    /** Uploads [ints] to a new range of [size] texels */
+    private fun OpenGlTexelArena.put(system: OpenGlRenderSystem, size: Int, vararg ints: Int): OpenGlArenaTexelBuffer {
+        val data = memAllocInt(size * TexelBuffer.INTS)
+        for ((index, int) in ints.withIndex()) data.put(index, int)
+        return OpenGlArenaTexelBuffer(system, this, data).apply { init() }
+    }
 
-    private fun parameter(name: Int) = glGetBufferParameteri(GL_TEXTURE_BUFFER, name)
+    /** Binds the buffer that [buffer] is drawn from */
+    private fun bind(system: OpenGlRenderSystem, buffer: OpenGlArenaTexelBuffer) {
+        buffer.bind(system.textureUnits.texelBuffer)
+        glBindBuffer(GL_COPY_READ_BUFFER, glGetTexLevelParameteri(GL_TEXTURE_BUFFER, 0, GL_TEXTURE_BUFFER_DATA_STORE_BINDING))
+    }
+
+    private fun parameter(name: Int) = glGetBufferParameteri(GL_COPY_READ_BUFFER, name)
 
     @Test
-    fun `the buffer stays in the memory of the card when it grows`() = arena {
-        val first = put(4, 1, 2, 3, 4)
+    fun `the buffer stays in the memory of the card when it grows`() = arena { system ->
+        val first = put(system, 4, 1, 2, 3, 4)
+        bind(system, first)
         assertEquals(GL_STATIC_DRAW, parameter(GL_BUFFER_USAGE)) // a dynamic one makes the upload after growing wait on NVIDIA
 
-        val second = put(OpenGlTexelArena.INITIAL, 5, 6, 7, 8)
+        val second = put(system, OpenGlTexelArena.INITIAL, 5, 6, 7, 8)
+        bind(system, second)
         assertEquals(GL_STATIC_DRAW, parameter(GL_BUFFER_USAGE))
-        assertTrue(parameter(GL_BUFFER_SIZE) / TexelBuffer.BYTES > OpenGlTexelArena.INITIAL)
-        for ((start, ints) in listOf(first to intArrayOf(1, 2, 3, 4), second to intArrayOf(5, 6, 7, 8))) {
-            assertContentEquals(ints, IntArray(4).also { glGetBufferSubData(GL_TEXTURE_BUFFER, start.toLong() * TexelBuffer.BYTES, it) })
+        repeat(10) { advance() }
+        assertSame(first.texture, second.texture)
+        for ((buffer, ints) in listOf(first to intArrayOf(1, 2, 3, 4), second to intArrayOf(5, 6, 7, 8))) {
+            bind(system, buffer)
+            assertEquals(GL_STATIC_DRAW, parameter(GL_BUFFER_USAGE))
+            assertTrue(parameter(GL_BUFFER_SIZE) / TexelBuffer.BYTES > OpenGlTexelArena.INITIAL)
+            assertContentEquals(ints, IntArray(4).also { glGetBufferSubData(GL_COPY_READ_BUFFER, buffer.start.toLong() * TexelBuffer.BYTES, it) })
         }
     }
 }

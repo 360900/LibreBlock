@@ -116,6 +116,7 @@ class ProgramCompilerTest {
             val good = compiler.submit(source("good"))
             await { good.done }
             assertNull(compiler.take(bad))
+            assertTrue(bad.started)
             assertEquals(5, compiler.take(good))
         } finally {
             compiler.close()
@@ -130,11 +131,12 @@ class ProgramCompilerTest {
             val contexts = List(threads) { Context() }
             val compiler = ProgramCompiler(contexts, { resume.await(); throw IllegalStateException("synthetic") }, { error("built") }, { error("deleted $it") })
             try {
-                val queued = List(5) { compiler.submit(source("queued $it")) }
+                val queued = List(5) { compiler.submit(source("queued $it")) } + assertNotNull(compiler.start { error("made") })
                 assertTrue(queued.none { it.done })
                 resume.countDown()
                 await { queued.all { it.done } }
                 for (job in queued) assertNull(compiler.take(job))
+                assertTrue(queued.none { it.started }) // not refused by the GPU
                 val later = compiler.submit(source("later"))
                 assertTrue(later.done)
                 assertNull(compiler.take(later))
@@ -157,6 +159,27 @@ class ProgramCompilerTest {
         } finally {
             compiler.close()
         }
+    }
+
+    @Test
+    fun `other objects are made before the queued programs`() {
+        val hold = CountDownLatch(1)
+        val order = Collections.synchronizedList(ArrayList<String>())
+        val compiler = ProgramCompiler(listOf(Context()), {}, { order += it.stages.single().code; if (it.stages.single().code == "first") hold.await(); 1 }, {})
+        try {
+            compiler.submit(source("first"))
+            await { order.size == 1 }
+            val program = compiler.submit(source("second"))
+            val started = assertNotNull(compiler.start { order += "object"; 7 })
+            assertTrue(!started.done)
+            hold.countDown()
+            await { program.done }
+            assertEquals(listOf("first", "object", "second"), order.toList())
+            assertEquals(7, compiler.take(started))
+        } finally {
+            compiler.close()
+        }
+        assertNull(ProgramCompiler(emptyList(), {}, { 1 }, {}).start { 1 })
     }
 
     @Test

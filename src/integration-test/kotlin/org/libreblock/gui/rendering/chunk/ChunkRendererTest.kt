@@ -163,6 +163,7 @@ import java.util.BitSet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
 @Test(groups = ["chunk_renderer"])
@@ -1110,6 +1111,98 @@ class ChunkRendererTest {
 
         assertEquals(renderer.loadingQueue.size, 0)
         for (position in sections) assertEquals(renderer.loaded[position]?.meshes?.get(ChunkMeshTypes.OPAQUE)?.state, MeshStates.LOADED, "$position")
+    }
+
+    fun `only new far sections wait while the texel buffers grow`() {
+        val renderer = create()
+        val camera = renderer.sections.cameraBlock.sectionPosition
+        val near = SectionPosition(camera.x + 2, camera.y, camera.z)
+        val shown = SectionPosition(camera.x + 9, camera.y, camera.z)
+        val far = SectionPosition(camera.x + 8, camera.y, camera.z)
+        fun queue(position: SectionPosition) = ChunkMeshes(ChunkSection::class.java.allocate(), position, InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), ChunkMeshTypeMap(), null).also { renderer.loadingQueue += it }
+        queue(shown)
+        renderer.loadingQueue.work()
+
+        val system = renderer.context.system as DummyRenderSystem
+        system.texelsGrowing = true
+        queue(far)
+        val rebuilt = queue(shown)
+        queue(near)
+        repeat(3) { renderer.loadingQueue.work() }
+        assertSame(renderer.loaded[shown], rebuilt)
+        assertNotNull(renderer.loaded[near])
+        assertNull(renderer.loaded[far])
+        assertEquals(renderer.loadingQueue.size, 1)
+
+        system.texelsGrowing = false
+        renderer.loadingQueue.work()
+        assertNotNull(renderer.loaded[far])
+        assertEquals(renderer.loadingQueue.size, 0)
+    }
+
+    fun `workers build near and shown sections while far ones that wait fill the queue`() {
+        val renderer = create()
+        renderer.context.environment.profiles.rendering.performance.chunkUpdatePriority = 0 // every build by a worker
+        val sections = renderer.sections
+        val camera = renderer.camera()
+        for (x in -1..2) for (z in -1..4) renderer.load(x, z)
+        val changed = SectionPosition(camera.x, camera.y, camera.z + 1)
+        val shown = SectionPosition(camera.x + 1, camera.y, camera.z + 3)
+        val empty = SectionPosition(camera.x + 1, camera.y + 1, camera.z + 3)
+        val first = SectionPosition(camera.x - 1, camera.y, camera.z + 2)
+        for (position in listOf(changed, shown, first)) renderer.place(position) // the first one waits for its neighbours
+        assertTrue(renderer.frames { renderer.loaded[changed] != null && renderer.loaded[shown] != null && sections.hasMesh(empty) })
+        assertFalse(sections.hasMesh(first))
+
+        val system = renderer.context.system as DummyRenderSystem
+        system.texelsGrowing = true
+        for (x in -9..9) for (z in -9..9) if (x !in -1..2 || z !in -1..4) renderer.load(x, z, lit = x != -2 || z != 3)
+        for (x in -8..8) for (z in -8..8) for (y in camera.y - 3..camera.y + 3) if (maxOf(abs(x), abs(z)) > 4) renderer.place(SectionPosition(x, y, z))
+        val queue = renderer.loadingQueue
+        assertTrue(renderer.frames { queue.size >= queue.max && sections.activeWorkers == 0 })
+        renderer.frames(5)
+        assertTrue(queue.size <= queue.max + sections.maxWorkers, "${queue.size}") // the far ones do not take the room of the others
+        assertTrue(sections.queue.size > 0)
+
+        val before = listOf(changed, shown).map { renderer.loaded[it] }
+        renderer.place(empty)
+        for (position in listOf(changed, shown, empty)) sections.mark(position, false)
+        renderer.world.chunks[ChunkPosition(-2, 3)]!!.light.enabled = true
+        assertTrue(renderer.frames { renderer.loaded[changed] !== before[0] && renderer.loaded[shown] !== before[1] && renderer.loaded[empty] != null && renderer.loaded[first] != null })
+        assertTrue(queue.size in queue.max..queue.max + sections.maxWorkers, "${queue.size}")
+
+        system.texelsGrowing = false
+        assertTrue(renderer.frames { queue.size == 0 && sections.queue.size == 0 && sections.activeWorkers == 0 })
+    }
+
+    fun `the queue stays bounded while the texel buffers grow`() {
+        val renderer = create()
+        val camera = renderer.camera()
+        val system = renderer.context.system as DummyRenderSystem
+        val queue = renderer.loadingQueue
+        val near = SectionPosition(camera.x + 1, camera.y, camera.z)
+        fun fill(size: Int) {
+            while (queue.size < size) queue += ChunkMeshes(ChunkSection::class.java.allocate(), SectionPosition(100 + queue.size, camera.y, camera.z), InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), ChunkMeshTypeMap(), null)
+        }
+        fun taken(): Boolean {
+            renderer.sections.queue.add(near, true, 0L)
+            repeat(20) {
+                renderer.sections.work()
+                sleep(5.milliseconds)
+                if (renderer.sections.queue.size == 0) return true
+            }
+            return false
+        }
+        system.texelsGrowing = true
+        fill(queue.max)
+        assertTrue(taken())
+        fill(2 * queue.max)
+        assertFalse(taken())
+
+        queue.clear()
+        fill(queue.max)
+        system.texelsGrowing = false
+        assertFalse(taken()) // the next frame uploads them all
     }
 
     fun `sections draw in the order of the visible list`() {

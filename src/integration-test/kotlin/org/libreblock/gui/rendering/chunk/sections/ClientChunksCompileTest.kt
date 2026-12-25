@@ -126,6 +126,19 @@ class ClientChunksCompileTest {
         assertEquals(queue.poll(origin)!!.payload, "30"); assertEquals(queue.quota, 1)
     }
 
+    fun `only accepted builds are taken and the others keep their place`() {
+        val queue = SectionCompileQueue<Unit>()
+        val far = SectionPosition(9, 4, 0)
+        queue.add(SectionPosition(1, 4, 0), true, Unit)
+        queue.add(far, false, Unit)
+        queue.add(SectionPosition(2, 4, 0), true, Unit)
+        assertEquals(queue.count { !it.initial }, 1)
+        assertEquals(queue.poll(camera) { !it.initial }!!.position, far)
+        assertNull(queue.poll(camera) { !it.initial })
+        assertEquals(queue.size, 2)
+        assertEquals(queue.poll(camera)!!.position, SectionPosition(1, 4, 0))
+    }
+
     fun `empty queue resets the quota`() {
         val queue = SectionCompileQueue<Unit>()
         queue.add(SectionPosition(1, 0, 0), false, Unit)
