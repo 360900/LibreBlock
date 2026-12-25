@@ -25,6 +25,7 @@ import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -146,6 +147,21 @@ class WorkstationRulesTest {
                 assertEquals(menu.name(3), "nether_wart 2")
                 assertEquals(menu.name(4), "blaze_powder 4")
             }
+        }
+    }
+
+    /** Measured on 1.8.9, 1.12.2 and 1.16.5 (they throw the stack without a packet for the cursor) and on 1.17, 1.17.1, 1.19.4 and 1.20.4 (they empty it). */
+    fun `closing with a carried stack empties the cursor for servers that do not`() {
+        for ((protocol, kept) in listOf(47 to false, 340 to false, 754 to false, 755 to true, 756 to true, 765 to true, ProtocolDefinition.PROTOCOL_VERSION to true)) {
+            val session = createSession()
+            val connection = session.connection as TestNetwork
+            connection.serverProtocol = protocol
+            val inventory = session.player.items.inventory
+            session.player.items.opened = inventory
+            inventory.floating = session.item("stone", 5)
+            inventory.close()
+            assertTrue(connection.take() is CloseContainerC2SP, "$protocol")
+            assertEquals(inventory.floating != null, kept, "$protocol")
         }
     }
 

@@ -14,6 +14,7 @@
 
 package org.libreblock.data.container
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.Gamemodes
@@ -28,6 +29,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
+import org.libreblock.protocol.via.ViaTranslation
 
 /** A menu (spec inventory/containers): its slots, data slots, carried stack and the click handler shared with the server. */
 abstract class Container(
@@ -123,7 +125,9 @@ abstract class Container(
         if (id != PlayerInventory.CONTAINER_ID && this !is ClientContainer) {
             session.player.items.containers.remove(id, this)
         }
-        if (session.player.items.leave(this) && !force) session.connection.send(CloseContainerC2SP(id))
+        if (!session.player.items.leave(this) || force) return
+        session.connection.send(CloseContainerC2SP(id))
+        if (this is PlayerInventory && ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) floating = null // these servers throw the carried stack without telling
     }
 
     /** The menu's quick-move rule (Quick move destinations): returns the original stack when anything moved, else null. */
