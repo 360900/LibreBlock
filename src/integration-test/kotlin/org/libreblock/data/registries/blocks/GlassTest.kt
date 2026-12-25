@@ -13,16 +13,11 @@
 
 package org.libreblock.data.registries.blocks
 
-import de.bixilon.kutil.cast.CastUtil
 import org.libreblock.data.registries.blocks.types.Block
 import org.testng.annotations.Test
 
 @Test(groups = ["block"])
 class GlassTest : BlockTest<Block>() {
-
-    init {
-        GlassTest0 = this
-    }
 
     override val type get() = MinecraftBlocks.GLASS
 
@@ -32,4 +27,4 @@ class GlassTest : BlockTest<Block>() {
 }
 
 @Deprecated("")
-var GlassTest0: GlassTest = CastUtil.unsafeNull()
+val GlassTest0: GlassTest by lazy { GlassTest().apply { `retrieve block`() } }

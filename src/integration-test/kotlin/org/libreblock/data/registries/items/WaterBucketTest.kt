@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.items
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.item.items.bucket.FilledBucketItem
 import org.testng.Assert.assertTrue
@@ -22,10 +21,6 @@ import org.testng.annotations.Test
 @Test(groups = ["item"])
 class WaterBucketTest : ItemTest<FilledBucketItem.Water>() {
 
-    init {
-        WaterBucketTest0 = this
-    }
-
     fun getWater() {
         super.retrieveItem(FilledBucketItem.Water)
         assertTrue(item is FilledBucketItem.Water)
@@ -33,4 +28,4 @@ class WaterBucketTest : ItemTest<FilledBucketItem.Water>() {
     }
 }
 
-var WaterBucketTest0: WaterBucketTest = unsafeNull()
+val WaterBucketTest0: WaterBucketTest by lazy { WaterBucketTest().apply { getWater() } }

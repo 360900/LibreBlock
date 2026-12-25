@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.items
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.registries.item.items.food.AppleItem
 import org.testng.Assert
 import org.testng.annotations.Test
@@ -21,14 +20,10 @@ import org.testng.annotations.Test
 @Test(groups = ["item"])
 class AppleTest : ItemTest<AppleItem>() {
 
-    init {
-        AppleTest0 = this
-    }
-
     fun getApple() {
         super.retrieveItem(AppleItem)
         Assert.assertTrue(this.item is AppleItem)
     }
 }
 
-var AppleTest0: AppleTest = unsafeNull()
+val AppleTest0: AppleTest by lazy { AppleTest().apply { getApple() } }

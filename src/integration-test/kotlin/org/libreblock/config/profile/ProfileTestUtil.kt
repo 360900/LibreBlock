@@ -14,17 +14,29 @@
 package org.libreblock.config.profile
 
 import org.libreblock.config.profile.profiles.account.AccountProfile
+import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.config.profile.profiles.audio.AudioProfile
+import org.libreblock.config.profile.profiles.audio.AudioProfileManager
 import org.libreblock.config.profile.profiles.block.BlockProfile
+import org.libreblock.config.profile.profiles.block.BlockProfileManager
 import org.libreblock.config.profile.profiles.controls.ControlsProfile
+import org.libreblock.config.profile.profiles.controls.ControlsProfileManager
 import org.libreblock.config.profile.profiles.entity.EntityProfile
+import org.libreblock.config.profile.profiles.entity.EntityProfileManager
 import org.libreblock.config.profile.profiles.eros.ErosProfile
+import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.gui.GUIProfile
+import org.libreblock.config.profile.profiles.gui.GUIProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfile
+import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.config.profile.profiles.particle.ParticleProfile
+import org.libreblock.config.profile.profiles.particle.ParticleProfileManager
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
+import org.libreblock.config.profile.profiles.rendering.RenderingProfileManager
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.config.profile.profiles.resources.ResourcesProfileManager
 import org.libreblock.config.profile.profiles.session.SessionProfile
+import org.libreblock.config.profile.profiles.session.SessionProfileManager
 
 object ProfileTestUtil {
 
@@ -50,5 +62,21 @@ object ProfileTestUtil {
             controls = ControlsProfile(),
             other = OtherProfile(),
         )
+    }
+
+    /** Selects new profiles, as the boot does: something that joins without a client takes these. */
+    fun select() {
+        ErosProfileManager.selected = ErosProfile()
+        AccountProfileManager.selected = AccountProfile()
+        ParticleProfileManager.selected = ParticleProfile()
+        AudioProfileManager.selected = AudioProfile()
+        EntityProfileManager.selected = EntityProfile()
+        ResourcesProfileManager.selected = ResourcesProfile()
+        RenderingProfileManager.selected = RenderingProfile()
+        BlockProfileManager.selected = BlockProfile()
+        SessionProfileManager.selected = SessionProfile()
+        GUIProfileManager.selected = GUIProfile()
+        ControlsProfileManager.selected = ControlsProfile()
+        OtherProfileManager.selected = OtherProfile()
     }
 }

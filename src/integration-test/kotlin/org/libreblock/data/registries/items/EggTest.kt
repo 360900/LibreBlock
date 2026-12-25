@@ -13,20 +13,15 @@
 
 package org.libreblock.data.registries.items
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.registries.item.items.entities.chicken.EggItem
 import org.testng.annotations.Test
 
 @Test(groups = ["item"])
 class EggTest : ItemTest<EggItem>() {
 
-    init {
-        EggTest0 = this
-    }
-
     fun getEgg() {
         super.retrieveItem(EggItem)
     }
 }
 
-var EggTest0: EggTest = unsafeNull()
+val EggTest0: EggTest by lazy { EggTest().apply { getEgg() } }

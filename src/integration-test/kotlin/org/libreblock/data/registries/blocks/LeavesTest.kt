@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks
 
-import de.bixilon.kutil.cast.CastUtil
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet.Companion.plus
@@ -24,10 +23,6 @@ import org.testng.annotations.Test
 
 @Test(groups = ["block"])
 class LeavesTest : BlockTest<LeavesBlock>() {
-
-    init {
-        LeavesTest0 = this
-    }
 
     override val type get() = MinecraftBlocks.OAK_LEAVES
 
@@ -43,5 +38,5 @@ class LeavesTest : BlockTest<LeavesBlock>() {
 }
 
 @Deprecated("")
-var LeavesTest0: LeavesTest = CastUtil.unsafeNull()
+val LeavesTest0: LeavesTest by lazy { LeavesTest().apply { `retrieve block`() } }
 

@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks
 
-import de.bixilon.kutil.cast.CastUtil
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet.Companion.plus
@@ -24,10 +23,6 @@ import org.testng.annotations.Test
 
 @Test(groups = ["block"])
 class SlimeTest : BlockTest<SlimeBlock>() {
-
-    init {
-        SlimeTest0 = this
-    }
 
     override val type get() = MinecraftBlocks.SLIME_BLOCK
 
@@ -43,4 +38,4 @@ class SlimeTest : BlockTest<SlimeBlock>() {
 }
 
 @Deprecated("")
-var SlimeTest0: SlimeTest = CastUtil.unsafeNull()
+val SlimeTest0: SlimeTest by lazy { SlimeTest().apply { `retrieve block`() } }

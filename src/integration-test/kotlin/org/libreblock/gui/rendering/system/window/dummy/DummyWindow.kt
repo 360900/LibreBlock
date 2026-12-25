@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.WindowFactory
+import java.time.Duration
 
 open class DummyWindow(private val context: RenderContext? = null) : Window {
     override val heldObservers = ObserverOwner.holder()
@@ -87,7 +88,15 @@ open class DummyWindow(private val context: RenderContext? = null) : Window {
 
     override fun end() {
         presentedFrames++
-        Thread.sleep(100) // otherwise a million frames are drawn in test mode
+        // otherwise a million frames are drawn in test mode; attaching a session and applying a reload wait for a frame with every step, so those end with the next step
+        val start = System.nanoTime()
+        val end = start + FRAME
+        while (true) {
+            if (context != null && (context.preparing != null || context.applyingReload) && context.queue.size > 0 && System.nanoTime() - start >= STEP) return
+            val left = end - System.nanoTime()
+            if (left <= 0L) return
+            Thread.sleep(Duration.ofNanos(minOf(left, POLL)))
+        }
     }
 
     override fun pollEvents() = Unit
@@ -129,6 +138,10 @@ open class DummyWindow(private val context: RenderContext? = null) : Window {
     fun fire(event: RenderEvent): Boolean = context?.events?.fire(event) ?: false
 
     companion object : WindowFactory {
+        private const val FRAME = 100_000_000L
+        private const val STEP = 10_000_000L
+        private const val POLL = 1_000_000L
+
         override fun create(context: RenderContext) = DummyWindow(context)
     }
 }

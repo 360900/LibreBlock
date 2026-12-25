@@ -13,13 +13,47 @@
 
 package org.libreblock.gui.rendering
 
+import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.time.TimeUtil.sleep
+import org.libreblock.assets.AssetsLoader
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import kotlin.time.Duration.Companion.milliseconds
 
 
 object RenderTestUtil {
-    lateinit var rendering: Rendering
-    lateinit var context: RenderContext
+    private var running: Rendering? = null
+
+    /** A running client with a session, shared by the tests of a class; the first one that needs it starts it. */
+    val rendering: Rendering @Synchronized get() = running ?: start().also { running = it }
+    val context: RenderContext get() = rendering.context
+
+    private fun start(): Rendering {
+        val session = createSession(5)
+        val latch = SimpleLatch(1)
+        session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
+        session.assets.load(latch)
+        session::error.forceSet(DataObserver(null))
+        val rendering = Rendering(RenderEnvironment.from(session))
+        rendering.start(latch, audio = false)
+        latch.dec()
+        while (latch.count > 0) {
+            sleep(10.milliseconds)
+            session.error?.let { throw it }
+        }
+        rendering.attachSession(session)
+        return rendering
+    }
+
+    /** After each class: its loop would take the errors that the client of another class forwards to its own. */
+    @Synchronized
+    fun end() {
+        running?.stop()
+        running = null
+    }
 
     fun setRenderingCurrent(context: RenderContext?) {
         val outer = Rendering::class.java

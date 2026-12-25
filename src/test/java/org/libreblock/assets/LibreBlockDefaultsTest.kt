@@ -29,6 +29,7 @@ import org.libreblock.data.registries.effects.potion.Potions
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.singleplayer.creation.WorldFolder
+import org.libreblock.test.BundledLanguages
 import org.libreblock.util.KUtil.toResourceLocation
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
@@ -115,8 +116,9 @@ class LibreBlockDefaultsTest {
     @Test
     fun `the hint on a cushion tells how to get off`() {
         val languages = IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "pack.mcmeta")].readJsonObject()["language"] as Map<*, *>
+        val bundled = BundledLanguages.texts("mount.sit", "mount.onboard")
         val wrong = languages.keys.filter { language ->
-            val texts = LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "lang/$language.json")].readJsonObject())
+            val texts = LanguageUtil.loadJsonLanguage(bundled.getValue(language as String))
             texts["mount.sit"].isNullOrBlank() || texts["mount.sit"] != texts["mount.onboard"]
         }
         assertEquals(emptyList<Any?>(), wrong)
@@ -131,8 +133,9 @@ class LibreBlockDefaultsTest {
         assertEquals(43, patterns.size)
         val same = mutableListOf<String>()
         val languages = IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "pack.mcmeta")].readJsonObject()["language"] as Map<*, *>
+        val bundled = BundledLanguages.texts { it.startsWith(prefix) }
         for (language in languages.keys) {
-            val texts = LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "lang/$language.json")].readJsonObject())
+            val texts = LanguageUtil.loadJsonLanguage(bundled.getValue(language as String))
             for (pattern in patterns) {
                 val names = colours.map { texts["$prefix$pattern.$it"] }
                 if (names.any { it.isNullOrBlank() } || names.toSet().size != colours.size) same += "$language $pattern"
@@ -169,12 +172,11 @@ class LibreBlockDefaultsTest {
     /** Contained stacks, loaded projectiles and grouped stars pass the count first; upside-down English reads backwards */
     @Test
     fun `count lines name the count before the item`() {
-        val lang = Path.of("src/main/resources/assets_defaults/minecraft/lang")
-        val files = Files.list(lang).use { stream -> stream.filter { it.toString().endsWith(".json") && it.fileName.toString() != "en_ud.json" }.toList() }
+        val keys = arrayOf("container.shulkerBox.itemCount", "item.minecraft.crossbow.projectile.multiple", "item.minecraft.firework_rocket.multiple_stars")
         assertEquals("64x Stone", String.format(ours()["container.shulkerBox.itemCount"]!!, "64", "Stone"))
-        for (file in files) {
-            val language = LanguageUtil.loadJsonLanguage(Files.newInputStream(file).readJsonObject())
-            for (key in listOf("container.shulkerBox.itemCount", "item.minecraft.crossbow.projectile.multiple", "item.minecraft.firework_rocket.multiple_stars")) {
+        for ((file, texts) in BundledLanguages.texts(*keys) - "en_ud") {
+            val language = LanguageUtil.loadJsonLanguage(texts)
+            for (key in keys) {
                 assertEquals("64x Stone", String.format(language[key]!!, "64", "Stone").replace('×', 'x'), "$file $key")
             }
         }
@@ -200,12 +202,10 @@ class LibreBlockDefaultsTest {
     @Test
     fun `the sign button of a book signs in every language`() {
         val other = setOf("az_az", "ba_ru", "ca_es", "cv_cu", "et_ee", "fo_fo", "gl_es", "id_id", "jbo_en", "jv_id", "kw_gb", "nah", "qcb_es", "qid", "qya_aa", "sah_sah", "sq_al", "szl", "th_th", "tt_ru", "zh_cn", "zlm_arab")
-        val folder = java.io.File("src/main/resources/assets_defaults/minecraft/lang")
-        for (file in folder.listFiles()!!.filter { it.extension == "json" && it.nameWithoutExtension !in other }) {
-            val texts = org.libreblock.util.json.Jackson.MAPPER.readValue(file, Map::class.java)
-            val button = texts["book.signButton"] as String? ?: continue
-            val title = texts["book.sign.title"] as String? ?: continue
-            assertTrue(button.lowercase() in title.lowercase(), "${file.name}: $button, but $title")
+        for ((language, texts) in BundledLanguages.texts("book.signButton", "book.sign.title") - other) {
+            val button = texts["book.signButton"] ?: continue
+            val title = texts["book.sign.title"] ?: continue
+            assertTrue(button.lowercase() in title.lowercase(), "$language: $button, but $title")
         }
     }
 

@@ -523,7 +523,7 @@ class StartCancelTest {
         val world = store.create(SingleplayerWorld(name = "Rewriting"))
         if (expected) outdated(store, world)
         val runtime = runtime("--upgrade=hold", *options)
-        val limit = 3.seconds
+        val limit = REWRITING_LIMIT
         val manager = manager(store, runtime, stopLimit = limit)
         val start = Start(manager, world, optimize)
         await { manager.upgrade?.progress == 0.25f }
@@ -571,7 +571,7 @@ class StartCancelTest {
         val world = store.create(SingleplayerWorld(name = "Screen"))
         if (!optimize) outdated(store, world)
         val runtime = runtime("--upgrade=hold")
-        val manager = manager(store, runtime, stopLimit = 3.seconds)
+        val manager = manager(store, runtime, stopLimit = REWRITING_LIMIT)
         val client = Client(createProfiles())
         try {
             client.start(audio = false, assets = false)
@@ -583,7 +583,7 @@ class StartCancelTest {
             await { manager.upgrade?.progress == 0.25f }
             context.queue += { button.onSubmit() }
             await { manager.state == SingleplayerState.STOPPING }
-            Thread.sleep(5000)
+            Thread.sleep((REWRITING_LIMIT * 2).inWholeMilliseconds)
             assertNotNull(gui.gui.find(screen))
             assertTrue(button.disabled)
             assertTrue(manager.progress.detail!!.contains("25%"), manager.progress.detail)
@@ -851,6 +851,9 @@ class StartCancelTest {
         const val STATUS = "minecraft:server/status"
         const val STOP = "minecraft:server/stop"
         const val SIGTERM = 128 + 15
+
+        /** Of the servers that have to outlive it: they are looked at after twice that long */
+        val REWRITING_LIMIT = 1.seconds
 
         fun await(timeout: Duration = 30.seconds, condition: () -> Boolean) {
             val end = TimeSource.Monotonic.markNow() + timeout

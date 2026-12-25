@@ -14,10 +14,7 @@
 package org.libreblock.data.chat.signature
 
 import de.bixilon.kutil.uuid.UUIDUtil.toUUID
-import org.libreblock.util.account.minecraft.MinecraftPrivateKey
-import org.libreblock.util.json.Jackson
 import org.testng.Assert
-import org.testng.SkipException
 import org.testng.annotations.Test
 import java.time.Instant
 
@@ -27,8 +24,7 @@ class SignatureSIT {
 
 
     fun loadPrivateKey() {
-        val string = System.getenv("CHAT_SIGNATURE_PRIVATE_KEY") ?: throw SkipException("Can not find private key! Skipping chat signature tests")
-        SignatureTestUtil.key = Jackson.MAPPER.readValue(string, MinecraftPrivateKey::class.java)
+        SignatureTestUtil.key
     }
 
     @Test(dependsOnMethods = ["loadPrivateKey"])

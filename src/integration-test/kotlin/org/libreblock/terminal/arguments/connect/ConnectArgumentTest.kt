@@ -19,30 +19,7 @@ import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.LibreBlockSIT
-import org.libreblock.config.profile.profiles.account.AccountProfile
-import org.libreblock.config.profile.profiles.account.AccountProfileManager
-import org.libreblock.config.profile.profiles.audio.AudioProfile
-import org.libreblock.config.profile.profiles.audio.AudioProfileManager
-import org.libreblock.config.profile.profiles.block.BlockProfile
-import org.libreblock.config.profile.profiles.block.BlockProfileManager
-import org.libreblock.config.profile.profiles.controls.ControlsProfile
-import org.libreblock.config.profile.profiles.controls.ControlsProfileManager
-import org.libreblock.config.profile.profiles.entity.EntityProfile
-import org.libreblock.config.profile.profiles.entity.EntityProfileManager
-import org.libreblock.config.profile.profiles.eros.ErosProfile
-import org.libreblock.config.profile.profiles.eros.ErosProfileManager
-import org.libreblock.config.profile.profiles.gui.GUIProfile
-import org.libreblock.config.profile.profiles.gui.GUIProfileManager
-import org.libreblock.config.profile.profiles.particle.ParticleProfile
-import org.libreblock.config.profile.profiles.particle.ParticleProfileManager
-import org.libreblock.config.profile.profiles.rendering.RenderingProfile
-import org.libreblock.config.profile.profiles.rendering.RenderingProfileManager
-import org.libreblock.config.profile.profiles.resources.ResourcesProfile
-import org.libreblock.config.profile.profiles.resources.ResourcesProfileManager
-import org.libreblock.config.profile.profiles.session.SessionProfile
-import org.libreblock.config.profile.profiles.session.SessionProfileManager
-import org.libreblock.config.profile.profiles.other.OtherProfile
-import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.config.profile.ProfileTestUtil
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.modding.event.events.session.status.StatusSessionCreateEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -67,7 +44,7 @@ class ConnectArgumentTest {
     @BeforeMethod
     fun setup() {
         LibreBlockSIT.setup()
-        selectProfiles()
+        ProfileTestUtil.select()
     }
 
     private class Command : CliktCommand() {
@@ -114,24 +91,5 @@ class ConnectArgumentTest {
         }
         assertNull(command.connect.version("1.7.10"))
         assertNull(command.connect.version("nope"))
-    }
-
-    companion object {
-
-        /** A join by address takes every selected profile. */
-        fun selectProfiles() {
-            OtherProfileManager.selected = OtherProfile()
-            ErosProfileManager.selected = ErosProfile()
-            AccountProfileManager.selected = AccountProfile()
-            ParticleProfileManager.selected = ParticleProfile()
-            AudioProfileManager.selected = AudioProfile()
-            EntityProfileManager.selected = EntityProfile()
-            ResourcesProfileManager.selected = ResourcesProfile()
-            RenderingProfileManager.selected = RenderingProfile()
-            BlockProfileManager.selected = BlockProfile()
-            SessionProfileManager.selected = SessionProfile()
-            GUIProfileManager.selected = GUIProfile()
-            ControlsProfileManager.selected = ControlsProfile()
-        }
     }
 }

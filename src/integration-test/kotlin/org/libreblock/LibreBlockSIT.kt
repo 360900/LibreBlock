@@ -30,6 +30,7 @@ import org.libreblock.main.LibreBlockBoot
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.test.LogCapture
 import org.libreblock.test.OfflineNetwork
+import org.libreblock.test.TestWorker
 import org.libreblock.util.KUtil
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.logging.Log
@@ -53,7 +54,8 @@ internal object LibreBlockSIT {
         if (Environment.isInCI()) {
             RunConfiguration::home.forceSet(Path.of("./it"))
         }
-        ProfileOptions.path = System.getProperty("java.io.tmpdir").toPath() / "libreblock" / "conf"
+        TestWorker.separate()
+        ProfileOptions.path = TestWorker.own(System.getProperty("java.io.tmpdir").toPath() / "libreblock") / "conf"
         ProfileOptions.hotReloading = false
 
         WindowFactory.factory = DummyWindow

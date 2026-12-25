@@ -14,9 +14,12 @@
 
 package org.libreblock.test
 
+import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.properties.version.AssetsVersionProperties
+import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.singleplayer.process.DownloadLock
 import org.testng.ISuite
 import org.testng.ISuiteListener
 
@@ -25,11 +28,13 @@ class GameDataDownload : ISuiteListener {
 
     override fun onStart(suite: ISuite) {
         val versions = setOfNotNull(IT.VERSION, AssetsVersionProperties.latest)
-        OfflineNetwork.download {
-            for (version in versions) {
-                val assets = AssetsLoader.create(createProfiles().resources, version, packs = emptyList())
-                assets.load()
-                assets.unload()
+        DownloadLock.acquire(AssetsOptions.path / "test-download.lock").use { // one test JVM downloads, the others find the files
+            OfflineNetwork.download {
+                for (version in versions) {
+                    val assets = AssetsLoader.create(createProfiles().resources, version, packs = emptyList())
+                    assets.load()
+                    assets.unload()
+                }
             }
         }
     }

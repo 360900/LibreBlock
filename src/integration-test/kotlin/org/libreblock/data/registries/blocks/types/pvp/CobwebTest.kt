@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks.types.pvp
 
-import de.bixilon.kutil.cast.CastUtil
 import org.libreblock.data.registries.blocks.BlockTest
 import org.libreblock.data.registries.blocks.state.manager.SingleStateManager
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
@@ -24,10 +23,6 @@ import org.testng.annotations.Test
 
 @Test(groups = ["block"])
 class CobwebTest : BlockTest<CobwebBlock>() {
-
-    init {
-        CobwebTest0 = this
-    }
 
     override val type get() = CobwebBlock.identifier
 
@@ -48,4 +43,4 @@ class CobwebTest : BlockTest<CobwebBlock>() {
     }
 }
 
-var CobwebTest0: CobwebTest = CastUtil.unsafeNull()
+val CobwebTest0: CobwebTest by lazy { CobwebTest().apply { `retrieve block`() } }

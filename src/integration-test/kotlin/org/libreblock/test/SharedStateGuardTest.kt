@@ -15,13 +15,17 @@ package org.libreblock.test
 
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.RenderTestUtil
+import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.models.block.state.render.property.FullBlockPropertyRenderer
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.util.MonotonicClock
+import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.reflect.Proxy
 
@@ -47,5 +51,14 @@ class SharedStateGuardTest {
         val nanos = MonotonicClock.nanos
         Thread.sleep(2)
         assertNotEquals(MonotonicClock.nanos, nanos)
+    }
+
+    fun `the next class does not share a render loop, which would take the errors of its client`() {
+        val rendering = RenderTestUtil.rendering
+        assertSame(RenderTestUtil.rendering, rendering)
+        assertTrue(rendering.runOnRenderThread { })
+        SharedStateGuard.reset()
+        assertFalse(rendering.runOnRenderThread { })
+        assertEquals(rendering.context.state, RenderingStates.STOPPED)
     }
 }

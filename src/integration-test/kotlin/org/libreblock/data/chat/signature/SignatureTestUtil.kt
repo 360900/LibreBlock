@@ -13,9 +13,14 @@
 
 package org.libreblock.data.chat.signature
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.util.account.minecraft.MinecraftPrivateKey
+import org.libreblock.util.json.Jackson
+import org.testng.SkipException
 
 object SignatureTestUtil {
-    var key: MinecraftPrivateKey = unsafeNull()
+    /** Tests that need it are skipped without it */
+    val key: MinecraftPrivateKey by lazy {
+        val string = System.getenv("CHAT_SIGNATURE_PRIVATE_KEY") ?: throw SkipException("Can not find private key! Skipping chat signature tests")
+        Jackson.MAPPER.readValue(string, MinecraftPrivateKey::class.java)
+    }
 }

@@ -13,38 +13,17 @@
 
 package org.libreblock.gui.rendering
 
-import de.bixilon.kutil.latch.SimpleLatch
-import de.bixilon.kutil.observer.DataObserver
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import de.bixilon.kutil.time.TimeUtil.sleep
-import org.libreblock.assets.AssetsLoader
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
-import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import kotlin.time.Duration.Companion.milliseconds
 
-@Test(priority = 100, groups = ["rendering"])
+@Test(groups = ["rendering"])
 class RenderTestLoader {
 
     fun init() {
-        val session = createSession(5)
-        val latch = SimpleLatch(1)
-        session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
-        session.assets.load(latch)
-        session::error.forceSet(DataObserver(null))
-        RenderTestUtil.rendering = Rendering(RenderEnvironment.from(session))
-        RenderTestUtil.rendering.start(latch, audio = false)
-        latch.dec()
-        while (latch.count > 0) {
-            sleep(10.milliseconds)
-            session.error?.let { throw it }
-        }
-        RenderTestUtil.rendering.attachSession(session)
-        val context = RenderTestUtil.rendering.context
+        val context = RenderTestUtil.context
         assertTrue(context.window is DummyWindow)
         assertTrue(context.system is DummyRenderSystem)
-        RenderTestUtil.context = context
     }
 }

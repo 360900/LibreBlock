@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.items
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.item.items.bucket.FilledBucketItem
 import org.testng.Assert.assertTrue
@@ -22,10 +21,6 @@ import org.testng.annotations.Test
 @Test(groups = ["item"])
 class LavaBucketTest : ItemTest<FilledBucketItem.Lava>() {
 
-    init {
-        LavaBucketTest0 = this
-    }
-
     fun getLava() {
         super.retrieveItem(FilledBucketItem.Lava)
         assertTrue(item is FilledBucketItem.Lava)
@@ -33,4 +28,4 @@ class LavaBucketTest : ItemTest<FilledBucketItem.Lava>() {
     }
 }
 
-var LavaBucketTest0: LavaBucketTest = unsafeNull()
+val LavaBucketTest0: LavaBucketTest by lazy { LavaBucketTest().apply { getLava() } }

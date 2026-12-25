@@ -30,7 +30,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.terminal.commands.AccountManageCommand
 import org.libreblock.terminal.commands.HelpCommand
 import org.libreblock.terminal.commands.QuitCommand
-import java.io.File
+import org.libreblock.test.BundledLanguages
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -109,12 +109,9 @@ class BrandingTest {
 
     @Test
     fun `the test block message label is not the block name`() {
-        val files = File("src/main/resources/assets_defaults/minecraft/lang").listFiles()!!.filter { it.extension == "json" }
-        assertTrue(files.size > 100)
-        for (file in files) {
-            val lang = file.inputStream().readJsonObject()
-            assertFalse(lang["test_block.message"] == lang["block.minecraft.test_block"], file.name)
-        }
+        val languages = BundledLanguages.texts("test_block.message", "block.minecraft.test_block")
+        assertTrue(languages.size > 100)
+        for ((language, texts) in languages) assertFalse(texts["test_block.message"] == texts["block.minecraft.test_block"], language)
         assertEquals("Message", IntegratedAssets.DEFAULTS[minecraft("lang/en_us.json")].readJsonObject()["test_block.message"])
     }
 
@@ -173,7 +170,7 @@ class BrandingTest {
     fun `no bundled language names a vanilla brand`() {
         val files = IntegratedAssets.DEFAULTS.list("lang").filter { it.path.endsWith(".json") }
         assertTrue(minecraft("lang/de_de.json") in files && minecraft("lang/en_ud.json") in files && libreblock("lang/en_us.json") in files, files.toString())
-        for (file in files) {
+        files.parallelStream().forEach { file ->
             for ((key, value) in IntegratedAssets.DEFAULTS[file].readJsonObject()) {
                 val text = if (file.path == "lang/en_ud.json") value.toString().unflip() else value.toString()
                 assertFalse(BRANDS.containsMatchIn(text), "$file: $key=$value")
@@ -182,7 +179,7 @@ class BrandingTest {
     }
 
     companion object {
-        private val BRANDS = Regex("minecraft|mojang|microsoft|xbox|майнкрафт|моджанг|майкрософт|マインクラフト|マイクラ|モヤン|マイクロソフト|我的世界|微软|微軟|마인크래프트|모장|마이크로소프트|ماينكرافت|ماینکرفت|موجانغ|موجانگ|مايكروسوفت|مایکروسافت|מיינקראפט|מיקרוסופט", RegexOption.IGNORE_CASE)
+        private val BRANDS = Regex("(?=[mxмマモ我微마모مמ])(?:minecraft|mojang|microsoft|xbox|майнкрафт|моджанг|майкрософт|マインクラフト|マイクラ|モヤン|マイクロソフト|我的世界|微软|微軟|마인크래프트|모장|마이크로소프트|ماينكرافت|ماینکرفت|موجانغ|موجانگ|مايكروسوفت|مایکروسافت|מיינקראפט|מיקרוסופט)", RegexOption.IGNORE_CASE) // looking at the first letter alone rules out most places
         private val FLIPPED = "ɐqɔpǝɟᵷɥᴉɾʞꞁɯuodbɹsʇnʌʍxʎzⱯᗺƆᗡƎℲ⅁HIՐꞰꞀWNOԀῸᴚSⱵ∩ΛMX⅄Z".zip("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ").toMap()
 
         /** Undoes util/lang/translate.py's upside_down for letters */

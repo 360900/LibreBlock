@@ -25,10 +25,6 @@ class SlabTest : BlockTest<Block>() {
     var top: BlockState = unsafeNull()
         private set
 
-    init {
-        SlabTest0 = this
-    }
-
     override val type get() = MinecraftBlocks.OAK_SLAB
 
 
@@ -39,4 +35,4 @@ class SlabTest : BlockTest<Block>() {
 }
 
 @Deprecated("")
-var SlabTest0: SlabTest = unsafeNull()
+val SlabTest0: SlabTest by lazy { SlabTest().apply { `retrieve block`() } }

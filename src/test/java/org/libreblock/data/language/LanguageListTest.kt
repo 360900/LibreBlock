@@ -32,6 +32,7 @@ import org.libreblock.data.language.LanguageUtil.languages
 import org.libreblock.data.language.lang.LanguageInfo
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.test.BundledLanguages
 import org.libreblock.util.json.Jackson
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
@@ -87,8 +88,9 @@ class LanguageListTest {
     @Test
     fun `the backup size has a unit in every language`() {
         if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
+        val texts = BundledLanguages.texts("selectWorld.edit.backupSize")
         for (language in IntegratedAssets.DEFAULTS.languages().keys) {
-            val text = IntegratedAssets.DEFAULTS.getOrNull(ResourceLocation.of("minecraft:lang/$language.json"))?.use { Jackson.MAPPER.readTree(it) }?.get("selectWorld.edit.backupSize")?.asText() ?: continue
+            val text = texts[language]?.get("selectWorld.edit.backupSize") ?: continue
             assertTrue((if (language == "en_ud") "ᗺᴉW" else "MiB") in text, "$language: $text")
         }
     }
@@ -129,33 +131,25 @@ class LanguageListTest {
     /** The slider shows these at 70 and 110. */
     @Test
     fun `bundled field of view names are not another angle`() {
-        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
-        val languages = Files.list(dir).use { files -> files.filter { it.extension == "json" && it.nameWithoutExtension != "en_ud" }.toList() }.associate { it.nameWithoutExtension to Jackson.MAPPER.readTree(it.toFile()) }
+        val languages = BundledLanguages.texts("options.fov.min", "options.fov.max") - "en_ud"
         for ((key, angle) in listOf("options.fov.min" to 70, "options.fov.max" to 110)) {
-            assertEquals(emptyMap<String, Int>(), languages.mapValues { (_, texts) -> texts[key].asText().toIntOrNull() ?: angle }.filterValues { it != angle }, key)
+            assertEquals(emptyMap<String, Int>(), languages.mapValues { (_, texts) -> texts[key]!!.toIntOrNull() ?: angle }.filterValues { it != angle }, key)
         }
     }
 
     /** The slider shows these alone, without adding its caption. */
     @Test
     fun `bundled chunk fade values hold their caption`() {
-        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
-        val languages = Files.list(dir).use { files -> files.filter { it.extension == "json" }.toList() }.associate { it.nameWithoutExtension to Jackson.MAPPER.readTree(it.toFile()) }
+        val languages = BundledLanguages.texts("options.chunkFade", "options.chunkFade.none", "options.chunkFade.seconds")
         for (key in listOf("options.chunkFade.none", "options.chunkFade.seconds")) {
-            assertEquals(emptySet<String>(), languages.filterValues { it["options.chunkFade"].asText() !in it[key].asText() }.keys, key)
+            assertEquals(emptySet<String>(), languages.filterValues { it["options.chunkFade"]!! !in it[key]!! }.keys, key)
         }
-    }
-
-    private fun bundled(): Map<String, Map<String, String>> {
-        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
-        val files = Files.list(dir).use { files -> files.filter { it.extension == "json" }.toList() }
-        return files.associate { file -> file.nameWithoutExtension to Jackson.MAPPER.readTree(file.toFile()).properties().associate { (key, value) -> key to value.asText() } }
     }
 
     /** The team name already has brackets. */
     @Test
     fun `bundled team messages add no brackets or colon`() {
-        val wrong = bundled().filter { (code, texts) -> texts["chat.type.team.text"] != if (code == "en_ud") "%3\$s <%2\$s> %1\$s" else "%1\$s <%2\$s> %3\$s" }.keys
+        val wrong = BundledLanguages.texts("chat.type.team.text").filter { (code, texts) -> texts["chat.type.team.text"] != if (code == "en_ud") "%3\$s <%2\$s> %1\$s" else "%1\$s <%2\$s> %3\$s" }.keys
         assertEquals(emptySet<String>(), wrong)
     }
 
@@ -163,7 +157,7 @@ class LanguageListTest {
     @Test
     fun `bundled muted and blocked status wrap the presence`() {
         for ((status, word) in listOf("gui.player_options.status.muted" to "gui.player_interactions.tab_muted", "gui.player_options.status.blocked" to "gui.socialInteractions.status_blocked")) {
-            val wrong = bundled().filter { (_, texts) -> texts[word]!! !in texts[status]!! || "(%1\$s)" !in texts[status]!! }.keys
+            val wrong = BundledLanguages.texts(word, status).filter { (_, texts) -> texts[word]!! !in texts[status]!! || "(%1\$s)" !in texts[status]!! }.keys
             assertEquals(emptySet<String>(), wrong, status)
         }
     }
@@ -189,8 +183,7 @@ class LanguageListTest {
     /** Both buttons stand side by side in the book. */
     @Test
     fun `signing a book is not named like closing it`() {
-        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
-        val same = Files.list(dir).use { files -> files.filter { it.extension == "json" }.toList() }.filter { val texts = Jackson.MAPPER.readTree(it.toFile()); texts["book.signButton"]?.asText() == texts["gui.done"].asText() }.map { it.nameWithoutExtension }
-        assertEquals(emptyList<String>(), same)
+        val same = BundledLanguages.texts("book.signButton", "gui.done").filter { (_, texts) -> texts["book.signButton"] == texts["gui.done"]!! }.keys
+        assertEquals(emptySet<String>(), same)
     }
 }

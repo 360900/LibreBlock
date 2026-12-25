@@ -14,6 +14,7 @@
 package org.libreblock.test
 
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.gui.rendering.RenderTestUtil
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.util.MonotonicClock
 import org.testng.IInvokedMethod
@@ -53,6 +54,7 @@ class SharedStateGuard : IInvokedMethodListener {
         }
 
         fun reset() {
+            RenderTestUtil.end()
             MonotonicClock.unfreeze() // a stopped client leaves it frozen
             TickTimer.GAME.paused = false
             TickTimer.GAME.frozen = false

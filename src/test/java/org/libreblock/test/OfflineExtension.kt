@@ -20,8 +20,14 @@ import org.libreblock.assets.IntegratedAssets
 
 class OfflineExtension : BeforeAllCallback {
     override fun beforeAll(context: ExtensionContext) {
+        separate
         OfflineNetwork.install()
         // the client loads them first thing; the lazy tables fail for good when they are read before
         if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+    }
+
+    private companion object {
+        /** Once per JVM, before its first test */
+        val separate by lazy { TestWorker.separate() }
     }
 }

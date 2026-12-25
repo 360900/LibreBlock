@@ -69,8 +69,10 @@ class ClientPreloadTest {
     private val made = CopyOnWriteArrayList<Made>()
     private var creating: () -> Unit = {}
 
+    /** Set once it is made, thus after [made] */
     @Volatile
-    private lateinit var last: SessionPreload
+    private var started: SessionPreload? = null
+    private val last get() = started!!
     private lateinit var root: Path
 
     /** What was loaded for one join, with the packs it was loaded from */
@@ -93,7 +95,7 @@ class ClientPreloadTest {
         creating()
         val state = PackService.state(profiles.resources)
         val assets = { SessionAssetsManager(AssetsLoader.createIntegrated(profiles.resources, version).properties).apply { this += Made(state.packs.map(PackState.Content::id)).also { made += it }; packState = state } }
-        SessionPreload(profiles, version, { throw UnsupportedOperationException() }, assets, loadLanguage = { _, _ -> throw UnsupportedOperationException() }).start { it() }.also { last = it }
+        SessionPreload(profiles, version, { throw UnsupportedOperationException() }, assets, loadLanguage = { _, _ -> throw UnsupportedOperationException() }).start { it() }.also { started = it }
     }
 
     private fun pack(name: String, text: String): Path {
@@ -123,6 +125,7 @@ class ClientPreloadTest {
         PackService.init(profiles.resources)
         reset("file/a.zip")
         made.clear()
+        started = null
         creating = {}
         val client = Client(profiles)
         client::preload.forceSet(preload())
@@ -131,7 +134,7 @@ class ClientPreloadTest {
             PackService.reloadListeners.clear()
             Client::class.java.getDeclaredField("preloads").apply { isAccessible = true }.setBoolean(client, true)
             client.prepareJoin()
-            until("the first preload") { made.size == 1 }
+            until("the first preload") { made.size == 1 && started != null }
             assertTrue("file/a.zip" in made[0].packs)
             test(client, client.context.renderer[GUIRenderer]!!)
         } finally {

@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet.Companion.plus
@@ -25,10 +24,6 @@ import org.testng.annotations.Test
 
 @Test(groups = ["block"])
 class WaterTest : BlockTest<Block>() {
-
-    init {
-        WaterTest0 = this
-    }
 
     override val type get() = MinecraftBlocks.WATER
 
@@ -44,4 +39,4 @@ class WaterTest : BlockTest<Block>() {
 }
 
 @Deprecated("")
-var WaterTest0: WaterTest = unsafeNull()
+val WaterTest0: WaterTest by lazy { WaterTest().apply { `retrieve block`() } }

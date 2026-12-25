@@ -16,10 +16,13 @@ package org.libreblock.gui.rendering.models.item
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.datafixer.DataFixer
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.protocol.versions.Versions
 import java.io.ByteArrayInputStream
@@ -27,6 +30,14 @@ import java.io.FileNotFoundException
 import java.io.InputStream
 
 class ItemDefinitionFilesTest {
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun assets() {
+            if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+            DataFixer.load()
+        }
+    }
 
     private class MemoryAssets(private val files: Map<String, String>) : AssetsManager {
         override val loaded = true

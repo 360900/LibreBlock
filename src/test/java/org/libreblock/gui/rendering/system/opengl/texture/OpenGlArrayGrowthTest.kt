@@ -122,11 +122,9 @@ class OpenGlArrayGrowthTest {
 
         /** Every texture shows its own colour on every level, as one bound to its unit would */
         fun assertDrawn(textures: List<Texture> = this.textures) {
-            for (texture in textures) {
-                assertTrue(texture.uploaded, "$texture")
-                val data = texture.renderData as OpenGlTextureData
-                val color = (texture.loader as Pixels).rgb
-                for (level in 0..static.mipmaps) assertEquals(color, layer(data.array, data.index, level), "$texture level $level")
+            for (texture in textures) assertTrue(texture.uploaded, "$texture")
+            for ((array, drawn) in textures.groupBy { (it.renderData as OpenGlTextureData).array }) for (level in 0..static.mipmaps) colors(array, level) { color ->
+                for (texture in drawn) assertEquals((texture.loader as Pixels).rgb, color((texture.renderData as OpenGlTextureData).index), "$texture level $level")
             }
             assertEquals(GL_NO_ERROR, glGetError())
         }
@@ -280,9 +278,8 @@ class OpenGlArrayGrowthTest {
         val colors = textures.map { (it.loader as Pixels).rgb }
         for (texture in textures) (texture.loader as Pixels).rgb = 0x123456
         val rebuild = assertNotNull(static.prepareRebuild(1))
-        for ((texture, color) in textures zip colors) {
-            val data = texture.renderData as OpenGlTextureData
-            for (level in 0..2) assertEquals(color, layer(data.array, data.index, level))
+        for ((array, drawn) in (textures zip colors).groupBy { (texture, _) -> (texture.renderData as OpenGlTextureData).array }) for (level in 0..2) colors(array, level) { shown ->
+            for ((texture, color) in drawn) assertEquals(color, shown((texture.renderData as OpenGlTextureData).index))
         }
         assertEquals(2, static.mipmaps)
 
@@ -677,16 +674,24 @@ class OpenGlArrayGrowthTest {
         }
 
         /** The one colour of [layer] in the array bound to [unit] */
-        fun layer(unit: Int, layer: Int, level: Int): Int {
+        fun layer(unit: Int, layer: Int, level: Int) = colors(unit, level) { it(layer) }
+
+        /** Reads one level of the array bound to [unit] once; the function given to [action] tells the one colour of a layer */
+        fun <T> colors(unit: Int, level: Int, action: ((Int) -> Int) -> T): T {
             glActiveTexture(GL_TEXTURE0 + unit)
             val size = glGetTexLevelParameteri(GL_TEXTURE_2D_ARRAY, level, GL_TEXTURE_WIDTH)
             val layers = glGetTexLevelParameteri(GL_TEXTURE_2D_ARRAY, level, GL_TEXTURE_DEPTH)
-            assertTrue(layer < layers, "layer $layer of $layers on unit $unit")
-            val pixels = MemoryUtil.memAlloc(size * size * layers * 4)
+            val pixels = MemoryUtil.memAlloc(maxOf(1, size * size * layers * 4))
             try {
                 glGetTexImage(GL_TEXTURE_2D_ARRAY, level, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
-                val colors = (0 until size * size).mapTo(HashSet()) { (layer * size * size + it).let { i -> (pixels[i * 4].toInt() and 0xFF shl 16) or (pixels[i * 4 + 1].toInt() and 0xFF shl 8) or (pixels[i * 4 + 2].toInt() and 0xFF) } }
-                return colors.single()
+                return action { layer ->
+                    assertTrue(layer < layers, "layer $layer of $layers on unit $unit")
+                    val start = layer * size * size
+                    fun color(index: Int) = (pixels[index * 4].toInt() and 0xFF shl 16) or (pixels[index * 4 + 1].toInt() and 0xFF shl 8) or (pixels[index * 4 + 2].toInt() and 0xFF)
+                    val color = color(start)
+                    for (index in start until start + size * size) if (color(index) != color) throw AssertionError("layer $layer on unit $unit has more than one colour")
+                    color
+                }
             } finally {
                 MemoryUtil.memFree(pixels)
             }

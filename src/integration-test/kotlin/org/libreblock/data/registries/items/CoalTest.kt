@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.items
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.registries.item.MinecraftItems
 import org.libreblock.data.registries.item.items.Item
 import org.testng.annotations.Test
@@ -21,13 +20,9 @@ import org.testng.annotations.Test
 @Test(groups = ["item"])
 class CoalTest : ItemTest<Item>() {
 
-    init {
-        CoalTest0 = this
-    }
-
     fun getCoal() {
         super.retrieveItem(MinecraftItems.COAL)
     }
 }
 
-var CoalTest0: CoalTest = unsafeNull()
+val CoalTest0: CoalTest by lazy { CoalTest().apply { getCoal() } }

@@ -32,6 +32,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.lang.management.ManagementFactory
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -59,6 +60,7 @@ fun getProperty(name: String): String {
     return value.toString()
 }
 
+val MAX_TEST_FORKS = 2
 val JAVA_VERSION = 25 // the parity tests run 26.4's server and data generator on it too
 
 group = "org.libreblock"
@@ -175,6 +177,16 @@ when (os) {
 }
 
 
+/**
+ * How many test JVMs run at once: each has two processors and [memory] GiB, beside the 5 that Gradle, the compiler and the system take. So there is one where memory is short, on a machine or in a container with 8 GB for example.
+ * `-Plibreblock.testForks=N` sets another number.
+ */
+fun testForks(memory: Double): Int {
+    findProperty("libreblock.testForks")?.let { return it.toString().toInt().coerceAtLeast(1) }
+    val total = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize / (1L shl 30).toDouble() // a container's limit counts
+    return minOf(MAX_TEST_FORKS, Runtime.getRuntime().availableProcessors() / 2, ((total - 5.0) / memory).toInt()).coerceAtLeast(1)
+}
+
 testing {
     suites {
         named<JvmTestSuite>("test") {
@@ -194,6 +206,7 @@ testing {
                     testTask.configure {
                         environment("ALSOFT_DRIVERS", "null") // tests never make sound
                         environment("LIBGL_ALWAYS_SOFTWARE", "true") // nor use the graphics card
+                        maxParallelForks = testForks(1.5)
                         filter {
                             isFailOnNoMatchingTests = true
                         }
@@ -254,6 +267,7 @@ testing {
                     testTask.configure {
                         environment("ALSOFT_DRIVERS", "null") // tests never make sound
                         maxHeapSize = "2G"
+                        maxParallelForks = testForks(3.5)
                         filter {
                             isFailOnNoMatchingTests = true
                         }
@@ -575,30 +589,20 @@ loadGit()
 
 
 val versionJsonTask = tasks.register("versionJson") {
-    outputs.upToDateWhen { false }
-    val version = project.version
-    val output = layout.buildDirectory.file("resources/main/assets/libreblock/version.json")
+    val general = mapOf("name" to project.version.toString(), "stable" to stable, "updates" to updates)
+    val commit = git?.let { mapOf("branch" to it.branch, "commit" to it.commit, "commit_short" to it.commitShort, "dirty" to !it.clean) }
+    val output = layout.buildDirectory.file("generated/version/version.json")
 
-    doFirst {
-        fun generateGit(git: GitStatus): Map<String, Any?> {
-            return mapOf(
-                "branch" to git.branch,
-                "commit" to git.commit,
-                "commit_short" to git.commitShort,
-                "dirty" to !git.clean,
-            )
-        }
+    // the date is that of the last build with a change: with a new one every time, all that comes after would never be up to date
+    inputs.property("general", general)
+    inputs.property("git", commit.toString())
+    inputs.files(sourceSets.main.map { it.allSource })
+    outputs.file(output)
 
-        val versionInfo: MutableMap<String, Any> = mutableMapOf(
-            "general" to mutableMapOf(
-                "name" to version,
-                "date" to Instant.now().toEpochMilli() / 1000,
-                "stable" to stable,
-                "updates" to updates,
-            )
-        )
-        git?.let { versionInfo["git"] = generateGit(it) }
-        output.get().asFile.writeText(groovy.json.JsonOutput.toJson(versionInfo))
+    doLast {
+        val info: MutableMap<String, Any> = mutableMapOf("general" to general + ("date" to Instant.now().toEpochMilli() / 1000))
+        commit?.let { info["git"] = it }
+        output.get().asFile.writeText(groovy.json.JsonOutput.toJson(info))
     }
 }
 
@@ -607,13 +611,20 @@ tasks.named<Copy>("processResources") {
         into("assets/libreblock/texts")
         rename { "credits.md" }
     }
-    finalizedBy(versionJsonTask)
+    from(versionJsonTask) { into("assets/libreblock") }
     // ToDo: verify and minify jsons
 }
 
 // The integration tests see what is internal, like the unit tests do; only to compile, their runtime classpath stays as it is.
-tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileIntegrationTestKotlin") {
-    friendPaths.from(sourceSets.main.get().output.classesDirs, tasks.named("jar"))
+// They compile against the classes: the name of the jar changes with every commit, which would compile all of them again.
+for (name in listOf("compileTestKotlin", "compileIntegrationTestKotlin")) {
+    tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>(name) {
+        val classes = sourceSets.main.get().output.classesDirs
+        val jar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+        val dependencies = files(libraries.from.toList())
+        libraries.setFrom(classes, dependencies.filter { it != jar.get().asFile })
+        friendPaths.setFrom(classes)
+    }
 }
 
 kotlin {
