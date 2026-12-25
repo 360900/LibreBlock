@@ -131,6 +131,7 @@ Answers to questions asked during the session:
 - Open questions, 2026-12-19 (asked: debug features behind the always-on debug flag; the 145 language files; replacing the upstream test skin; the LAN host screen's Restrictions button, which opens the chat restrictions screen; a self-hosted world crash): "1. always be available. 2. it's from another agent. you can use them. 3. sure ... 5. return to menu"; Restrictions button: "leave it out"
 - Brand (2026-12-19, asked: report "libreblock" or "vanilla" to servers by default, after explaining servers almost never reject unknown brands): "keep it"
 - Default pack colours, 2026-12-23: "if we match the brightness/contrast/hue with the original textures with a script, I think our pack would be better". Asked how strongly, with a small table of colour numbers in the public repo: "Full". Publishing the pack (push and release `pack-1`), after the before and after pictures: "yes".
+- Pack shaders, proxy and domain (2026-12-25; asked when packs that replace the text or core shaders should work, whether the client may differ from vanilla so that switching servers with different packs behind Velocity works, and whether libreblock.org is the user's): chose "Now, as parity", "Yes, make it work" and "It's mine".
 
 ## Order of work
 
