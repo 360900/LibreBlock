@@ -47,6 +47,11 @@ open class Mesh(
         return buffer.draw()
     }
 
+    open fun drawInstanced(instances: Int) {
+        assert(state == MeshStates.LOADED) { "Invalid mesh state: $state" }
+        buffer.drawInstanced(instances)
+    }
+
     /** Frees a mesh that was never uploaded or whose upload failed. */
     open fun drop() {
         if (state == MeshStates.UNLOADED) return

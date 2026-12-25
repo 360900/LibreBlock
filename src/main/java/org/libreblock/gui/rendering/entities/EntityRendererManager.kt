@@ -118,12 +118,13 @@ class EntityRendererManager(val renderer: EntitiesRenderer) : Iterable<EntityRen
         return renderers.unsafe.values.iterator()
     }
 
-    /** Updates all renderers in parallel, then collects those that passed the update in insertion order. */
-    fun iterate(update: (EntityRenderer<*>) -> Boolean, collect: (EntityRenderer<*>) -> Unit) = lock.acquired {
+    /** Updates all renderers in parallel, runs [updated], then collects those that passed the update in insertion order. */
+    fun iterate(update: (EntityRenderer<*>) -> Boolean, updated: () -> Unit = {}, collect: (EntityRenderer<*>) -> Unit) = lock.acquired {
         val entries = renderers.unsafe.values
         ConcurrentSpliterator(entries.spliterator(), priority = ThreadPool.Priorities.HIGHER).iterate {
             it.readyToCollect = update(it)
         }
+        updated()
         for (renderer in entries) {
             if (renderer.readyToCollect) collect(renderer)
         }

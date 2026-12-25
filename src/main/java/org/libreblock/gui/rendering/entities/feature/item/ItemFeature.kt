@@ -27,12 +27,16 @@ import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.feature.mesh.SharedMeshes
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemCluster
+import org.libreblock.gui.rendering.entities.visibility.ContentCulling
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.light.CardinalLights
@@ -95,6 +99,8 @@ open class ItemFeature(
     /** The model has layers but nothing to draw, so it gets no mesh. */
     private var blank = false
     private var resolved = false
+    private var radius = Float.MAX_VALUE
+    private var hidden = false
     private var translucent = true
     private var blended = true
     private var endCubes: List<EndCubePass> = emptyList()
@@ -142,6 +148,7 @@ open class ItemFeature(
         val base = MMat4f(MeshBlockEntityRenderer.itemPlacement(display?.let { Triple(it.translation, it.rotation, it.scale) }))
         val mesh = BlockMeshBuilder(renderer.renderer.context)
         this.resolved = false
+        radius = Float.MAX_VALUE
         translucent = true
         blended = true
         endCubes = emptyList()
@@ -168,23 +175,17 @@ open class ItemFeature(
 
     private fun createResolvedMesh(stack: ItemStack, state: ItemRenderState) {
         if (state.empty) return // an empty model draws nothing
-        val context = renderer.renderer.context
-        val mesh = BlockMeshBuilder(context, emission = true)
         resolved = true
         translucent = translucent(state)
         blended = blended(state)
         culled = culled(state)
-        val bounds = state.bounds()
-        minY = bounds.minY
-        val amount = if (many) ItemCluster.amount(stack.count) else 1
-        val seed = if (amount > 1) ItemCluster.seed(renderer.renderer.session.registries.item.getId(stack.item), ItemCluster.damage(stack)) else 0L
-        for (offset in ItemCluster.offsets(amount, bounds.sizeZ, seed)) {
-            ItemStackDrawer.world(context, state, stack, offset, mesh, diffuse = true)
-        }
-        endCubes = mesh.endCubes.toList()
+        val model = shared(renderer.renderer, stack, state, many)
+        minY = model.minY
+        endCubes = model.endCubes
+        radius = model.radius
         clearOutline()
         identity = state.identity
-        this.mesh = mesh.bakeOrNull()
+        this.mesh = model.mesh
         blank = this.mesh == null
     }
 
@@ -192,6 +193,14 @@ open class ItemFeature(
         val matrix = this.matrix
         matrix.set((transform ?: renderer.matrix).unsafe)
         if (lift) matrix.translateYAssign(ItemCluster.modelLift(minY))
+    }
+
+    override fun collect(drawer: EntityDrawer) {
+        if (mesh != null && !hidden) super.collect(drawer)
+    }
+
+    override fun compute() {
+        hidden = renderer.cullsContent && !ContentCulling.visible(renderer.renderer.context, matrix.unsafe, radius)
     }
 
     override fun draw(mesh: Mesh) {
@@ -278,6 +287,22 @@ open class ItemFeature(
 
         /** The item pipelines cull back faces unless a special model's render type does not. */
         fun culled(state: ItemRenderState) = state.layers.none { it.specialModel?.culled == false }
+
+        private data class Key(val stack: ItemStack, val context: DisplayContext, val identity: List<Any?>, val many: Boolean)
+
+        /** The model of [stack] in [state], shared by all entities that show the same one. */
+        fun shared(renderer: EntitiesRenderer, stack: ItemStack, state: ItemRenderState, many: Boolean) = renderer.meshes.get(Key(stack, state.context, state.identity, many)) {
+            val mesh = BlockMeshBuilder(renderer.context, emission = true)
+            val bounds = state.bounds()
+            val amount = if (many) ItemCluster.amount(stack.count) else 1
+            val seed = if (amount > 1) ItemCluster.seed(renderer.session.registries.item.getId(stack.item), ItemCluster.damage(stack)) else 0L
+            for (offset in ItemCluster.offsets(amount, bounds.sizeZ, seed)) {
+                ItemStackDrawer.world(renderer.context, state, stack, offset, mesh, diffuse = true)
+            }
+            val endCubes = mesh.endCubes.toList()
+            val radius = mesh.radius()
+            SharedMeshes.Model(mesh.bakeOrNull(), endCubes, bounds.minY, radius)
+        }
 
         fun zOffset(state: ItemRenderState?) = state?.layers?.any { it.special?.path == "head" } == true
 

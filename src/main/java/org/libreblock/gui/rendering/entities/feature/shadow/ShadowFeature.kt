@@ -19,25 +19,24 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
-import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityShadowPieces
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
-import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
-import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 
-/** rendering/entity-light-shadows part B: the shadow pieces of an entity, computed at extraction and drawn as one submission. */
-class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) {
-    override val layer get() = EntityLayer.Shadow
+/** The shadow pieces of an entity, computed at extraction and drawn with the frame's shadow batch ([ShadowRegister]). */
+class ShadowFeature(renderer: EntityRenderer<*>) : EntityRenderFeature(renderer) {
+    /** The vertices of this frame in the layout of [ShadowMeshStruct]; the same array while they stay equal, so the batch can tell that nothing changed. */
+    internal var vertices = EMPTY
+        private set
 
     /** Computed after the renderer's own update, so render offsets of this frame apply (B10, B12). */
     override fun compute() {
         if (!GameOptionsManager.options.entityShadows.value || renderer.isInvisible) {
-            mesh = null
+            vertices = EMPTY
             return
         }
         val entity = renderer.entity
@@ -53,7 +52,7 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         val world = entity.session.world
         val pieces = EntityShadowPieces.pieces(position.x, position.y, position.z, distance2, renderer.shadowRadius, renderer.shadowStrength, world.dimension.ambientLight.base, { EntityShadowPieces.floor(world, it) }, { EntityShadowPieces.light(world, it) })
         if (pieces.isEmpty()) {
-            mesh = null
+            vertices = EMPTY
             return
         }
         var pose = Vec3f(rendered - camera.offset.offset)
@@ -67,7 +66,7 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         var index = 0
         for (piece in pieces) {
             val quad = EntityShadowPieces.quad(piece, position.x, position.y, position.z, renderer.shadowRadius)
-            val alpha = piece.alphaByte.toFloat()
+            val color = RGBAColor(255, 255, 255, piece.alphaByte).rgba.buffer()
             for (vertex in 0 until 4) {
                 val corner = vertex * 5
                 if (displayPose != null) {
@@ -76,38 +75,26 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
                 } else {
                     vertices[index++] = pose.x + quad[corner]; vertices[index++] = pose.y + quad[corner + 1]; vertices[index++] = pose.z + quad[corner + 2]
                 }
-                vertices[index++] = quad[corner + 3]; vertices[index++] = quad[corner + 4]; vertices[index++] = alpha
+                vertices[index++] = color; vertices[index++] = quad[corner + 3]; vertices[index++] = quad[corner + 4]
             }
         }
-        if (mesh == null || !vertices.contentEquals(this.vertices)) {
-            val mesh = ShadowMeshBuilder(renderer, pieces.size)
-            for (start in vertices.indices step 4 * VERTEX_FLOATS) {
-                for (vertex in start until start + 4 * VERTEX_FLOATS step VERTEX_FLOATS) {
-                    val color = RGBAColor(255, 255, 255, vertices[vertex + 5].toInt())
-                    mesh.data.add(vertices[vertex], vertices[vertex + 1], vertices[vertex + 2], color.rgba.buffer(), vertices[vertex + 3], vertices[vertex + 4])
-                }
-                mesh.addIndexQuad(false, true)
-            }
-            this.mesh = mesh.bake()
-            this.vertices = vertices
-        }
+        if (!same(vertices, this.vertices)) this.vertices = vertices
+    }
+
+    /** By bits: packed colours are NaNs, which contentEquals takes for equal. */
+    private fun same(a: FloatArray, b: FloatArray): Boolean {
+        if (a.size != b.size) return false
+        for (index in a.indices) if (a[index].toRawBits() != b[index].toRawBits()) return false
+        return true
     }
 
     override fun collect(drawer: EntityDrawer) {
-        if (mesh != null) super.collect(drawer)
+        if (vertices.isNotEmpty()) renderer.renderer.features.shadow.submit(vertices)
     }
 
-    /** The vertices of [mesh]; a frame computing the same ones keeps it instead of uploading a copy */
-    private var vertices = FloatArray(0)
-
-    override fun draw(mesh: Mesh) {
-        val context = renderer.renderer.context
-        context.system.set(layer.settings)
-        if (!renderer.renderer.features.shadow.use()) return
-        super.draw(mesh)
+    override fun unload() {
+        vertices = EMPTY
     }
-
-    private class ShadowMeshBuilder(renderer: EntityRenderer<*>, pieces: Int) : QuadMeshBuilder(renderer.renderer.context, ShadowMeshStruct, pieces * 4)
 
     data class ShadowMeshStruct(
         val position: Vec3f,
@@ -119,5 +106,6 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
 
     private companion object {
         const val VERTEX_FLOATS = 6
+        val EMPTY = FloatArray(0)
     }
 }

@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.f.MVec3f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.entities.model.code.PoseSnapshot
 import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.BLOCK_SIZE
 import kotlin.math.cos
 import kotlin.math.sin
@@ -170,6 +171,10 @@ data class BlockEntityModel(val parts: Map<String, ModelPart>) {
         for ((name, part) in parts) add(name, name.intern(), -1, part)
         flat
     }
+
+    /** Kept by [org.libreblock.gui.rendering.entities.model.code.ModelPose] for all poses of this model. */
+    @Volatile
+    internal var poseLayout: PoseSnapshot.Layout? = null
 
     class FlatPart(val name: String, val path: String, val parent: Int, val part: ModelPart)
 

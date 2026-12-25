@@ -25,18 +25,8 @@ object ResourceLocationUtil {
         if (namespace.isEmpty()) {
             throw IllegalArgumentException("Namespace is blank!")
         }
-        val stream = namespace.codePoints().iterator()
-        while (stream.hasNext()) {
-            val code = stream.nextInt()
-            if (
-                code in 'a'.code..'z'.code ||
-                code in '0'.code..'9'.code ||
-                code == '_'.code ||
-                code == '-'.code ||
-                code == '.'.code
-            ) {
-                continue
-            }
+        for (char in namespace) {
+            if (char in 'a'..'z' || char in '0'..'9' || char == '_' || char == '-' || char == '.') continue
 
             throw IllegalArgumentException("Namespace is illegal: $namespace")
         }

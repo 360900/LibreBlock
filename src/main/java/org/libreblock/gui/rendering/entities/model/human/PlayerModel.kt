@@ -85,6 +85,19 @@ class PlayerModel(
         return OutlinedFeature.Avatar(mask, skin?.texture?.shaderId ?: debug, (wings ?: skin?.cape)?.shaderId ?: debug)
     }
 
+    private var posed: Frame? = null
+
+    private fun pose(frame: Frame) {
+        if (posed === frame) return
+        instance.matrix.set(frame.matrix)
+        instance.updateModel(definition, frame.poses)
+        posed = frame
+    }
+
+    override fun compute() {
+        frame?.let(::pose)
+    }
+
     override fun prepare() {
         if (instance.state == SkeletalModelStates.PREPARING) instance.load()
     }
@@ -92,8 +105,7 @@ class PlayerModel(
     override fun draw() {
         val frame = this.frame ?: return
         val textures = frame.avatar()
-        instance.matrix.set(frame.matrix)
-        instance.updateModel(definition, frame.poses)
+        pose(frame)
         val passes = frame.passes
         if (passes.isEmpty()) return
         shader.use()

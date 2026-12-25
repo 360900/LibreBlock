@@ -82,6 +82,24 @@ class EffectsSpecTest {
     }
 
     @Test
+    fun `effects count down after others were removed or cleared`() {
+        val effects = StatusEffectProperty()
+        fun remaining(): Int { effects.tick(); return effects[MovementEffect.Speed]!!.remaining }
+        effects += StatusEffectInstance(MovementEffect.Speed, 0, Ticks(100))
+        effects += StatusEffectInstance(MiningEffect.Haste, 0, Ticks(100))
+        effects -= MiningEffect.Haste
+        assertEquals(99, remaining())
+        effects.clear()
+        effects.tick()
+        effects += StatusEffectInstance(MovementEffect.Speed, 0, Ticks(50))
+        assertEquals(49, remaining())
+        effects -= MovementEffect.Speed
+        effects.tick()
+        effects += StatusEffectInstance(MovementEffect.Speed, 0, Ticks(20))
+        assertEquals(19, remaining())
+    }
+
+    @Test
     fun `countdown never removes`() {
         val effects = StatusEffectProperty()
         effects += StatusEffectInstance(MovementEffect.Speed, 0, Ticks(-1))

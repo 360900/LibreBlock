@@ -20,7 +20,18 @@ import org.libreblock.data.world.chunk.light.engine.LongSet
 class EntityTicker(val entities: WorldEntities) {
     /** The ticking chunks of the running traversal, null between traversals. */
     private var ticking: LongSet? = null
+    private var lastChunk = 0L
+    private var lastTicking = false
     private val discarded = ArrayList<Entity>()
+
+    /** Entities next to each other are mostly in the same chunk. */
+    private fun isTicking(entity: Entity, ticking: LongSet) = entities.isTicking(entity) {
+        if (it.raw != lastChunk) {
+            lastTicking = it.raw in ticking
+            lastChunk = it.raw
+        }
+        lastTicking
+    }
 
     private fun tickEntity(entity: Entity, ticking: LongSet) {
         if (entity.removed || entity.isFrozen) return
@@ -37,7 +48,7 @@ class EntityTicker(val entities: WorldEntities) {
             if (entity.attachment.vehicle === vehicle) entity.attachment.dismount()
             return
         }
-        if (!entities.isTicking(entity) { it.raw in ticking }) return
+        if (!isTicking(entity, ticking)) return
 
         entity.tickRiding()
 
@@ -56,13 +67,16 @@ class EntityTicker(val entities: WorldEntities) {
         // Chunks loaded or unloaded meanwhile count from the next traversal on.
         val ticking = snapshot.firstOrNull()?.session?.world?.chunks?.tickingSnapshot() ?: return
         this.ticking = ticking
+        lastChunk = 0L
+        lastTicking = 0L in ticking
         try {
             for (entity in snapshot) {
-                if (entity.attachment.vehicle != null || !entities.isTicking(entity) { it.raw in ticking }) continue
+                if (entity.attachment.vehicle != null || !isTicking(entity, ticking)) continue
                 tickEntity(entity, ticking)
             }
         } finally {
             this.ticking = null
+            lastTicking = false
             val discarded = this.discarded.toList()
             this.discarded.clear()
             for (entity in discarded) entities.remove(entity)

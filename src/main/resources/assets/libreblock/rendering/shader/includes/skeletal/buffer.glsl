@@ -16,3 +16,11 @@ layout (std140) uniform uSkeletalBuffer
 {
     mat4 uSkeletalTransforms[TRANSFORMS];
 };
+
+#ifdef INSTANCED
+uniform int uInstanceSize;// the matrices of one instance: its values, then its transforms
+#define SKELETAL_INSTANCE uSkeletalTransforms[gl_InstanceID * uInstanceSize]
+#define SKELETAL_TRANSFORM(id) uSkeletalTransforms[gl_InstanceID * uInstanceSize + 1 + int(id)]
+#else
+#define SKELETAL_TRANSFORM(id) uSkeletalTransforms[id]
+#endif

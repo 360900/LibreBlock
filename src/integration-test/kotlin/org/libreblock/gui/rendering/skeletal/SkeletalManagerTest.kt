@@ -54,7 +54,7 @@ class SkeletalManagerTest {
             }
         })
         SkeletalManager(context).unload()
-        assertEquals(states, listOf(GpuBufferStates.INITIALIZED, GpuBufferStates.UNLOADED))
+        assertEquals(states, listOf(GpuBufferStates.INITIALIZED, GpuBufferStates.INITIALIZED, GpuBufferStates.UNLOADED, GpuBufferStates.UNLOADED))
     }
 
     @DataProvider

@@ -32,6 +32,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.world.iterator.ChunkCursor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
@@ -89,7 +90,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
 
     private fun checkUnderwater(): Boat.BoatLocations? {
         val aabb = aabb ?: return null
-        val world = entity.session.world
+        val blocks = ChunkCursor(entity.session.world)
         val water = entity.session.registries.fluid.water ?: return null
         val top = aabb.max.y + 0.001
         val minX = aabb.min.x.floor.clampX()
@@ -103,7 +104,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
             for (y in minY until maxY) {
                 for (z in minZ until maxZ) {
                     val pos = BlockPosition(x, y, z)
-                    val state = world[pos] ?: continue
+                    val state = blocks[pos] ?: continue
                     if (!water.matches(state)) continue
                     val surface = y + getWaterHeight(pos, state).toDouble()
                     if (top < surface) {
@@ -124,7 +125,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
 
     private fun checkInWater(): Boolean {
         val aabb = aabb ?: return false
-        val world = entity.session.world
+        val blocks = ChunkCursor(entity.session.world)
         val water = entity.session.registries.fluid.water ?: return false
         val minX = aabb.min.x.floor.clampX()
         val maxX = aabb.max.x.ceil.clampX()
@@ -138,7 +139,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
             for (y in minY until maxY) {
                 for (z in minZ until maxZ) {
                     val pos = BlockPosition(x, y, z)
-                    val state = world[pos] ?: continue
+                    val state = blocks[pos] ?: continue
                     if (!water.matches(state)) continue
                     val surface = y + getWaterHeight(pos, state).toDouble()
                     maxSurface = max(maxSurface, surface)
@@ -160,6 +161,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         val minZ = slab.min.z.floor.clampZ() - 1
         val maxZ = slab.max.z.ceil.clampZ()
         val world = entity.session.world
+        val blocks = ChunkCursor(world)
         val context = EntityCollisionContext(entity, this, aabb)
         var sum = 0.0f
         var count = 0
@@ -171,7 +173,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
                 val edge = if (endX || endZ) 1 else 0
                 for (y in (minY + edge)..(maxY - edge)) {
                     val pos = BlockPosition(x, y, z)
-                    val state = world[pos] ?: continue
+                    val state = blocks[pos] ?: continue
                     val block = state.block
                     if (block.identifier == LILY_PAD) continue
                     if (BlockStateFlags.COLLISIONS !in state.flags || block !is CollidableBlock) continue
@@ -199,7 +201,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
 
     private fun getWaterLevelAbove(): Double {
         val aabb = aabb ?: return position.y
-        val world = entity.session.world
+        val blocks = ChunkCursor(entity.session.world)
         val water = entity.session.registries.fluid.water ?: return aabb.max.y
         val minX = aabb.min.x.floor.clampX()
         val maxX = aabb.max.x.ceil.clampX()
@@ -212,7 +214,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
             for (x in minX until maxX) {
                 for (z in minZ until maxZ) {
                     val pos = BlockPosition(x, y, z)
-                    val state = world[pos] ?: continue
+                    val state = blocks[pos] ?: continue
                     if (water.matches(state)) {
                         maxH = max(maxH, getWaterHeight(pos, state))
                     }

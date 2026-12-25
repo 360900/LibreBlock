@@ -24,9 +24,11 @@ import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.WorldText
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.post.EntityOutline
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 
 class EntityDrawer(
     val renderer: EntitiesRenderer,
@@ -69,6 +71,17 @@ class EntityDrawer(
         var index = 0
         while (index < size) {
             val first = this[index]
+            if (first is ModelDrawFeature.Bucket) {
+                val models = ArrayList<ModelDrawFeature.Bucket>()
+                while (index < size) {
+                    val model = this[index] as? ModelDrawFeature.Bucket ?: break
+                    if (model.compareTo(first) != 0) break
+                    models += model
+                    index++
+                }
+                ModelBatches.draw(models, ordered = layer.transparency == LayerTransparency.TRANSLUCENT)
+                continue
+            }
             if (first !is WorldText) {
                 first.draw()
                 index++

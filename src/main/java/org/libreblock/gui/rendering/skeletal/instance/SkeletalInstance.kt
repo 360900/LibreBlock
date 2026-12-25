@@ -32,10 +32,12 @@ import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
+import org.libreblock.gui.rendering.skeletal.shader.AbstractLightmapSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.BaseSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -51,6 +53,9 @@ class SkeletalInstance(
     var state = SkeletalModelStates.PREPARING
         private set
     var binding: Binding? = null
+
+    /** The array of the last [org.libreblock.gui.rendering.skeletal.SkeletalBatch.Material.pack], to be filled again. */
+    var packed: FloatArray? = null
 
     /** The transform nodes of [definition]'s flattened parts, as the code model posing walks them, and every other node of the instance. */
     class Binding(val definition: BlockEntityModel, val nodes: Array<TransformInstance?>, val unbound: Array<TransformInstance>)
@@ -101,15 +106,7 @@ class SkeletalInstance(
      * [pattern] is the banner pattern render type: translucent and culled, without alpha cutout and depth write.
      */
     fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false, perFace: Boolean = !culled, pattern: Boolean = false, solid: Boolean = false) {
-        when {
-            eyes -> context.system.set(EYES)
-            swirl != null -> context.system.set(ADDITIVE)
-            glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
-            decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
-            pattern -> context.system.set(PATTERN)
-            solid -> context.system.set(CULLED)
-            else -> context.system.set(settings(blending, culled, emissive))
-        }
+        context.system.model(blending, glint, decal, eyes, emissive, culled, swirl != null, pattern, solid)
         val shader = if (swirl != null) context.skeletal.swirlShader else context.skeletal.lightmapShader
         shader.use()
         shader.light = effectiveLight(light, eyes, emissive, swirl != null)
@@ -117,11 +114,7 @@ class SkeletalInstance(
         shader.alpha = alpha
         shader.overlay = OverlayTexture.color(if (eyes || swirl != null) OverlayTexture.NO_OVERLAY else overlay)
         shader.glint = glint
-        shader.texture = texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
-        if (texture != null) {
-            shader.textureScale = texture.scale
-            shader.textureOffset = texture.offset
-        }
+        shader.override(texture)
         shader.dissolve = dissolve?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
         if (dissolve != null) shader.dissolveScale = dissolve.scale
         shader.perFaceLight = if (solid) false else perFace
@@ -229,8 +222,27 @@ class SkeletalInstance(
         fun effectiveLight(light: LightLevel, eyes: Boolean = false, emissive: Boolean = false, swirl: Boolean = false) =
             if (eyes || emissive || swirl) 0xFF else light.raw.toInt()
 
+        /** The render state of a model draw. */
+        fun RenderSystem.model(blending: Boolean, glint: Int, decal: Boolean, eyes: Boolean, emissive: Boolean, culled: Boolean, swirl: Boolean = false, pattern: Boolean = false, solid: Boolean = false) = when {
+            eyes -> set(EYES)
+            swirl -> set(ADDITIVE)
+            glint and ItemGlint.OVERLAY != 0 -> reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
+            decal -> reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
+            pattern -> set(PATTERN)
+            solid -> set(CULLED)
+            else -> set(settings(blending, culled, emissive))
+        }
+
+        /** Draws with [texture] in place of the mesh's own, or with that one. */
+        fun AbstractLightmapSkeletalShader.override(texture: TextureOverride?) {
+            this.texture = texture?.texture?.shaderId ?: AbstractLightmapSkeletalShader.NO_TEXTURE
+            if (texture == null) return
+            textureScale = texture.scale
+            textureOffset = texture.offset
+        }
+
         /** Sets the texture matrix and cardinal lighting of an energy swirl or wind scroll translated by [offset], or of [eyes] without cardinal lighting. */
-        fun LightmapSkeletalShader.swirl(offset: Vec2f?, eyes: Boolean = false) {
+        fun AbstractLightmapSkeletalShader.swirl(offset: Vec2f?, eyes: Boolean = false) {
             textureMatrix = swirlMatrix(offset)
             cardinalLight = !eyes && offset == null
         }

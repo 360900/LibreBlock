@@ -29,9 +29,13 @@ flat out vec4 finLight;
 
 #define NO_TEXTURE_OVERRIDE 0xFFFFFFFFu
 
+#ifdef INSTANCED
+flat out vec4 finOverlay;
+#else
 uniform uint uLight;
 uniform vec4 uTintColor;
 uniform float uTintAlpha;
+#endif
 uniform uint uGlint;
 uniform uint uTextureOverride;// a texture drawn in place of the mesh's own (armor trims)
 uniform vec2 uTextureScale;
@@ -65,8 +69,16 @@ void main() {
     finDissolveLayer = float(animation_extractLayer(uDissolve));
     finDissolveUV = vinUV * uDissolveScale;
 
+    #ifdef INSTANCED
+    mat4 instance = SKELETAL_INSTANCE;
+    vec4 tint = instance[0];
+    finOverlay = instance[1];
+    uint light = uint(instance[2].x);
+    #else
     vec4 tint = vec4(uTintColor.rgb, uTintColor.a * uTintAlpha);
+    uint light = uLight;
+    #endif
     finTintColor *= tint;
     finBackTintColor *= tint;
-    finLight = getLight(uLight & 0xFFu);
+    finLight = getLight(light & 0xFFu);
 }

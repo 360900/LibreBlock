@@ -41,6 +41,7 @@ import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertFailsWith
 
 class FontLoaderTest {
@@ -71,9 +72,9 @@ class FontLoaderTest {
         val shared = space("a" to 7)
         val filtered = shared.dropLast(1) + ""","filter":{"uniform":true}}"""
         val assets = PriorityAssetsManager().apply { this += pack("test:f" to providers(shared), "test:g" to providers(space("b" to 3), shared), "test:h" to providers(filtered)) }
-        var built = 0
-        val fonts = FontLoader.resolveFonts(FontLoader.definitions(assets), null, setOf(FontOptions.UNIFORM), missing) { built++; build(it) }
-        assertEquals(2, built)
+        val built = AtomicInteger()
+        val fonts = FontLoader.resolveFonts(FontLoader.definitions(assets), null, setOf(FontOptions.UNIFORM), missing) { built.incrementAndGet(); build(it) }
+        assertEquals(2, built.get())
         for (id in listOf("test:f", "test:g", "test:h")) assertEquals(7.0f, fonts[font(id)]!!['a'.code].advance, id)
     }
 

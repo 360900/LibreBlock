@@ -28,6 +28,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.entities.EntityAnimations
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.data.EntityDataIndices
 import org.libreblock.data.entities.data.types.EntityDataTypes
 import org.libreblock.data.registries.Motif
 import org.libreblock.data.registries.biomes.Biome
@@ -135,7 +136,7 @@ class Registries(
 
     val blockState = BlockStateRegistry()
 
-    val entityDataIndexMap: MutableMap<EntityDataField, Int> = mutableMapOf()
+    val entityDataIndexMap = EntityDataIndices()
     val entityType: Registry<EntityType> = register("entity_type", Registry(codec = EntityType, fixer = EntityTypeFixer))
     val damageType: Registry<DamageType> = register("damage_type", Registry(codec = DamageType))
 
@@ -211,8 +212,14 @@ class Registries(
             fluid.updateWaterLava()
         }
 
+    /** Every read of entity data asks for one. */
     fun getEntityDataIndex(field: EntityDataField): Int? {
-        return entityDataIndexMap[field] ?: parent?.getEntityDataIndex(field)
+        var registries = this
+        while (true) {
+            val index = registries.entityDataIndexMap.index(field)
+            if (index >= 0) return index
+            registries = registries.parent ?: return null
+        }
     }
 
     fun load(pixlyzerData: Map<String, Any>, latch: AbstractLatch) {

@@ -88,10 +88,9 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         return isSwimmable(fluids.water?.takeIf { it.matches(state) } ?: fluids.lava?.takeIf { it.matches(state) })
     }
 
-    private fun getFluidUpdate(fluid: Fluid, aabb: AABB, pushable: Boolean): FluidUpdate? {
-        val wide = AABB(aabb.min.x - 1, aabb.min.y, aabb.min.z - 1, aabb.max.x + 1, aabb.max.y, aabb.max.z + 1)
-        if (!world.hasFluid(wide)) return null
+    private fun hasFluid(aabb: AABB) = world.hasFluid(AABB(aabb.min.x - 1, aabb.min.y, aabb.min.z - 1, aabb.max.x + 1, aabb.max.y, aabb.max.z + 1))
 
+    private fun getFluidUpdate(fluid: Fluid, aabb: AABB, pushable: Boolean): FluidUpdate? {
         var totalHeight = 0.0
         val totalVelocity = MVec3d()
         var count = 0
@@ -143,9 +142,9 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         physics.velocity += velocity
     }
 
-    private fun update(fluid: Fluid?, aabb: AABB, pushable: Boolean, previousHeight: Double) {
+    private fun update(fluid: Fluid?, aabb: AABB, pushable: Boolean, previousHeight: Double, near: Boolean = hasFluid(aabb)) {
         if (fluid == null) return
-        val update = getFluidUpdate(fluid, aabb, pushable)
+        val update = if (near) getFluidUpdate(fluid, aabb, pushable) else null
 
         if (update == null) {
             if (fluid is FluidLeaveHandler) fluid.onLeave(physics)
@@ -178,6 +177,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
 
     private fun updateWaterSubmersion() {
         eye = null
+        if (heights.isEmpty()) return
         val eyeHeight = physics.eyeY
         val position = physics.position
         val eyePosition = BlockPosition(position.x.floor.clampX(), eyeHeight.floor.clampY(), position.z.floor.clampZ())
@@ -246,8 +246,9 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         val aabb = clipFluidBox(raw) ?: return
         val pushable = physics.fluidPushable
 
-        update(physics.entity.session.registries.fluid.water, aabb, pushable, previousWater)
-        update(physics.entity.session.registries.fluid.lava, aabb, pushable, previousLava)
+        val near = hasFluid(aabb)
+        update(physics.entity.session.registries.fluid.water, aabb, pushable, previousWater, near)
+        update(physics.entity.session.registries.fluid.lava, aabb, pushable, previousLava, near)
         splash(hadWater, velocity)
     }
 

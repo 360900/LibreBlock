@@ -136,6 +136,9 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         sortCount = index + 1
     }
 
+    /** End cubes are drawn apart from the mesh, anywhere. */
+    override fun radius(): Float = if (endCubes.isNotEmpty()) Float.MAX_VALUE else maxOf(super.radius(), overlay?.radius() ?: 0.0f)
+
     /** The mesh, or null without anything to draw; the builder is freed either way. */
     fun bakeOrNull(): Mesh? {
         if (quads == 0 && overlay == null && endCubes.isEmpty()) return drop().let { null }

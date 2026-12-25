@@ -20,7 +20,7 @@ out lowp vec4 finBackTintColor;
 
 
 void run_skeletal(uint inTransformNormal, vec3 inPosition) {
-    mat4 transform = uSkeletalTransforms[(inTransformNormal >> 12u) & 0x7Fu];
+    mat4 transform = SKELETAL_TRANSFORM((inTransformNormal >> 12u) & 0x7Fu);
     vec4 position = transform * vec4(inPosition, 1.0f);
     gl_Position = uViewProjectionMatrix * position;
     vec3 normal = transformNormal(decodeNormal(inTransformNormal & 0xFFFu), transform);

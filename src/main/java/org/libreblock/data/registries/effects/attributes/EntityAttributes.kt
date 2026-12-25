@@ -28,9 +28,12 @@ class EntityAttributes(
 ) {
     private val attributes: LockMap<AttributeType, AttributeContainer> = lockMapOf()
 
+    /** Set once [attributes] has an entry, as none is ever removed; most entities never have any and need no lock to know. */
+    @Volatile
+    private var any = false
 
     fun getOrCreate(type: AttributeType, base: Double? = null): AttributeContainer {
-        return attributes.synchronizedGetOrPut(type) { AttributeContainer(base ?: fallback[type] ?: type.fallback) }
+        return attributes.synchronizedGetOrPut(type) { AttributeContainer(base ?: fallback[type] ?: type.fallback) }.also { any = true }
     }
 
     fun update(attributes: Map<AttributeType, AttributeContainerUpdate>) {
@@ -78,8 +81,10 @@ class EntityAttributes(
         return result
     }
 
-    operator fun get(type: AttributeType, fallback: Double = this.fallback[type] ?: type.fallback): Double {
-        val attributes = this.attributes[type] ?: return fallback
+    /** Without a [fallback] (NaN), the one of the entity type or of [type] is looked up when it is needed. */
+    operator fun get(type: AttributeType, fallback: Double = Double.NaN): Double {
+        val attributes = (if (any) this.attributes[type] else null)
+            ?: return if (fallback.isNaN()) this.fallback[type] ?: type.fallback else fallback
         val modifiers = attributes.process()
         val base = attributes.base
 

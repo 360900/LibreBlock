@@ -14,9 +14,7 @@
 
 package org.libreblock.gui.rendering.entities.model.code
 
-import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
-import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer.PartPose
 import org.libreblock.gui.rendering.chunk.entities.model.ModelPart
 import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
 
@@ -27,6 +25,8 @@ class ModelPose(val model: BlockEntityModel) {
     init {
         for ((name, part) in model.parts) add(name, name, part)
     }
+
+    private val array = parts.values.toTypedArray()
 
     private fun add(name: String, path: String, part: ModelPart) {
         parts[name] = Part(path.intern(), part)
@@ -39,13 +39,14 @@ class ModelPose(val model: BlockEntityModel) {
     val names: Set<String> get() = parts.keys
 
     fun reset() {
-        for (part in parts.values) part.reset()
+        for (part in array) part.reset()
     }
 
     fun poses(): PoseMap {
-        val poses = HashMap<String, PartPose>(parts.size)
-        for (part in parts.values) poses[part.path] = part.pose()
-        return poses
+        val layout = model.poseLayout ?: PoseSnapshot.Layout(model, Array(array.size) { array[it].path }).also { model.poseLayout = it }
+        val values = FloatArray(array.size * PoseSnapshot.SIZE)
+        for (index in array.indices) array[index].write(values, index * PoseSnapshot.SIZE)
+        return PoseSnapshot(layout, values)
     }
 
     class Part(val path: String, val rest: ModelPart) {
@@ -86,10 +87,13 @@ class ModelPose(val model: BlockEntityModel) {
             visible = other.visible
         }
 
-        fun pose() = PartPose(
-            rotation = Vec3f(pitch, yaw, roll),
-            scale = if (visible) Vec3f(sx, sy, sz) else Vec3f.EMPTY,
-            translation = Vec3f(x - rest.pivot.x, y - rest.pivot.y, z - rest.pivot.z),
-        )
+        /** Rotation, scale (0 when hidden) and translation from the rest pivot. */
+        fun write(values: FloatArray, start: Int) {
+            values[start] = pitch; values[start + 1] = yaw; values[start + 2] = roll
+            if (visible) {
+                values[start + 3] = sx; values[start + 4] = sy; values[start + 5] = sz
+            }
+            values[start + 6] = x - rest.pivot.x; values[start + 7] = y - rest.pivot.y; values[start + 8] = z - rest.pivot.z
+        }
     }
 }

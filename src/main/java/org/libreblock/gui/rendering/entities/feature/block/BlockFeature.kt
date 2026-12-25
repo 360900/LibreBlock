@@ -17,16 +17,21 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.feature.mesh.SharedMeshes
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.visibility.ContentCulling
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.light.CardinalLights
+import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -67,6 +72,8 @@ open class BlockFeature(
     open val settings get() = ItemFeature.settings(translucent || form?.model?.blended == true, state?.let { BlockStateForms.culled(it, form) } == true)
 
     private var christmas = false
+    private var radius = Float.MAX_VALUE
+    private var hidden = false
 
     /** The state whose model has no quads and so gets no mesh */
     private var bare: BlockState? = null
@@ -92,26 +99,33 @@ open class BlockFeature(
 
     private fun createMesh(state: BlockState) {
         val context = renderer.renderer.context
-        val mesh = BlockMeshBuilder(context)
         val model = state.block.model ?: state.model
         christmas = DateUtil.christmas
         val form = BlockStateForms.form(state, christmas)
         this.form = form
         val cube = BlockStateForms.endCube(state)
-        if (model == null && form == null && cube == null) return mesh.drop()
+        if (model == null && form == null && cube == null) return
 
+        val shared = renderer.renderer.meshes.get(Key(state, model, christmas)) { build(context, state, model, form, cube != null) }
+        radius = if (cube != null) Float.MAX_VALUE else shared.radius
+        this.mesh = shared.mesh
+        if (shared.mesh == null) bare = state
+    }
+
+    private fun build(context: RenderContext, state: BlockState, model: BlockRender?, form: BlockStateForms.Form?, cube: Boolean): SharedMeshes.Model {
+        val mesh = BlockMeshBuilder(context)
         mesh.shaded = false
         mesh.diffuse = true
-        if (cube != null) mesh.skipped = context.textures.debugTexture // the cube covers these faces of the block model
+        if (cube) mesh.skipped = context.textures.debugTexture // the cube covers these faces of the block model
         model?.render(mesh, state, context.tints.getStandaloneBlockTint(state), null, null, BlockStateForms.modelRandom())
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh, shade = false) }
 
         if (form == null && mesh.quads == 0) {
-            this.mesh = null
-            bare = state
-            return mesh.drop()
+            mesh.drop()
+            return SharedMeshes.Model(null)
         }
-        this.mesh = mesh.bake()
+        val radius = mesh.radius()
+        return SharedMeshes.Model(mesh.bake(), radius = radius)
     }
 
     private fun updateMatrix() {
@@ -121,6 +135,14 @@ open class BlockFeature(
             translateXAssign(-0.5f); translateZAssign(-0.5f)
         }
         this.matrix = renderer.matrix * matrix
+    }
+
+    override fun collect(drawer: EntityDrawer) {
+        if ((mesh != null || state != null) && !hidden) super.collect(drawer)
+    }
+
+    override fun compute() {
+        hidden = renderer.cullsContent && !ContentCulling.visible(renderer.renderer.context, (transform ?: matrix).unsafe, radius)
     }
 
     override fun draw() {
@@ -172,6 +194,8 @@ open class BlockFeature(
         shader.matrix = (matrix * cube).unsafe
         BlockEntityRenderSystem.of(renderer.renderer.context).endCubeOutline.draw()
     }
+
+    private data class Key(val state: BlockState, val model: BlockRender?, val christmas: Boolean)
 
     companion object {
         val DEFAULT_SCALE = Vec3f(0.99f)

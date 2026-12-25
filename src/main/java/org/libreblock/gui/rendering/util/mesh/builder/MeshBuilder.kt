@@ -27,6 +27,7 @@ import org.libreblock.util.collections.floats.FloatListUtil
 import org.libreblock.util.collections.ints.IntListUtil
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import kotlin.math.sqrt
 
 abstract class MeshBuilder(
     val context: RenderContext,
@@ -93,6 +94,17 @@ abstract class MeshBuilder(
         val index = createIndexNativeData()
 
         return context.system.createVertexBuffer(struct, data, primitive, index, reused)
+    }
+
+    /** The distance of the farthest vertex from the origin; all vertices start with their position. To be asked before [bake]. */
+    open fun radius(): Float {
+        val data = _data ?: return 0.0f
+        var max = 0.0f
+        for (index in 0 until data.size step struct.floats) {
+            val x = data[index]; val y = data[index + 1]; val z = data[index + 2]
+            max = maxOf(max, x * x + y * y + z * z)
+        }
+        return sqrt(max)
     }
 
     open fun bake() = Mesh(createVertexBuffer())

@@ -65,6 +65,8 @@ class MeshTest {
 
         override fun draw(first: Int, count: Int) = Unit
 
+        override fun drawInstanced(instances: Int) = Unit
+
         override fun updateIndices(indices: IntArray) = Unit
 
         override fun drop() {

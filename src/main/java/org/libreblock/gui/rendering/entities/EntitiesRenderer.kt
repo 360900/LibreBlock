@@ -21,6 +21,8 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.feature.mesh.BuildQueue
+import org.libreblock.gui.rendering.entities.feature.mesh.SharedMeshes
 import org.libreblock.gui.rendering.entities.feature.register.EntityRenderFeatures
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.TrimTextures
@@ -33,6 +35,7 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class EntitiesRenderer(
@@ -47,6 +50,10 @@ class EntitiesRenderer(
     val drawer = EntityDrawer(this)
     val pickups = PickupAnimations(this)
     val trims = TrimTextures(context)
+    val meshes = SharedMeshes(this)
+
+    /** The name tags and texts to lay out in this frame. */
+    val texts = BuildQueue(TEXT_TIME)
     val queue = Queue().also { ProfilingSources.taskLoop("Entities", it) }
 
 
@@ -83,9 +90,11 @@ class EntitiesRenderer(
         val time = now()
         this.time = time
         this.visibility.update()
+        this.texts.collect()
+        if (invalid) meshes.forget()
         drawer.clear()
         var rendered = 0
-        renderers.iterate(update = { update(it, time) }) {
+        renderers.iterate(update = { update(it, time) }, updated = texts::work) {
             rendered++
             try {
                 it.collect(drawer)
@@ -96,6 +105,7 @@ class EntitiesRenderer(
         this.invalid = false
         this.rendered = rendered
         pickups.collect(time, drawer)
+        this.features.shadow.commit(drawer)
         this.features.flame.commit(drawer)
     }
 
@@ -113,6 +123,15 @@ class EntitiesRenderer(
         } catch (error: Throwable) {
             reportEntityError(error, renderer)
             return false
+        }
+    }
+
+    /** Lays out a text of [renderer] with [build], in this frame or a later one, see [BuildQueue]. */
+    fun buildText(renderer: EntityRenderer<*>, urgent: Boolean, build: () -> Unit) = texts.submit(renderer.distance2, urgent) {
+        try {
+            build()
+        } catch (error: Throwable) {
+            reportEntityError(error, renderer)
         }
     }
 
@@ -148,6 +167,7 @@ class EntitiesRenderer(
 
 
     companion object : RendererBuilder<EntitiesRenderer> {
+        private val TEXT_TIME = 40.milliseconds
 
         override fun build(context: RenderContext): EntitiesRenderer? {
             if (!context.environment.profiles.entity.general.enabled) return null

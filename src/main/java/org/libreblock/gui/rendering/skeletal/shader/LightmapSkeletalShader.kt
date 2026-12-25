@@ -19,18 +19,16 @@ import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.light.LightmapBuffer
+import org.libreblock.gui.rendering.skeletal.SkeletalBatch
 import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.TintedShader
 import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.data.text.formatting.color.ChatColors
 
-class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkeletalShader(native, buffer), LightShader, TintedShader, GlintShader {
-    var light by uniform("uLight", 0xFF, NativeShader::setUInt) // TODO: LightLevel
-    override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
-    var alpha by uniform("uTintAlpha", 1.0f)
+/** The uniforms that all instances of an instanced draw share. */
+abstract class AbstractLightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkeletalShader(native, buffer), LightShader, GlintShader {
     var cutout by uniform("uAlphaCutout", CUTOUT)
-    var overlay by uniform("uOverlay", OverlayTexture.color())
 
     /** The glint mode bits of [org.libreblock.gui.rendering.glint.ItemGlint] of the draw. */
     var glint by uniform("uGlint", 0, NativeShader::setUInt)
@@ -56,5 +54,27 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
     companion object {
         const val NO_TEXTURE = -1
         const val CUTOUT = 0.1f
+    }
+}
+
+class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : AbstractLightmapSkeletalShader(native, buffer), TintedShader {
+    var light by uniform("uLight", 0xFF, NativeShader::setUInt) // TODO: LightLevel
+    override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
+    var alpha by uniform("uTintAlpha", 1.0f)
+    var overlay by uniform("uOverlay", OverlayTexture.color())
+
+    companion object {
+        const val NO_TEXTURE = AbstractLightmapSkeletalShader.NO_TEXTURE
+        const val CUTOUT = AbstractLightmapSkeletalShader.CUTOUT
+    }
+}
+
+/** Draws many instances of a model, each with its light, tint, overlay and transforms in the buffer ([SkeletalBatch]). */
+class InstancedSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : AbstractLightmapSkeletalShader(native, buffer) {
+    var instanceSize by uniform("uInstanceSize", 1, NativeShader::setInt)
+
+    init {
+        native.defines["INSTANCED"] = ""
+        native.defines["TRANSFORMS"] = SkeletalBatch.MATRICES
     }
 }

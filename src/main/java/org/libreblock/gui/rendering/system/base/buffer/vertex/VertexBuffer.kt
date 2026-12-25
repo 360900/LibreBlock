@@ -26,6 +26,9 @@ interface VertexBuffer : GpuBuffer {
     /** Draws [count] vertices, or indices when indexed, from [first] on */
     fun draw(first: Int, count: Int)
 
+    /** Draws everything [instances] times, the shader tells them apart by gl_InstanceID. */
+    fun drawInstanced(instances: Int)
+
     /** Replaces the index buffer of an indexed buffer, keeping the vertex data. */
     fun updateIndices(indices: IntArray)
 

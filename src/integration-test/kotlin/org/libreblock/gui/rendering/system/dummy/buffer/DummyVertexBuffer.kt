@@ -53,6 +53,14 @@ class DummyVertexBuffer(
         system.onDraw?.invoke(this)
     }
 
+    /** The instances of each draw that had any. */
+    val instanced = ArrayList<Int>()
+
+    override fun drawInstanced(instances: Int) {
+        instanced += instances
+        system.onDraw?.invoke(this)
+    }
+
     override fun updateIndices(indices: IntArray) {
         this.indices = indices.copyOf()
     }

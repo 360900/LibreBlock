@@ -21,6 +21,7 @@ import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.model.code.EquipmentLayers
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
@@ -108,13 +109,25 @@ object HumanoidArmor {
     /** The armor layer of one renderer: draws the chest, legs, feet and head slots in that order, posed like the body. */
     class Layer(private val meshes: Meshes, private val visibility: Boolean = false) {
         private val poses = HashMap<String, ModelPose>()
+        private val worn = arrayOfNulls<Worn>(EquipmentLayers.ARMOR_SLOTS.size)
+
+        /** The draws of a [stack], resolved again only when it, the age or the loaded assets change. */
+        private class Worn(val stack: ItemStack, val baby: Boolean, val revision: Int, val use: MountEquipment.Use?, val draws: List<MountEquipment.Draw>)
+
+        private fun worn(index: Int, stack: ItemStack, slot: EquipmentSlots, baby: Boolean, registries: Registries): Worn {
+            val revision = MountEquipment.revision
+            worn[index]?.let { if (it.stack === stack && it.baby == baby && it.revision == revision) return it }
+            val asset = asset(stack, slot)
+            val use = if (asset == null) null else meshes.use(slot, baby)
+            val draws = if (use == null) emptyList() else MountEquipment.draws(stack, use, registries, asset)
+            return Worn(stack, baby, revision, use, draws).also { worn[index] = it }
+        }
 
         fun submit(renderer: LivingModelRenderer<*>, base: MMat4f, body: ModelPose, baby: Boolean) {
-            for (slot in EquipmentLayers.ARMOR_SLOTS) {
-                val stack = renderer.entity.equipment[slot]
-                val asset = asset(stack, slot) ?: continue
-                val use = meshes.use(slot, baby) ?: continue
-                val draws = MountEquipment.draws(stack, use, renderer.entity.session.registries, asset)
+            for ((index, slot) in EquipmentLayers.ARMOR_SLOTS.withIndex()) {
+                val worn = worn(index, renderer.entity.equipment[slot] ?: continue, slot, baby, renderer.entity.session.registries)
+                val use = worn.use ?: continue
+                val draws = worn.draws
                 if (draws.isEmpty()) continue
                 val pose = poses.getOrPut(use.model) { ModelPose(use.mesh) }
                 follow(pose, body, visibility)

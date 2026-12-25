@@ -21,7 +21,10 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.register.FeatureRegister
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -31,11 +34,26 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.MeshStates
+import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 
-/** rendering/entity-light-shadows B11: the shadow texture and its shader, faded by world fog and layered with bias +1. */
+/** The shadow texture and its shader, faded by world fog and layered with bias +1; all shadows of a frame are one mesh in submission order. */
 class ShadowRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
     val shader = renderer.context.system.shader.create(libreblock("entities/shadow"), ::ShadowShader)
     private lateinit var texture: Texture
+    private var entries = ArrayList<FloatArray>()
+
+    /** The submissions [mesh] was built from; a frame with the same ones keeps it. */
+    private var built = ArrayList<FloatArray>()
+    private var mesh: Mesh? = null
+    private val batch = object : FeatureDrawable {
+        override val layer get() = EntityLayer.Shadow
+        override val sort get() = 0
+        override val distance2 get() = 0.0
+        override fun prepare() { mesh?.takeIf { it.state == MeshStates.PREPARING }?.load() }
+        override fun draw() = drawBatch()
+    }
 
     override fun init() {
         texture = renderer.context.textures.static.standalone(TEXTURE)
@@ -44,6 +62,60 @@ class ShadowRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
     override fun postInit() {
         shader.load()
         renderer.context.textures.static.use(shader)
+    }
+
+    override fun update() = entries.clear()
+
+    /** Adds the vertices of one entity's shadow; called by the collecting thread only. */
+    fun submit(vertices: FloatArray) {
+        entries += vertices
+    }
+
+    /** Builds this frame's mesh unless every shadow is the one of the last frame. */
+    fun commit(drawer: EntityDrawer) {
+        if (entries.isEmpty()) return replace(null)
+        if (mesh == null || !entries.same(built)) {
+            val floats = entries.sumOf { it.size }
+            val builder = ShadowMeshBuilder(renderer, floats / (4 * ShadowFeature.ShadowMeshStruct.floats))
+            for (vertices in entries) {
+                for (start in vertices.indices step 4 * ShadowFeature.ShadowMeshStruct.floats) {
+                    builder.data.add(vertices, start, 4 * ShadowFeature.ShadowMeshStruct.floats)
+                    builder.addIndexQuad(false, true)
+                }
+            }
+            replace(builder.bake())
+        }
+        drawer += batch
+    }
+
+    private fun List<FloatArray>.same(other: List<FloatArray>): Boolean {
+        if (size != other.size) return false
+        for (index in indices) if (this[index] !== other[index]) return false
+        return true
+    }
+
+    private fun replace(next: Mesh?) {
+        mesh?.let { old -> renderer.queue += { old.dispose() } }
+        mesh = next
+        built.clear()
+        if (next == null) return
+        val previous = built
+        built = entries
+        entries = previous
+    }
+
+    private fun drawBatch() {
+        val mesh = mesh ?: return
+        renderer.context.system.set(EntityLayer.Shadow.settings)
+        if (!use()) return
+        mesh.draw()
+    }
+
+    override fun unload() {
+        entries.clear()
+        built.clear()
+        mesh?.dispose()
+        mesh = null
     }
 
     /** Binds the shader for this frame; false while the texture is not loaded. */
@@ -65,6 +137,8 @@ class ShadowRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
             fun of(id: Int) = Sampling(ShaderTextureIds.handle(id), ShaderTextureIds.layer(id))
         }
     }
+
+    private class ShadowMeshBuilder(renderer: EntitiesRenderer, quads: Int) : QuadMeshBuilder(renderer.context, ShadowFeature.ShadowMeshStruct, quads * 2)
 
     class ShadowShader(native: NativeShader) : Shader(native), TextureShader, FogShader {
         override var textures: TextureManager by textureManager()

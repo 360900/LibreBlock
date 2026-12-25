@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.ItemGlint
+import org.libreblock.gui.rendering.skeletal.SkeletalBatch
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -57,7 +58,16 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
     /** How a draw is used: drawn and outlined, only outlined (behavior 14, a glowing invisible body), or only written to depth (the boat water mask). */
     enum class Mode { DRAW, OUTLINE, DEPTH }
 
+    /** A [draw] whose [instance] has its pose; draws with an equal [material] can be instances of one, one without it is drawn on its own. */
+    class Posed(val draw: Draw, val instance: SkeletalInstance, val material: SkeletalBatch.Material?) {
+        /** What the instance puts into the buffer of a batch. */
+        val data = material?.pack(instance, draw.light, draw.tint, draw.alpha, draw.overlay, instance.packed)?.also { instance.packed = it }
+    }
+
     private val context = renderer.renderer.context
+
+    /** A dissolving or scrolling model has another shader; its other layers, which test for its exact depth, must not leave that one either. */
+    private var single = false
     private var pending = ArrayList<Draw>()
     private val all = HashMap<Int, Bucket>()
 
@@ -88,6 +98,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
             start = end
         }
         for (bucket in this.buckets) if (bucket !in buckets) bucket.draws = emptyList()
+        single = draws.any { it.dissolve != null || it.swirl != null || it.scroll != null }
         this.draws = draws
         this.buckets = buckets
     }
@@ -96,6 +107,10 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
     fun draws(order: Int) = all[order]?.draws.orEmpty()
 
     override fun isVisible() = super.isVisible() && draws.isNotEmpty()
+
+    override fun compute() {
+        for (bucket in buckets) bucket.pose()
+    }
 
     override fun collect(drawer: EntityDrawer) {
         for (bucket in buckets) drawer += bucket
@@ -122,6 +137,10 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
         override var outlineInstances: List<OutlinedFeature.Outline> = emptyList()
             private set
 
+        /** The draws of this frame with their posed instances; a draw whose model is missing has none. */
+        private var posed: List<Posed> = emptyList()
+        private var posedDraws: List<Draw>? = null
+
         private fun instance(draw: Draw, used: MutableMap<ResourceLocation, Int>): SkeletalInstance? {
             val index = used.merge(draw.name, 1, Int::plus)!! - 1
             val list = instances.getOrPut(draw.name) { ArrayList() }
@@ -132,20 +151,33 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
             return instance
         }
 
-        override fun prepare() {
-            if (draws.any { it.mode == Mode.DEPTH }) context.transparency.waterMask.submit(::drawWaterMask)
-        }
-
-        private fun drawWaterMask() {
+        /** Poses the models of this frame, on a worker or else at the first use. */
+        fun pose(): List<Posed> {
+            val draws = draws
+            if (posedDraws === draws) return posed
             val used = HashMap<ResourceLocation, Int>()
+            val posed = ArrayList<Posed>(draws.size)
+            val outlines = ArrayList<OutlinedFeature.Outline>(draws.size)
             for (draw in draws) {
                 val instance = instance(draw, used) ?: continue
-                if (draw.mode != Mode.DEPTH) continue
-                context.system.reset(faceCulling = true, blending = true, depthTest = false, depthMask = false, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE)
-                val shader = context.skeletal.waterMaskShader
-                shader.use()
-                instance.draw(shader)
+                posed += Posed(draw, instance, material(draw, instance))
+                if (draw.outline && draw.mode != Mode.DEPTH) outlines += OutlinedFeature.Outline(instance, draw.texture, draw.eyes)
             }
+            this.posed = posed
+            outlineInstances = outlines
+            posedDraws = draws
+            return posed
+        }
+
+        private fun material(draw: Draw, instance: SkeletalInstance): SkeletalBatch.Material? {
+            if (single || draw.mode != Mode.DRAW) return null
+            return SkeletalBatch.Material(instance, blending, draw.glint, draw.texture, draw.decal, draw.eyes, draw.emissive, draw.culled)
+        }
+
+        private val blending get() = this@ModelDrawFeature.layer == EntityLayer.Translucent
+
+        override fun prepare() {
+            for (posed in pose()) if (posed.draw.mode == Mode.DEPTH) context.transparency.waterMask.submit(posed.instance)
         }
 
         private fun drawDepth(instance: SkeletalInstance, draw: Draw) {
@@ -162,23 +194,17 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
         }
 
         override fun draw() {
-            val used = HashMap<ResourceLocation, Int>()
-            val drawn = ArrayList<OutlinedFeature.Outline>(draws.size)
-            val masked = context.transparency.waterMask.used
-            val translucent = this@ModelDrawFeature.layer == EntityLayer.Translucent
-            for (draw in draws) {
-                val instance = instance(draw, used) ?: continue
-                when (draw.mode) {
-                    Mode.DRAW -> instance.draw(draw.light, draw.tint, translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl, draw.scroll, draw.eyes, draw.emissive, draw.culled)
-                    Mode.OUTLINE -> Unit
-                    Mode.DEPTH -> {
-                        if (!masked) drawDepth(instance, draw)
-                        continue
-                    }
-                }
-                if (draw.outline) drawn += OutlinedFeature.Outline(instance, draw.texture, draw.eyes)
+            for (posed in pose()) draw(posed)
+        }
+
+        /** Draws one model on its own. */
+        fun draw(posed: Posed) {
+            val draw = posed.draw
+            when (draw.mode) {
+                Mode.DRAW -> posed.instance.draw(draw.light, draw.tint, blending, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl, draw.scroll, draw.eyes, draw.emissive, draw.culled)
+                Mode.OUTLINE -> Unit
+                Mode.DEPTH -> if (!context.transparency.waterMask.used) drawDepth(posed.instance, draw)
             }
-            outlineInstances = drawn
         }
 
         fun unload() {
@@ -188,6 +214,8 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
             instances.clear()
             outlineInstances = emptyList()
             draws = emptyList()
+            posed = emptyList()
+            posedDraws = null
         }
     }
 

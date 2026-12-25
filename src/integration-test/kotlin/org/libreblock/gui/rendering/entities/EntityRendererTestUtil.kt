@@ -36,6 +36,8 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.CameraTicker
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
+import org.libreblock.gui.rendering.entities.feature.mesh.BuildQueue
+import org.libreblock.gui.rendering.entities.feature.mesh.SharedMeshes
 import org.libreblock.gui.rendering.entities.feature.register.EntityRenderFeatures
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
@@ -53,6 +55,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.startInit
 import java.util.*
+import kotlin.time.Duration.Companion.milliseconds
 
 object EntityRendererTestUtil {
     val PIG = EntityType(Pig.identifier, libreblock("key"), 1.0f, 1.0f, mapOf(), Pig, null)
@@ -93,6 +96,8 @@ object EntityRendererTestUtil {
         renderer::queue.forceSet(Queue())
         renderer::session.forceSet(context.requireSession())
         renderer::profile.forceSet(EntityProfile())
+        renderer::meshes.forceSet(SharedMeshes(renderer))
+        renderer::texts.forceSet(BuildQueue(10.milliseconds))
         renderer::features.forceSet(EntityRenderFeatures(renderer))
         renderer::renderers.forceSet(EntityRendererManager(renderer))
         return renderer

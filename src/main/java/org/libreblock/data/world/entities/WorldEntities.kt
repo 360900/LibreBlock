@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragonPart
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
@@ -45,6 +46,7 @@ class WorldEntities : Iterable<Entity> {
     private val ticker = EntityTicker(this)
 
     val lock = RWLock.rwlock()
+    private val grid = EntityGrid()
 
     @Volatile
     private var cached: Snapshot? = null
@@ -103,6 +105,7 @@ class WorldEntities : Iterable<Entity> {
             }
             if (bundled) unfinished += entity
             entities += entity
+            grid.add(entity)
             cached = null
             if (entity is EnderDragon) dragonParts = dragonParts - entity.parts.toSet() + entity.parts
         }
@@ -144,6 +147,7 @@ class WorldEntities : Iterable<Entity> {
             }
             entity.removed = true
             if (!entities.remove(entity)) return@locked false
+            grid.remove(entity)
             cached = null
             if (entity is EnderDragon) dragonParts = dragonParts - entity.parts.toSet()
             if (entityIdMap.containsKey(entity)) idEntityMap.remove(entityIdMap.removeInt(entity))
@@ -170,6 +174,25 @@ class WorldEntities : Iterable<Entity> {
     inline fun isTicking(entity: Entity, ticking: (ChunkPosition) -> Boolean) = entity is PlayerEntity || ticking(entity.physics.positionInfo.chunkPosition)
 
     override fun iterator(): Iterator<Entity> = snapshot().iterator()
+
+    /** The entities whose boxes intersect [area], in the order of [snapshot]. */
+    fun intersecting(area: AABB): List<Entity> = grid.intersecting(area)
+
+    /** As [intersecting], only of the types that [type] accepts; it is asked with one entity for all of its type. */
+    fun intersecting(area: AABB, type: (Entity) -> Boolean): List<Entity> = grid.intersecting(area, type)
+
+    /** The closest player within [distance], spectators and dead ones too. */
+    fun closestPlayer(position: Vec3d, distance: Double): PlayerEntity? {
+        var closest: PlayerEntity? = null
+        var closestDistance = Double.MAX_VALUE
+        for (player in players) {
+            val current = Vec3dUtil.distance2(player.physics.position, position)
+            if (current > distance * distance || current >= closestDistance) continue
+            closest = player
+            closestDistance = current
+        }
+        return closest
+    }
 
     fun getInRadius(position: Vec3d, distance: Double, check: (Entity) -> Boolean): List<Entity> {
         val result: MutableList<Entity> = mutableListOf()
@@ -233,6 +256,7 @@ class WorldEntities : Iterable<Entity> {
         val remove = this.entities.toMutableSet()
         remove -= session.player
         this.entities.removeAll(remove)
+        remove.forEach(grid::remove)
         dragonParts = emptyList()
         cached = null
     }

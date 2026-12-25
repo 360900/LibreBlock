@@ -49,7 +49,7 @@ class ExperienceOrbPhysics(entity: ExperienceOrb) : EntityPhysics<ExperienceOrb>
     private fun updateTarget() {
         val target = this.target
         if (target != null && !target.removed && target.gamemode != Gamemodes.SPECTATOR && Vec3dUtil.distance2(target.physics.position, position) <= 64.0) return
-        val nearest = entity.session.world.entities.getClosestInRadius(position, 8.0) { it is PlayerEntity } as PlayerEntity?
+        val nearest = entity.session.world.entities.closestPlayer(position, 8.0)
         this.target = nearest?.takeIf { it.gamemode != Gamemodes.SPECTATOR && !it.isDeadOrDying }
     }
 

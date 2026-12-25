@@ -27,6 +27,7 @@ class WorldMapDrawer(
     val atlas: MapDecorationsAtlas,
 ) {
     val shader: MapShader = context.system.shader.create(libreblock("map")) { MapShader(it) }
+    private val meshes = MapMeshes(context, atlas)
     private var loaded = false
 
     fun postInit() {
@@ -53,10 +54,7 @@ class WorldMapDrawer(
         } else null
         if (mapTexture == null && !handBackground) return // the texture is not uploaded yet: nothing to draw
 
-        val builder = MapMeshBuilder(context)
-        builder.addMapContent(record, mapTexture, atlas, frameOnly, handBackground)
-        val mesh = builder.bake()
-        mesh.load()
+        val mesh = meshes.get(mapId, record, mapTexture, frameOnly, handBackground)
         val savedCamPos = shader.cameraPosition
         try {
             context.system.reset(
@@ -83,13 +81,13 @@ class WorldMapDrawer(
             if (viewProjection != null) {
                 shader.cameraPosition = savedCamPos
             }
-            mesh.unload()
         }
     }
 
     fun unload() {
         if (loaded) {
             shader.unload()
+            meshes.unload()
             loaded = false
         }
     }

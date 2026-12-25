@@ -13,7 +13,18 @@
 
 package org.libreblock.data.entities.data
 
+import java.util.concurrent.atomic.AtomicInteger
+
 class EntityDataField(vararg val names: String) {
+    /** The place of this field in tables over all fields. */
+    val id = IDS.getAndIncrement()
 
     override fun toString() = names.contentToString()
+
+    companion object {
+        private val IDS = AtomicInteger()
+
+        /** One more than the highest [id] so far. */
+        val count get() = IDS.get()
+    }
 }

@@ -353,6 +353,32 @@ class EntityModelLayersTest {
         }
     }
 
+    /** The layer keeps what it resolved: a new stack, the age and reloaded assets have to show at once. */
+    fun `armor follows its stack, the age and the loaded assets`() {
+        withEquipmentAssets("iron" to "humanoid", "gold" to "humanoid") { render ->
+            MountEquipment.register(render.context.models, HumanoidArmor.HUMANOID.uses, listOf(minecraft("iron"), minecraft("gold")))
+            val zombie = render.create(Zombie).unsafeCast<LivingModelRenderer<Zombie>>()
+            fun armor() = zombie.draws().drop(1).map { it.name }
+            fun chest(asset: String) = item("chestplate", ItemComponents(added = mapOf(minecraft("equippable") to equippable("chest", asset))))
+            fun name(asset: String) = MountEquipment.name(HumanoidArmor.HUMANOID.use(EquipmentSlots.CHEST, false)!!.model, "humanoid", minecraft(asset))
+            val equipment = zombie.entity.equipment
+            val bare = armor()
+            equipment[EquipmentSlots.CHEST] = chest("iron")
+            assertEquals(armor() - bare.toSet(), listOf(name("iron")))
+            assertEquals(armor() - bare.toSet(), listOf(name("iron")))
+            equipment[EquipmentSlots.CHEST] = chest("gold")
+            assertEquals(armor() - bare.toSet(), listOf(name("gold")))
+            zombie.entity.data[Zombie.IS_BABY_DATA] = true
+            assertFalse(name("gold") in armor())
+            zombie.entity.data[Zombie.IS_BABY_DATA] = false
+            assertTrue(name("gold") in armor())
+            MountEquipment.applyReload(MountEquipment.Reloaded(emptyMap(), emptyMap()))
+            assertEquals(armor(), bare)
+            equipment.remove(EquipmentSlots.CHEST)
+            assertEquals(armor(), bare)
+        }
+    }
+
     fun `a portrait maps the trim into its place of the sheet`() {
         withEquipmentAssets("iron" to "humanoid") { render ->
             val context = render.context

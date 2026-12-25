@@ -21,6 +21,7 @@ import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.light.engine.CheckSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
@@ -30,6 +31,7 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.math.max
 import kotlin.math.min
 
@@ -57,12 +59,29 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     }
 
     fun update() {
+        frame++
         scale = viewScale * GameOptionsManager.options.entityDistanceScaling.value
         camera = renderer.context.camera.view.view.eyePosition
     }
 
-    /** Statement 21.2: outside the build height, or in a compiled section faded in to at least 0.3. */
+    /** What [testSection] found for a section in frame [frame]. */
+    private class SectionTest(val frame: Int, val section: Long, val visible: Boolean)
+
+    /** Many entities share few sections; a slot is replaced as a whole, so the workers need no lock. */
+    private val tests = AtomicReferenceArray<SectionTest?>(SECTION_TESTS)
+    private var frame = 0
+
     private fun sectionVisible(position: BlockPosition): Boolean {
+        val dimension = renderer.session.world.dimension
+        if (position.y < dimension.minY || position.y > dimension.maxY) return testSection(position)
+        val section = position.sectionPosition.raw
+        val slot = CheckSet.mix(section).toInt() and (SECTION_TESTS - 1)
+        tests.get(slot)?.let { if (it.frame == frame && it.section == section) return it.visible }
+        return testSection(position).also { tests.set(slot, SectionTest(frame, section, it)) }
+    }
+
+    /** Entities outside the build height are always drawn, others once their section is compiled and has faded in far enough. */
+    private fun testSection(position: BlockPosition): Boolean {
         val dimension = renderer.session.world.dimension
         val chunks = chunks ?: renderer.context.renderer[ChunkRenderer]?.also { chunks = it } ?: return true
         return sectionGate(position.y < dimension.minY || position.y > dimension.maxY, chunks.sections.hasMesh(position.sectionPosition), chunks.getSectionVisibility(position))
@@ -105,6 +124,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     }
 
     companion object {
+        private const val SECTION_TESTS = 512
         const val GROWTH = 0.5
         const val FALLBACK = 2.0
 

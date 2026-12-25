@@ -53,6 +53,9 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
     override val showsName get() = state != null
     override val cullingExempt get() = entity.cullingWidth == 0.0f || entity.cullingHeight == 0.0f
 
+    /** The outline of a glowing one reaches out of its box, as far as the outline effect of the resource packs draws it. */
+    override val cullsContent get() = cullingExempt && !entity.hasGlowingEffect
+
     /** The culling width centred on X and Z and the culling height upward, at the interpolated position (rendering/entity-models 86). */
     override fun cullingBox(partial: Float): AABB {
         val position = interpolatedPosition(partial)

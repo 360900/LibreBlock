@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.feature.mesh.SharedMeshes
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -111,11 +112,24 @@ class ItemFrameRenderer<E : ItemFrame>(
 
         private val frameModelMatrix = MMat4f()
         private val contentMatrix = MMat4f()
+        private var stale = false
         private var activeMapId: Int? = null
         private var activeMapRecord: MapRecord? = null
         private var activeItem: ItemStack? = null
 
+        override fun invalidate() {
+            super.invalidate()
+            stale = true
+        }
+
         override fun update(delta: Duration) {
+            if (stale) {
+                stale = false
+                unloadFrameMesh()
+                unloadItemMesh()
+                frameMeshMapVariant = null
+                itemMeshKey = null
+            }
             val entity = frameRenderer.entity
             val invisible = frameRenderer.isInvisible
             val stack = entity.item
@@ -136,7 +150,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 frameMeshMapVariant = showingMap
                 val baked = getFrameModel(frameRenderer.isGlow, showingMap)
                 if (baked != null) {
-                    frameMesh = BlockMeshBuilder(frameRenderer.renderer.context).apply { frame(this, baked) }.bakeOrNull()
+                    frameMesh = frameRenderer.renderer.meshes.get(baked) { SharedMeshes.Model(BlockMeshBuilder(frameRenderer.renderer.context).apply { frame(this, baked) }.bakeOrNull()) }.mesh
                 }
             } else if (invisible && frameMesh != null) {
                 unloadFrameMesh()
@@ -159,10 +173,9 @@ class ItemFrameRenderer<E : ItemFrame>(
                 if (itemStack != null && state != null) {
                     itemDisplayMatrix = Mat4f()
                     if (!state.empty) {
-                        val builder = BlockMeshBuilder(frameRenderer.renderer.context, emission = true)
-                        ItemStackDrawer.world(frameRenderer.renderer.context, state, itemStack, Vec3f.EMPTY, builder, diffuse = true)
-                        itemMesh = builder.bakeOrNull()
-                        itemEndCubes = builder.endCubes.toList()
+                        val shared = ItemFeature.shared(frameRenderer.renderer, itemStack, state, many = false)
+                        itemMesh = shared.mesh
+                        itemEndCubes = shared.endCubes
                     }
                 } else if (itemStack != null) {
                     val model = itemStack.item.getModel(frameRenderer.renderer.session)

@@ -334,13 +334,8 @@ class World(
 
     private fun hasEntityCollision(entity: Entity, aabb: AABB): Boolean {
         if (!EntityPushPhysics.hasArea(aabb)) return false
-        entities.lock.acquire()
-        try {
-            for (other in entities) {
-                if (other.physics.aabb?.intersects(aabb) == true && EntityPushPhysics.isCandidate(entity, other)) return true
-            }
-        } finally {
-            entities.lock.release()
+        for (other in EntityPushPhysics.candidates(entity, entities, aabb)) {
+            if (other.physics.aabb?.intersects(aabb) == true && EntityPushPhysics.isCandidate(entity, other)) return true
         }
         return false
     }

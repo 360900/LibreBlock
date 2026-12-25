@@ -47,6 +47,7 @@ object EntityPushPhysics {
     private const val BOAT_GROWTH = 0.2f
     private const val BOAT_SHRINK = 0.01f
     private const val MIN_AREA = 1.0E-7
+    private const val FEW = 8
 
     private val Team?.rule get() = this?.collisions ?: TeamCollisionRules.ALWAYS
 
@@ -95,8 +96,11 @@ object EntityPushPhysics {
     /** Whether a test over [area] finds entity collisions at all (physics/movement 104). */
     fun hasArea(area: AABB) = (area.max.x - area.min.x + area.max.y - area.min.y + area.max.z - area.min.z) / 3.0 >= MIN_AREA
 
-    /** The entities of which [isCandidate] can be true for [mover] */
-    fun candidates(mover: Entity, entities: WorldEntities): List<Entity> = if (mover is Boat || mover is AbstractMinecart) entities.snapshot() else entities.solid
+    /** The entities touching [area] of which [isCandidate] can be true for [mover] */
+    fun candidates(mover: Entity, entities: WorldEntities, area: AABB): List<Entity> = when {
+        mover is Boat || mover is AbstractMinecart || entities.solid.size > FEW -> entities.intersecting(area)
+        else -> entities.solid
+    }
 
     /** Whether [other] is solid for the moving entity [mover], or for a bare box test without one (statement 26); [vehicle]: the mover is a boat or a minecart. */
     fun isCandidate(mover: Entity?, other: Entity, vehicle: Boolean = mover is Boat || mover is AbstractMinecart): Boolean {

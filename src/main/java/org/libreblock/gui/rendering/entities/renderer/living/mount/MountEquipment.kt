@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Behavior 155: equipment asset layers of a layer type drawn on a posed model, with the trim and the enchantment glint. Layer models are
@@ -70,6 +71,10 @@ object MountEquipment {
 
     private val loaded: MutableMap<ResourceLocation, Map<String, List<Layer>>> = ConcurrentHashMap()
     private val overrides: MutableMap<ResourceLocation, List<EquipmentLayers.TrimOverride>> = ConcurrentHashMap()
+    private val revisions = AtomicInteger()
+
+    /** Changes with the loaded assets: draws resolved before are outdated. */
+    val revision: Int get() = revisions.get()
 
     /** The equipment assets of the loaded asset ids, read off the render thread. */
     class Reloaded(
@@ -95,12 +100,14 @@ object MountEquipment {
         clear()
         loaded.putAll(reloaded.layers)
         overrides.putAll(reloaded.overrides)
+        revisions.incrementAndGet()
     }
 
     /** Forgets the assets read so far, before a session with other packs loads its own. */
     fun clear() {
         loaded.clear()
         overrides.clear()
+        revisions.incrementAndGet()
     }
 
     /** Adds the layer models of the reloaded assets that [loader] does not have yet, once the textures are reloaded. */
@@ -151,10 +158,13 @@ object MountEquipment {
         ResourceLocation(path.namespace, path.path.removePrefix(prefix).removeSuffix(".json"))
     }
 
-    private fun load(loader: ModelLoader, asset: ResourceLocation) = loaded.getOrPut(asset) {
+    private fun load(loader: ModelLoader, asset: ResourceLocation): Map<String, List<Layer>> {
+        loaded[asset]?.let { return it }
         val (parsed, trimOverrides) = read(loader.context.environment.assets, asset)
         if (trimOverrides != null) overrides[asset] = trimOverrides
-        parsed
+        loaded[asset] = parsed
+        revisions.incrementAndGet()
+        return parsed
     }
 
     private fun read(assets: AssetsManager, asset: ResourceLocation): Pair<Map<String, List<Layer>>, List<EquipmentLayers.TrimOverride>?> = try {

@@ -54,6 +54,7 @@ class FeatureManager(val renderer: EntityRenderer<*>) : Iterable<EntityRenderFea
     @Deprecated("What, why and how?")
     fun invalidate() = features.forEach { it.invalidate() }
     fun updateVisibility(level: EntityVisibilityLevels) {
+        if (visibility == level) return // most entities keep theirs for many frames
         visibility = level
         features.forEach { it.updateVisibility(level) }
     }

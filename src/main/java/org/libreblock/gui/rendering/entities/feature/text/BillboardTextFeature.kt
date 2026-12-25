@@ -116,15 +116,27 @@ open class BillboardTextFeature(
         fonts = context.fontRevision
         val chat = renderer.renderer.session.profiles.gui.chat
         val opacity = NameTagLogic.opacity(chat.backgroundForChatOnly, chat.textBackgroundOpacity)
-        for (i in offsets.indices) {
-            if (i == copies.size) copies += Copy(i)
-            val copy = copies[i]
-            NameTagLogic.passes(discrete, opacity) { opaque, alpha, background ->
-                (if (opaque) copy.solid else copy.faded).prepare(text, alpha, background)
+        while (copies.size < offsets.size) copies += Copy(copies.size)
+        var outdated = false
+        var missing = false
+        fun forEachPass(action: (Pass, Int, Int) -> Unit) {
+            for (i in offsets.indices) NameTagLogic.passes(discrete, opacity) { opaque, alpha, background ->
+                action(if (opaque) copies[i].solid else copies[i].faded, alpha, background)
             }
         }
+        forEachPass { pass, alpha, background ->
+            if (!pass.outdated(alpha, background)) return@forEachPass
+            outdated = true
+            if (pass.missing) missing = true
+        }
+        val animated = obfuscated || pending
         pending = TextLayout.pending(text, context.font)
-        updateMatrix(attachment, offsets)
+        updateMatrix(attachment, offsets) // the old text stays until the new one is built
+        if (!outdated) return
+        renderer.renderer.buildText(renderer, urgent = missing || !animated) {
+            forEachPass { pass, alpha, background -> pass.update(text, alpha, background) }
+            updateMatrix(attachment, offsets)
+        }
     }
 
     private fun updateMatrix(attachment: Double, offsets: Array<Vec3f>) {
@@ -208,11 +220,17 @@ open class BillboardTextFeature(
         override val pages get() = mesh?.pages ?: emptyList()
         override val polygonOffset get() = false
 
-        fun prepare(text: ChatComponent, alpha: Int, background: Int) {
-            val key = (alpha.toLong() shl 32) or (background.toLong() and 0xFFFFFFFFL)
-            if ((mesh != null || empty) && !unload && built == revision && key == this.key) return
+        /** Whether nothing is there to draw meanwhile. */
+        val missing get() = unload || mesh == null && !empty
+
+        private fun key(alpha: Int, background: Int) = (alpha.toLong() shl 32) or (background.toLong() and 0xFFFFFFFFL)
+
+        fun outdated(alpha: Int, background: Int) = missing || built != revision || key(alpha, background) != key
+
+        fun update(text: ChatComponent, alpha: Int, background: Int) {
+            if (!outdated(alpha, background)) return
             this.built = revision
-            this.key = key
+            this.key = key(alpha, background)
             mesh = build(text, alpha, background)
         }
 

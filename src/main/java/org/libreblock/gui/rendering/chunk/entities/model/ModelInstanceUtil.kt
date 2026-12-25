@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.entities.model
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.gui.rendering.entities.model.code.PoseSnapshot
 import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.BLOCK_SIZE
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.instance.TransformInstance
@@ -30,13 +31,13 @@ fun SkeletalInstance.updateModel(definition: BlockEntityModel, poses: PoseMap = 
     val parts = definition.flat
     if (animation.active) return update(time) {
         for (index in parts.indices) {
-            configureModel(nodes[index] ?: continue, parts[index], poses)
+            configureModel(nodes[index] ?: continue, parts[index], index, definition, poses)
         }
     }
     animation.draw(time)
     for (node in binding.unbound) node.matrix.clearAssign() // bound nodes are fully set below
     for (index in parts.indices) {
-        configureModel(nodes[index] ?: continue, parts[index], poses)
+        configureModel(nodes[index] ?: continue, parts[index], index, definition, poses)
     }
     transform.transform(matrix.unsafe)
 }
@@ -59,7 +60,11 @@ private fun SkeletalInstance.bind(definition: BlockEntityModel): SkeletalInstanc
     return SkeletalInstance.Binding(definition, nodes, unbound.toTypedArray()).also { binding = it }
 }
 
-private fun configureModel(node: TransformInstance, flat: BlockEntityModel.FlatPart, poses: PoseMap) {
+private fun configureModel(node: TransformInstance, flat: BlockEntityModel.FlatPart, index: Int, definition: BlockEntityModel, poses: PoseMap) {
+    if (poses is PoseSnapshot && poses.layout.model === definition) {
+        val start = poses.layout.flat[index]
+        if (start >= 0) return configureModel(node, poses.data, start)
+    }
     val part = flat.part
     val pose = if (poses.isEmpty()) null else poses[flat.path]
     val translation = pose?.translation
@@ -72,6 +77,19 @@ private fun configureModel(node: TransformInstance, flat: BlockEntityModel.FlatP
     if (rotation.y != 0.0f) matrix.rotateYAssign(rotation.y)
     if (rotation.x != 0.0f) matrix.rotateXAssign(rotation.x)
     matrix.scaleAssign(pose?.scale ?: part.scale)
+    matrix.translateAssign(node.nPivot)
+}
+
+/** As above, from the data of a [PoseSnapshot]. */
+private fun configureModel(node: TransformInstance, values: FloatArray, start: Int) {
+    val matrix = node.matrix
+    matrix.clearAssign()
+    matrix.translateAssign(values[start + 6] / BLOCK_SIZE, values[start + 7] / BLOCK_SIZE, values[start + 8] / BLOCK_SIZE)
+    matrix.translateAssign(node.pivot)
+    if (values[start + 2] != 0.0f) matrix.rotateZAssign(values[start + 2])
+    if (values[start + 1] != 0.0f) matrix.rotateYAssign(values[start + 1])
+    if (values[start] != 0.0f) matrix.rotateXAssign(values[start])
+    if (values[start + 3] != 1.0f || values[start + 4] != 1.0f || values[start + 5] != 1.0f) matrix.scaleAssign(Vec3f(values[start + 3], values[start + 4], values[start + 5]))
     matrix.translateAssign(node.nPivot)
 }
 

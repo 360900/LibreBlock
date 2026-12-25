@@ -50,6 +50,7 @@ import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.shapes.aabb.AABBIterator
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.iterator.WorldIterator
+import org.libreblock.data.world.entities.EntityGrid
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
@@ -82,7 +83,14 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
 
     override var aabb = entity.defaultAABB
-        protected set
+        protected set(value) {
+            field = value
+            gridSlot?.update(value)
+        }
+
+    /** Set while the entity is in a world. */
+    @Volatile
+    internal var gridSlot: EntityGrid.Slot? = null
     open var onGround = false
 
     open var fallDistance = 0.0f

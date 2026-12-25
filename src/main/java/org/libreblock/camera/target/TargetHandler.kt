@@ -330,8 +330,7 @@ class TargetHandler(
     fun candidates(camera: Entity, region: AABB): List<Entity> {
         val list = ArrayList<Entity>()
         val entities = session.world.entities
-        val parts = entities.dragonParts
-        for (entity in if (parts.isEmpty()) entities.snapshot() else entities.snapshot() + parts) {
+        for (entity in entities.intersecting(region, ::hittableType) + entities.dragonParts) {
             if (entity === camera || !canPick(entity)) continue
             val aabb = entity.physics.aabb ?: continue
             if (!aabb.intersects(region)) continue
@@ -422,6 +421,7 @@ class TargetHandler(
         }
 
         private val AIR = minecraft("air")
+        private val ENDER_DRAGON = minecraft("ender_dragon")
         private val REDIRECTABLE = minecraft("redirectable_projectile")
         private val DEFAULT_REDIRECTABLE = setOf(minecraft("fireball"), minecraft("wind_charge"), minecraft("breeze_wind_charge"))
         private val PICKABLE = setOf(
@@ -461,12 +461,16 @@ class TargetHandler(
         fun canBeHitByProjectile(entity: Entity): Boolean {
             if (entity is LocalPlayerEntity) return false
             if (entity is EnderDragonPart) return true
+            if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) return false
+            if (entity is ArmorStand && entity.isMarker) return false
+            return hittableType(entity)
+        }
+
+        /** Whether entities of this type can be hit at all. */
+        fun hittableType(entity: Entity): Boolean {
+            if (entity is EnderDragonPart) return true
             val identifier = entity.type.identifier
-            if (entity is LivingEntity) {
-                if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) return false
-                if (entity is ArmorStand && entity.isMarker) return false
-                return identifier != minecraft("ender_dragon")
-            }
+            if (entity is LivingEntity) return identifier != ENDER_DRAGON
             if (identifier in PICKABLE || identifier.path.endsWith("boat") || identifier.path.endsWith("raft")) return true
             return redirectable(entity)
         }

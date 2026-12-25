@@ -214,6 +214,9 @@ abstract class EntityRenderer<E : Entity>(
     /** Renderers never frustum-culled (spec other/gaps-8 statement 22.2). */
     open val cullingExempt: Boolean get() = false
 
+    /** Whether the features leave out what is outside of the picture, as the entity itself is not culled. */
+    open val cullsContent: Boolean get() = false
+
     /** The renderer's culling box at [partial] before the 0.5 block growth (rendering/entity-models): the interpolated bounding box. */
     open fun cullingBox(partial: Float): AABB? = entity.defaultAABB?.plus(interpolatedPosition(partial))
 

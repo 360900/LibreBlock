@@ -23,6 +23,7 @@ import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
@@ -30,6 +31,7 @@ import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
 import org.libreblock.gui.rendering.entities.feature.text.WorldText
 import org.libreblock.gui.rendering.entities.feature.text.WorldTextMesh
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.visibility.ContentCulling
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
@@ -62,10 +64,16 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
     private var fonts = -1
     private var revision = 0
 
+    /** The mesh shows an older text, until the new one is built */
+    private var outdated = false
+
     /** The lines of the text, kept through reloads until the text is set anew */
     private var lines: ChatComponent? = null
     private var lineFonts = -1
     private var waiting = emptyList<ObjectCodePointRenderer>()
+
+    private var radius = 0.0f
+    private var hidden = false
 
     /** The camera-relative text pose; nothing is drawn while null. */
     var transform: MMat4f? = null
@@ -96,13 +104,23 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
         this.revision = revision
         if (key == this.key && lines != null) return
         this.key = key
-        unload = true
+        outdated = true
     }
 
     override fun update(delta: Duration) {
         super.update(delta)
         val key = this.key ?: return
-        if (unload || this.mesh == null || key.obfuscated || fonts != renderer.renderer.context.fontRevision || waiting.any { !it.pending }) createMesh(key)
+        if (unload || outdated || this.mesh == null || key.obfuscated || fonts != renderer.renderer.context.fontRevision || waiting.any { !it.pending }) {
+            renderer.renderer.buildText(renderer, urgent = unload || outdated || this.mesh == null) {
+                createMesh(key)
+                updateMatrix()
+                compute()
+            }
+        }
+        updateMatrix()
+    }
+
+    private fun updateMatrix() {
         val transform = this.transform ?: return
         val offset = DisplayRenderLogic.blockOffset(width, height)
         matrix = MMat4f(transform).apply { translateAssign(Vec3f(offset.x, offset.y, 0.0f)) }
@@ -110,6 +128,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
 
     private fun createMesh(key: Key) {
         val context = renderer.renderer.context
+        outdated = false
         fonts = context.fontRevision
         val properties = properties(key.flags)
         val text = lines?.takeIf { waiting.isEmpty() } ?: layout(key.text, key.lineWidth, context.font).also {
@@ -131,7 +150,16 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
             mesh.addWhiteRectangle(start, end, DisplayRenderLogic.argb(key.background), context.font.whiteGlyph, null)
         }
         ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, Alpha(mesh, key.alpha), null, text)
+        radius = mesh.radius()
         this.mesh = mesh.bake()
+    }
+
+    override fun compute() {
+        hidden = renderer.cullsContent && !ContentCulling.visible(renderer.renderer.context, matrix.unsafe, radius)
+    }
+
+    override fun collect(drawer: EntityDrawer) {
+        if (mesh != null && !hidden) super.collect(drawer)
     }
 
     override fun draw(page: Int) {

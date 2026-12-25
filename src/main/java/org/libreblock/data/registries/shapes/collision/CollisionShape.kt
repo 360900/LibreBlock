@@ -124,7 +124,7 @@ class CollisionShape(
         val queryBox = area.grow(1.0E-7)
         val entityBoxes = ArrayList<AABB>(0)
         if (entityContext != null && EntityPushPhysics.hasArea(area)) {
-            for (other in EntityPushPhysics.candidates(entityContext.entity, world.entities)) {
+            for (other in EntityPushPhysics.candidates(entityContext.entity, world.entities, queryBox)) {
                 val otherBox = other.physics.aabb ?: continue
                 if (queryBox.intersects(otherBox) && EntityPushPhysics.isCandidate(entityContext.entity, other)) entityBoxes += otherBox
             }

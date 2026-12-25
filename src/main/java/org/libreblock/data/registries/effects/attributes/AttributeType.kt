@@ -24,6 +24,9 @@ data class AttributeType(
 ) : Identified {
     override val identifier get() = name
 
+    /** Looked up several times per entity and tick, so without the numbers. */
+    override fun hashCode() = name.hashCode()
+
     override fun toString(): String {
         return name.toString()
     }

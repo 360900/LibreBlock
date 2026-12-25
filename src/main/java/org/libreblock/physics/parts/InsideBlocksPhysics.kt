@@ -26,6 +26,8 @@ import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.chunk.light.engine.LongSet
+import org.libreblock.data.world.iterator.ChunkCursor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
@@ -142,14 +144,15 @@ object InsideBlocksPhysics {
         val high = aabb.max - position
         fun box(at: Vec3d) = AABB(at + low, at + high).shrink(SHRINK)
 
-        val visited = HashSet<BlockPosition>()
+        val blocks = ChunkCursor(world)
+        val visited = LongSet()
         var water = false
         val fluids = entity.session.registries.fluid
         val burning = BurningStep(entity)
         fun visit(cell: BlockPosition, end: AABB, long: Boolean) {
-            if (!visited.add(cell)) return
+            if (!visited.add(cell.raw)) return
             if (!long && !end.intersects(AABB(cell.x.toDouble(), cell.y.toDouble(), cell.z.toDouble(), cell.x + 1.0, cell.y + 1.0, cell.z + 1.0))) return
-            val state = world[cell] ?: return
+            val state = blocks[cell] ?: return
             if (state.block is PowderSnowBlock && !state.block.isInside(entity, cell, state, end)) return
             if (fluids.water?.matches(state) == true) water = true
             burning.visit(state, cell, end)

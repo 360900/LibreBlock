@@ -18,23 +18,32 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemEntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.MeshStates
+import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 
 @Test(groups = ["rendering"])
 class ItemDistanceTest {
-    private fun renderer(): ItemEntityRenderer {
+    private fun entities(): EntitiesRenderer {
         val entities = EntityRendererTestUtil.create()
         val session = entities.session
         val context = entities.context
@@ -47,6 +56,12 @@ class ItemDistanceTest {
         models.load(context.requireSession().assets, session.registries)
         context.upload()
         models.bake()
+        return entities
+    }
+
+    private fun renderer(entities: EntitiesRenderer = entities()): ItemEntityRenderer {
+        val session = entities.session
+        val context = entities.context
         val item = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(60.0, 64.0, 0.0), EntityRotation.EMPTY).apply {
             init()
             data[ItemEntity.ITEM_DATA] = ItemStack(session.registries.item[minecraft("apple")]!!)
@@ -63,6 +78,59 @@ class ItemDistanceTest {
 
     fun `item models are built beyond 48 blocks`() {
         assertNotNull(renderer().mesh)
+    }
+
+    /** Every entity had its own mesh once; a reload has to let go of the shared one, as its texture places are outdated. */
+    fun `equal stacks share one upload, made again after a reload`() {
+        val entities = entities()
+        var uploads = 0
+        (entities.context.system as DummyRenderSystem).onUpload = { uploads++ }
+        val renderers = List(20) { renderer(entities) }
+        fun frame() = renderers.map { renderer ->
+            renderer.update(now())
+            renderer.enqueueUnload()
+            renderer.item.prepare()
+            renderer.mesh
+        }
+        val first = frame()
+        assertEquals(uploads, 1)
+        frame()
+        assertEquals(uploads, 1)
+        entities.meshes.forget()
+        renderers.forEach { it.invalidate(); it.enqueueUnload() }
+        val second = frame()
+        assertEquals(uploads, 2)
+        for ((old, new) in first.zip(second)) assertNotSame(new, old)
+        entities.queue.work()
+        for (old in first) assertEquals((old as Mesh).state, MeshStates.UNLOADED)
+        assertEquals(entities.meshes.size, 1)
+    }
+
+    fun `item frames build their item again after a reload`() {
+        val entities = entities()
+        val session = entities.session
+        val frame = ItemFrame(session, session.registries.entityType[ItemFrame.identifier]!!, EntityData(session), Vec3d(5.0, 64.0, 0.0), EntityRotation.EMPTY).apply {
+            init()
+            data[ItemFrame::class.java.getDeclaredField("ITEM_DATA").apply { isAccessible = true }.get(null) as EntityDataField] = ItemStack(session.registries.item[minecraft("apple")]!!)
+        }
+        val renderer = ItemFrameRenderer(entities, frame)
+        val feature = ItemFrameRenderer::class.java.getDeclaredField("frameFeature").apply { isAccessible = true }.get(renderer)
+        fun mesh(): Mesh? {
+            renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
+            renderer.update(now())
+            return feature::class.java.getDeclaredField("itemMesh").apply { isAccessible = true }.get(feature) as Mesh?
+        }
+        val first = mesh()
+        assertNotNull(first)
+        assertSame(mesh(), first)
+        entities.meshes.forget()
+        renderer.invalidate()
+        val second = mesh()
+        assertNotNull(second)
+        assertNotSame(second!!.buffer, first!!.buffer)
+        entities.queue.work()
+        assertEquals(first.state, MeshStates.UNLOADED)
+        assertSame(mesh(), second)
     }
 
     fun `a changed stack is built in the same frame`() {

@@ -96,7 +96,7 @@ abstract class Projectile(session: PlaySession, entityType: EntityType, data: En
             }
             hits += EntityHit(entity, position ?: return)
         }
-        for (entity in entities.snapshot()) test(entity)
+        for (entity in entities.intersecting(area, TargetHandler::hittableType)) test(entity)
         for (entity in entities.dragonParts) test(entity)
         hits.sortBy { Vec3dUtil.distance2(start, if (exact) it.entity.physics.position else it.position) }
         return hits

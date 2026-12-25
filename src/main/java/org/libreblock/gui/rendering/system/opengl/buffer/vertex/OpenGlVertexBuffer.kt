@@ -26,6 +26,8 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL30.*
+import org.lwjgl.opengl.GL31.glDrawArraysInstanced
+import org.lwjgl.opengl.GL31.glDrawElementsInstanced
 
 class OpenGlVertexBuffer(
     system: OpenGlRenderSystem,
@@ -92,6 +94,20 @@ class OpenGlVertexBuffer(
             index.unbind()
         }
 
+        vao.unbind()
+    }
+
+    override fun drawInstanced(instances: Int) {
+        check(state == GpuBufferStates.INITIALIZED) { "Vertex buffer is not uploaded: $state" }
+
+        vao.bind()
+        if (index == null) {
+            gl { glDrawArraysInstanced(primitive.gl, 0, vertices, instances) }
+        } else {
+            index.bind()
+            gl { glDrawElementsInstanced(primitive.gl, vertices, GL_UNSIGNED_INT, 0L, instances) }
+            index.unbind()
+        }
         vao.unbind()
     }
 

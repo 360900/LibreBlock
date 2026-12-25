@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.camera.CameraDefinition
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.PipelineElement
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
@@ -258,17 +259,22 @@ class ImprovedTransparency(private val context: RenderContext) {
 class WaterMask(private val context: RenderContext) {
     private var target: WaterMaskTarget? = null; private var unavailable = false; private var drawn = false
     private val draws = ArrayList<() -> Unit>()
+    private val models = ArrayList<SkeletalInstance>()
 
     /** True when this frame's submitted geometry was drawn into the water mask target. */
     val used: Boolean get() = drawn
 
     fun submit(draw: () -> Unit) { draws += draw }
 
+    fun submit(model: SkeletalInstance) { models += model }
+
+    private fun clear() { draws.clear(); models.clear() }
+
     fun pass(framebuffer: Framebuffer) {
         drawn = false
-        if (draws.isEmpty()) return
-        val target = targets() ?: run { draws.clear(); return }
-        drawn = true; target.begin(framebuffer); for (draw in draws) draw(); draws.clear(); target.finish(framebuffer)
+        if (draws.isEmpty() && models.isEmpty()) return
+        val target = targets() ?: return clear()
+        drawn = true; target.begin(framebuffer); for (draw in draws) draw(); if (models.isNotEmpty()) context.skeletal.batch.drawWaterMask(models); clear(); target.finish(framebuffer)
     }
 
     fun apply(shader: NativeShader) {
@@ -287,5 +293,5 @@ class WaterMask(private val context: RenderContext) {
         }
     }
 
-    fun unload() { target?.unload(); target = null; unavailable = false; drawn = false; draws.clear() }
+    fun unload() { target?.unload(); target = null; unavailable = false; drawn = false; clear() }
 }

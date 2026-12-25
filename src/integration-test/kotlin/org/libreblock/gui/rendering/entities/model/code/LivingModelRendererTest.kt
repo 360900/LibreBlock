@@ -49,7 +49,6 @@ import org.libreblock.gui.rendering.models.item.ItemOwnerView
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
-import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
@@ -259,6 +258,7 @@ class LivingModelRendererTest {
         val drawer = EntityDrawer(renderer)
         copy.shadow.compute()
         copy.shadow.collect(drawer)
+        renderer.features.shadow.commit(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 0)
     }
@@ -280,6 +280,8 @@ class LivingModelRendererTest {
             val drawer = EntityDrawer(renderer)
             copy.shadow.compute()
             copy.shadow.collect(drawer)
+            renderer.features.shadow.commit(drawer)
+            renderer.features.shadow.update()
             drawer.prepare()
             assertEquals(drawer.size, if (invisibleAtPickup) 0 else 1)
             assertEquals(orb.isInvisible, !invisibleAtPickup)
@@ -304,12 +306,8 @@ class LivingModelRendererTest {
         (renderer.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.5, 64.3, 2.5)
         val item = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY).apply { init() }
         val entityRenderer = ItemEntityRenderer(renderer, item).apply { positionOverride = Vec3d(0.5, 64.3, 0.5) }
-        val drawer = org.libreblock.gui.rendering.entities.draw.EntityDrawer(renderer)
         entityRenderer.shadow.compute()
-        entityRenderer.shadow.collect(drawer)
-        drawer.prepare()
-        val mesh = org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(entityRenderer.shadow) as org.libreblock.gui.rendering.util.mesh.Mesh
-        val data = (mesh.buffer as DummyVertexBuffer).data
+        val data = entityRenderer.shadow.vertices
         val stride = org.libreblock.gui.rendering.entities.feature.shadow.ShadowFeature.ShadowMeshStruct.floats
         assertEquals(data.size, 4 * stride)
         assertEquals(data[1], 64.0f, 1.0E-4f)

@@ -45,12 +45,22 @@ class TransformInstance(
         }
     }
 
-    fun pack(buffer: FloatBuffer) {
-        buffer.position(this.id * Mat4f.LENGTH)
+    /** Writes the matrices into [buffer], the one of id 0 at the matrix [start]. */
+    fun pack(buffer: FloatBuffer, start: Int = 0) {
+        buffer.position((start + this.id) * Mat4f.LENGTH)
         buffer.put(matrix._0.array, 0, Mat4f.LENGTH)
 
         for (child in this.array) {
-            child.pack(buffer)
+            child.pack(buffer, start)
+        }
+    }
+
+    /** As above, into an array. */
+    fun pack(target: FloatArray, start: Int) {
+        System.arraycopy(matrix._0.array, 0, target, (start + this.id) * Mat4f.LENGTH, Mat4f.LENGTH)
+
+        for (child in this.array) {
+            child.pack(target, start)
         }
     }
 

@@ -19,6 +19,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
+import org.libreblock.gui.rendering.skeletal.SkeletalBatch
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
@@ -40,12 +41,15 @@ class OutlineSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : 
     }
 }
 
+/** Draws the depth of instances of a model, their transforms laid out as in [InstancedSkeletalShader]. */
 class WaterMaskShader(native: NativeShader, buffer: FloatUniformBuffer) : Shader(native), ViewProjectionShader {
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     var skeletalBuffer by uniform("uSkeletalBuffer", buffer)
+    var instanceSize by uniform("uInstanceSize", 1, NativeShader::setInt)
 
     init {
-        native.defines["TRANSFORMS"] = SkeletalManager.MAX_TRANSFORMS
+        native.defines["INSTANCED"] = ""
+        native.defines["TRANSFORMS"] = SkeletalBatch.MATRICES
         native.defines["WATER_MASK"] = ""
     }
 }

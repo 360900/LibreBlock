@@ -29,17 +29,23 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
 import org.libreblock.gui.rendering.entities.renderer.item.FallingBlockEntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.TimeSource.Monotonic
@@ -47,6 +53,12 @@ import kotlin.time.TimeSource.Monotonic
 /** rendering/entity-light-shadows B3 and B5 against real block states. */
 @Test(groups = ["entities"])
 class EntityShadowWorldTest {
+
+    /** Ends the frame's collection: submits the batch and starts the next one. */
+    private fun EntitiesRenderer.commitShadows(drawer: EntityDrawer) {
+        features.shadow.commit(drawer)
+        features.shadow.update()
+    }
 
     private fun floor(block: String?): AABB? {
         val session = world(null)
@@ -138,6 +150,7 @@ class EntityShadowWorldTest {
         assertTrue(EntityShadowPieces.light(session.world, BlockPosition(1, 64, 1)) > 3)
         val drawer = EntityDrawer(entities)
         renderer.collect(drawer)
+        entities.commitShadows(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 1)
 
@@ -145,6 +158,7 @@ class EntityShadowWorldTest {
         session[1, 64, 1] = session.state("barrier")
         renderer.update(Monotonic.markNow())
         renderer.collect(drawer)
+        entities.commitShadows(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 0)
     }
@@ -173,7 +187,7 @@ class EntityShadowWorldTest {
         renderer.update(kotlin.time.TimeSource.Monotonic.markNow())
         assertEquals(renderer.leash.ropes.size, 1)
         session[0, 63, 0] = null
-        val drawer = EntityDrawer(entities).also { renderer.shadow.collect(it) }.apply { prepare() }
+        val drawer = EntityDrawer(entities).also { renderer.shadow.collect(it); entities.commitShadows(it) }.apply { prepare() }
         assertEquals(drawer.size, 1)
     }
 
@@ -194,14 +208,51 @@ class EntityShadowWorldTest {
         view.eyePosition = Vec3d(0.5, 64.0, 4.5)
         renderer.shadow.compute()
         renderer.shadow.collect(drawer)
+        entities.commitShadows(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 1)
         drawer.clear()
         view.eyePosition = anchor
         renderer.shadow.compute()
         renderer.shadow.collect(drawer)
+        entities.commitShadows(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 0)
+    }
+
+    fun `all shadows of a frame are one mesh that stays while nothing changes`() {
+        val session = createSession(2, light = true)
+        session[0, 63, 0] = session.state("stone")
+        val entities = EntityRendererTestUtil.create(session)
+        (entities.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.5, 64.0, 4.5)
+        val renderers = List(3) { index ->
+            entities.create(Pig).also { it.entity.forceTeleport(Vec3d(0.3 + index * 0.2, 64.0, 0.5)); it.entity.renderInfo.reset() }
+        }
+        val drawer = EntityDrawer(entities)
+        val register = entities.features.shadow
+        var uploads = 0
+        (entities.context.system as DummyRenderSystem).onUpload = { uploads++ }
+        fun frame(): Mesh {
+            drawer.clear()
+            register.update()
+            for (renderer in renderers) { renderer.shadow.compute(); renderer.shadow.collect(drawer) }
+            register.commit(drawer)
+            drawer.prepare()
+            assertEquals(drawer.size, 1)
+            return register.javaClass.getDeclaredField("mesh").apply { isAccessible = true }.get(register) as Mesh
+        }
+        val first = frame()
+        assertEquals(uploads, 1)
+        val data = (first.buffer as DummyVertexBuffer).data
+        assertEquals(data.toList(), renderers.flatMap { it.shadow.vertices.toList() })
+        assertSame(frame(), first)
+        assertEquals(uploads, 1)
+        renderers[1].entity.forceTeleport(Vec3d(0.6, 64.0, 0.6))
+        renderers[1].entity.renderInfo.reset()
+        val moved = frame()
+        assertNotSame(moved, first)
+        (entities.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.5, 64.0, 9.5) // only fades them
+        assertNotSame(frame(), moved)
     }
 
     fun `shulker and item frame have no shadow`() {

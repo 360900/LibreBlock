@@ -106,6 +106,11 @@ private class TextureTrackingMesh(
         super.draw()
     }
 
+    override fun drawInstanced(instances: Int) {
+        if (changed()) refresh()
+        super.drawInstanced(instances)
+    }
+
     private fun changed(): Boolean {
         for (slot in textures.indices) if (textures[slot].shaderId != ids[slot]) return true
         return false

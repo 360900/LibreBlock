@@ -26,7 +26,12 @@
 #include "libreblock:glint"
 
 flat in vec4 finLight;
+#ifdef INSTANCED
+flat in vec4 finOverlay;
+#define uOverlay finOverlay
+#else
 uniform vec4 uOverlay;
+#endif
 uniform float uAlphaCutout;
 
 flat in uint finDissolveArray;
