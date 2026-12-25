@@ -60,7 +60,10 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
     var searchText = ""
     override var floating: ItemStack?
         get() = playerInventory.floating
-        set(value) { playerInventory.floating = value }
+        set(value) {
+            playerInventory.floating = value
+            playerInventory.picked = value
+        }
     internal var searchResult: CreativeSearch.Result? = null
         private set
 

@@ -110,6 +110,7 @@ import org.libreblock.protocol.packets.s2c.common.resourcepack.ResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.player.HealthS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -496,6 +497,30 @@ class ConnectFlowTest {
         assertNull(context.joinTimings)
         assertTrue(gui.gui.elementOrder.isEmpty())
         assertFalse(gui.levelLoading)
+    }
+
+    fun `a health packet between the load and the attach of a dead player opens the death screen`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession()
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        session.state = PlaySessionStates.SPAWNING
+        until("the world is drawn") { context.session === session }
+        val out = PlayOutByteBuffer(session)
+        out.writeFloat(0.0f)
+        out.writeVarInt(20)
+        out.writeFloat(5.0f)
+        // both before the render thread attaches again
+        context.rendering.runOnRenderThread {
+            session.state = PlaySessionStates.PLAYING
+            HealthS2CP(PlayInByteBuffer(out.toArray(), session)).handle(session)
+        }
+        assertEquals(session.state, PlaySessionStates.DEAD)
+        awaitState(client, ClientStates.PLAYING)
+        awaitScreen<RespawnMenu>(gui)
+        awaitFrames(context, 2)
+        assertFalse(gui.gui.screens.any { it is ConnectScreen }, gui.gui.screens.toString())
+        assertNull(context.joinTimings)
     }
 
     fun `cancelling a login while its world is prepared leaves nothing behind`() = cancelLogin { client, session, cancel ->

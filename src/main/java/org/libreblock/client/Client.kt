@@ -581,7 +581,8 @@ class Client(
     private fun attached(conn: Connection): Boolean {
         val session = conn.session ?: return false
         // The world loads behind the connecting screen, which keeps its Cancel button and status until the session plays; that state attaches again.
-        if (conn.timings != null && !conn.entered && session.state != PlaySessionStates.PLAYING) {
+        // A health packet can kill the player between the end of the load and this step.
+        if (conn.timings != null && !conn.entered && session.state != PlaySessionStates.PLAYING && session.state != PlaySessionStates.DEAD) {
             gui()?.let { TerrainScreen.cover(it, session) }
             return synchronized(lock) { state != ClientStates.QUITTING && conn.session === session }
         }

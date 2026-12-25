@@ -14,6 +14,7 @@
 
 package org.libreblock.data.container.types
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.map.LockMap
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
@@ -40,6 +41,7 @@ import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.via.ViaTranslation
 
 /** The player inventory menu, window 0 (spec inventory/containers, Menu layouts); it also stores the player's items by menu index. */
 class PlayerInventory(
@@ -52,6 +54,9 @@ class PlayerInventory(
     var changes = 0
         private set
     private var direct = false
+
+    /** The carried stack as the creative picker left it; no server learns of it. */
+    internal var picked: ItemStack? = null
 
     init {
         result(0, 154, 28, holderless = true) { useGrid(1, 4) }.owner = SlotOwner.CraftResult
@@ -77,6 +82,12 @@ class PlayerInventory(
                 this.equipment[EQUIPMENT[slotId] ?: continue] = stack
             }
         }
+    }
+
+    /** Servers before 1.17 do not correct a click with a stack they do not know, so it would stay in the slot. */
+    override fun onOpen() {
+        if (floating != null && floating === picked && ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) floating = null
+        picked = null
     }
 
     override fun onClose() {

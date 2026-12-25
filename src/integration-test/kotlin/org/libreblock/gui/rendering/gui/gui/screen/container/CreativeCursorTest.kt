@@ -48,6 +48,7 @@ import org.libreblock.protocol.packets.s2c.play.combat.KillCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.container.CloseContainerS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemsS2CP
 import org.libreblock.protocol.packets.s2c.play.container.SetCursorItemS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
@@ -150,6 +151,29 @@ class CreativeCursorTest {
         settle()
         assertCreative(session, "dirt", 3)
         assertTrue(session.sent().none { it is CloseContainerC2SP })
+    }
+
+    /** Measured: 1.9.4 and 1.13.2 leave a stack the picker made in the slot it is put into, 1.17.1 and newer take it away. */
+    fun `servers that do not correct a click get no creative stack in the survival inventory`() {
+        for ((protocol, kept) in listOf(110 to false, 404 to false, 754 to false, 755 to true, ProtocolDefinition.PROTOCOL_VERSION to true)) play { session ->
+            (session.connection as TestNetwork).serverProtocol = protocol
+            escape()
+            assertEquals(session.floating, "stone" to 64, "$protocol")
+            session.player.abilities = session.player.abilities.copy(infiniteMaterials = false)
+            inventory()
+            assertEquals((gui.screens.single() as PlayerInventoryScreen).container.floating?.count, if (kept) 64 else null, "$protocol")
+        }
+    }
+
+    fun `a stack the server holds stays from creative to survival on older servers`() = play { session ->
+        (session.connection as TestNetwork).serverProtocol = 404
+        val creative = session.player.abilities
+        session.player.items.inventory.floating = session.stack("dirt", 3)
+        session.player.abilities = creative.copy(infiniteMaterials = false)
+        (top() as CreativeScreen).tick()
+        settle()
+        assertTrue(gui.screens.single() is PlayerInventoryScreen)
+        assertEquals(session.floating, "dirt" to 3)
     }
 
     fun `the cursor packet applies only below another screen`() = play { session ->
