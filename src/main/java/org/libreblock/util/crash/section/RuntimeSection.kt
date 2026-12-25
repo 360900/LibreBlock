@@ -20,10 +20,17 @@ import java.lang.management.ManagementFactory
 
 class RuntimeSection : CrashSection(
     "Runtime details", arrayOf(
-        "Start arguments" to CommandLineArguments.raw,
+        "Start arguments" to arguments(),
         "JVM flags" to ManagementFactory.getRuntimeMXBean().inputArguments,
-        "Environment" to System.getenv(),
+        "Environment" to System.getenv().keys, // values may be secrets
         "Home path" to RunConfiguration.home,
         "Profiles path" to ProfileOptions.path,
     )
-)
+) {
+    private companion object {
+        /** Null in a crash before the command line was read. */
+        fun arguments(): List<String>? {
+            return CommandLineArguments.raw
+        }
+    }
+}

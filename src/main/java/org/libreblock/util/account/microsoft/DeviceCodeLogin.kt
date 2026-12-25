@@ -53,7 +53,7 @@ class DeviceCodeLogin(
             return fail(exception)
         }
         if (cancelled) return
-        Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Obtained device code: ${code.userCode}" }
+        Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Obtained a device code" }
         onCode(code)
         poll(code, minOf(now() + MicrosoftOAuthUtils.MAX_CHECK_TIME, code.expires))
     }
@@ -63,9 +63,9 @@ class DeviceCodeLogin(
         try {
             val response = check(code)
             if (cancelled) return
-            if (now() > end) throw TimeoutException("Could not obtain access for device code: ${code.userCode}")
+            if (now() > end) throw TimeoutException("The sign-in was not confirmed in time")
             if (response == null) return later(code.interval.seconds) { poll(code, end) }
-            Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Code (${code.userCode}) is valid, logging in..." }
+            Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "The device code was confirmed, logging in..." }
             onSuccess(response)
         } catch (exception: Throwable) {
             fail(exception)

@@ -14,10 +14,15 @@
 
 package org.libreblock.data.accounts.types.microsoft
 
+import org.libreblock.util.logging.LogSecrets
 import kotlin.time.Instant
 
 data class MicrosoftTokens(
     val accessToken: String,
     val refreshToken: String,
     val expires: Instant,
-)
+) {
+    init {
+        LogSecrets.add(accessToken, refreshToken)
+    }
+}

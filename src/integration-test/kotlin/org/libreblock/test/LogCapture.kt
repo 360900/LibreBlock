@@ -34,9 +34,16 @@ object LogCapture {
                 super.println(line)
             }
         })
+        val output = System.out
+        System.setOut(object : PrintStream(output, true) {
+            override fun println(line: String?) {
+                lines?.add(line.toString())
+                super.println(line)
+            }
+        })
     }
 
-    /** Every line any thread writes to the error stream during [run]. */
+    /** Every line any thread logs or writes to the error stream during [run]. */
     fun errors(run: () -> Unit): List<String> {
         val lines = CopyOnWriteArrayList<String>()
         this.lines = lines

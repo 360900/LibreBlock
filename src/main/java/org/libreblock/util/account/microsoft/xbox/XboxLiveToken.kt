@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import de.bixilon.kutil.json.JsonUtil.asJsonList
 import de.bixilon.kutil.json.JsonUtil.asJsonObject
+import org.libreblock.util.logging.LogSecrets
 
 data class XboxLiveToken(
     @JsonProperty("IssueInstant") val issueInstant: String,
@@ -24,5 +25,10 @@ data class XboxLiveToken(
     @JsonProperty("Token") val token: String,
     @JsonProperty("DisplayClaims") val displayClaims: Map<String, Any>,
 ) {
+
     @JsonIgnore val userHash = displayClaims["xui"].asJsonList()[0].asJsonObject()["uhs"]
+
+    init {
+        LogSecrets.add(token, userHash.toString())
+    }
 }

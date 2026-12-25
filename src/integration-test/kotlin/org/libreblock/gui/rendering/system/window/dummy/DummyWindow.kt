@@ -27,7 +27,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.WindowFactory
 
-class DummyWindow(private val context: RenderContext? = null) : Window {
+open class DummyWindow(private val context: RenderContext? = null) : Window {
     override val heldObservers = ObserverOwner.holder()
     override var systemScale by observed(Vec2f(1.0f))
     override var size by observed(Vec2i(1, 1))
@@ -100,7 +100,7 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
         }
 
     @Volatile
-    override var keymap = 0
+    final override var keymap = 0
         private set
 
     override fun keyName(code: KeyCodes) = layout[code]

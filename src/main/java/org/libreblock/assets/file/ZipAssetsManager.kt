@@ -29,27 +29,26 @@ import java.util.zip.ZipInputStream
  * Probably a resource pack
  */
 open class ZipAssetsManager(
-    private val inputStream: ZipInputStream,
+    private val open: () -> ZipInputStream,
     canUnload: Boolean = true,
     val prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX,
     name: String = "zip",
 ) : FileAssetsManager(canUnload, name) {
 
-    constructor(file: File, canUnload: Boolean = true, prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX) : this(ZipInputStream(FileInputStream(file)), canUnload, prefix, file.name)
+    constructor(file: File, canUnload: Boolean = true, prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX) : this({ ZipInputStream(FileInputStream(file)) }, canUnload, prefix, file.name)
     constructor(path: String, canUnload: Boolean = true, prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX) : this(File(path), canUnload, prefix)
 
+    /** The bundled assets are shared by every session: a second load at the same time waits for the first. */
+    @Synchronized
     override fun load(latch: AbstractLatch?) {
-        check(!loaded) { "Already loaded!" }
-
-        while (true) {
-            val entry = inputStream.nextEntry ?: break
-            if (entry.isDirectory) {
-                continue
+        if (loaded) return
+        open().use { stream ->
+            while (true) {
+                val entry = stream.nextEntry ?: break
+                if (entry.isDirectory) continue
+                push(entry.name, stream)
             }
-            push(entry.name, inputStream)
         }
-
-        inputStream.close()
         loaded = true
     }
 

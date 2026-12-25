@@ -17,6 +17,7 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.text.URLProtocols
 import java.net.URL
 import kotlin.time.Duration.Companion.seconds
+import org.libreblock.util.logging.LogSecrets
 
 data class MicrosoftDeviceCode(
     val deviceCode: String,
@@ -26,9 +27,11 @@ data class MicrosoftDeviceCode(
     val interval: Int,
     val message: String,
 ) {
+
     val expires = now() + expiresIn.seconds
 
     init {
+        LogSecrets.add(deviceCode, userCode)
         check(verificationURI.protocol == URLProtocols.HTTPS.protocol) { "Insecure url: $verificationURI" }
         check(verificationURI.host == "login.microsoftonline.com" || verificationURI.host == "www.microsoft.com" || verificationURI.host == "microsoft.com") { "Invalid verification host: $verificationURI" }
 

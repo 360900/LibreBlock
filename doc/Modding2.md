@@ -7,10 +7,11 @@
 - inject main class
 - kotlin support
 - mixins (with java)
-- jar loading or folder loading with jcl
+- jar loading or folder loading, every mod has its own class loader
 - build system (gradle?): easy debugging, executing and hot reloading
 - soft dependency management
   - depend on other mods by name
+  - a mod can use the classes of the mods it names as dependencies, not those of others
   - no libraries (aka bundle that with your jar)
 - basic api
   - connect events (by regex, port, hostname, ip, …)

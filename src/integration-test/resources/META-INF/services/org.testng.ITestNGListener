@@ -1,3 +1,4 @@
 org.libreblock.test.ClassGroupedOrder
 org.libreblock.test.TestInstanceRelease
 org.libreblock.test.GameDataDownload
+org.libreblock.test.SharedStateGuard

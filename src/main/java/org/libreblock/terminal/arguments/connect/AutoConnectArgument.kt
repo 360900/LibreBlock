@@ -29,8 +29,14 @@ import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderingOptions
+import org.libreblock.modding.event.events.KickEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.logging.Log
@@ -40,6 +46,7 @@ import org.libreblock.util.logging.LogMessageType
 /** [refresh] keeps the command-line account's token fresh while no client watches it as the selected account. */
 class AutoConnectArgument(
     private val refresh: AccountRefresh = AccountRefresh(),
+    private val shutdown: (AbstractShutdownReason) -> Unit = { ShutdownManager.shutdown(reason = it) },
     val connect: () -> AutoConnectFactory?,
 ) : OptionGroup() {
     val version by option("--protocol-version", help = "Game version to join with, found out by itself by default").default(Versions.AUTOMATIC.name) // Versions might not be loaded yet
@@ -74,15 +81,7 @@ class AutoConnectArgument(
 
         fun create(): PlaySession {
             val session = connect.create(version, account)
-            if (RenderingOptions.disabled) {
-                session::state.observe(this) {
-                    if (it.disconnected) {
-                        Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Disconnected from server, exiting..." }
-                        ShutdownManager.shutdown()
-                    }
-                }
-                session::error.observe(this) { ShutdownManager.shutdown(reason = AbstractShutdownReason.CRASH) }
-            }
+            if (RenderingOptions.disabled) exitWith(session)
             return session
         }
 
@@ -97,6 +96,26 @@ class AutoConnectArgument(
         }
         val client = Client.active ?: Client.obtain(SelectedProfiles())
         client.afterStartup { client.connect(::create, quickPlay = true) }
+    }
+
+    /** Without a window the process ends with [session]: with 0 when this side left, else with an error, after a line that tells why. */
+    internal fun exitWith(session: PlaySession) {
+        var kick: ChatComponent? = null
+        var exiting = false
+        session.events.listen<KickEvent> { kick = it.reason }
+        session::state.observe(this) {
+            if (!it.disconnected || exiting) return@observe
+            exiting = true
+            if (it == PlaySessionStates.ERROR) return@observe shutdown(AbstractShutdownReason.CRASH) // the session logged the error
+            val reason = kick
+            if (reason == null && (session.connection as? NetworkConnection)?.ended != true) {
+                Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Disconnected from server, exiting..." }
+                return@observe shutdown(AbstractShutdownReason.DEFAULT)
+            }
+            Log.log(LogMessageType.AUTO_CONNECT, LogLevels.WARN) { BaseComponent("Disconnected from server: ", reason ?: "the server closed the connection") }
+            shutdown(AbstractShutdownReason.CRASH)
+        }
+        session::error.observe(this) { shutdown(AbstractShutdownReason.CRASH) }
     }
 
     /**
@@ -122,7 +141,7 @@ class AutoConnectArgument(
         /** The stored account with the id [requested], else a temporary offline account with that name (doc/Headless.md). */
         fun resolve(entries: Map<String, Account>, requested: String): Account {
             entries[requested]?.let { return it }
-            Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Account $requested not found, using temporary offline account: $requested" }
+            Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "No saved account has the id of --account, using a temporary offline account with that name" }
             return OfflineAccount(requested, null)
         }
     }

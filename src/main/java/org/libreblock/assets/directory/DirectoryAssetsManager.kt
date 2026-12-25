@@ -46,6 +46,7 @@ class DirectoryAssetsManager(
     private val listed = ListedPaths(rootPath.toString())
     private var assets: MutableSet<ResourceLocation> = ObjectOpenHashSet()
     override val namespaces: Set<String> get() = assets.mapTo(HashSet()) { it.namespace }
+    @Volatile
     override var loaded: Boolean = false
         private set
     override var image: ByteArray? = null
@@ -68,14 +69,17 @@ class DirectoryAssetsManager(
         }
     }
 
+    /** The bundled assets are shared by every session: a second load at the same time waits for the first. */
+    @Synchronized
     override fun load(latch: AbstractLatch?) {
-        check(!loaded) { "Already loaded!" }
+        if (loaded) return
         scanDirectory(true, basePath.toFile())
         File("$rootPath/pack.png").let { if (it.exists() && it.isFile) image = FileInputStream(it).readAll() }
         File("$rootPath/pack.mcmeta").let { if (it.exists() && it.isFile) properties = FileInputStream(it).readJson() }
         loaded = true
     }
 
+    @Synchronized
     override fun unload() {
         if (!canUnload) {
             return

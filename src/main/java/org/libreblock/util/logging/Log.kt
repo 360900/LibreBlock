@@ -33,6 +33,7 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -41,6 +42,7 @@ object Log {
     private val LIBREBLOCK_START_TIME = now()
     private val TIME_FORMAT = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS")
     private val QUEUE = LinkedBlockingQueue<QueuedMessage>()
+    private val PENDING = AtomicInteger()
     private val SYSTEM_ERR_STREAM = System.err
     /** The process's standard output, before it is replaced by the log stream. */
     val SYSTEM_OUT_STREAM: PrintStream = System.out
@@ -59,7 +61,12 @@ object Log {
         Thread({
             while (true) {
                 try {
-                    QUEUE.take().print()
+                    val message = QUEUE.take()
+                    try {
+                        message.print()
+                    } finally {
+                        PENDING.decrementAndGet()
+                    }
                 } catch (_: Throwable) {
                 }
             }
@@ -86,7 +93,7 @@ object Log {
 
             val color = LogOptions.color
             val prefix = if (color) message.ansi.removeSuffix(RESET) else message.message
-            val lines = if (color) this.message.ansi else this.message.message
+            val lines = LogSecrets.hide(if (color) this.message.ansi else this.message.message)
             for (line in lines.lineSequence()) {
                 stream.println(if (color) prefix + line + RESET else prefix + line)
             }
@@ -184,13 +191,14 @@ object Log {
             this.print()
             return
         }
+        PENDING.incrementAndGet()
         QUEUE += this
     }
 
     /** Waits until the queue is printed, at most [AWAIT_MS], so a log thread that cannot print never holds up the shutdown. */
     fun await() {
         val end = System.nanoTime() + AWAIT_MS * 1_000_000
-        while (this.QUEUE.isNotEmpty() && System.nanoTime() < end) {
+        while (PENDING.get() > 0 && System.nanoTime() < end) {
             sleep(1.milliseconds)
         }
     }

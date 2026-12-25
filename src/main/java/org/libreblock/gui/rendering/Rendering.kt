@@ -50,6 +50,8 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.Version
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class Rendering(
     var environment: RenderEnvironment,
@@ -65,7 +67,9 @@ class Rendering(
         private set
     private val started = SimpleLatch(1)
     @Volatile private var failure: Throwable? = null
-    private var renderThread: Thread? = null
+    @Volatile private var renderThread: Thread? = null
+    @Volatile private var halting = false
+    private val released = CountDownLatch(1)
     private var audioThread: Thread? = null
     private var playListeners: Set<EventListener> = emptySet()
     private var playBindings: Set<ResourceLocation> = emptySet()
@@ -144,6 +148,7 @@ class Rendering(
             val loop = RenderLoop(context)
             this.loop = loop
             context.state = RenderingStates.RUNNING
+            if (halting) context.state = RenderingStates.QUITTING
             context.window.visible = true
             started.dec()
             loop.startLoop()
@@ -176,6 +181,7 @@ class Rendering(
                 step { (context.font as FontManager?)?.close() }
                 step { context.system.destroy() }
                 step { context.window.destroy() }
+                released.countDown()
                 Log.log(LogMessageType.RENDERING) { "Render window destroyed!" }
 
                 step { session?.events?.removeParent(context.events) }
@@ -202,6 +208,20 @@ class Rendering(
         val thread = renderThread ?: return stopAudio()
         if (thread === Thread.currentThread()) return
         thread.join()
+    }
+
+    /**
+     * The process ends: ends the render loop and waits until the graphics context is gone, at most [limit] milliseconds.
+     * The exit unloads the driver's libraries, which crashes a thread that still draws.
+     */
+    fun halt(limit: Long = HALT_LIMIT) {
+        halting = true
+        if (context.state.active) context.state = RenderingStates.QUITTING
+        val thread = renderThread ?: return
+        if (thread === Thread.currentThread() || !thread.isAlive) return
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limit)
+        while (thread.isAlive && System.nanoTime() < end) if (released.await(HALT_POLL, TimeUnit.MILLISECONDS)) return
+        if (thread.isAlive) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "The render loop did not end within $limit ms" }
     }
 
     /** [session] is going to be attached: until then its particles and sounds are held, not dropped */
@@ -420,6 +440,8 @@ class Rendering(
     }
 
     companion object {
+        private const val HALT_LIMIT = 10_000L
+        private const val HALT_POLL = 50L
         private val contexts = ThreadLocal<RenderContext>()
 
         @Volatile

@@ -72,7 +72,7 @@ object AccountUtil {
             throw MinecraftAPIException(response)
         }
 
-        Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { "Mojang server join successful (profile=$profile, serverId=$serverId)" }
+        Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { "Mojang server join successful" }
     }
 
     /** The disconnect.loginFailedInfo reason key for a session join failure, null when the service's own message is shown. */

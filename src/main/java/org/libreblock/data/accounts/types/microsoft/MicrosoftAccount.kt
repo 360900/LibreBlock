@@ -36,6 +36,7 @@ import org.libreblock.util.http.exceptions.HTTPException
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.logging.LogSecrets
 import java.io.IOException
 import java.util.*
 import kotlin.time.Clock
@@ -53,6 +54,10 @@ class MicrosoftAccount(
     override val type = identifier
 
     override val capabilities = AccountCapabilities.set(AccountCapabilities.SKIN, AccountCapabilities.ENCRYPTION)
+
+    init {
+        LogSecrets.add(uuid)
+    }
 
     /** Not synchronized: a running check or refresh holds the account's lock while it waits on the account service. */
     override fun join(serverId: String) = AccountUtil.joinMojangServer(minecraft.accessToken, uuid, serverId)

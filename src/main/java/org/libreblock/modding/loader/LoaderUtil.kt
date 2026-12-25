@@ -13,53 +13,6 @@
 
 package org.libreblock.modding.loader
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
-import de.bixilon.kutil.stream.InputStreamUtil.readAll
-import org.libreblock.assets.util.FileAssetsUtil.normalizePath
-import org.xeustechnologies.jcl.JarClassLoader
-import org.xeustechnologies.jcl.JarResources
-import org.xeustechnologies.jcl.JclJarEntry
-import java.util.jar.JarEntry
-import java.util.jar.JarInputStream
-
 object LoaderUtil {
     const val MANIFEST = "manifest.json"
-    private val contentsField = JarResources::class.java.getFieldOrNull("jarEntryContents")!!
-    private val classpathResourcesField = JarClassLoader::class.java.getFieldOrNull("classpathResources")!!
-
-
-    val JarResources.contents: MutableMap<String, JclJarEntry>
-        get() = contentsField.get(this).unsafeCast()
-
-
-    val JarClassLoader.classpathResources: JarResources
-        get() = classpathResourcesField.get(this).unsafeCast()
-
-    fun JarClassLoader.load(entry: JarEntry, stream: JarInputStream) {
-        load(entry.name, stream.readAll(false))
-    }
-
-    fun JarClassLoader.load(name: String, data: ByteArray) {
-        val fixed = name.normalizePath().replace(" ", "").replace(":", "") // class loaders just work with /
-        val content = this.classpathResources.contents
-        val entry = JclJarEntry()
-        entry.baseUrl = null
-        entry.resourceBytes = data
-        content[fixed] = entry
-    }
-
-    fun JarClassLoader.unloadAll() {
-        val content = this.classpathResources.contents.keys
-        val removing = ArrayList<String>(content.size)
-        for (name in content) {
-            if (name.startsWith("assets/") || !name.endsWith(".class")) {
-                continue
-            }
-            removing += name.removeSuffix(".class")
-        }
-        for (name in removing) {
-            this.unloadClass(name)
-        }
-    }
 }

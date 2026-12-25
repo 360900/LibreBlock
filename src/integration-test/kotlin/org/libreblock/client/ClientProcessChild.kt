@@ -58,6 +58,7 @@ import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.terminal.commands.ConnectCommand
+import org.libreblock.util.KUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
@@ -71,6 +72,7 @@ import kotlin.time.Duration.Companion.seconds
 /** A client in a process of its own, for what changes the whole process: the native libraries it loads and the crash sequence, which ends it. */
 object ClientProcessChild {
     const val WINDOW_FAILURE = "Failed to create the GLFW window"
+    const val DESTROYED = "The window was destroyed"
     const val SHUTDOWN_LOG = "Saving final settings during shutdown"
 
     /** Starts the child in [mode] with [properties] and returns its exit code and output; OpenAL plays to its silent null device. */
@@ -109,6 +111,10 @@ object ClientProcessChild {
                 exitProcess(1)
             }
             "shutdown" -> shutdown()
+            "exit-while-drawing" -> runCatching(::exitWhileDrawing).getOrElse {
+                it.printStackTrace()
+                exitProcess(1)
+            }
             "versions" -> failVersionLoad()
             "terminal-window" -> return connectWithoutWindow()
             "device-arrives" -> deviceArrives()
@@ -161,6 +167,18 @@ object ClientProcessChild {
         error("Shutdown returned instead of exiting")
     }
 
+    /** Ends the process like a signal does, by its shutdown hooks only, while the render loop runs. */
+    private fun exitWhileDrawing() {
+        KUtil.init()
+        WindowFactory.factory = object : WindowFactory {
+            override fun create(context: RenderContext): Window = object : DummyWindow(context) {
+                override fun destroy() = println(DESTROYED)
+            }
+        }
+        Client(createProfiles()).start(audio = false, assets = false)
+        exitProcess(0)
+    }
+
     private fun failWindowAtStartup() {
         val failStartup = LibreBlock::class.java.getDeclaredMethod("failStartup", Throwable::class.java).apply { isAccessible = true }
         failStartup.invoke(LibreBlock, IllegalStateException("Window initialization failed", WindowCreationException(WINDOW_FAILURE)))
@@ -187,7 +205,7 @@ object ClientProcessChild {
         }
         AudioProfileManager.selected.skipLoading = true
         WindowFactory.factory = object : WindowFactory {
-            override fun create(context: RenderContext): Window = object : Window by DummyWindow(context) {
+            override fun create(context: RenderContext): Window = object : DummyWindow(context) {
                 override fun init(profile: RenderingProfile, initialSize: Vec2i) {
                     throw IllegalStateException("Window initialization failed", WindowCreationException(WINDOW_FAILURE))
                 }

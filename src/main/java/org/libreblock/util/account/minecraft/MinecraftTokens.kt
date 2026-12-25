@@ -14,9 +14,14 @@
 
 package org.libreblock.util.account.minecraft
 
+import org.libreblock.util.logging.LogSecrets
 import kotlin.time.Instant
 
 data class MinecraftTokens(
     val accessToken: String,
     val expires: Instant,
-)
+) {
+    init {
+        LogSecrets.add(accessToken)
+    }
+}

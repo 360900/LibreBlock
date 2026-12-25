@@ -23,6 +23,7 @@ import java.io.InputStream
 
 abstract class FileAssetsManager(private val canUnload: Boolean = true, name: String = "assets") : AssetsManager {
     private val listed = ListedPaths(name)
+    @Volatile
     override var loaded: Boolean = false
         @Deprecated("?") set
     override var image: ByteArray? = null
@@ -43,6 +44,7 @@ abstract class FileAssetsManager(private val canUnload: Boolean = true, name: St
 
     override fun list(directory: String) = assets.keys.filter { it.path.startsWith("$directory/") && listed.valid(it.path) }
 
+    @Synchronized
     override fun unload() {
         if (!canUnload) {
             return

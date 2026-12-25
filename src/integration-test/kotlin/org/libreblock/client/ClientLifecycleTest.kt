@@ -233,6 +233,17 @@ class ClientLifecycleTest {
         }
     }
 
+    fun `an exit from outside waits until the graphics context is gone`() {
+        val home = Files.createTempDirectory("libreblock-exit-while-drawing")
+        try {
+            val (code, output) = ClientProcessChild.run("exit-while-drawing", home)
+            assertEquals(code, 0, output)
+            assertTrue(ClientProcessChild.DESTROYED in output, output)
+        } finally {
+            home.toFile().deleteRecursively()
+        }
+    }
+
     fun `attach detach and attach again`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()

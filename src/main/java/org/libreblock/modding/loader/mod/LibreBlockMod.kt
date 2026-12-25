@@ -15,18 +15,18 @@ package org.libreblock.modding.loader.mod
 
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.AssetsManager
-import org.libreblock.modding.loader.LoaderUtil.unloadAll
+import org.libreblock.modding.loader.ModList
+import org.libreblock.modding.loader.ModLoader
 import org.libreblock.modding.loader.mod.manifest.ModManifest
 import org.libreblock.modding.loader.mod.source.ModSource
 import org.libreblock.modding.loader.phase.LoadingPhase
-import org.xeustechnologies.jcl.JarClassLoader
 
 class LibreBlockMod(
     val source: ModSource,
     val phase: LoadingPhase,
     val latch: AbstractLatch,
 ) {
-    val classLoader = JarClassLoader()
+    val classLoader = ModClassLoader()
     var manifest: ModManifest? = null
     var assetsManager: AssetsManager? = null
     var main: ModMain? = null
@@ -35,11 +35,17 @@ class LibreBlockMod(
     fun unload() {
         try {
             main = null
-            classLoader.unloadAll()
+            classLoader.clear()
             assetsManager?.unload()
         } catch (error: Throwable) {
             error.printStackTrace()
         }
+    }
+
+    /** Lets the classes of this mod use those of the mods it declares in `depends`; [phase]: the mods of the phase it is loaded in, those of finished phases count too. */
+    fun link(phase: ModList) {
+        val mods = manifest!!.packages?.depends.orEmpty().mapNotNullTo(LinkedHashSet()) { phase[it] ?: ModLoader.mods[it] } - this
+        classLoader.dependencies = mods.map { it.classLoader }
     }
 
     /** Whether this mod wants [other] loaded first. */

@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementsScre
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
@@ -247,7 +248,7 @@ class ScreenCandidatesNarrationTest {
         gui.push(screen)
         val narratable = (screen as Any) as NarratableScreen
         assertEquals(narratable.narrationTitle, context.requireSession().language.forceTranslate(minecraft("gui.advancements")).plain)
-        val done = "TITLE gui.narrate.button(${context.requireSession().language.forceTranslate(minecraft("gui.done")).plain})"
+        val done = "TITLE gui.narrate.button(${ScreenText.tr(context, "gui.done").plain})"
         move(Vec2f(2.0f, 2.0f))
         assertFalse(narratable.narratables().single().hovered)
         tap(KeyCodes.KEY_TAB)

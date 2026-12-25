@@ -125,7 +125,7 @@ object MicrosoftOAuthUtils {
         )
         account.state = AccountStates.WORKING
 
-        Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Online account login successful (username=${account.username}, uuid=${account.uuid})" }
+        Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Online account login successful (username=${account.username})" }
         latch?.dec()
 
         return account

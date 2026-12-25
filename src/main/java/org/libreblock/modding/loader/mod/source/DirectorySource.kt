@@ -21,7 +21,6 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.data.text.formatting.TextFormattable
 import org.libreblock.modding.loader.LoaderUtil
-import org.libreblock.modding.loader.LoaderUtil.load
 import org.libreblock.modding.loader.mod.LibreBlockMod
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -76,7 +75,7 @@ class DirectorySource(
                 if (LogOptions.verbose) {
                     Log.log(LogMessageType.MOD_LOADING, LogLevels.VERBOSE) { "Injecting class $path" }
                 }
-                mod.classLoader.load(path, FileInputStream(file).readAll())
+                mod.classLoader.add(path, FileInputStream(file).readAll())
             }
             if (file.isDirectory) {
                 for (sub in file.listFiles()!!) {

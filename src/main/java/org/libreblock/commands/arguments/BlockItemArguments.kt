@@ -493,15 +493,7 @@ object ItemComponentSnbtValidator {
     private val COUNT = minecraft("count")
 
     internal fun ensureAssets() {
-        if (IntegratedAssets.DEFAULT.loaded) return
-        synchronized(IntegratedAssets.DEFAULT) {
-            if (IntegratedAssets.DEFAULT.loaded) return
-            try {
-                IntegratedAssets.DEFAULT.load()
-            } catch (_: IllegalStateException) {
-                // Another thread finished loading the bundled assets.
-            }
-        }
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
     }
 
     private fun validateDecoded(id: ResourceLocation, value: Any) {

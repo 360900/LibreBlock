@@ -41,7 +41,7 @@ object HTTP2 {
     private fun String.json() = when {
         isBlank() -> null
         startsWith("{") -> Jackson.MAPPER.readValue(this, Jackson.JSON_MAP_TYPE) as Map<String, Any>?
-        else -> throw IllegalArgumentException("Unexpected JSON: $this")
+        else -> throw IllegalArgumentException("Unexpected JSON")
     }
 
     fun <Payload, Response> post(url: String, data: Payload, bodyPublisher: (Payload) -> String, bodyBuilder: (String) -> Response, headers: Map<String, Any> = emptyMap()): HTTPResponse<Response> {

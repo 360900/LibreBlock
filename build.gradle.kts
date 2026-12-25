@@ -425,7 +425,7 @@ dependencies {
     implementation("com.github.luben:zstd-jni:1.5.7-10:$zstdNatives")
     implementation("org.kamranzafar:jtar:2.3")
     implementation("it.unimi.dsi:fastutil-core:8.5.18")
-    implementation("org.xeustechnologies:jcl-core:2.8")
+    implementation("org.objenesis:objenesis:3.5")
     implementation("com.ibm.icu:icu4j:79.1")
     implementation("com.viaversion:viaversion-common:5.13.0") // joins servers of older releases
     implementation("com.google.guava:guava:33.5.0-jre") // ViaVersion expects it from the platform

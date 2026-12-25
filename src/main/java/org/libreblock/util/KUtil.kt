@@ -45,6 +45,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.TextFormattable
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -207,6 +208,7 @@ object KUtil {
     fun init() {
         Table.DEFAULT_STYLE = TableStyles.FANCY
         URLProtocolStreamHandlers.register("resource", ResourceURLHandler)
+        ShutdownManager += { Rendering.current?.rendering?.halt() }
         ShutdownManager += {
             for (session in PlaySession.ACTIVE_CONNECTIONS.toSynchronizedSet()) {
                 session.terminate()

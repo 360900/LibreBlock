@@ -46,12 +46,13 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.SharedStateGuard
 import org.libreblock.util.json.Jackson
 
 object CreativeTestUtil {
     val VERSION by lazy { LibreBlockSIT.setup(); Versions["26.4"]!! }
     val VANILLA = setOf(minecraft("vanilla"))
-    val vanilla: Registries by lazy { LibreBlockSIT.setup(); VanillaRegistries.load(VERSION, SimpleLatch(0)) }
+    val vanilla: Registries by lazy { LibreBlockSIT.setup(); VanillaRegistries.load(VERSION, SimpleLatch(0)).also(SharedStateGuard::keep) }
 
     val BANNER_PATTERNS = listOf("base", "square_bottom_left", "stripe_bottom", "stripe_center", "stripe_middle", "rhombus", "circle", "half_horizontal", "border")
     val ENCHANTMENTS = listOf("sharpness" to 5, "mending" to 1)

@@ -15,6 +15,7 @@
 package org.libreblock.client.crash
 
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.util.logging.LogSecrets
 import java.io.PrintWriter
 import java.io.Writer
 import java.time.LocalDateTime
@@ -80,7 +81,7 @@ class CrashReport(val title: String, val error: Throwable) {
         val errorType = error.javaClass.name.takeIf { primaryTrace.startsWith(it) }.orEmpty()
         val head = headFrames()
         val thread = Thread.currentThread().name
-        return ReportText().build {
+        val text = ReportText().build {
             heading("---- $PRODUCT $kind ----\n// ")
             detail(comment)
             heading("\n\nTime: ", timestamp, "\nDescription: ")
@@ -101,6 +102,7 @@ class CrashReport(val title: String, val error: Throwable) {
             }
             section(system)
         }
+        return LogSecrets.hide(text)
     }
 
     companion object {

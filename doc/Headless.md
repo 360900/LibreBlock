@@ -28,6 +28,8 @@ Common options:
 | `--protocol-version` | Use a specific version to connect                                                                                                                                                | `1.20.4` | `automatic`          |
 | `--account`          | UUID of the account to use. You can create an account with the `account` cli command. If the account does not exist, a temporary account with that name is automatically created | `moritz` | Username of computer |
 
+Without a window the client ends with the connection: with exit code `0` when it left itself, otherwise with `1`, after a line in the log that names the reason the server gave or says that the server closed the connection.
+
 ### Local
 
 | Argument            | Description                  | Example                 | Default  |

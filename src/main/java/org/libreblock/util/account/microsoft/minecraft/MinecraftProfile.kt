@@ -14,6 +14,7 @@
 package org.libreblock.util.account.microsoft.minecraft
 
 import de.bixilon.kutil.uuid.UUIDUtil.toUUID
+import org.libreblock.util.logging.LogSecrets
 
 data class MinecraftProfile(
     val id: String,
@@ -22,4 +23,8 @@ data class MinecraftProfile(
     val capes: Any?,
 ) {
     val uuid = id.toUUID()
+
+    init {
+        LogSecrets.add(uuid)
+    }
 }

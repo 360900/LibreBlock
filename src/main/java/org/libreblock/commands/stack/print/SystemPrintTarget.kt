@@ -13,6 +13,7 @@
 
 package org.libreblock.commands.stack.print
 
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -22,4 +23,6 @@ object SystemPrintTarget : PrintTarget {
     override fun print(message: Any) {
         Log.log(LogMessageType.OTHER, LogLevels.INFO) { message }
     }
+
+    override fun printPrivate(message: Any) = Log.SYSTEM_OUT_STREAM.println(ChatComponent.of(message).message)
 }

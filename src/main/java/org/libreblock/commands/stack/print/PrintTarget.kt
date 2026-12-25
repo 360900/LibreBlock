@@ -16,4 +16,7 @@ package org.libreblock.commands.stack.print
 fun interface PrintTarget {
 
     fun print(message: Any)
+
+    /** For whoever typed the command only: never part of the log. */
+    fun printPrivate(message: Any) = print(message)
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.modding.loader.mod.source
 
+import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import org.libreblock.assets.file.ZipAssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.text.BaseComponent
@@ -20,12 +21,10 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.data.text.formatting.TextFormattable
 import org.libreblock.modding.loader.LoaderUtil
-import org.libreblock.modding.loader.LoaderUtil.load
 import org.libreblock.modding.loader.mod.LibreBlockMod
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
-import java.util.jar.JarEntry
 import java.util.jar.JarInputStream
 
 class ArchiveSource(
@@ -38,15 +37,15 @@ class ArchiveSource(
 
     override fun process(mod: LibreBlockMod) {
         val stream = JarInputStream(FileInputStream(jar))
-        val assets = ZipAssetsManager(stream)
+        val assets = ZipAssetsManager({ stream })
         while (true) {
             val entry = stream.nextEntry ?: break
             if (entry.isDirectory) {
                 continue
             }
 
-            if (entry.name.endsWith(".class") && entry is JarEntry) {
-                mod.classLoader.load(entry, stream)
+            if (entry.name.endsWith(".class")) {
+                mod.classLoader.add(entry.name, stream.readAll(false))
             } else if (entry.name == LoaderUtil.MANIFEST) {
                 mod.manifest = stream.readJson(false)
             } else {

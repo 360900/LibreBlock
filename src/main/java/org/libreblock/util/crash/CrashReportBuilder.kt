@@ -15,6 +15,7 @@ package org.libreblock.util.crash
 
 import org.libreblock.util.crash.CrashReportUtil.removeTrailingNewline
 import org.libreblock.util.crash.section.AbstractCrashSection
+import org.libreblock.util.logging.LogSecrets
 
 class CrashReportBuilder(
     private val title: String = "LibreBlock Crash Report",
@@ -47,7 +48,7 @@ class CrashReportBuilder(
             builder.removeTrailingNewline()
         }
 
-        return builder.toString()
+        return LogSecrets.hide(builder.toString())
     }
 
     private operator fun StringBuilder.plusAssign(string: String) {

@@ -132,7 +132,7 @@ class LoadingPhase(val name: String) {
 
         state = PhaseStates.VALIDATING
         val sorted = list.sorted()
-        list.each(sorted) { }
+        list.each(sorted) { it.link(list) }
 
         state = PhaseStates.CONSTRUCTING
         list.each(sorted) { it.construct() }

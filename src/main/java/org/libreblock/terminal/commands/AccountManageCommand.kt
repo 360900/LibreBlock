@@ -34,7 +34,7 @@ object AccountManageCommand : Command {
                 val filtered = it.collect()
                 if (filtered.isEmpty()) throw CommandException("No account matched your filter!")
 
-                it.print.print(table(filtered, "Id", "Type", "Username", "UUID", "State") { a -> arrayOf(a.id, a.type, a.username, a.uuid, a.state) })
+                it.print.printPrivate(table(filtered, "Id", "Type", "Username", "UUID", "State") { a -> arrayOf(a.id, a.type, a.username, a.uuid, a.state) })
             })
                 .addChild(ArgumentNode("filter", AccountParser, executable = true)),
             LiteralNode("remove").apply {
@@ -65,7 +65,7 @@ object AccountManageCommand : Command {
                 LiteralNode("online", aliases = setOf("microsoft"), executor = { stack ->
                     stack.print.print("Obtaining device code...")
                     MicrosoftOAuthUtils.obtainDeviceCodeAsync({
-                        stack.print.print("Open §e${it.verificationURI}§r and enter the code §e${it.userCode}§r to sign in to your online account.")
+                        stack.print.printPrivate("Open §e${it.verificationURI}§r and enter the code §e${it.userCode}§r to sign in to your online account.")
                     }, { stack.print.print("Could not sign in: ${it.message ?: it}") }, {
                         stack.print.print("Signing in...")
                         val account = MicrosoftOAuthUtils.loginToMicrosoftAccount(it)

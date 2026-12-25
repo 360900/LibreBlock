@@ -440,12 +440,12 @@ class PlaySession(
 
     /** The connection ended: the last owner unloads the assets, never under a renderer that still reads them. */
     fun releaseAssets() {
-        if (ASSET_FLAGS.getAndUpdate(this) { it or RELEASED } == 0) assets.unload()
+        if (ASSET_FLAGS.getAndUpdate(this) { it or RELEASED } == 0) assetsOrNull?.unload()
     }
 
     /** Rollback or detach. A still connected session can be attached again. */
     fun onDetached() {
-        if (ASSET_FLAGS.getAndUpdate(this) { it and CLAIMED.inv() } == CLAIMED or RELEASED) assets.unload()
+        if (ASSET_FLAGS.getAndUpdate(this) { it and CLAIMED.inv() } == CLAIMED or RELEASED) assetsOrNull?.unload()
     }
 
     /** A transfer packet was accepted on arrival; false once the session ended some other way. */

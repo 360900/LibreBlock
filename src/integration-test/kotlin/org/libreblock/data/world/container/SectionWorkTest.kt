@@ -186,7 +186,11 @@ class SectionWorkTest {
                     if (round > 0) session.world[position] = null
                     session.place(position, ticks)
                 }
-                assertEquals(chunks.ticker.due().size, positions.size, "round $round")
+                // the ticker thread takes a section out for a moment while it looks again, only a lost one stays away
+                val end = System.nanoTime() + 1_000_000_000L
+                var due = chunks.ticker.due().size
+                while (due != positions.size && System.nanoTime() < end) due = chunks.ticker.due().size
+                assertEquals(due, positions.size, "round $round")
             }
         } finally {
             done.set(true)
