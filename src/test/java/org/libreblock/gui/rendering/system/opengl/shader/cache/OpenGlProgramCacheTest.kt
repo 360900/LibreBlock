@@ -14,9 +14,11 @@
 package org.libreblock.gui.rendering.system.opengl.shader.cache
 
 import de.bixilon.kutil.unsafe.UnsafeUtil
+import org.junit.jupiter.api.Timeout
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.window.SharedContext
 import org.lwjgl.opengl.GL32.*
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -73,6 +75,57 @@ class OpenGlProgramCacheTest {
     fun `only Mesa needs threads of its own to link`() {
         assertTrue(OpenGlProgramCache.blocksLink("4.6 (Core Profile) Mesa 26.3.3-arch1.1"))
         assertFalse(OpenGlProgramCache.blocksLink("4.6.0 NVIDIA 620.85.02"))
+    }
+
+    @Test
+    fun `the slow steps of a program are not in one frame`() {
+        var now = 0L
+        val steps = ArrayList<String>()
+        val items = mutableListOf("a" to 34_000_000L, "b" to 1_000_000L, "late" to 0L, "c" to 1_000_000L)
+        fun frame(): List<String> {
+            steps.clear()
+            OpenGlProgramCache.collect(items, { now }, { it.first != "late" }) { (name, cost) ->
+                now += cost
+                val linked = !linked.add(name)
+                steps += if (linked) "draw $name" else "link $name"
+                linked
+            }
+            return steps.toList()
+        }
+        assertEquals(listOf("link a"), frame())
+        assertEquals(listOf("draw a"), frame())
+        assertEquals(listOf("link b", "draw b", "link c", "draw c"), frame())
+        assertEquals(listOf("late"), items.map { it.first })
+    }
+
+    private val linked = HashSet<String>()
+
+    /** A reload in the menus asks for its programs in the same frame that warms those of the next join */
+    @Test
+    @Timeout(20)
+    fun `programs are collected once in a frame`() {
+        val context = object : SharedContext {
+            override fun bind() = Unit
+            override fun unbind() = Unit
+            override fun destroy() = Unit
+        }
+        val go = CountDownLatch(1)
+        val cache = OpenGlProgramCache(UnsafeUtil.UNSAFE.allocateInstance(OpenGlRenderSystem::class.java) as OpenGlRenderSystem)
+        OpenGlProgramCache::class.java.getDeclaredField("compiler").apply { isAccessible = true }.set(cache, ProgramCompiler(listOf(context), {}, { go.await(); 1 }, {}))
+        val compiling = OpenGlProgramCache::class.java.getDeclaredField("compiling").apply { isAccessible = true }.get(cache) as List<*>
+        try {
+            cache.compile(ProgramSource(listOf(ProgramSource.Stage(GL_VERTEX_SHADER, "a"))), draw = false)
+            assertTrue(cache.busy)
+            go.countDown()
+            val job = compiling.single()!!.let { pending -> pending::class.java.getDeclaredField("job").apply { isAccessible = true }.get(pending) as ProgramCompiler.Job }
+            while (!job.done) Thread.sleep(1)
+            cache.frame(warm = true)
+            assertEquals(1, compiling.size)
+            cache.frame(warm = true)
+            assertEquals(0, compiling.size)
+        } finally {
+            cache.destroy()
+        }
     }
 
     /** Without a GL context, so a call of the driver on this thread fails the test */

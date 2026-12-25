@@ -144,6 +144,7 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, fram
         pipeline.step({ Unit }) {
             val atlases = preparedAtlases.get() ?: context.textures.atlases
             val rebuild = static.prepareRebuild(textureProfile.mipmaps, atlases, frames = frames)
+            rebuild?.let { static.reserve(it, frames) }
             var uploads = emptyList<() -> Unit>()
             frames.gl("texture placement") {
                 // first, so that whatever loads from now on takes the same sprites

@@ -33,20 +33,28 @@ class ProgramCompiler(contexts: List<SharedContext>, private val attach: () -> U
     private var closed = false
     private val workers = contexts.mapIndexed { index, context -> context to Thread({ work(context) }, "Shader compiler#$index").apply { isDaemon = true; start() } }
 
-    class Job(val source: ProgramSource) {
+    class Job internal constructor(internal val action: () -> Int?) {
         internal val latch = CountDownLatch(1)
         internal var abandoned = false
 
-        /** The program once [done], null when it did not link */
+        /** The program, or other object, once [done]; null when it did not link */
         var program: Int? = null
             internal set
         val done: Boolean get() = latch.count == 0L
     }
 
     fun submit(source: ProgramSource): Job {
-        val job = Job(source)
+        val job = Job { build(source) }
         synchronized(queue) { if (working > 0) queue += job else job.latch.countDown() }
         return job
+    }
+
+    /** Runs [create] on one of the threads before the queued programs, and waits for the object it made; null when it failed or there is no thread */
+    fun run(create: () -> Int?): Int? {
+        val job = Job(create)
+        synchronized(queue) { if (working > 0) queue.addFirst(job) else job.latch.countDown() }
+        job.latch.await()
+        return job.program
     }
 
     /** Waits for the program of [job]; null when it failed or no thread took it yet, which it then never does */
@@ -92,7 +100,7 @@ class ProgramCompiler(contexts: List<SharedContext>, private val attach: () -> U
     private fun run(job: Job) {
         var program: Int? = null
         try {
-            program = build(job.source)
+            program = job.action()
         } catch (error: Throwable) { // linked again, and reported, by whoever takes it
             Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { error }
         } finally {

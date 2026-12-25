@@ -14,8 +14,11 @@
 package org.libreblock.gui.rendering.reload
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
+import org.libreblock.gui.rendering.system.base.texture.array.ReadAhead
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ReloadFramesTest {
     private val events = ArrayList<String>()
@@ -53,6 +56,29 @@ class ReloadFramesTest {
         repeat(2) { frames.gl("long") { Thread.sleep(20); events += "long" } }
         frames.flush()
         assertEquals(listOf("frame", "long", "frame", "long"), events)
+    }
+
+    @Test
+    fun `a frame uploads only as many pixels as the GPU takes in it`() {
+        val frames = frames()
+        frames.gl("upload", List(5) { ReloadFrames.Upload(ReloadFrames.FRAME_BYTES / 2) { events += "upload" } })
+        frames.gl("a") { events += "a" }
+        frames.flush()
+        assertEquals(listOf("frame", "upload", "upload", "frame", "upload", "upload", "frame", "upload", "a"), events)
+    }
+
+    @Test
+    @Timeout(20)
+    fun `pixels that are not put together yet are waited for between two frames`() {
+        val frames = frames()
+        val render = Thread.currentThread()
+        val ahead = ReadAhead(List(3) { 1L }, 1) { // each one starts once the one before is uploaded, and ends once it is waited for
+            while (Thread.currentThread() !== render && render.state != Thread.State.WAITING) Thread.sleep(1)
+            it
+        }
+        frames.gl("upload", List(3) { ReloadFrames.Upload(1, ahead) { assertTrue(ahead.ready, "waits in the frame"); events += "upload ${ahead.take()}" } })
+        frames.flush()
+        assertEquals(listOf("frame", "upload 0", "frame", "upload 1", "frame", "upload 2"), events)
     }
 
     @Test

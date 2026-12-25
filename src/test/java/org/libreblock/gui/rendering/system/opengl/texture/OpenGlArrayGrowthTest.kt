@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
@@ -35,7 +36,11 @@ import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResult
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
+import org.libreblock.gui.rendering.system.opengl.shader.cache.OpenGlProgramCache
+import org.libreblock.gui.rendering.system.opengl.shader.cache.ProgramCompiler
 import org.libreblock.gui.rendering.system.opengl.texture.dynamic.OpenGlDynamicTextureArray
+import org.libreblock.gui.rendering.system.window.SharedContext
+import org.lwjgl.glfw.GLFW.*
 import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.GL_TEXTURE_DEPTH
@@ -53,7 +58,7 @@ import kotlin.test.assertTrue
 /** Texture arrays that grow, on a real OpenGL context: [direct] ones with immutable storage and the copy function, others with what OpenGL 3.3 has */
 class OpenGlArrayGrowthTest {
 
-    private class Pixels(var rgb: Int, val size: Int = 16) : TextureLoader {
+    private class Pixels(var rgb: Int, var size: Int = 16) : TextureLoader {
         override fun load(context: RenderContext) = TextureLoaderResult(pixels(rgb, size))
         override fun toString() = "pixels $rgb"
     }
@@ -67,6 +72,13 @@ class OpenGlArrayGrowthTest {
         /** The largest layers there is room for */
         var largest = Int.MAX_VALUE
         val requests = mutableListOf<Int>()
+        val reserved = mutableListOf<Int>()
+        var ahead = 0
+
+        override fun reserve(mipmaps: Int, resolution: Int, layers: Int): Int? {
+            reserved += layers
+            return super.reserve(mipmaps, resolution, if (refuse) Int.MAX_VALUE else layers)?.also { ahead = it }
+        }
 
         override fun allocate(unit: Int, mipmaps: Int, resolution: Int, layers: Int): Int? {
             requests += layers
@@ -295,6 +307,93 @@ class OpenGlArrayGrowthTest {
         assertDrawn()
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a reload gets the memory of a large array before the frame that places its textures`(direct: Boolean) = scene(direct) { shared {
+        add(70, 64)
+        for (texture in textures) (texture.loader as Pixels).size = 512
+        val frames = ReloadFrames { it() }
+        val rebuild = static.prepareRebuild(2, frames = frames)!!
+        static.reserve(rebuild, frames)
+        frames.flush()
+        assertEquals(1, storage.reserved.size)
+        storage.requests.clear()
+        for (upload in static.apply(rebuild)) upload()
+        assertEquals(emptyList(), storage.requests)
+        assertDrawn()
+    } }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a large array that can not be allocated ahead is allocated when it is placed`(direct: Boolean) = scene(direct) { shared {
+        add(70, 64)
+        for (texture in textures) (texture.loader as Pixels).size = 512
+        val frames = ReloadFrames { it() }
+        val rebuild = static.prepareRebuild(2, frames = frames)!!
+        storage.refuse = true
+        static.reserve(rebuild, frames)
+        frames.flush()
+        storage.refuse = false
+        for (upload in static.apply(rebuild)) upload()
+        assertDrawn()
+    } }
+
+    /** A joining session: [Scene.add] loads its textures, [StaticTextureArray.place] gives them their layers */
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a join gets the memory of a large array before the frame that places its textures`(direct: Boolean) = scene(direct) { shared {
+        add(20)
+        fun join(count: Int) {
+            repeat(count) { textures += Texture(Pixels(color(textures.size), 512), 2).also(static::push) }
+            static.load(null)
+            storage.reserved.clear()
+            static.reserve(ReloadFrames { it() })
+            storage.requests.clear()
+            static.place(null)
+            for (upload in static.uploads()) upload()
+        }
+        for (count in listOf(70, 200)) { // a new array, then one that grows
+            join(count)
+            assertEquals(1, storage.reserved.size)
+            assertEquals(emptyList(), storage.requests)
+            assertDrawn()
+        }
+        join(1)
+        assertEquals(emptyList(), storage.reserved)
+        assertDrawn()
+    } }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a join that ends while its memory is allocated gives it back`(direct: Boolean) = scene(direct) { shared {
+        add(20)
+        repeat(70) { static.push(Texture(Pixels(color(it), 512), 2)) }
+        static.load(null)
+        runCatching { static.reserve(ReloadFrames { if (storage.reserved.isNotEmpty()) throw IllegalStateException("cancelled") else it() }) }
+        assertEquals(1, storage.reserved.size)
+        assertTrue(glIsTexture(storage.ahead))
+        static.unloadSession()
+        assertFalse(glIsTexture(storage.ahead))
+    } }
+
+    /** Runs [action] while the program cache has a thread with a second context */
+    private fun Scene.shared(action: () -> Unit) {
+        val window = glfwCreateWindow(16, 16, "LibreBlock", NULL, glfwGetCurrentContext())
+        assumeTrue(window != NULL, "No shared context")
+        val context = object : SharedContext {
+            override fun bind() = glfwMakeContextCurrent(window)
+            override fun unbind() = glfwMakeContextCurrent(NULL)
+            override fun destroy() = glfwDestroyWindow(window)
+        }
+        val compiler = ProgramCompiler(listOf(context), { GL.createCapabilities() }, { null }, {})
+        OpenGlProgramCache::class.java.getDeclaredField("compiler").apply { isAccessible = true }.set(system.programs, compiler)
+        try {
+            action()
+        } finally {
+            compiler.close()
+        }
+    }
+
     /** The missing texture has its layer, and [textures] are drawn as it */
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
@@ -387,12 +486,34 @@ class OpenGlArrayGrowthTest {
 
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
-    fun `a dynamic array reloaded without room for its large layers ends at the smallest`(direct: Boolean) = dynamic(direct) { array ->
+    fun `a reload of a dynamic array keeps its storage and only reads files again`(direct: Boolean) = dynamic(direct) { array ->
+        val images = (0 until 3).map { array.pushOrUpdate(it, pixels(color(it), 16)) }
+        val file = Pixels(0x112233)
+        val standalone = array.pushStandalone("file", file, async = false)
+        frame()
+        assertEquals(0x112233, layer(array.index, 3, 0))
+        storage.requests.clear()
+        file.rgb = 0x445566
+        array.reload()
+        frame()
+        assertEquals(emptyList(), storage.requests)
+        for ((index, image) in images.withIndex()) {
+            assertEquals(DynamicTextureState.LOADED, image.state)
+            for (level in 0..2) assertEquals(color(index), layer(array.index, index, level))
+        }
+        assertEquals(DynamicTextureState.LOADED, standalone.state)
+        assertEquals(0x445566, layer(array.index, 3, 0))
+        assertEquals(GL_NO_ERROR, glGetError())
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a dynamic array uploaded again without room for its large layers ends at the smallest`(direct: Boolean) = dynamic(direct) { array ->
         val images = (0 until 4).map { array.pushOrUpdate(it, pixels(color(it), if (it == 0) 1024 else 16)) }
         frame()
         assertEquals(1024, array.resolution)
         storage.largest = 512
-        array.reload()
+        array.upload(null)
         assertEquals(16, array.resolution)
         repeat(2) {
             assertImages(array, images)

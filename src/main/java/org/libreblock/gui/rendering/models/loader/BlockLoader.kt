@@ -127,12 +127,13 @@ class BlockLoader(private val loader: ModelLoader) {
         return loadState(block, block.identifier.blockState())
     }
 
-    /** Prototypes stay off the blocks: on a live reload, meshing threads still read the baked models. */
-    fun load(definitions: DefinitionAssets, latch: AbstractLatch?) {
+    /** Prototypes stay off the blocks: on a live reload, meshing threads still read the baked models. The rest is left out once it is not [active] any more. */
+    fun load(definitions: DefinitionAssets, latch: AbstractLatch?, active: () -> Boolean = { true }) {
         this.definitions = definitions
         source = definitions.own
         plain = definitions.plain?.let { source -> BlockLoader(loader).also { it.source = source; it.version = version } }
         loader.context.requireSession().registries.block.async(priority = ThreadPool.Priorities.HIGH) {
+            if (!active()) return@async
             if (it.model != null && it !in baked) return@async // set by the block itself
             val prototype = try {
                 loadState(it) ?: return@async
@@ -146,7 +147,7 @@ class BlockLoader(private val loader: ModelLoader) {
         }
     }
 
-    fun bake(latch: AbstractLatch?) {
+    fun bake(latch: AbstractLatch?, active: () -> Boolean = { true }) {
         val context = loader.context
         for (block in baked) if (!prototypes.containsKey(block)) {
             block.model = null
@@ -155,6 +156,7 @@ class BlockLoader(private val loader: ModelLoader) {
         baked = HashSet(prototypes.keys)
         val failure = AtomicReference<Throwable>()
         prototypes.entries.async(priority = ThreadPool.Priorities.HIGH) { (block, prototype) ->
+            if (!active()) return@async
             try {
                 block.model = null
                 prototype.bake(context, block)

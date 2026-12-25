@@ -475,14 +475,16 @@ abstract class DynamicTextureArray(
         lock.unlock()
     }
 
-    /** A resource reload: standalone textures are read again, then every layer is uploaded again. */
+    /** A resource reload: standalone textures are read again and uploaded. The other layers are only uploaded again for a storage of another size: replacing it waits until the driver is done with everything uploaded before. */
     fun reload() {
         lock.lock()
         val standalone = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { it.source != null }?.let { index to it } }
         lock.unlock()
         for ((index, texture) in standalone) texture.loadStandalone(index, true)
         refused = Long.MAX_VALUE
-        reupload()
+        resize()
+        if (failed || allocatedLayers < capacity || allocatedResolution != resolution) return reupload()
+        for ((index, texture) in standalone) upload(index, texture)
     }
 
 

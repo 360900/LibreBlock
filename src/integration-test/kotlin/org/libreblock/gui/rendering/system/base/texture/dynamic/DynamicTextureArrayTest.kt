@@ -350,7 +350,7 @@ class DynamicTextureArrayTest {
         for (texture in textures) assertEquals(texture.state, DynamicTextureState.LOADED)
     }
 
-    fun `a reload refused at the size of the large image ends at the smallest`() {
+    fun `a bulk upload refused at the size of the large image ends at the smallest`() {
         val context = context()
         val array = RecordingArray(context, 2).apply { extends = true; upload(null) }
         val textures = listOf(array.pushOrUpdate("small", buffer()), array.pushOrUpdate("large", buffer(1024)))
@@ -359,7 +359,7 @@ class DynamicTextureArrayTest {
 
         array.room = 2L * 512 * 512
         array.requests.clear()
-        array.reload()
+        array.upload(null)
         assertEquals(array.requests, listOf(2 to 1024, 2 to 16))
         assertEquals(array.storage, 2)
         assertEquals(array.bulk.last(), listOf(0 to "small", 1 to "large"))
@@ -393,13 +393,13 @@ class DynamicTextureArrayTest {
         assertEquals(texture.state, DynamicTextureState.LOADED)
     }
 
-    fun `a reload takes one size although a larger image arrives meanwhile`() {
+    fun `a bulk upload takes one size although a larger image arrives meanwhile`() {
         val context = context()
         val array = RecordingArray(context, 2).apply { extends = true; upload(null) }
         val small = array.pushOrUpdate("small", buffer())
         var large: DynamicTexture? = null
         array.beforePublish = { array.beforePublish = {}; large = offThread { array.pushOrUpdate("large", buffer(64)) } }
-        array.reload()
+        array.upload(null)
         assertEquals(array.allocation, 2 to 16)
         repeat(2) { context.queue.work() }
         assertEquals(array.allocation, 2 to 64)
@@ -453,7 +453,7 @@ class DynamicTextureArrayTest {
         val texture = array.push("A") { gate.await(); buffer() }
         try {
             array.beforePublish = { offThread { array.pushOrUpdate("A", buffer()) } }
-            array.reload()
+            array.upload(null)
             assertEquals(array.bulk.last(), emptyList<Pair<Int, Any>>())
             assertEquals(texture.state, DynamicTextureState.LOADING)
 
@@ -481,8 +481,8 @@ class DynamicTextureArrayTest {
         val array = uploaded(context())
         val texture = array.pushStandalone("x", loader { TextureLoaderResult(buffer(16, RED)) }, async = false)
         array.reload()
-        assertEquals(array.writes, listOf(0 to "x"))
-        assertEquals(array.bulk, listOf(emptyList(), listOf(0 to "x")))
+        assertEquals(array.writes, listOf(0 to "x", 0 to "x")) // the first load and the reload
+        assertEquals(array.bulk, listOf(emptyList<Pair<Int, Any>>()))
         assertEquals(texture.state, DynamicTextureState.LOADED)
     }
 
@@ -592,7 +592,7 @@ class DynamicTextureArrayTest {
         val array = uploaded(context())
         val first = array.pushOrUpdate("A", buffer())
         array.failures = 2
-        expectThrows(OutOfMemoryError::class.java) { array.reload() }
+        expectThrows(OutOfMemoryError::class.java) { array.upload(null) }
         assertEquals(array.storage, -1)
         expectThrows(OutOfMemoryError::class.java) { array.pushOrUpdate("A", buffer()) }
 
@@ -609,7 +609,7 @@ class DynamicTextureArrayTest {
         val array = uploaded(context())
         val texture = array.pushOrUpdate("A", buffer())
         array.failures = 1
-        expectThrows(OutOfMemoryError::class.java) { array.reload() }
+        expectThrows(OutOfMemoryError::class.java) { array.upload(null) }
         array.reload()
         assertEquals(array.bulk.last(), listOf(0 to "A"))
         assertEquals(array.storage, 1)
@@ -621,7 +621,7 @@ class DynamicTextureArrayTest {
         val array = uploaded(context)
         array.pushOrUpdate("A", buffer())
         array.failures = 1
-        expectThrows(OutOfMemoryError::class.java) { array.reload() }
+        expectThrows(OutOfMemoryError::class.java) { array.upload(null) }
         val grown = offThread { array.pushOrUpdate("B", buffer()) }
         context.queue.work()
         assertEquals(array.storage, 2)
@@ -682,7 +682,8 @@ class DynamicTextureArrayTest {
         val reloaded = CountDownLatch(1)
         val written = CountDownLatch(1)
         val rgb = AtomicInteger(RED)
-        array.aroundLayerUpload = { assertTrue(reloaded.await(10, TimeUnit.SECONDS)); it(); written.countDown() }
+        var reload: Thread? = null
+        array.aroundLayerUpload = { if (Thread.currentThread() === reload) it() else { assertTrue(reloaded.await(10, TimeUnit.SECONDS)); it(); written.countDown() } }
         val texture = array.pushStandalone("x", loader {
             val read = rgb.get()
             entered.countDown()
@@ -691,7 +692,8 @@ class DynamicTextureArrayTest {
         })
         assertTrue(entered.await(10, TimeUnit.SECONDS))
         rgb.set(BLUE)
-        val reload = Thread { array.reload() }.apply { start() }
+        reload = Thread { array.reload() }
+        reload.start()
         gate.countDown()
         reload.join()
         reloaded.countDown()

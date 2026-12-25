@@ -279,7 +279,7 @@ abstract class StaticTextureArray(
             }
 
             TextureArrayStates.UPLOADED -> {
-                val textures = lock.locked { pending.filter { it.state == TextureStates.LOADED } }
+                val textures = late()
                 if (textures.isEmpty()) return
                 Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Uploading ${textures.size} late textures: ${textures.take(LOGGED_TEXTURES).joinToString()}" }
                 upload(fitting(textures))
@@ -288,6 +288,9 @@ abstract class StaticTextureArray(
             else -> throw IllegalStateException("Not loaded!")
         }
     }
+
+    /** The loaded textures the next [upload] gives their layers */
+    protected fun late(): List<Texture> = lock.locked { pending.filter { it.state == TextureStates.LOADED } }
 
     /** Takes [textures] out of [pending]; those too large for any array are dropped and stay pending for a later reload. */
     private fun fitting(textures: Collection<Texture>): List<Texture> {
@@ -313,6 +316,7 @@ abstract class StaticTextureArray(
     /** Loads the textures registered since and gives them their layers; their pixels follow in later frames */
     fun placeLate(frames: ReloadFrames) {
         frames.work("texture load") { load(null) }
+        reserve(frames)
         frames.gl("texture upload", frames.now("texture upload") { place(null); uploads() })
     }
 
@@ -418,6 +422,12 @@ abstract class StaticTextureArray(
         failure.get()?.let { throw it }
         return Rebuild(levels, atlases, loaded)
     }
+
+    /** Gets the memory [apply] of [rebuild] needs off the render thread, as far as the driver can */
+    open fun reserve(rebuild: Rebuild, frames: ReloadFrames) = Unit
+
+    /** The same for the textures that [load] prepared and the next [place] gives their layers */
+    open fun reserve(frames: ReloadFrames) = Unit
 
     /**
      * Changes every texture to what [rebuild] loaded and places it into a layer of the resolution it now needs; one too large for any array is dropped. On the render thread.

@@ -92,7 +92,9 @@ class ItemLoader(private val loader: ModelLoader) {
         return loadItem(file, definitions)
     }
 
-    fun load(definitions: DefinitionAssets, latch: AbstractLatch?) {
+    /** Nothing is loaded once it is not [active] any more */
+    fun load(definitions: DefinitionAssets, latch: AbstractLatch?, active: () -> Boolean = { true }) {
+        if (!active()) return
         val session = loader.context.requireSession()
         loader.context.textures.missing()
         for (type in listOf(TextureAtlasType.BANNER_PATTERNS, TextureAtlasType.DECORATED_POT, TextureAtlasType.SHIELD_PATTERNS)) {
@@ -105,9 +107,11 @@ class ItemLoader(private val loader: ModelLoader) {
         for (texture in SpecialModel.TEXTURES) models.registerSpecial(texture)
         loader.context.glint.register()
         models.load(definitions, session.registries)
+        if (!active()) return
         val tints = HashMap<ResourceLocation, List<ItemTintSource>>()
         val renders = HashMap<Item, ItemRender>()
         for (item in session.registries.item) {
+            if (!active()) return
             loadItemDefinition(item, session.registries, definitions, tints)?.let { renders[item] = it; continue }
             if (!needsLegacyModel(item, models)) continue
             renders[item] = loadItem(item, definitions)?.load(loader.context.textures) ?: continue

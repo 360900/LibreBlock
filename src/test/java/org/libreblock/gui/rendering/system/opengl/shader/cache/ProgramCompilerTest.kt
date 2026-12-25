@@ -78,6 +78,37 @@ class ProgramCompilerTest {
     }
 
     @Test
+    fun `another object is made on a thread of the compiler before the programs that wait`() {
+        val resume = CountDownLatch(1)
+        val order = Collections.synchronizedList(ArrayList<String>())
+        val compiler = ProgramCompiler(listOf(Context()), { resume.await() }, { order += it.stages.single().code; 1 }, {})
+        try {
+            val job = compiler.submit(source("program"))
+            var made: Int? = null
+            val waiting = Thread { made = compiler.run { order += "object"; 7 } }.apply { start() }
+            await { waiting.state == Thread.State.WAITING }
+            resume.countDown()
+            waiting.join()
+            await { job.done }
+            assertEquals(7, made)
+            assertEquals(listOf("object", "program"), order.toList())
+            assertNull(compiler.run { throw IllegalStateException("synthetic") })
+        } finally {
+            compiler.close()
+        }
+    }
+
+    @Test
+    fun `without a usable context no other object is made`() {
+        val compiler = ProgramCompiler(listOf(Context()), { throw IllegalStateException("synthetic") }, { 1 }, {})
+        try {
+            assertNull(compiler.run { 7 })
+        } finally {
+            compiler.close()
+        }
+    }
+
+    @Test
     fun `a failed program is null and the thread goes on`() {
         val compiler = ProgramCompiler(listOf(Context()), {}, { if (it.stages.single().code == "bad") throw IllegalStateException("synthetic") else 5 }, {})
         try {

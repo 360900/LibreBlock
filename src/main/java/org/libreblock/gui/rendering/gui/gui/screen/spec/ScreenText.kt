@@ -127,6 +127,13 @@ object ScreenText {
         loaded = Loaded(session.assets, code, language)
     }
 
+    /** Loads the language [code] of the menus' [assets] before a world is left, unless it is kept; the frame that shows the menus would wait for it otherwise */
+    fun prepareMenus(assets: AssetsManager, code: String) {
+        if (listOf(menus, loaded).any { it != null && it.assets === assets && it.code == code }) return
+        val load = prepareClient(assets, code)
+        if (load.missing == null) menus = Loaded(assets, code, load.language)
+    }
+
     fun prepareClient(assets: AssetsManager, code: String, previous: Translator? = loaded?.language): ClientLoad {
         var missing: String? = null
         val language = LanguageUtil.reload(code, assets) { missing = it } ?: previous

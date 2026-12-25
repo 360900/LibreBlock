@@ -202,6 +202,7 @@ object RenderLoader {
         compileShaders(timings, gl)
         joinStep(timings, "dynamic models") { models.loadDynamic(latch) }
         joinStep(timings, "texture load") { textures.static.load(latch) }
+        joinStep(timings, "texture memory") { textures.static.reserve(ReloadFrames(gl)) }
         gl { joinStep(timings, "texture upload") { textures.static.place(latch) } }
         joinStep(timings, "model bake") { models.bake(latch) }
         awaitShaders(timings, gl)
@@ -228,19 +229,29 @@ object RenderLoader {
         return atlas
     }
 
-    /** Runs [steps] through [gl], as many in one frame as fit into [ReloadFrames.FRAME_BUDGET] */
+    /** Runs [steps] through [gl], as many in one frame as fit into [ReloadFrames.FRAME_BUDGET] and [ReloadFrames.FRAME_BYTES] */
     private fun RenderContext.spread(steps: Sequence<Pair<String, () -> Unit>>, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
         val left = steps.iterator()
         var done = false
-        while (!done) gl {
-            val start = System.nanoTime()
-            while (System.nanoTime() - start < ReloadFrames.FRAME_BUDGET) {
-                if (!left.hasNext()) {
-                    done = true
-                    break
+        var waiting: Pair<String, () -> Unit>? = null
+        while (!done) {
+            waiting?.let { ReloadFrames.await(it.second) }
+            gl {
+                val start = System.nanoTime()
+                var bytes = 0L
+                while (System.nanoTime() - start < ReloadFrames.FRAME_BUDGET && bytes < ReloadFrames.FRAME_BYTES) {
+                    val next = waiting ?: if (left.hasNext()) left.next() else null
+                    waiting = next
+                    if (next == null) {
+                        done = true
+                        break
+                    }
+                    val (name, step) = next
+                    if (!ReloadFrames.ready(step)) break
+                    waiting = null
+                    joinStep(timings, name, step)
+                    bytes += ReloadFrames.bytes(step)
                 }
-                val (name, step) = left.next()
-                joinStep(timings, name, step)
             }
         }
     }
@@ -250,6 +261,7 @@ object RenderLoader {
         var shaders: List<NativeShader> = emptyList()
         gl {
             joinStep(timings, "block entities") { ignoreAll { BlockEntityRenderSystem.of(this) } }
+            this.shaders.preparePlay()
             shaders = system.shader.takeUnloaded()
         }
         joinStep(timings, "shader code") { for (shader in shaders) ignoreAll { shader.prepare() } } // loading reports the error

@@ -18,6 +18,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Texture pixels are read on other threads before their upload, within a memory limit. */
@@ -47,6 +49,24 @@ class ReadAheadTest {
             assertEquals(85, ahead.held)
             assertEquals(index + 1, started.size, "the next one waits until this one is uploaded")
         }
+    }
+
+    @Test
+    fun `waiting reads the next result, whose failure is left to taking it`() {
+        val go = CountDownLatch(1)
+        val ahead = ReadAhead(List(3) { 10L }, 10) { if (it == 1) go.await(10, TimeUnit.SECONDS); check(it < 2); it }
+        ahead.await()
+        assertTrue(ahead.ready)
+        assertEquals(0, ahead.take())
+        assertFalse(ahead.ready)
+        assertEquals(10, ahead.held)
+        go.countDown()
+        ahead.await()
+        assertTrue(ahead.ready)
+        assertEquals(1, ahead.take())
+        ahead.await()
+        assertFailsWith<Exception> { ahead.take() }
+        assertTrue(ahead.ready, "nothing is left to wait for")
     }
 
     @Test

@@ -28,16 +28,29 @@ class ShaderManager(
     val genericTexture2dShader = context.system.shader.create(libreblock("generic/texture_2d")) { Generic2dTextureShader(it) }
 
     private var billboardText: BillboardTextShader? = null
+    private var billboardTextLoaded = false
 
     /** Session billboard text shader of the debug labels and game test markers, also without entities. */
     val billboardTextShader: BillboardTextShader
-        get() = billboardText ?: context.system.shader.create(libreblock("entities/features/text"), ::BillboardTextShader).also { it.load(); billboardText = it }
+        get() = createBillboardText().also {
+            if (billboardTextLoaded) return@also
+            it.load()
+            billboardTextLoaded = true
+        }
+
+    private fun createBillboardText() = billboardText ?: context.system.shader.create(libreblock("entities/features/text"), ::BillboardTextShader).also { billboardText = it }
+
+    /** Creates the [billboardTextShader] of a joining session, so it compiles together with those of the renderers */
+    fun preparePlay() {
+        createBillboardText()
+    }
 
     /** Unloads the session's [billboardTextShader], so the next session loads its own with its own camera's fog. */
     fun unloadPlay() {
         val shader = billboardText ?: return
         billboardText = null
-        shader.unload()
+        if (billboardTextLoaded) shader.unload() else context.system.shader.forget(shader.native)
+        billboardTextLoaded = false
     }
 
     fun postInit() {

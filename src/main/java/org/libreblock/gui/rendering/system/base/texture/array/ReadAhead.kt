@@ -27,6 +27,7 @@ class ReadAhead<T>(
     private val pending = ArrayDeque<CompletableFuture<T>>()
     private var next = 0
     private var taken = 0
+    private var released = 0
 
     /** The size of the results being read, waiting or handed out by the last [take] */
     var held = 0L
@@ -46,9 +47,27 @@ class ReadAhead<T>(
 
     /** The next result; the caller is done with the previous one */
     fun take(): T {
-        if (taken > 0) held -= sizes[taken - 1]
+        release()
         taken++
-        fill()
         return pending.removeFirst().join()
+    }
+
+    /** Whether [take] would not wait; the caller is done with the previous result */
+    val ready: Boolean get() {
+        release()
+        return pending.firstOrNull()?.isDone != false
+    }
+
+    /** Waits until [ready], a failure is left to [take] */
+    fun await() {
+        release()
+        pending.firstOrNull()?.handle { _, _ -> }?.join()
+    }
+
+    private fun release() {
+        if (released == taken) return
+        released = taken
+        held -= sizes[taken - 1]
+        fill()
     }
 }

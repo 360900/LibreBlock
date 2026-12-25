@@ -65,7 +65,7 @@ class OpenGlTexelArena(private val system: OpenGlRenderSystem) {
         val capacity = INITIAL.coerceAtMost(limit)
         buffer = system.bufferNames.next()
         system.bindBuffer(GL_TEXTURE_BUFFER, buffer)
-        gl { glBufferData(GL_TEXTURE_BUFFER, capacity.toLong() * TexelBuffer.BYTES, GL_DYNAMIC_DRAW) }
+        gl { glBufferData(GL_TEXTURE_BUFFER, capacity.toLong() * TexelBuffer.BYTES, USAGE) }
         texture = system.textureNames.next()
         system.activeTexture(system.textureUnits.texelBuffer)
         gl { glBindTexture(GL_TEXTURE_BUFFER, texture) }
@@ -78,7 +78,7 @@ class OpenGlTexelArena(private val system: OpenGlRenderSystem) {
         val previous = buffer
         buffer = system.bufferNames.next()
         gl { glBindBuffer(GL_COPY_WRITE_BUFFER, buffer) }
-        gl { glBufferData(GL_COPY_WRITE_BUFFER, capacity.toLong() * TexelBuffer.BYTES, GL_DYNAMIC_DRAW) }
+        gl { glBufferData(GL_COPY_WRITE_BUFFER, capacity.toLong() * TexelBuffer.BYTES, USAGE) }
         gl { glBindBuffer(GL_COPY_READ_BUFFER, previous) }
         gl { glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0L, 0L, allocator.capacity.toLong() * TexelBuffer.BYTES) }
         delete(previous)
@@ -107,5 +107,8 @@ class OpenGlTexelArena(private val system: OpenGlRenderSystem) {
     companion object {
         /** 32 MiB */
         const val INITIAL = 1 shl 21
+
+        /** NVIDIA keeps dynamic buffers in system memory: the first upload after growing waits until the copy came back (1 ms per MiB) */
+        const val USAGE = GL_STATIC_DRAW
     }
 }

@@ -63,6 +63,7 @@ import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.post.PostEffectManager
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.prepareReload
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
@@ -578,6 +579,71 @@ class ModelPackReloadTest {
             assertEquals(toasts, emptyList<String>())
         }
         client.play(changed) { it.assertStack(true) }
+    }
+
+    /** The render thread waits for the models a reload is at: they end early instead */
+    fun `leaving the world stops the models a pack reload loads`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            val models = scene.context.models
+            val left = CountDownLatch(1)
+            var stopped = false
+            scene.staged.baking = {
+                scene.staged.baking = {}
+                val reload = models.Reload()
+                Thread { client.leavePlay(); left.countDown() }.start()
+                val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (reload.active && System.nanoTime() < end) Thread.sleep(5)
+                stopped = !reload.active
+            }
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            assertTrue(left.await(30, TimeUnit.SECONDS))
+            assertTrue(stopped, "the bake is not told that the world is left")
+        }
+    }
+
+    fun `models of a world that was left are not loaded or baked`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            var baked = 0
+            scene.staged.baking = { baked++ }
+            val models = scene.context.models
+            val items = models.item.models
+            val definitions = DefinitionAssets(scene.session.assets)
+            client.rendering.runOnRenderThread {
+                for ((load, bake) in listOf(false to true, true to false)) {
+                    models.block.load(definitions, null) { load }
+                    models.block.bake(null) { bake }
+                    assertEquals(baked, 0)
+                }
+                models.item.load(definitions, null) { false }
+                models.item.bake(null)
+                assertSame(models.item.models, items)
+                models.block.cleanup()
+                models.item.cleanup()
+            }
+        }
+    }
+
+    /** A reload drops the language the menus had before the world; read by the render thread, it would hold up the frame that shows them */
+    fun `the language of the menus is read before the world is left`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            val menus = ScreenText::class.java.getDeclaredField("menus").apply { isAccessible = true }
+            val environment = client.rendering.environment
+            val code = environment.profiles.eros.general.language
+            environment.assets.add(MemoryAssetsManager().apply { push(minecraft("lang/en_us.json"), """{"menu.test":"Menus"}"""); push(minecraft("lang/$code.json"), """{"menu.test":"Menus"}""") })
+            ScreenText.invalidate()
+            val go = CountDownLatch(1)
+            scene.context.queue += { go.await(30, TimeUnit.SECONDS) }
+            val left = Thread { client.leavePlay() }.apply { start() }
+            try {
+                val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (menus.get(null) == null && System.nanoTime() < end) Thread.sleep(5)
+                assertNotNull(menus.get(null), "the render thread has to read it")
+            } finally {
+                go.countDown()
+                left.join()
+            }
+        }
     }
 
     /** The models are unloaded some steps before the session is gone. */

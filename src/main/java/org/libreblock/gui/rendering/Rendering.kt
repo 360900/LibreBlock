@@ -366,6 +366,7 @@ class Rendering(
         // the fonts of the menus are built here, the render thread only uploads them
         val leaving = current != null && (expected == null || current === expected)
         val fonts = if (leaving) context.prepareFonts(environment.assets) else null
+        if (leaving) ScreenText.prepareMenus(environment.assets, environment.profiles.eros.general.language)
         val atlas = if (leaving && Thread.currentThread() !== context.thread) context.renderer[GUIRenderer]?.prepareAtlas(environment.assets) else null
         // handed to the queued reload; closed when the detach does not get that far
         var queued = false

@@ -40,17 +40,32 @@ open class OpenGlArrayStorage(
     /** A new array of [layers] layers with [mipmaps] mipmap levels, bound to texture unit [unit]; null if the GPU refused it, no array is bound to the unit then */
     open fun allocate(unit: Int, mipmaps: Int, resolution: Int, layers: Int): Int? {
         val handle = OpenGlTextureUtil.createTextureArray(unit, mipmaps)
-        val error = refusal {
-            if (immutable) {
-                gl { glTexStorage3D(GL_TEXTURE_2D_ARRAY, mipmaps + 1, GL_RGBA8, resolution, resolution, layers) }
-            } else for (level in 0..mipmaps) {
-                val size = maxOf(resolution shr level, 1)
-                gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA8, size, size, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
-            }
-        } ?: return handle
+        val error = refusal { gl { store(mipmaps, resolution, layers) } } ?: return handle
         delete(handle)
         Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not allocate a texture array of $layers layers of $resolution x $resolution pixels (${layers * ArrayGrowth.bytes(resolution, mipmaps) / (1024 * 1024)} MiB): $error" }
         return null
+    }
+
+    private fun store(mipmaps: Int, resolution: Int, layers: Int) {
+        if (immutable) return glTexStorage3D(GL_TEXTURE_2D_ARRAY, mipmaps + 1, GL_RGBA8, resolution, resolution, layers)
+        for (level in 0..mipmaps) {
+            val size = maxOf(resolution shr level, 1)
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA8, size, size, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?)
+        }
+    }
+
+    /** [allocate] on a thread with a shared context: Mesa clears the memory in the call, 60 ms for 560 MiB on an integrated GPU. Null if the GPU refused it */
+    open fun reserve(mipmaps: Int, resolution: Int, layers: Int): Int? {
+        val handle = glGenTextures()
+        glBindTexture(GL_TEXTURE_2D_ARRAY, handle)
+        OpenGlTextureUtil.sample(mipmaps)
+        clearErrors()
+        store(mipmaps, resolution, layers)
+        val refused = glGetError() != GL_NO_ERROR
+        glBindTexture(GL_TEXTURE_2D_ARRAY, 0)
+        if (refused) glDeleteTextures(handle)
+        glFinish() // the render thread sees it once this context is done with it
+        return if (refused) null else handle
     }
 
     /** Copies [count] layers of [resolution] pixels from [start] on into [target], which has to be bound to the active texture unit; false if the GPU refused it */

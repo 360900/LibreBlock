@@ -142,6 +142,7 @@ import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -1039,7 +1040,13 @@ class WorldRendererPipelineTest {
         // the session's end unloads it, and the next session gets its own with the fog of its own camera
         context.shaders.unloadPlay()
         assertFalse(shader in context.system.shader)
+        // its join creates it with the shaders to compile ahead, the first use loads that one
+        context.shaders.preparePlay()
+        val created = context.shaders::class.java.getDeclaredField("billboardText").apply { isAccessible = true }.get(context.shaders)
+        assertNotNull(created)
+        assertEquals(context.system.shader.toSet(), loaded.toSet() + labels.layers.elements.first().shader)
         val next = context.shaders.billboardTextShader
+        assertSame(next, created)
         assertNotSame(next, shader)
         assertTrue(next in context.system.shader)
 
