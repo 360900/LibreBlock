@@ -46,6 +46,10 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
     @Volatile
     private var registration: Registration? = null
 
+    /** The field system text input is on for. */
+    @Volatile
+    private var owner: CompositionHolder? = null
+
     private val element by lazy { GUIMeshElement(Popup()) }
 
     private class Registration(val holder: CompositionHolder, val x: Int, val y: Int, val screen: GUIElement)
@@ -64,7 +68,7 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
     fun register(holder: CompositionHolder, x: Float, y: Float) {
         val screen = guiRenderer.gui.elementOrder.firstOrNull() ?: return
         GuiAnimation.mark()
-        textInputChanged(holder)
+        dropArea(holder)
         pending = Registration(holder, x.toInt(), y.toInt(), screen)
     }
 
@@ -74,12 +78,20 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
         reportedArea = Area(holder, screen, x, y)
     }
 
-    override fun textInputChanged(holder: CompositionHolder) {
+    private fun dropArea(holder: CompositionHolder) {
         if (reportedArea?.holder === holder) reportedArea = null
     }
 
-    private fun setArea(x: Float, y: Float, width: Float, height: Float) {
+    /** A field that lost text input and has it back before the next frame starts it anew. */
+    override fun textInputChanged(holder: CompositionHolder, gains: Boolean) {
+        dropArea(holder)
+        if (!gains && owner === holder) owner = null
+    }
+
+    private fun setArea(holder: CompositionHolder, x: Float, y: Float, width: Float, height: Float) {
         val window = guiRenderer.context.window
+        if (owner !== holder) window.stopTextInput()
+        owner = holder
         val windowSize = window.windowSize
         val framebufferSize = window.framebufferSize
         val scaleX = windowUnitsPerGuiPixel(windowSize.x, framebufferSize.x)
@@ -102,6 +114,11 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
         pending = null
         reportedArea = null
         registration = null
+        stop()
+    }
+
+    private fun stop() {
+        owner = null
         guiRenderer.context.window.stopTextInput()
     }
 
@@ -122,16 +139,17 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
             val (registration, composition) = current
             val width = HudCanvas.width(guiRenderer, styled(composition))
             val rect = CompositionPopup.place(registration.x, registration.y, width, guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt())
-            setArea(rect[0].toFloat(), rect[1].toFloat(), (rect[2] - rect[0]).toFloat(), (rect[3] - rect[1]).toFloat())
+            setArea(registration.holder, rect[0].toFloat(), rect[1].toFloat(), (rect[2] - rect[0]).toFloat(), (rect[3] - rect[1]).toFloat())
             element.element.cacheUpToDate = false
             element.prepareAsync()
             return
         }
         val area = reportedArea
-        if (area != null && guiRenderer.overlay == null && area.screen === guiRenderer.gui.elementOrder.firstOrNull()) {
-            setArea(area.x, area.y, 1.0f, 10.0f)
-        } else {
-            guiRenderer.context.window.stopTextInput()
+        val top = guiRenderer.gui.elementOrder.firstOrNull()
+        when {
+            area != null && area.screen === top -> setArea(area.holder, area.x, area.y, 1.0f, 10.0f)
+            registration?.screen === top && registration?.holder?.composition != null -> Unit // an overlay hides the popup only
+            else -> stop()
         }
     }
 

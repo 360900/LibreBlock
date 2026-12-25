@@ -275,9 +275,10 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
                 }
             }
         }
-        val footer = ScreenSpec.HeaderFooter(width, height).footerY(ScreenSpec.BUTTON_HEIGHT)
-        move(resetAll, width / 2 - ScreenSpec.BUTTON_WIDTH - FOOTER_GAP / 2, footer)
-        move(done, width / 2 + FOOTER_GAP / 2, footer)
+        val footer = ScreenSpec.HeaderFooter(width, height)
+        val buttons = footer.centerX(2 * ScreenSpec.BUTTON_WIDTH + FOOTER_GAP)
+        move(resetAll, buttons, footer.footerButtonY)
+        move(done, buttons + ScreenSpec.BUTTON_WIDTH + FOOTER_GAP, footer.footerButtonY)
     }
 
     override fun drawBackground(canvas: HudCanvas) {
@@ -289,7 +290,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
 
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr("controls.keybinds.title")
-        canvas.text(title, ScreenSpec.alignX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).headerY(ScreenSpec.FONT_HEIGHT))
+        canvas.text(title, ScreenSpec.frameX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).headerY(ScreenSpec.FONT_HEIGHT))
         val top = listTop()
         val bottom = listBottom(height)
         val list = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options).clip(0, top, width, bottom - top)

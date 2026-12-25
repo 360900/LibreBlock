@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.floor
+import kotlin.math.truncate
 
 abstract class Menu(
     guiRenderer: GUIRenderer,
@@ -80,21 +81,23 @@ abstract class Menu(
     private var capturingElementOffset: Vec2f = Vec2f.EMPTY
 
     override fun forceSilentApply() {
-        val elementWidth = maxOf(minOf(preferredElementWidth, size.x - 2 * buttonYMargin), 0.0f)
-        var maxElementWidth = elementWidth
+        val placed = placeRows(size.x.toInt(), size.y.toInt()) != null
+        fun width(available: Float) = if (placed) preferredElementWidth else maxOf(minOf(preferredElementWidth, available - 2 * buttonYMargin), 0.0f)
+        val fitting = width(size.x)
+        val fixed = width(maxOf(size.x, SMALLEST_WIDTH))
+        var maxElementWidth = fitting
         val listRows = rows.filter { row -> row.any { it is ScrollListElement } }
         if (listRows.isNotEmpty()) {
-            val fixed = rows.filter { row -> row.none { it is ScrollListElement } }.sumOf { it.height.toDouble() }.toFloat() + (rows.size - 1) * buttonYMargin + 2 * SCREEN_MARGIN
-            val height = (size.y - fixed) / listRows.size
+            val others = rows.filter { row -> row.none { it is ScrollListElement } }.sumOf { it.height.toDouble() }.toFloat() + (rows.size - 1) * buttonYMargin + 2 * SCREEN_MARGIN
+            val height = (size.y - others) / listRows.size
             for (row in listRows) {
                 for (list in row.filterIsInstance<ScrollListElement>()) list.fit(height)
             }
         }
 
-        val placed = placeRows(size.x.toInt(), size.y.toInt()) != null
         var totalHeight = 0.0f
         for (row in rows) {
-            val width = elementWidth(row) ?: ((elementWidth - (row.size - 1) * columnMargin) / row.size)
+            val width = elementWidth(row) ?: (((if (row.any { it.keepsSize }) fixed else fitting) - (row.size - 1) * columnMargin) / row.size)
             var height = 0.0f
             for (element in row) {
                 element.size = Vec2f(width, if (placed && element is AbstractButtonElement) ScreenSpec.BUTTON_HEIGHT.toFloat() else element.size.y)
@@ -140,9 +143,9 @@ abstract class Menu(
             }
         }
         val origins: MutableList<Vec2f> = mutableListOf()
-        var y = (size.y - totalHeight) / 2
+        var y = truncate((size.y - totalHeight) / 2)
         for (row in rows) {
-            origins += Vec2f(floor((size.x - row.width) / 2), floor(y))
+            origins += Vec2f(truncate((size.x - row.width) / 2), floor(y))
             y += row.height + buttonYMargin
         }
         return origins
@@ -412,6 +415,9 @@ abstract class Menu(
         const val BUTTON_Y_MARGIN = 5.0f
         const val COLUMN_MARGIN = 10.0f
         const val SCREEN_MARGIN = 10.0f
+
+        /** Buttons, sliders and text boxes get no narrower than on a GUI this wide; a smaller one cuts them off on both sides */
+        const val SMALLEST_WIDTH = 320.0f
     }
 
     @Deprecated("i18n")

@@ -29,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.libreblock.physics.VanillaMath
 
 /** Test vectors of spec ui/screens: common rules, title, pause and death screens. */
 class ScreenSpecTest {
@@ -285,7 +286,7 @@ class ScreenSpecTest {
     fun `confirmation stack`() {
         val (title, message, buttons) = ScreenSpec.Confirm.layout(427, 240, 2)
         val total = 9 + 8 + 18 + 8 + 16 + 20
-        assertEquals(ScreenSpec.alignY(240, total), title)
+        assertEquals((240 - total) / 2, title)
         assertEquals(title + 17, message)
         assertEquals(Point(61, message + 18 + 8 + 16), buttons)
         assertEquals(ScreenSpec.Confirm.layout(427, 240, 15), ScreenSpec.Confirm.layout(427, 240, 40))
@@ -340,8 +341,8 @@ class ScreenSpecTest {
 
     @Test
     fun `panorama spin wraps and projects the front face centre`() {
-        assertEquals(-179.0f, Panorama.wrap(181.0f), 1.0e-4f)
-        assertEquals(179.0f, Panorama.wrap(-181.0f), 1.0e-4f)
+        assertEquals(-179.0f, VanillaMath.wrapDegrees(181.0f), 1.0e-4f)
+        assertEquals(179.0f, VanillaMath.wrapDegrees(-181.0f), 1.0e-4f)
         val centre = Panorama.project(Panorama.point(0, 0.5f, 0.5f), 16.0f / 9.0f, 0.0f)!!
         assertEquals(0.0f, centre[0], 1.0e-5f)
         assertTrue(centre[1] > 0.0f)

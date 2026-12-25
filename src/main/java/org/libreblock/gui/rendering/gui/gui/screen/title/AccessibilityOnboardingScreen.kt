@@ -312,10 +312,12 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         fun layout(width: Int, height: Int, lines: Int): Layout {
             val frame = ScreenSpec.HeaderFooter(width, height, HEADER, FOOTER)
             val top = frame.contentTop(contentHeight(lines))
-            val panel = Point(ScreenSpec.alignX(width, PANEL_WIDTH + 2 * PANEL_PADDING) + PANEL_PADDING, top + PANEL_PADDING)
+            val contentWidth = PANEL_WIDTH + 2 * PANEL_PADDING
+            val left = frame.centerX(contentWidth)
+            val panel = Point(left + PANEL_PADDING, top + PANEL_PADDING)
             val gridTop = top + panelHeight(lines) + 2 * PANEL_PADDING + CELL_PADDING + CELL_PADDING
             val cell = ScreenSpec.BUTTON_WIDTH + 2 * CELL_PADDING
-            val gridLeft = ScreenSpec.alignX(width, 2 * cell + 2 * CELL_PADDING) + CELL_PADDING + CELL_PADDING
+            val gridLeft = left + ScreenSpec.alignX(contentWidth, 2 * cell + 2 * CELL_PADDING) + CELL_PADDING + CELL_PADDING
             val row = ScreenSpec.BUTTON_HEIGHT + 2 * CELL_PADDING
             val buttons = (0 until 4).map { Point(gridLeft + (it % 2) * cell, gridTop + (it / 2) * row) }
             return Layout(top, panel, buttons, Point(frame.centerX(ScreenSpec.BUTTON_WIDTH), frame.footerButtonY))

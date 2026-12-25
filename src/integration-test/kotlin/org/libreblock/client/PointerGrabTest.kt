@@ -201,7 +201,7 @@ class PointerGrabTest {
         button(KeyCodes.MOUSE_BUTTON_RIGHT, KeyChangeTypes.PRESS)
         move(-30.0f, 20.0f)
         button(KeyCodes.MOUSE_BUTTON_RIGHT, KeyChangeTypes.RELEASE)
-        assertEquals(probe.events, listOf("right press 10 20", "leave"))
+        assertEquals(probe.events, listOf("right press 10 20", "move -30 20", "right release -30 20", "leave"))
 
         move(10.0f, 20.0f)
         button(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)

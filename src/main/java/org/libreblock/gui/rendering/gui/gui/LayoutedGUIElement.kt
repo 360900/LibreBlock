@@ -19,6 +19,7 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isGreater
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
@@ -44,8 +45,9 @@ open class LayoutedGUIElement<T : LayoutedElement>(
         return offset
     }
 
-    /** The left button was pressed over the element and is still down: the pointer stays with the element beyond its bounds, also outside the window, until the release (ui/widgets statements 11 and 12). */
-    private var held = false
+    /** The buttons pressed over the element and still down: the pointer stays with the element beyond its bounds, also outside the window, until their release. */
+    private val pressed = HashSet<KeyCodes>()
+    private val held get() = pressed.isNotEmpty()
 
     override fun onMouseMove(position: Vec2f): Boolean {
         val lastPosition = lastPosition
@@ -76,28 +78,25 @@ open class LayoutedGUIElement<T : LayoutedElement>(
 
     /** The reload overlay shows the pointer again: hovers what is below it, whatever is held continues from there. */
     fun hover() {
-        if (guiRenderer.widgetInput.releaseMissed) held = false
+        if (guiRenderer.widgetInput.releaseMissed) pressed.clear()
         if (state == ElementStates.OPENED) onMouseMove(guiRenderer.currentMousePosition)
     }
 
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
-        if (code != KeyCodes.MOUSE_BUTTON_LEFT) return super.onKey(code, change)
-        if (change == KeyChangeTypes.PRESS) held = lastPosition != null
+        if (MouseButtons[code] == null) return super.onKey(code, change)
+        if (change == KeyChangeTypes.PRESS && lastPosition != null) pressed += code
         val consumed = super.onKey(code, change)
-        if (change == KeyChangeTypes.RELEASE && held) {
-            held = false
-            placeMouse()
-        }
+        if (change == KeyChangeTypes.RELEASE && pressed.remove(code)) placeMouse()
         return consumed
     }
 
     override fun onClose() {
-        held = false
+        pressed.clear()
         super.onClose()
     }
 
     override fun onHide() {
-        held = false
+        pressed.clear()
         super.onHide()
     }
 

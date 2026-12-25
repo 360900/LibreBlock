@@ -114,6 +114,7 @@ class GUIRenderer(
     val shader = context.system.shader.create(libreblock("gui")) { GUIShader(it) }
     var atlas = AtlasManager(context)
     /** Assets [atlas] was built from. */
+    @Volatile
     private var atlasAssets: AssetsManager? = null
 
     var currentMousePosition: Vec2f by observed(Vec2f.EMPTY)
@@ -156,7 +157,7 @@ class GUIRenderer(
     override fun init(latch: AbstractLatch) {
         context.events.listen<FileDropEvent> { onFileDrop(it.paths, it.rejected) }
         context.events.listen<MouseEnterEvent> { widgetInput.onMouseEnter() }
-        context.events.listen<PreeditInputEvent> { event -> context.input.pendingPaste.input { preedit.route(event.composition) } }
+        context.events.listen<PreeditInputEvent> { event -> context.input.pendingPaste.input(release = true) { preedit.route(event.composition) } }
         context.narrator.toast = { title, message -> systemToast(ScreenText.tr(context, title), message.firstOrNull()?.let { ScreenText.tr(context, it) }, ToastsElement.Kinds.NARRATOR) }
         gui.init()
         popper.init()
@@ -166,10 +167,36 @@ class GUIRenderer(
         }
     }
 
-    fun initPlay(atlas: AtlasManager? = null) {
-        syncAtlas(atlas)
-        gui.initPlay()
+    /** The HUD of the session being prepared, and what its elements were laid out with. */
+    var nextHud: HUDManager? = null
+        private set
+    private var nextLayout: Any? = null
+
+    private fun layout() = listOf(scaledSize, context.fontRevision)
+
+    /** Makes the HUD of the session being prepared with its atlas in use, on any thread but the render thread; [initPlay] takes it. */
+    fun preparePlay() {
+        val layout = layout()
         val hud = HUDManager(this)
+        nextLayout = layout
+        nextHud = hud // before its elements, some of which follow options until they are unloaded
+        hud.build()
+    }
+
+    /** Ends the HUD of a session that is not going to be drawn. */
+    @Synchronized
+    fun dropNext() {
+        val hud = nextHud
+        nextHud = null
+        nextLayout = null
+        hud?.unload()
+    }
+
+    fun initPlay() {
+        syncAtlas()
+        gui.initPlay()
+        val hud = nextHud ?: HUDManager(this)
+        nextHud = null
         this.hud = hud
         hud.init()
     }
@@ -190,6 +217,9 @@ class GUIRenderer(
         Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Could not build the GUI atlas off the render thread: $error" }
         null
     }
+
+    /** [prepareAtlas], or null while the atlas of [assets] is in use */
+    fun prepareOther(assets: AssetsManager) = if (atlasAssets === assets) null else prepareAtlas(assets)
 
     private fun loadAtlas() {
         atlas.load()
@@ -240,6 +270,8 @@ class GUIRenderer(
         this.carry = null
         val hud = hud ?: return
         hud.postInit()
+        if (nextLayout.let { it != null && it != layout() }) hud.onScreenChange() // resized while the join waited
+        nextLayout = null
         if ((context.session?.connection as? NetworkConnection)?.transfer == true) carry?.restore(context, hud)
     }
 
@@ -248,8 +280,12 @@ class GUIRenderer(
         context.session?.chat?.detach()
         Tutorial.instance.detach()
         gui.unloadPlay()
-        hud?.unload()
-        hud = null
+        try {
+            hud?.unload()
+        } finally {
+            hud = null
+            dropNext()
+        }
     }
 
     override fun postInit(latch: AbstractLatch) {
@@ -319,6 +355,10 @@ class GUIRenderer(
         return popper.onMouseMove(scaledPosition) || dragged.onMouseMove(scaledPosition) || gui.onMouseMove(scaledPosition)
     }
 
+    override fun onPointerDrag() {
+        if (dragged.element == null) gui.onPointerDrag()
+    }
+
     /** No screen shows the pointer while the reload overlay covers it or fades out. */
     val pointerShown get() = overlayPhase == null || overlayPhase == ReloadOverlay.Phases.FADE_IN
 
@@ -364,7 +404,7 @@ class GUIRenderer(
         }
         updateCursorVisibility()
         if (keyboard != widgetInput.inputType.isKeyboard) if (keyboard) hover() else gui.onKeyboardInput()
-        if (code != KeyCodes.KEY_ESCAPE || change != KeyChangeTypes.PRESS) return popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
+        if (code != KeyCodes.KEY_ESCAPE || change == KeyChangeTypes.RELEASE) return popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
         val top = gui.elementOrder.firstOrNull()
         gui.escapeTaken = false
         val taken = popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
@@ -490,6 +530,7 @@ class GUIRenderer(
 
     override fun unload() {
         hud?.unload()
+        dropNext()
         gui.unload()
         menuToasts?.unload()
         menuToasts = null // the next toast makes another

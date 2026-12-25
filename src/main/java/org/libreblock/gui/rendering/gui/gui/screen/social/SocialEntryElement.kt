@@ -121,7 +121,7 @@ class SocialEntryElement(
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (!focused || type != KeyChangeTypes.PRESS || (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_KP_ENTER && key != KeyCodes.KEY_SPACE)) return false
+        if (!focused || type == KeyChangeTypes.RELEASE || (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_KP_ENTER && key != KeyCodes.KEY_SPACE)) return false
         open()
         return true
     }

@@ -195,6 +195,7 @@ class RenderLoop(
             context.framebuffer.clear()
         }
         context.profiler("shaders") { context.system.shader.prepare(context.session == null) }
+        context.profiler("buffers") { context.system.prepareFrame() }
 
         val renderStart = System.nanoTime()
         ClientCrashes.phase = ClientCrashes.RENDER
@@ -281,6 +282,7 @@ class RenderLoop(
 
     /** Advances the game timer and runs the due client ticks, stepping animated atlases before them (world/time-weather-sync). */
     private fun tickGame(nowMs: Long) {
+        context.input.sample()
         val animator = context.textures.static.animator
         val ticker = context.session?.ticker?.takeIf { it.driving }
         if (ticker != null) {
@@ -408,7 +410,10 @@ class RenderLoop(
         val session = client?.session ?: context.session
         val manager = session?.let { SingleplayerSessions.manager(it) }
         emergency(
-            halt = { catchAll { manager?.stop() } },
+            halt = {
+                catchAll { client?.preload?.stop() }
+                catchAll { manager?.stop() }
+            },
             disconnect = {
                 client?.leavePlay(title = false) ?: session?.terminate()
                 if (context.session != null) catchAll { context.rendering.detachSession() }

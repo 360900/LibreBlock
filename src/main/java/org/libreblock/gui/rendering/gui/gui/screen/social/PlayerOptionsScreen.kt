@@ -104,7 +104,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
     }
 
     override fun layout(width: Int, height: Int) {
-        val bodyLeft = (width - (PORTRAIT_WIDTH + SPACING + STACK_WIDTH)) / 2
+        val bodyLeft = ScreenSpec.frameX(width, PORTRAIT_WIDTH + SPACING + STACK_WIDTH)
         val contentTop = HEADER + TOP_MARGIN
         val bodyTop = contentTop + maxOf(0, (height - FOOTER - contentTop - PORTRAIT_HEIGHT) / 2)
         move(portrait, bodyLeft, bodyTop)
@@ -124,7 +124,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
 
     override fun drawForeground(canvas: HudCanvas) {
         val title = text("gui.player_options.title")
-        canvas.text(title, ScreenSpec.alignX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height, HEADER, FOOTER).titleY)
+        canvas.text(title, ScreenSpec.frameX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height, HEADER, FOOTER).titleY)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - SEPARATOR_HEIGHT, width, SEPARATOR_HEIGHT, ScreenSpec.MENU_TILE, tileHeight = SEPARATOR_HEIGHT)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, height - FOOTER, width, SEPARATOR_HEIGHT, ScreenSpec.MENU_TILE, tileHeight = SEPARATOR_HEIGHT)
     }

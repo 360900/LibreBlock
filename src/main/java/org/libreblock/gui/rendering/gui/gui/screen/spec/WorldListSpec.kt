@@ -58,9 +58,9 @@ object WorldListSpec {
     fun layout(width: Int, height: Int, titleWidth: Int): Layout {
         val stackWidth = maxOf(titleWidth, SEARCH_WIDTH)
         val stackHeight = ScreenSpec.FONT_HEIGHT + STACK_GAP + SEARCH_HEIGHT
-        val stackLeft = (width - stackWidth) / 2
+        val stackLeft = ScreenSpec.frameX(width, stackWidth)
         val stackTop = roundHalfUp((HEADER - stackHeight) / 2.0f)
-        val gridLeft = (width - GRID_WIDTH) / 2
+        val gridLeft = ScreenSpec.frameX(width, GRID_WIDTH)
         val gridTop = height - FOOTER + roundHalfUp((FOOTER - GRID_HEIGHT) / 2.0f)
         val second = gridTop + ScreenSpec.BUTTON_HEIGHT + ROW_GAP
         val column = NARROW + COLUMN_GAP

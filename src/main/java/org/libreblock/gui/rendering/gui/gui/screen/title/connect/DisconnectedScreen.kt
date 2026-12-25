@@ -43,7 +43,7 @@ class DisconnectedScreen(
     back: () -> Unit,
 ) : SpecScreen(guiRenderer) {
     override val narrationTitle get() = WidgetNarration.join(titleText.plain, reasonText.plain)
-    private val title = add(TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
+    private val title = add(TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(charSpacing = CharSpacing(0.0f, 1.0f))))
     private val reason = add(TextElement(guiRenderer, reasonText, background = null, properties = ConfirmScreen.WRAPPED))
     private val reconnect = retry?.let { button(tr("session.kick.reconnect_button"), Disconnected.BUTTON_WIDTH) { it() } }
     val report = reportLink?.let { button(tr("gui.report_to_server"), Disconnected.BUTTON_WIDTH) { URLConfirmationDialog(guiRenderer, it.toString()).show() } }
@@ -57,9 +57,9 @@ class DisconnectedScreen(
     }
 
     override fun layout(width: Int, height: Int) {
-        reason.prefMaxSize = Vec2f(width - 50, -1)
+        reason.prefMaxSize = Vec2f(width - 50, Short.MAX_VALUE.toInt())
         val heights = listOf(title.size.y.toInt() + 2 * Disconnected.TITLE_PADDING, reason.size.y.toInt() + 2 * Disconnected.TITLE_PADDING) + buttons.map { ScreenSpec.BUTTON_HEIGHT + 2 * Disconnected.BUTTON_PADDING }
-        var y = ScreenSpec.alignY(height, heights.sum())
+        var y = ScreenSpec.alignX(height, heights.sum())
         move(title, ScreenSpec.alignX(width, title.textWidth), y + Disconnected.TITLE_PADDING)
         y += heights[0]
         move(reason, ScreenSpec.alignX(width, reason.textWidth), y + Disconnected.TITLE_PADDING)

@@ -60,8 +60,8 @@ interface CompositionSource {
     /** Statement 12 runs only while a screen is open. */
     val screenOpen: Boolean
 
-    /** The box's focus or editing state changed, invalidating the area it reported. */
-    fun textInputChanged(holder: CompositionHolder) = Unit
+    /** The box [gains] or loses text input, invalidating the area it reported. */
+    fun textInputChanged(holder: CompositionHolder, gains: Boolean) = Unit
 }
 
 /** The composition a box holds and when it arrived, for the popup caret blink (statements 9 and 13). */

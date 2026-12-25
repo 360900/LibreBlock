@@ -98,12 +98,13 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override fun layout(width: Int, height: Int) {
         val stack = ScreenSpec.FONT_HEIGHT + STACK_SPACING + SEARCH_HEIGHT
         val headerTop = (ScreenRelayout.LANGUAGE_HEADER - stack) / 2
-        move(search, ScreenSpec.alignX(width, SEARCH_WIDTH), headerTop + ScreenSpec.FONT_HEIGHT + STACK_SPACING)
+        move(search, ScreenSpec.frameX(width, SEARCH_WIDTH), headerTop + ScreenSpec.FONT_HEIGHT + STACK_SPACING)
         list.size = Vec2f(width, ScreenRelayout.languageListHeight(height))
         move(list, 0, ScreenRelayout.LANGUAGE_HEADER)
         val buttons = footerTop(height) + ScreenSpec.FONT_HEIGHT + STACK_SPACING
-        move(font, width / 2 - ScreenSpec.BUTTON_WIDTH - BUTTON_GAP / 2, buttons)
-        move(done, width / 2 + BUTTON_GAP / 2, buttons)
+        val left = ScreenSpec.frameX(width, 2 * ScreenSpec.BUTTON_WIDTH + BUTTON_GAP)
+        move(font, left, buttons)
+        move(done, left + ScreenSpec.BUTTON_WIDTH + BUTTON_GAP, buttons)
     }
 
     private fun footerTop(height: Int) = height - ScreenRelayout.LANGUAGE_FOOTER + (ScreenRelayout.LANGUAGE_FOOTER - ScreenSpec.FONT_HEIGHT - STACK_SPACING - ScreenSpec.BUTTON_HEIGHT) / 2

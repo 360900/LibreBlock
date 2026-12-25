@@ -87,7 +87,6 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     private var offset = 0
     private var tabCycles = false
     private var cycling = false
-    private var swallowEscape = false
     private var spoken = -1
 
     override fun narratables(): List<NarratableEntry> = super.narratables().map { entry ->
@@ -335,21 +334,13 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
                 suggestions = emptyList()
                 tabCycles = false
                 spoken = -1
-                swallowEscape = true
-                canPop = false
+                guiRenderer.gui.escapeTaken = true
                 cacheUpToDate = false
             }
 
             else -> return false
         }
         return true
-    }
-
-    override fun onKeyRelease(key: KeyCodes) {
-        if (key == KeyCodes.KEY_ESCAPE && swallowEscape) {
-            swallowEscape = false
-            guiRenderer.context.queue += { canPop = true }
-        }
     }
 
     override fun keyAfter(key: KeyCodes): Boolean {

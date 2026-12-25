@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugOverlayToggle
 import org.libreblock.gui.rendering.input.InputHandler
+import org.libreblock.gui.rendering.input.PendingPaste
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.input.key.manager.binding.actions.bindingsPressed
 import org.libreblock.gui.rendering.input.key.manager.binding.actions.keysPressed
@@ -76,6 +77,7 @@ object InputTestUtil {
 
         manager::bindings.forceSet(bindings)
         manager::handler.forceSet(handler)
+        manager::pendingPaste.forceSet(PendingPaste({ 0L }) { handler.handler })
         manager::activity.forceSet(InputActivity())
         manager::debugCrash.forceSet(DebugCrash(manager))
         this.times.forceSet(manager, EnumMap<KeyCodes, ValueTimeMark>(KeyCodes::class.java))

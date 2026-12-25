@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.gui.ElementFocusNode
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.navigateFocus
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -84,7 +85,7 @@ class WaitingScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), EscapeHandl
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
-        title.render(offset + Vec2f(((size.x - title.size.x) / 2).toInt(), (DialogLogic.HEADER_HEIGHT - DialogLogic.LINE_HEIGHT) / 2), consumer, options)
+        title.render(offset + Vec2f(ScreenSpec.frameX(size.x.toInt(), title.size.x.toInt()), (DialogLogic.HEADER_HEIGHT - DialogLogic.LINE_HEIGHT) / 2), consumer, options)
         if (state.visible) button.render(offset + buttonPosition, consumer, options)
     }
 

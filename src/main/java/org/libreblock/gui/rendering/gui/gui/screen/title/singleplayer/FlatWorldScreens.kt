@@ -133,7 +133,7 @@ class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biom
     override fun layout(width: Int, height: Int) {
         list.size = Vec2f(width, listHeight(height))
         move(list, 0, ScreenSpec.HEADER)
-        val x = (width - STACK_WIDTH) / 2
+        val x = ScreenSpec.frameX(width, STACK_WIDTH)
         val y = height - FOOTER + ScreenSpec.alignY(FOOTER, STACK_HEIGHT)
         move(removeLayer, x, y)
         move(presets, x + ScreenSpec.BUTTON_WIDTH + GAP, y)

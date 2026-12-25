@@ -112,7 +112,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
 
     private val wl get() = AdvancementTab.windowLeft(guiRenderer.scaledSize.x.toInt())
     private val wt get() = AdvancementTab.windowTop(guiRenderer.scaledSize.y.toInt())
-    private val doneX get() = (guiRenderer.scaledSize.x.toInt() - 200) / 2
+    private val doneX get() = ScreenSpec.frameX(guiRenderer.scaledSize.x.toInt(), 200)
     private val doneY get() = ScreenSpec.HeaderFooter(guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt()).footerButtonY
 
     override fun onOpen() {
@@ -355,7 +355,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type == KeyChangeTypes.PRESS && context.environment.profiles.controls.bindings[KEY_BINDING]?.action?.values?.any { key in it } == true) {
+        if (type != KeyChangeTypes.RELEASE && context.environment.profiles.controls.bindings[KEY_BINDING]?.action?.values?.any { key in it } == true) {
             guiRenderer.gui.pop()
             return true
         }

@@ -37,6 +37,7 @@ class InputHandlerManager(
             if ((previous == null) == (value == null)) return
 
             if (value == null) {
+                input.pendingPaste.close() // the bindings are read again: from the keys as they are now
                 disable()
             } else {
                 enable()

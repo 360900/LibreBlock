@@ -215,7 +215,7 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type == KeyChangeTypes.PRESS && tabKey(key)) return true
+        if (type != KeyChangeTypes.RELEASE && tabKey(key)) return true
         val focusedTab = tabs.find { it === focusedElement }
         if (type != KeyChangeTypes.RELEASE && focusedTab != null && (key == KeyCodes.KEY_LEFT || key == KeyCodes.KEY_RIGHT)) {
             val next = tabs.getOrNull(focusedTab.tab.ordinal + if (key == KeyCodes.KEY_LEFT) -1 else 1) ?: return true

@@ -71,7 +71,7 @@ class SingleBiomeScreen(guiRenderer: GUIRenderer, current: ResourceLocation, bio
     private fun stackTop() = ScreenSpec.alignY(HEADER, ScreenSpec.FONT_HEIGHT + STACK_GAP + SEARCH_HEIGHT)
 
     override fun layout(width: Int, height: Int) {
-        move(search, (width - SEARCH_WIDTH) / 2, stackTop() + ScreenSpec.FONT_HEIGHT + STACK_GAP)
+        move(search, ScreenSpec.frameX(width, SEARCH_WIDTH), stackTop() + ScreenSpec.FONT_HEIGHT + STACK_GAP)
         list.size = Vec2f(width, listHeight(height))
         move(list, 0, HEADER)
         val footer = ScreenSpec.HeaderFooter(width, height, HEADER)

@@ -104,6 +104,77 @@ class ContainerInputAndMenuVectorsTest {
         tags = TagManager(mapOf(MinecraftTagTypes.ITEM to TagList(mapOf(ContainerClicks.BUNDLES to Tag<RegistryItem>(setOf(registries.item[minecraft("bundle")]!!))))))
     }
 
+    fun `the pick key outside sends a clone click that changes nothing`() {
+        val s = createSession()
+        val inv = s.player.items.inventory
+        inv.floating = s.stone(5)
+        val input = ContainerInput(inv)
+        input.press(0, null, outside = true, none, 100L)
+        input.release(0, null, outside = true, none, pickItem = true)
+        val click = s.takeClick()
+        assertEquals(Triple(click.slot, click.button, click.mode), Triple(Container.OUTSIDE, 0, Container.CLONE))
+        assertEquals(inv.floating?.count, 5)
+        s.assertNoPacket()
+    }
+
+    fun `only a drag of two or more slots tests its slots again`() {
+        val s = createSession()
+        val inv = s.player.items.inventory
+        inv.floating = s.stone(9)
+        val input = ContainerInput(inv)
+        fun slot(index: Int) = inv.slots.first { it.index == index }
+        input.press(0, slot(9), outside = false, none, 100L)
+        input.drag(slot(9))
+        inv.setItem(9, s.item("dirt"))
+        input.refreshDrag()
+        assertEquals(input.dragSlots.map { it.index }, listOf(9))
+        input.release(0, slot(9), outside = false, none)
+        assertEquals(List(3) { s.takeClick().mode }, List(3) { Container.QUICK_CRAFT })
+        s.assertNoPacket()
+        assertEquals(inv.floating?.count, 9)
+        assertEquals(inv[9]?.item, s.item("dirt").item)
+    }
+
+    fun `a drag reduced to one slot is a normal click on it`() {
+        val s = createSession()
+        val inv = s.player.items.inventory
+        inv.floating = s.stone(9)
+        val input = ContainerInput(inv)
+        fun slot(index: Int) = inv.slots.first { it.index == index }
+        input.press(0, slot(9), outside = false, none, 100L)
+        for (index in 9..10) input.drag(slot(index))
+        inv.setItem(9, s.item("dirt"))
+        input.refreshDrag()
+        assertEquals(input.dragSlots.map { it.index }, listOf(10))
+        input.release(0, null, outside = true, none)
+        assertEquals(inv[10]?.count, 9)
+        assertNull(inv.floating)
+    }
+
+    fun `the drag remainder is stale until a slot joins or leaves`() {
+        val s = createSession()
+        val inv = s.player.items.inventory
+        inv.floating = s.stone(10)
+        val input = ContainerInput(inv)
+        fun slot(index: Int) = inv.slots.first { it.index == index }
+        input.press(0, slot(9), outside = false, none, 100L)
+        for (index in 9..11) input.drag(slot(index))
+        assertEquals(input.carriedCount(), 1)
+        inv.setItem(9, s.stone(63))
+        input.refreshDrag()
+        assertEquals(input.preview(slot(9)), 66)
+        assertEquals(input.carriedCount(), 1)
+        input.drag(slot(12))
+        assertEquals(input.carriedCount(), 10 - 1 - 3 * 2)
+        inv.floating = null
+        input.drag(slot(13))
+        input.refreshDrag()
+        assertEquals(input.dragSlots.size, 4)
+        input.release(0, slot(12), outside = false, none)
+        assertEquals(List(6) { s.takeClick().mode }, List(6) { Container.QUICK_CRAFT })
+        assertNull(inv[12])
+    }
+
     fun `vector 618 outside press with an empty carried stack sends the drop mode and changes nothing`() {
         val s = createSession()
         val inv = s.player.items.inventory

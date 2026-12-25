@@ -49,6 +49,7 @@ import org.libreblock.modding.EventPriorities
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.MonotonicClock
 import java.util.*
+import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -60,7 +61,7 @@ class InputManager(
     lateinit var cameraInput: CameraInput
     val bindings = BindingsManager(this)
     val handler = InputHandlerManager(this)
-    val pendingPaste = PendingPaste({ MonotonicClock.millis }) { if (handler.handler == null) null else context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull() }
+    val pendingPaste = PendingPaste({ MonotonicClock.millis }) { handler.handler?.let { context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull() ?: it } }
     lateinit var interaction: InteractionManagerKeys
 
 
@@ -76,6 +77,10 @@ class InputManager(
         private set
 
     private val focusPause = LostFocusPause()
+
+    /** A mouse button was pressed and none released since: pointer motion drags with it. Like [pointerMoved] as of the arrival of the events, also of those a paste holds back. */
+    private var dragging = false
+    private var pointerMoved = false
 
     /** A debug action ran while the debug modifier (F3) was held since it was pressed */
     var debugModifierUsed = false
@@ -135,13 +140,19 @@ class InputManager(
     private val overlayShown get() = context.overlayActive
 
     fun init() {
-        context.events.listen<CharInputEvent> { event -> pendingPaste.input { onChar(event.char) } }
+        context.events.listen<CharInputEvent> { event -> pendingPaste.input(closed = ::clearComposition) { onChar(event.char) } }
         context.events.listen<KeyInputEvent> { event ->
-            if (event.code == KeyCodes.KEY_ESCAPE && event.change == KeyChangeTypes.PRESS) pendingPaste.cancel()
-            pendingPaste.input(release = event.change == KeyChangeTypes.RELEASE) { onKey(event.code, event.change) }
+            val release = event.change == KeyChangeTypes.RELEASE
+            if (MouseButtons[event.code] != null) dragging = !release
+            if (event.code == KeyCodes.KEY_ESCAPE && !release) pendingPaste.cancel()
+            pendingPaste.input(release, closed = { pressed += event.code }) { onKey(event.code, event.change) }
         }
         context.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { event -> pendingPaste.input { scroll(event.offset) } }
-        context.events.listen<MouseMoveEvent> { pendingPaste.move(it.delta, it.position, ::onMouse) }
+        context.events.listen<MouseMoveEvent> {
+            val delta = if (context.window.focused) it.delta else Vec2f.EMPTY
+            if (delta.x != 0.0f || delta.y != 0.0f) pointerMoved = true
+            pendingPaste.move(delta, it.position, ::onMouse)
+        }
         context.events.listen<FileDropEvent> { input() }
     }
 
@@ -169,7 +180,7 @@ class InputManager(
 
     private fun onMouse(delta: Vec2f, position: Vec2f) {
         this.mousePosition = position
-        if (context.window.focused && (delta.x != 0.0f || delta.y != 0.0f)) input()
+        if (delta.x != 0.0f || delta.y != 0.0f) input()
         if (overlayShown) {
             if (context.session != null) cameraInput.move(delta)
             if (handler.handler != null) context.renderer[GUIRenderer]?.onMouseMove(position)
@@ -221,7 +232,7 @@ class InputManager(
         val layoutKey = context.window.layoutKey(code)
         val pressed = change != KeyChangeTypes.RELEASE
         val repeat = change == KeyChangeTypes.REPEAT
-        if (!pressed) this.pressed -= code
+        if (!pressed) this.pressed -= code else if (repeat) this.pressed += code
         bindings.onKey(code, pressed, handler, time, repeat, only = NARRATOR_BINDING, layoutKey = layoutKey)
         val consumed = this.handler.onKey(code, change)
         if (repeat) {
@@ -280,8 +291,12 @@ class InputManager(
         }
     }
 
-    private fun onChar(char: Int) {
+    private fun clearComposition() {
         context.renderer[GUIRenderer]?.preedit?.route(null)
+    }
+
+    private fun onChar(char: Int) {
+        clearComposition()
         if (overlayShown) return
         input()
         handler.onChar(char)
@@ -346,8 +361,22 @@ class InputManager(
     /** Whether all [keys] of a binding's modifier are down, either side of a modifier key counting. */
     fun areModifiersDown(keys: Collection<KeyCodes>) = keys.all { isModifierDown(it) }
 
-    fun draw() {
+    /** Before the ticks of a frame: the input that waited for a paste, then the keys they move with. */
+    fun sample() {
         pendingPaste.update()
+        if (context.session != null && this::cameraInput.isInitialized) cameraInput.updateInput(Duration.ZERO)
+    }
+
+    /** At most one drag per frame, however many motion events it had. */
+    private fun dragPointer() {
+        val moved = pointerMoved
+        pointerMoved = false
+        if (!moved || !dragging || !context.window.focused) return
+        pendingPaste.input { if (!overlayShown) handler.handler?.onPointerDrag() }
+    }
+
+    fun draw() {
+        dragPointer()
         pauseOnLostFocus()
         bindings.runOverlayHeld()
         if (context.session == null) return

@@ -30,21 +30,27 @@ class PendingPaste(private val now: () -> Long, private val target: () -> Any?) 
     val waiting get() = request != null
 
     fun start(request: CompletableFuture<String?>, insert: (String) -> Unit) {
+        val owner = target() ?: return // nothing takes the text, and the player's keys do not wait
         this.request = request
         this.insert = insert
         this.end = now() + LIMIT
-        this.owner = target()
+        this.owner = owner
     }
 
-    /** Runs [action], or keeps it until the paste is over. A [release] is never lost. */
-    fun input(release: Boolean = false, action: () -> Unit) {
-        if (request == null) return action()
-        held += Event(release, action)
+    /** Runs [action], or keeps it until the paste is over. If the screen is gone by then [closed] runs instead, but a [release] is never lost. */
+    fun input(release: Boolean = false, closed: () -> Unit = {}, action: () -> Unit) {
+        if (!holds()) return action()
+        held += Event(if (release) action else closed, action)
+    }
+
+    private fun holds(): Boolean {
+        if (request != null && target() !== owner) close()
+        return request != null
     }
 
     /** Mouse moves in a row are held as one. */
     fun move(delta: Vec2f, position: Vec2f, action: (delta: Vec2f, position: Vec2f) -> Unit) {
-        if (request == null) return action(delta, position)
+        if (!holds()) return action(delta, position)
         val last = held.lastOrNull() as? Move
         if (last != null) held.removeLast()
         held += Move(if (last == null) delta else last.delta + delta, position, action)
@@ -55,10 +61,15 @@ class PendingPaste(private val now: () -> Long, private val target: () -> Any?) 
         if (request != null) finish(null)
     }
 
+    /** The screen is gone: nothing waits any longer. */
+    fun close() {
+        if (request != null) finish(null, closed = true)
+    }
+
     /** Called every frame. */
     fun update() {
+        if (!holds()) return
         val request = request ?: return
-        if (target() !== owner) return finish(null, closed = true)
         if (request.isDone) return finish(text(request))
         if (now() >= end) finish(null)
     }
@@ -87,10 +98,8 @@ class PendingPaste(private val now: () -> Long, private val target: () -> Any?) 
         fun run(closed: Boolean)
     }
 
-    private class Event(val release: Boolean, val action: () -> Unit) : Held {
-        override fun run(closed: Boolean) {
-            if (!closed || release) action()
-        }
+    private class Event(val closed: () -> Unit, val action: () -> Unit) : Held {
+        override fun run(closed: Boolean) = if (closed) this.closed() else action()
     }
 
     private class Move(val delta: Vec2f, val position: Vec2f, val action: (Vec2f, Vec2f) -> Unit) : Held {

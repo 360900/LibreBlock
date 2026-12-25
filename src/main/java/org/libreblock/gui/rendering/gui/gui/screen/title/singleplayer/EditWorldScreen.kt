@@ -137,7 +137,7 @@ class EditWorldScreen(
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type == KeyChangeTypes.PRESS && focusedElement === name && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER)) {
+        if (type != KeyChangeTypes.RELEASE && focusedElement === name && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER)) {
             write()
             return true
         }

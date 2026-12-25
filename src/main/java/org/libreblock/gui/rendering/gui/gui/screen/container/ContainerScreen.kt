@@ -253,6 +253,7 @@ abstract class ContainerScreen<C : Container>(
     }
 
     override fun drawAsync() {
+        input.refreshDrag()
         cacheUpToDate = false
     }
 
@@ -652,15 +653,20 @@ abstract class ContainerScreen<C : Container>(
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouseX = absolute.x.toDouble()
         mouseY = absolute.y.toDouble()
-        val narrowBook = refreshHover()
+        refreshHover()
         if (guiRenderer.pointerDrags) {
-            if (!narrowBook) input.drag(hoveredSlot)
             for (box in editBoxes) box.drag(mouseX)
             recipeBook?.element?.searchBox?.drag(mouseX)
         }
         onScreenMouseMove(mouseX, mouseY)
         cacheUpToDate = false
         return true
+    }
+
+    override fun onPointerDrag() {
+        refreshHover()
+        input.drag(pointedSlot)
+        cacheUpToDate = false
     }
 
     /** The screen shows again without a pointer while the reload overlay fades out; under a covering one keys still act on the hovered slot. */
@@ -792,7 +798,7 @@ abstract class ContainerScreen<C : Container>(
 
         // Escape handling
         if (key == KeyCodes.KEY_ESCAPE) {
-            if (type == KeyChangeTypes.PRESS) {
+            if (type != KeyChangeTypes.RELEASE) {
                 if (recipeBook?.escape() == true) {
                     updateLayout()
                     cacheUpToDate = false
@@ -843,7 +849,7 @@ abstract class ContainerScreen<C : Container>(
             }
 
             val selection = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE || key == KeyCodes.KEY_KP_ENTER
-            if (selection && type == KeyChangeTypes.PRESS && tabOrder.focused != null && tabOrder.focused !is MenuSlot) {
+            if (selection && tabOrder.focused != null && tabOrder.focused !is MenuSlot) {
                 if (activateFocusedWidget()) {
                     cacheUpToDate = false
                     return true

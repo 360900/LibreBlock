@@ -144,4 +144,28 @@ class PendingPasteTest {
         type("c")
         assertEquals("^c", text.toString())
     }
+
+    @Test
+    fun `input after the screen closed does not wait for the next frame`() {
+        start()
+        paste.input(closed = { text.append("(b)") }) { text.append("b") }
+        screen = null
+        type("c")
+        assertEquals("(b)c", text.toString())
+        assertFalse(paste.waiting)
+        request.complete("PASTE")
+        paste.update()
+        assertEquals("(b)c", text.toString())
+    }
+
+    @Test
+    fun `closing hands out what waited at once`() {
+        start()
+        type("a")
+        paste.input(release = true, closed = { text.append("lost") }) { text.append("^") }
+        paste.close()
+        assertEquals("^", text.toString())
+        paste.close()
+        assertEquals("^", text.toString())
+    }
 }

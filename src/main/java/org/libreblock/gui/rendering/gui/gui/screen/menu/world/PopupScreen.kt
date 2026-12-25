@@ -47,10 +47,10 @@ class PopupScreen(
 
     override fun layout(width: Int, height: Int) {
         val content = PopupLayout.contentWidth()
-        for (text in listOf(titleText, message)) text.prefMaxSize = Vec2f(content, -1)
+        for (text in listOf(titleText, message)) text.prefMaxSize = Vec2f(content, Short.MAX_VALUE.toInt())
         val total = titleText.size.y.toInt() + PopupLayout.SPACING + message.size.y.toInt() + PopupLayout.SPACING + ScreenSpec.BUTTON_HEIGHT
         val x = ScreenSpec.alignX(width, content)
-        var y = ScreenSpec.alignY(height, total)
+        var y = ScreenSpec.alignX(height, total)
         frame = ScreenSpec.Rect(x - PopupLayout.MARGIN, y - PopupLayout.MARGIN, content + 2 * PopupLayout.MARGIN, total + 2 * PopupLayout.MARGIN)
         for (text in listOf(titleText, message)) {
             move(text, x + ScreenSpec.alignX(content, text.textWidth), y)

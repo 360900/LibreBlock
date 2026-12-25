@@ -216,7 +216,7 @@ class EditBoxModel(
     /** Text input gained delivers the stored last composition, lost delivers none, only while a screen is open (statement 12.1). */
     private fun textInput(gains: Boolean) {
         val source = compositions ?: return
-        source.textInputChanged(preedit)
+        source.textInputChanged(preedit, gains)
         if (source.screenOpen) preedit.receive(if (gains) source.stored else null)
     }
 

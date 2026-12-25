@@ -43,7 +43,7 @@ class CreditsAndAttributionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRend
 
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr("credits_and_attribution.screen.title")
-        canvas.text(title, ScreenSpec.alignX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
+        canvas.text(title, ScreenSpec.frameX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<CreditsAndAttributionScreen>> {

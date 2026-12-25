@@ -225,7 +225,8 @@ class TechnicalBlockCycleTest {
         }
         assertTrue(screen.focused === focused)
         assertTrue(screen.onKey(KeyCodes.KEY_ESCAPE, PRESS))
-        assertFalse(screen.canPop)
+        assertTrue(screen.guiRenderer.gui.escapeTaken)
+        screen.guiRenderer.gui.escapeTaken = false
         assertNull(screen.suggestionNarration())
         screen.onKey(KeyCodes.KEY_TAB, PRESS)
         assertTrue(screen.focused?.element === screen.button("Plain"))

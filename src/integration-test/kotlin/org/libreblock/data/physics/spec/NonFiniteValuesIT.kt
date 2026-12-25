@@ -22,10 +22,12 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.Strider
 import org.libreblock.data.entities.entities.monster.Guardian
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.projectile.AbstractHurtingProjectile
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.interpolation.InterpolationPath
@@ -663,6 +665,134 @@ class NonFiniteValuesIT {
             assertTrue(player.walk.speed.isFinite())
             assertTrue(player.physics.walkDistance.isNaN())
         }
+    }
+
+    private fun Entity.riders() = attachment.passengerList.toList()
+
+    private fun Strider.ride(ticks: Int = 1) = repeat(ticks) {
+        forceTick()
+        for (rider in riders()) rider.tickRiding()
+    }
+
+    private fun PlaySession.strider(): Strider {
+        val strider = entity("strider") as Strider
+        val player = spawn()
+        world.entities.add(200, null, player)
+        val other = RemotePlayerEntity(this, registries.entityType[PlayerEntity]!!, EntityData(this), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional("Rider"))
+        other.init()
+        world.entities.add(201, null, other)
+        for (rider in listOf(player, other)) rider.attachment.vehicle = strider
+        return strider
+    }
+
+    /** One tick at a broken [x], the last one possibly set by a snapped sync, then finite again at x 10. */
+    private fun PlaySession.broken(x: Double): Strider {
+        val strider = strider()
+        if (x.isNaN()) strider.forceTeleport(nan) else sync(Vec3d(x, 64.0, 0.0) to 0)
+        assertFalse(strider.x.isFinite())
+        strider.ride()
+        strider.forceTeleport(Vec3d(10.0, 64.0, 0.0))
+        return strider
+    }
+
+    fun `the rider of a strider sits at the attachment and bobs`() {
+        val strider = world().strider()
+        strider.walk.update(-0.25f, 1.0f, 1.0f)
+        strider.walk.update(0.25f, 1.0f, 1.0f)
+        assertEquals(strider.walk.position, 0.0f)
+        assertEquals(strider.walk.speed, 0.25f)
+        for (rider in strider.riders()) {
+            strider.positionPassenger(rider)
+            assertEquals(rider.physics.position.y, 65.16, 1.0E-6)
+        }
+    }
+
+    fun `the rider of a strider keeps a not-a-number height`() {
+        for (x in doubleArrayOf(NaN, INFINITY)) {
+            val session = world()
+            val strider = session.broken(x)
+            repeat(20) {
+                strider.ride()
+                assertTrue(strider.physics.position.y.isFinite())
+                for (rider in strider.riders()) {
+                    assertEquals(rider.x, strider.x, 1.0E-6, "x after $x")
+                    assertTrue(rider.physics.position.y.isNaN(), "y after $x: ${rider.physics.position}")
+                }
+            }
+            val rider = strider.riders().first()
+            rider.attachment.vehicle = null
+            rider.attachment.vehicle = strider
+            session.sync(Vec3d(12.0, 64.0, 0.0) to 0)
+            strider.ride(5)
+            assertTrue(rider.physics.position.y.isNaN())
+        }
+    }
+
+    fun `a height that is not a number breaks no swing of a strider`() {
+        val session = world()
+        val strider = session.strider()
+        strider.forceTeleport(Vec3d(0.0, NaN, 0.0))
+        strider.ride()
+        assertTrue(strider.riders().all { it.physics.position.y.isNaN() })
+        strider.forceTeleport(Vec3d(0.0, 64.0, 0.0))
+        strider.ride()
+        for (rider in strider.riders()) assertEquals(rider.physics.position.y, 65.1, 0.061)
+    }
+
+    fun `a damage event gives the rider of a broken strider its rest height for good`() {
+        for (x in doubleArrayOf(NaN, INFINITY)) {
+            val strider = world().broken(x)
+            strider.ride()
+            strider.onDamageEvent()
+            assertEquals(strider.walk.speed, 1.5f)
+            for (step in 1..10) {
+                strider.ride()
+                for (rider in strider.riders()) assertEquals(rider.physics.position.y - strider.physics.position.y, 1.1, 1.0E-6, "step $step after $x")
+                strider.forceTeleport(Vec3d(10.0 + step * 0.2, 64.0, 0.0))
+            }
+            assertTrue(strider.walk.position.isNaN())
+        }
+    }
+
+    fun `a tick as a passenger repairs a broken strider`() {
+        for (x in doubleArrayOf(NaN, INFINITY)) {
+            val session = world()
+            val strider = session.broken(x)
+            strider.ride()
+            strider.attachment.vehicle = session.entity("oak_boat", Vec3d(10.0, 64.0, 0.0), id = 101)
+            strider.tickRiding()
+            assertEquals(strider.walk.speed, 0.0f)
+            assertEquals(strider.walk.position, 0.0f)
+            strider.attachment.vehicle = null
+            strider.forceTeleport(Vec3d(10.0, 64.0, 0.0))
+            for (rider in strider.riders()) {
+                strider.positionPassenger(rider)
+                assertEquals(rider.physics.position.y, 65.1, 1.0E-6)
+            }
+            strider.walk.update(0.25f, 1.0f, 1.0f)
+            assertTrue(strider.passengerAttachment(strider.riders().first()).y != 1.7)
+        }
+    }
+
+    fun `the server hears nothing of the broken height of a rider`() {
+        val session = world()
+        val strider = session.broken(NaN)
+        strider.ride()
+        val player = strider.riders().first() as LocalPlayerEntity
+        assertTrue(player.physics.position.y.isNaN())
+        assertTrue(player.physics.aabb!!.min.y.isNaN())
+        session.packets()
+        player.forceRotate(EntityRotation(20.0f, 0.0f))
+        player.physics().sendMovement()
+        val sent = session.packets()
+        assertTrue(sent.any { it is RotationC2SP })
+        assertTrue(sent.none { it is PositionC2SP || it is PositionRotationC2SP })
+        for (move in sent.filterIsInstance<MoveVehicleC2SP>()) assertTrue(move.position.x.isFinite() && move.position.y.isFinite())
+
+        player.attachment.vehicle = null
+        assertTrue(player.physics.position.y.isNaN())
+        session.playerPosition(Vec3d(3.0, 64.0, 0.0))
+        assertVector(player.physics.position, 3.0, 64.0, 0.0)
     }
 
     private companion object {

@@ -220,14 +220,14 @@ class MessageAreaElementTest {
 
     fun `click on the checkbox after a short keyboard mode move leaves the message unhighlighted`() {
         IntegratedLanguage.load("en_us")
-        assertHoverFollowsPointer(MultiplayerWarningScreen(renderer())) { it.click() }
+        assertHoverFollowsPointer(MultiplayerWarningScreen(renderer()), gap = true) { it.click() }
         val renderer = renderer()
         assertHoverFollowsPointer(CodeOfConductScreen(renderer, renderer.context.requireSession(), "Be kind"), gap = true) { it.click() }
     }
 
     fun `wheel on the checkbox after a short keyboard mode move leaves the message unhighlighted`() {
         IntegratedLanguage.load("en_us")
-        assertHoverFollowsPointer(MultiplayerWarningScreen(renderer())) { it.wheel() }
+        assertHoverFollowsPointer(MultiplayerWarningScreen(renderer()), gap = true) { it.wheel() }
         val renderer = renderer()
         assertHoverFollowsPointer(CodeOfConductScreen(renderer, renderer.context.requireSession(), "Be kind"), gap = true) { it.wheel() }
     }

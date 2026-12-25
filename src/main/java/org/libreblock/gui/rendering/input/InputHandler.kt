@@ -20,6 +20,9 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 interface InputHandler {
 
     fun onMouseMove(position: Vec2f) = false
+
+    /** The pointer moved in this frame while a mouse button is held. */
+    fun onPointerDrag() = Unit
     fun onKey(code: KeyCodes, change: KeyChangeTypes) = false
     fun onScroll(scrollOffset: Vec2f) = false
     fun onCharPress(char: Int) = false

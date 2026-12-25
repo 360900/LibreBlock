@@ -46,7 +46,6 @@ import org.libreblock.gui.rendering.input.key.GlobalHotkeyGuard
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
-import org.libreblock.gui.rendering.system.window.HeldButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.KeymapWatcher
 import org.libreblock.gui.rendering.system.window.SharedContext
@@ -96,7 +95,6 @@ class GlfwWindow(
     private var keymapPoll = 0L
     override val keymap get() = keyNames.revision
     private val events = WindowEventOrder<RenderEvent> { it.context.events.fire(it) }
-    private val buttons = HeldButtons()
 
 
     // TODO: on poll events get correct window and fire event there
@@ -661,8 +659,6 @@ class GlfwWindow(
         log { "Focus (window=$window, focused=$focused)" }
         if (window != this.window) return
         this.focused = focused
-        if (!focused) return buttons.focusLost()
-        for (button in buttons.focusGained()) onKeyInput(window, button, 0, GLFW_RELEASE, 0)
     }
 
     override var iconified by observed(false)
@@ -731,7 +727,6 @@ class GlfwWindow(
     }
 
     private fun onMouseKeyInput(windowId: Long, button: Int, action: Int, modifierKey: Int) {
-        if (windowId == window && !buttons.input(button, action == GLFW_PRESS)) return
         onKeyInput(windowId, button, 0, action, modifierKey)
     }
 
@@ -788,12 +783,16 @@ class GlfwWindow(
     @Volatile
     private var textInputAreaRequested: TextInputArea? = null
     private var textInputAreaApplied: TextInputArea? = null
+
+    @Volatile
+    private var textInputStopped = false
     private var textInputFailureLogged = false
 
     private data class TextInputArea(val x: Int, val y: Int, val width: Int, val height: Int)
 
     override fun stopTextInput() {
         textInputAreaRequested = null
+        textInputStopped = true
     }
 
     override fun setTextInputArea(x: Int, y: Int, width: Int, height: Int) {
@@ -804,20 +803,26 @@ class GlfwWindow(
     private fun applyTextInput() {
         if (Thread.currentThread() !== context.thread || !created) return
         val previous = textInputAreaApplied
+        val stopped = textInputStopped
+        textInputStopped = false
         val area = textInputAreaRequested
-        if (area == previous) return
+        if (area == previous && (!stopped || area == null)) return
         textInputAreaApplied = area
-        if ((previous == null) != (area == null)) {
-            textInputCall {
-                // GLFW does not support changing the IME status on X11 or Wayland.
-                val platform = glfwGetPlatform()
-                if ((platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_COCOA) && Functions.SetIMEStatusCallback != MemoryUtil.NULL) {
-                    glfwSetInputMode(window, GLFW_IME, (area != null).glfw)
-                }
-            }
-        }
-        if (area != null) textInputCall {
+        if (previous != null && (stopped || area == null)) textInputStatus(false)
+        if (area == null) return
+        textInputCall {
             if (Functions.SetPreeditCursorRectangle != MemoryUtil.NULL) glfwSetPreeditCursorRectangle(window, area.x, area.y, area.width, area.height)
+        }
+        if (previous != null && !stopped) return
+        textInputStatus(true)
+        textInputCall { if (Functions.ResetPreeditText != MemoryUtil.NULL) glfwResetPreeditText(window) }
+    }
+
+    private fun textInputStatus(on: Boolean) = textInputCall {
+        // GLFW does not support changing the IME status on X11 or Wayland.
+        val platform = glfwGetPlatform()
+        if ((platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_COCOA) && Functions.SetIMEStatusCallback != MemoryUtil.NULL) {
+            glfwSetInputMode(window, GLFW_IME, on.glfw)
         }
     }
 

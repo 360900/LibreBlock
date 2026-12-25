@@ -436,6 +436,10 @@ class GUIManager(
         return runForEach { it.onMouseMove(position) }
     }
 
+    override fun onPointerDrag() {
+        ((elementOrderSnapshot().firstOrNull() as? LayoutedGUIElement<*>)?.layout as? Screen)?.onPointerDrag()
+    }
+
     /** Hovers what a newly shown screen has below the resting mouse, which is no mouse movement to the narrator. */
     private fun placeMouse() {
         if (!guiRenderer.pointerShown) return

@@ -157,10 +157,10 @@ object OptionsSpec {
         val layout = ScreenSpec.HeaderFooter(width, height, header = HEADER)
         val stack = ScreenSpec.FONT_HEIGHT + 8 + ScreenSpec.BUTTON_HEIGHT
         val rowY = layout.headerY(stack) + ScreenSpec.FONT_HEIGHT + 8
-        val rowX = ScreenSpec.alignX(width, 2 * ScreenSpec.BUTTON_WIDTH + 8)
+        val rowX = layout.centerX(2 * ScreenSpec.BUTTON_WIDTH + 8)
         val gridWidth = 2 * (ScreenSpec.BUTTON_WIDTH + 8)
         val gridHeight = 5 * (ScreenSpec.BUTTON_HEIGHT + 4)
-        val grid = Point(ScreenSpec.alignX(width, gridWidth), layout.contentTop(gridHeight))
+        val grid = Point(layout.centerX(gridWidth), layout.contentTop(gridHeight))
         val buttons = List(10) { Point(grid.x + 4 + (it % 2) * (ScreenSpec.BUTTON_WIDTH + 8), grid.y + (it / 2) * (ScreenSpec.BUTTON_HEIGHT + 4)) }
         return Options(Point(rowX, rowY), Point(rowX + ScreenSpec.BUTTON_WIDTH + 8, rowY), grid, buttons, Point(layout.centerX(200), layout.footerButtonY))
     }

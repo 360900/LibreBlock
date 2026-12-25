@@ -279,8 +279,8 @@ class BindingsManager(
         return layoutKey
     }
 
-    /** With no screen open a repeated Escape is a pause request like its press. */
-    private fun repeats(name: ResourceLocation, state: KeyBindingState, handler: InputHandler?) = !state.binding.ignoreConsumer || state.binding.action[KeyActions.MODIFIER] != null || (handler == null && name == BACK)
+    /** Each repeated Escape closes a screen or pauses, like its press. */
+    private fun repeats(name: ResourceLocation, state: KeyBindingState) = !state.binding.ignoreConsumer || state.binding.action[KeyActions.MODIFIER] != null || name == BACK
 
     /** Dispatches [code] to the bindings, restricted to [only] when given and leaving out [except]; [layoutKey] is the key the keyboard layout puts on [code]. */
     fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark, repeat: Boolean = false, only: Set<ResourceLocation>? = null, except: Set<ResourceLocation> = emptySet(), layoutKey: KeyCodes = code) {
@@ -304,7 +304,7 @@ class BindingsManager(
             for ((name, state) in bindings) {
                 if (only != null && name !in only || name in except) continue
                 if (handler != null && !state.binding.ignoreConsumer) continue
-                if (repeat && !repeats(name, state, handler)) continue
+                if (repeat && !repeats(name, state)) continue
                 val code = keyFor(name, state, physical, layoutKey)
                 
                 val binding = state.binding
@@ -357,7 +357,7 @@ class BindingsManager(
             if (handler != null && !state.binding.ignoreConsumer) {
                 continue
             }
-            if (repeat && !repeats(name, state, handler)) {
+            if (repeat && !repeats(name, state)) {
                 continue
             }
             val code = keyFor(name, state, physical, layoutKey)

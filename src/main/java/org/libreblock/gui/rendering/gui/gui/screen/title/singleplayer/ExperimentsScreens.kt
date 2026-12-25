@@ -75,7 +75,7 @@ class ExperimentsScreen(guiRenderer: GUIRenderer, private val packs: CreationPac
         val first = min(content, MAX_AREA)
         val top = min(ScreenSpec.HEADER + ScreenSpec.CONTENT_MARGIN, height - ScreenSpec.FOOTER - (ScreenSpec.FONT_HEIGHT * infoLines().size + INFO_GAP + first))
         areaHeight = min(content, first + max(0, height - ScreenSpec.FOOTER - (top + ScreenSpec.FONT_HEIGHT * infoLines().size + INFO_GAP + first)))
-        return Pair(top, (width - AREA_WIDTH) / 2)
+        return Pair(top, ScreenSpec.frameX(width, AREA_WIDTH))
     }
 
     private fun areaTop(top: Int) = top + ScreenSpec.FONT_HEIGHT * infoLines().size + INFO_GAP
@@ -134,7 +134,7 @@ class ExperimentalConfirmScreen(guiRenderer: GUIRenderer, enabled: List<String>,
     fun top(height: Int) = (height - (109 + ScreenSpec.FONT_HEIGHT * message().size)) / 2
 
     override fun layout(width: Int, height: Int) {
-        val left = (width - GRID_WIDTH) / 2
+        val left = ScreenSpec.alignX(width, GRID_WIDTH)
         val detailsY = top(height) + ScreenSpec.FONT_HEIGHT + ROW_GAP + ScreenSpec.FONT_HEIGHT * message().size + ROW_GAP
         move(details, left + (GRID_WIDTH - DETAILS) / 2, detailsY)
         move(proceed, left, detailsY + ScreenSpec.BUTTON_HEIGHT + ROW_GAP)
@@ -143,7 +143,8 @@ class ExperimentalConfirmScreen(guiRenderer: GUIRenderer, enabled: List<String>,
 
     override fun drawForeground(canvas: HudCanvas) {
         val top = top(height)
-        stackTitle(canvas, tr("selectWorld.experimental.title"), top, GRID_WIDTH)
+        val title = tr("selectWorld.experimental.title")
+        canvas.text(title, ScreenSpec.alignX(width, GRID_WIDTH) + ScreenSpec.alignX(GRID_WIDTH, canvas.width(title)), top)
         centredLines(canvas, message(), top + ScreenSpec.FONT_HEIGHT + ROW_GAP)
     }
 

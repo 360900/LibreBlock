@@ -200,7 +200,7 @@ open class TextInputElement(
     /** Statement 12.3: gains text input on focus, loses it on unfocus, only while a screen is open. */
     fun textInput(gains: Boolean) {
         val source = guiRenderer.preedit
-        source.textInputChanged(preedit)
+        source.textInputChanged(preedit, gains)
         if (source.screenOpen) onComposition(if (gains) source.stored else null)
     }
 

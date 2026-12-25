@@ -36,6 +36,7 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         private set
     val dragSlots: MutableSet<MenuSlot> = LinkedHashSet()
     private var doubleClick = false
+    private var remainder = 0
 
     private var lastSlot: MenuSlot? = null
     private var lastButton = -1
@@ -98,7 +99,19 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         val carried = carried ?: return
         if (dragSlots.size >= carried.count && dragType != CLONE) return
         if (!Container.canQuickReplace(slot, carried, true) || !slot.mayPlace(carried) || !container.canDragTo(slot)) return
-        dragSlots += slot
+        if (dragSlots.add(slot)) updateRemainder()
+    }
+
+    /** Every frame: with two or more collected slots, one whose content no longer fits the carried stack leaves the drag. */
+    fun refreshDrag() {
+        if (!dragging || dragSlots.size < 2) return
+        val carried = carried ?: return
+        if (dragSlots.removeIf { !Container.canQuickReplace(it, carried, true) || !container.canDragTo(it) }) updateRemainder()
+    }
+
+    private fun updateRemainder() {
+        val carried = carried ?: return
+        remainder = if (dragType == CLONE) ItemRules.maxStackSize(carried) else carried.count - dragSlots.sumOf { minOf(preview(it), cap(it, carried)) - (it.stack?.count ?: 0) }
     }
 
     /** A mouse release (rule 4, release rule). */
@@ -129,10 +142,10 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         }
         endDrag()
         if (carried == null) return
-        val index = slot?.index ?: -1
+        val index = if (outside) Container.OUTSIDE else slot?.index ?: -1
         when {
             pickItem -> send(index, button, Container.CLONE)
-            outside -> send(Container.OUTSIDE, button, Container.PICKUP)
+            outside -> send(index, button, Container.PICKUP)
             mods.shift -> send(index, button, Container.QUICK_MOVE)
             else -> send(index, button, Container.PICKUP)
         }
@@ -238,14 +251,10 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         return Container.placeCount(dragType, carried, dragSlots.size) + (slot.stack?.count ?: 0)
     }
 
-    /** The carried count drawn during a drag: the remainder with at least two collected slots (common rule 7). */
+    /** The carried count drawn during a drag: with at least two collected slots the remainder as of the last slot that joined or left. */
     fun carriedCount(): Int {
         val carried = carried ?: return 0
-        if (!dragging || dragSlots.size < 2) return carried.count
-        if (dragType == CLONE) return ItemRules.maxStackSize(carried)
-        var remaining = carried.count
-        for (slot in dragSlots) remaining -= minOf(preview(slot), cap(slot, carried)) - (slot.stack?.count ?: 0)
-        return remaining
+        return if (!dragging || dragSlots.size < 2) carried.count else remainder
     }
 
     /** [command] is the system key, the shortcut modifier on Mac */

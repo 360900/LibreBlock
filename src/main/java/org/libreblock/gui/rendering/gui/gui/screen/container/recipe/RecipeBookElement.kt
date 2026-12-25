@@ -356,7 +356,6 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             }
             return true
         }
-        if (type != KeyChangeTypes.PRESS) return false
         if (ContainerGUIManager.bound(gui, ContainerGUIManager.CHAT, key) && widget.overlay == null) {
             widget.searchFocused = true
             searchBox.model.setFocused(true)

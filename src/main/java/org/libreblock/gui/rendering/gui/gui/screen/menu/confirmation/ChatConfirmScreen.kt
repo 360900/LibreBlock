@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation
 
+import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -45,13 +46,15 @@ open class ChatConfirmScreen(
     override val narrationTitle = WidgetNarration.join(*listOfNotNull(title, message, warning).map { it.plain }.toTypedArray())
 
     init {
-        add(TextElement(guiRenderer, title, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
+        add(TextElement(guiRenderer, title, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, charSpacing = CharSpacing(0.0f, 1.0f))))
         add(messageElement)
-        if (warning != null) add(TextElement(guiRenderer, warning, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, fallbackColor = WARNING_COLOR)))
+        if (warning != null) add(TextElement(guiRenderer, warning, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, fallbackColor = WARNING_COLOR, charSpacing = CharSpacing(0.0f, 1.0f))))
         add(SpacerElement(guiRenderer, Vec2f(0.0f, BUTTON_SPACING - ROW_GAP)))
         for (button in this.buttons) button.size = Vec2f(buttonWidth, BUTTON_HEIGHT)
         add(*this.buttons.toTypedArray())
     }
+
+    override fun applyMaxSize(max: MVec2f) = Unit
 
     override fun elementWidth(row: List<Element>) = if (row.firstOrNull() is ButtonElement) buttonWidth else null
 

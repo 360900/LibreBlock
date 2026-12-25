@@ -52,10 +52,13 @@ object ScreenSpec {
     /** Frame alignment on x (statement 2). */
     fun alignX(available: Int, child: Int, alignment: Float = 0.5f) = ((available - child) * alignment).toInt()
 
-    /** The left edge of a child centred in a vertical stack that is at least [stack] wide and itself centred. */
+    /** The left edge of a child centred in a header, content or footer area: one wider than the screen starts at its left edge. */
+    fun frameX(available: Int, child: Int) = max(alignX(available, child), 0)
+
+    /** The left edge of a child centred in a vertical stack that is at least [stack] wide and itself centred in its area. */
     fun stackX(available: Int, stack: Int, child: Int): Int {
         val width = max(stack, child)
-        return alignX(available, width) + alignX(width, child)
+        return frameX(available, width) + alignX(width, child)
     }
 
     /** Frame alignment on y, rounded half up (statement 2). */
@@ -71,7 +74,7 @@ object ScreenSpec {
     class HeaderFooter(val width: Int, val height: Int, val header: Int = HEADER, val footer: Int = FOOTER) {
         fun headerY(childHeight: Int) = alignY(header, childHeight)
         fun footerY(childHeight: Int) = height - footer + alignY(footer, childHeight)
-        fun centerX(childWidth: Int) = alignX(width, childWidth)
+        fun centerX(childWidth: Int) = frameX(width, childWidth)
         fun contentTop(contentHeight: Int) = min(header + CONTENT_MARGIN, height - footer - contentHeight)
         val titleY get() = headerY(FONT_HEIGHT)
         val footerButtonY get() = footerY(BUTTON_HEIGHT)
@@ -317,7 +320,7 @@ object ScreenSpec {
         fun layout(width: Int, height: Int, messageLines: Int): Triple<Int, Int, Point> {
             val lines = min(messageLines, MAX_LINES)
             val total = FONT_HEIGHT + SPACING + lines * FONT_HEIGHT + SPACING + BUTTON_TOP + BUTTON_HEIGHT
-            val top = alignY(height, total)
+            val top = alignX(height, total)
             val message = top + FONT_HEIGHT + SPACING
             val buttons = message + lines * FONT_HEIGHT + SPACING + BUTTON_TOP
             return Triple(top, message, Point(alignX(width, 2 * BUTTON_WIDTH + BUTTON_GAP), buttons))

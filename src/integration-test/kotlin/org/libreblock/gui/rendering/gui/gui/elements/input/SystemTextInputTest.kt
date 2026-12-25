@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.elements.input
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
@@ -29,6 +30,7 @@ import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.CompositionPopup
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
@@ -133,6 +135,49 @@ class SystemTextInputTest {
         renderer.preedit.drawAsync()
         assertFalse(setup.window.textInputActive)
         assertEquals(setup.window.textInputStops, stops + 1)
+    }
+
+    fun `moving to another field turns text input off and on again`() {
+        val setup = setup()
+        val first = setup.focusedBox()
+        val second = TextBoxElement(setup.renderer).apply { size = Vec2f(100.0f, 20.0f) }
+        first.forceRender(boxOffset, RecordingGuiConsumer(), null)
+        repeat(3) { setup.renderer.preedit.drawAsync() }
+        assertEquals(Pair(setup.window.textInputStarts, setup.window.textInputStops), Pair(1, 0))
+        first.onFocusChange(false)
+        second.onFocusChange(true)
+        second.onComposition(null)
+        second.forceRender(boxOffset, RecordingGuiConsumer(), null)
+        setup.renderer.preedit.drawAsync()
+        assertTrue(setup.window.textInputActive)
+        assertEquals(Pair(setup.window.textInputStarts, setup.window.textInputStops), Pair(2, 1))
+    }
+
+    fun `a field that is left and entered within a frame restarts text input`() {
+        val setup = setup()
+        val first = setup.focusedBox()
+        val second = TextBoxElement(setup.renderer).apply { size = Vec2f(100.0f, 20.0f) }
+        first.forceRender(boxOffset, RecordingGuiConsumer(), null)
+        setup.renderer.preedit.drawAsync()
+        first.onFocusChange(false)
+        second.onFocusChange(true)
+        second.onFocusChange(false)
+        first.onFocusChange(true)
+        first.onComposition(null)
+        first.forceRender(boxOffset, RecordingGuiConsumer(), null)
+        setup.renderer.preedit.drawAsync()
+        assertTrue(setup.window.textInputActive)
+        assertEquals(Pair(setup.window.textInputStarts, setup.window.textInputStops), Pair(2, 1))
+    }
+
+    fun `keys act while text is composed`() {
+        val setup = setup()
+        val box = setup.focusedBox()
+        box.onCharPress('a'.code)
+        box.onComposition(stored)
+        assertTrue(box.onKey(KeyCodes.KEY_BACKSPACE, KeyChangeTypes.PRESS))
+        assertEquals(box.value, "")
+        assertSame(box.composition, stored)
     }
 
     fun `a composition popup reports its text rectangle and a new screen stops text input`() {

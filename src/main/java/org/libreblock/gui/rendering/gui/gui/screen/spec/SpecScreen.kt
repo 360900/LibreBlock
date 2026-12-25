@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import org.libreblock.gui.rendering.gui.widgets.Composition
+import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
@@ -97,6 +98,9 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     val width get() = guiRenderer.scaledSize.x.toInt()
     val height get() = guiRenderer.scaledSize.y.toInt()
+
+    /** Widgets keep their size in a window smaller than they are. */
+    override fun applyMaxSize(max: MVec2f) = Unit
 
     protected fun <T : Element> add(element: T): T {
         element.parent = this

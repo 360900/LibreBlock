@@ -115,7 +115,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private val tabWidth get() = StatisticsLists.tabWidth(width)
     private val barX get() = StatisticsLists.tabBarX(width)
     private val rowLeft get() = StatisticsLists.rowLeft(width)
-    private val doneX get() = (width - 200) / 2
+    private val doneX get() = ScreenSpec.frameX(width, 200)
     private val doneY get() = ScreenSpec.HeaderFooter(width, height).footerButtonY
 
     override fun onOpen() {

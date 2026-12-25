@@ -102,7 +102,7 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
 
     override fun drawBackground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val title = translate(if (hanging) "hanging_sign.edit" else "sign.edit")
-        drawText(title, ScreenSpec.alignX(width, textWidth(title)), (HEADER - 9) / 2, EditScreenSpec.TITLE_COLOR, consumer, options, offset, shadow = true)
+        drawText(title, ScreenSpec.frameX(width, textWidth(title)), (HEADER - 9) / 2, EditScreenSpec.TITLE_COLOR, consumer, options, offset, shadow = true)
         val sprite = EditScreenSprites[guiRenderer, if (hanging) "hanging_sign/$wood" else if (wall) "sign/$wood/wall" else "sign/$wood"] ?: return
         val scale = EditScreenSpec.signScale(hanging)
         val rect = EditScreenSpec.signSprite(hanging, wall)

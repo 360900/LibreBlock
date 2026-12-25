@@ -327,8 +327,8 @@ class CreateWorldScreen(
 
     /** Statement 9: the tab bar first, then the focused widget; an Enter nothing used presses Create. */
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type == KeyChangeTypes.PRESS && tabKey(key)) return true
-        if (type == KeyChangeTypes.PRESS && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER)) {
+        if (type != KeyChangeTypes.RELEASE && tabKey(key)) return true
+        if (type != KeyChangeTypes.RELEASE && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER)) {
             if (focusedElement?.onKey(key, type) != true) create()
             return true
         }

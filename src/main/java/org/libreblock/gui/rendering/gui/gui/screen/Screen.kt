@@ -103,6 +103,9 @@ abstract class Screen(
     /** Draws what stays unblurred after the menu blur pass, before the screen's own mesh. */
     open fun drawAfterBlur() = Unit
 
+    /** The pointer moved in this frame while a mouse button is held. */
+    open fun onPointerDrag() = Unit
+
     /** The input changed from the mouse to the keyboard. */
     open fun onKeyboardInput() = Unit
 

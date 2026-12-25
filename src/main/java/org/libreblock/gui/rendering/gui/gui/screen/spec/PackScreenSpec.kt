@@ -90,7 +90,7 @@ object PackScreenSpec {
     fun wheel(scroll: Double, amount: Double, max: Int) = (scroll - amount * WHEEL_STEP).coerceIn(0.0, max.toDouble())
 
     /** Statement 32: the Back button of the rejected files alert. */
-    fun alertButton(width: Int, height: Int, lines: Int) = Point((width - ScreenSpec.BUTTON_WIDTH) / 2, (ALERT_MESSAGE + ScreenSpec.FONT_HEIGHT * lines + 12).coerceIn(height / 6 + 96, height - 24))
+    fun alertButton(width: Int, height: Int, lines: Int) = Point((width - ScreenSpec.BUTTON_WIDTH) / 2, (ALERT_MESSAGE + ScreenSpec.FONT_HEIGHT * lines + 12).coerceAtLeast(height / 6 + 96).coerceAtMost(height - 24))
 
     class Warning(val column: Point, val title: Point, val message: Point, val buttons: List<Point>)
 

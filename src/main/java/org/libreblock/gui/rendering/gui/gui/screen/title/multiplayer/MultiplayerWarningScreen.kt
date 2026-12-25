@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.text.MessageAreaElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.WarningColumn
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 /** The multiplayer safety warning shown before the server list (spec ui/multiplayer-realms section 2.3). */
@@ -36,12 +37,16 @@ class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 *
     /** The bold header, a line feed and the warning text (ui/narration 49). */
     override val narrationTitle get() = tr("multiplayerWarning.header").plain + "\n" + message().plain
 
+    val message = MessageAreaElement(guiRenderer, message(), space = WarningColumn.SPACE, fill = true)
+
     init {
         this += TextElement(guiRenderer, TextComponent(tr("multiplayerWarning.header").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += MessageAreaElement(guiRenderer, message())
+        this += message
         this += check
         add(ButtonElement(guiRenderer, tr("gui.proceed")) { proceed() }, ButtonElement(guiRenderer, tr("gui.back")) { guiRenderer.gui.pop() })
     }
+
+    override fun placeRows(width: Int, height: Int) = WarningColumn.place(width, height, message, check)
 
     private fun tr(key: String) = ScreenText.tr(context, key)
 

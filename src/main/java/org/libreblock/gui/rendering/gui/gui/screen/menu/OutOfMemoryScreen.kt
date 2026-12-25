@@ -55,7 +55,7 @@ class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
 
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr("outOfMemory.title")
-        canvas.text(title, ScreenSpec.alignX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
+        canvas.text(title, ScreenSpec.frameX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
@@ -117,9 +117,9 @@ class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         fun layout(width: Int, height: Int, lines: Int): Layout {
             val frame = ScreenSpec.HeaderFooter(width, height)
             val panelHeight = panelHeight(lines)
-            val row = ScreenSpec.alignX(width, 2 * ScreenSpec.BUTTON_WIDTH + SPACING)
+            val row = ScreenSpec.frameX(width, 2 * ScreenSpec.BUTTON_WIDTH + SPACING)
             val y = frame.footerButtonY
-            return Layout(ScreenSpec.Point(ScreenSpec.alignX(width, WIDTH), frame.contentTop(panelHeight)), panelHeight, ScreenSpec.Point(row, y), ScreenSpec.Point(row + ScreenSpec.BUTTON_WIDTH + SPACING, y))
+            return Layout(ScreenSpec.Point(ScreenSpec.frameX(width, WIDTH), frame.contentTop(panelHeight)), panelHeight, ScreenSpec.Point(row, y), ScreenSpec.Point(row + ScreenSpec.BUTTON_WIDTH + SPACING, y))
         }
 
         override fun build(guiRenderer: GUIRenderer) = LayoutedGUIElement(OutOfMemoryScreen(guiRenderer))
