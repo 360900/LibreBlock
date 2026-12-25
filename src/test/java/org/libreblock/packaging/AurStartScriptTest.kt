@@ -28,8 +28,8 @@ class AurStartScriptTest {
 
     /** What the installed script passes to java, one line per argument behind the allocator limits. */
     private fun start(options: String, vararg args: String): List<String> {
-        for (name in listOf("gc.sh", "malloc.sh")) File("packaging/$name").copyTo(File(directory, name), overwrite = true)
-        File(directory, "java").apply { writeText("#!/bin/sh\necho \$MALLOC_ARENA_MAX \$MALLOC_TRIM_THRESHOLD_ \$MALLOC_MMAP_THRESHOLD_\nprintf '%s\\n' \"\$@\"\n"); setExecutable(true) }
+        for (name in listOf("find-java.sh", "gc.sh", "malloc.sh", "locale.sh")) File("packaging/$name").copyTo(File(directory, name), overwrite = true)
+        File(directory, "java").apply { writeText("#!/bin/sh\n[ \"\$1\" != -version ] || { echo 'openjdk version \"25.0.2\"'; exit; }\necho \$MALLOC_ARENA_MAX \$MALLOC_TRIM_THRESHOLD_ \$MALLOC_MMAP_THRESHOLD_\nprintf '%s\\n' \"\$@\"\n"); setExecutable(true) }
         val builder = ProcessBuilder("sh", "packaging/aur/libreblock-bin/libreblock.sh", *args).redirectErrorStream(true)
         builder.environment().keys.removeIf { it.startsWith("MALLOC_") || it.startsWith("JAVA_") || it.startsWith("JDK_") }
         builder.environment() += mapOf("LIBREBLOCK_LIB" to directory.path, "LIBREBLOCK_OPTS" to options, "PATH" to "$directory:${System.getenv("PATH")}")
@@ -45,15 +45,39 @@ class AurStartScriptTest {
     }
 
     @Test
+    fun `quotes in the options keep a value with spaces together`() {
+        val output = start("'-Dx=a b' -Dy=\"b *\"")
+        assertTrue(output.containsAll(listOf("-Dx=a b", "-Dy=b *")), output.toString())
+    }
+
+    @Test
+    fun `an old default java is passed over for the one of JAVA_HOME`() {
+        val home = File(directory, "home/bin").apply { mkdirs() }
+        val java = File(home, "java").apply { writeText("#!/bin/sh\n[ \"\$1\" != -version ] || { echo 'openjdk version \"25\"'; exit; }\necho right\n"); setExecutable(true) }
+        for (name in listOf("find-java.sh", "gc.sh", "malloc.sh", "locale.sh")) File("packaging/$name").copyTo(File(directory, name), overwrite = true)
+        File(directory, "java").apply { writeText("#!/bin/sh\necho 'openjdk version \"21.0.1\"'\n"); setExecutable(true) }
+        val builder = ProcessBuilder("sh", "packaging/aur/libreblock-bin/libreblock.sh").redirectErrorStream(true)
+        builder.environment() += mapOf("LIBREBLOCK_LIB" to directory.path, "JAVA_HOME" to java.parentFile.parent, "PATH" to "$directory:${System.getenv("PATH")}")
+        assertEquals("right", builder.start().inputStream.bufferedReader().readText().trim())
+    }
+
+    @Test
+    fun `it asks for the java version of the build`() {
+        val version = Regex("val JAVA_VERSION = (\\d+)").find(File("build.gradle.kts").readText())!!.groupValues[1]
+        assertTrue("java_command $version)" in File("packaging/aur/libreblock-bin/libreblock.sh").readText())
+    }
+
+    @Test
     fun `the collector is chosen like in the other packages`() {
-        val memory = File("/proc/meminfo").readLines().first { it.startsWith("MemTotal:") }.split(Regex("\\s+"))[1].toLong()
+        val process = ProcessBuilder("sh", "-c", ". packaging/gc.sh; memory_kib").start()
+        val memory = process.inputStream.bufferedReader().readText().trim().toLong()
         assertEquals(memory >= 10L shl 20, "-XX:+UseZGC" in start(""))
     }
 
     @Test
     fun `the package installs the script and what it reads`() {
         val build = File("packaging/aur/libreblock-bin/PKGBUILD").readText()
-        for (path in listOf("packaging/aur/libreblock-bin/libreblock.sh", "packaging/gc.sh", "packaging/malloc.sh")) {
+        for (path in listOf("packaging/aur/libreblock-bin/libreblock.sh", "packaging/find-java.sh", "packaging/gc.sh", "packaging/malloc.sh", "packaging/locale.sh")) {
             assertTrue(File(path).isFile, path)
             assertTrue("\$_raw/$path\"" in build, path)
         }

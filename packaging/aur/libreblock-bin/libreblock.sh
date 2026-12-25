@@ -11,10 +11,16 @@
 #
 # This software is not affiliated with Mojang AB, the original developer of Minecraft.
 #
-# /usr/bin/libreblock: starts the jar with the memory settings of the other packages' start script
+# /usr/bin/libreblock: starts the jar with the settings of the other packages' start script
 lib=${LIBREBLOCK_LIB:-/usr/share/java/libreblock}
+. "$lib/find-java.sh"
 . "$lib/gc.sh"
 . "$lib/malloc.sh"
+. "$lib/locale.sh"
+java=$(java_command 25) || exit 1
+gc=$(gc_option "$(memory_kib)" "$JAVA_OPTS $LIBREBLOCK_OPTS")
 malloc_limits
-# shellcheck disable=SC2046,SC2086
-exec java -XX:MaxGCPauseMillis=10 $(gc_option "$(memory_kib)" "$JAVA_OPTS $LIBREBLOCK_OPTS") $JAVA_OPTS $LIBREBLOCK_OPTS -jar "$lib/libreblock.jar" "$@"
+utf8_locale
+# quotes in the options work like in the other packages
+eval "set -- $(printf '%s\n' "-XX:MaxGCPauseMillis=10 $gc $JAVA_OPTS $LIBREBLOCK_OPTS" | xargs -n1 | sed 's~[^-[:alnum:]+,./:=@_]~\\&~g' | tr '\n' ' ')" '-jar "$lib/libreblock.jar" "$@"'
+exec "$java" "$@"

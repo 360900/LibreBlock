@@ -17,6 +17,8 @@ import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.terminal.RunConfiguration
+import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 
 object ProfileOptions {
@@ -28,4 +30,15 @@ object ProfileOptions {
     }
     var hotReloading = true
     var saving = true
+
+    /** Creates the settings folder, nothing starts without it; returns what the user can do when that is not possible. */
+    fun create(): String? = try {
+        Files.createDirectories(path)
+        // one that holds settings may be read-only on purpose
+        if (Files.isWritable(path) || Files.newDirectoryStream(path).use { it.any() }) null else "The settings folder $path is not writable. Change that, $OTHER"
+    } catch (error: IOException) {
+        "Can not create the settings folder $path (${error.javaClass.simpleName}: ${error.message}). Make the folder above it writable, $OTHER"
+    }
+
+    private const val OTHER = "or choose another place with --home or --profiles."
 }

@@ -20,14 +20,17 @@ import org.lwjgl.system.Configuration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.logging.LogOptions
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.OutputStream
 import java.io.PrintStream
 import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.function.Supplier
+import kotlin.system.exitProcess
 
 /**
  * The native library loading stage after the launch arguments are parsed; every failure ends the process with exit code -3.
@@ -40,6 +43,7 @@ object NativeLibraries {
     internal const val EXTRACT_FOLDER = "org.lwjgl.system.SharedLibraryExtractPath"
     internal const val NETTY_FOLDER = "io.netty.native.workdir"
     internal const val NOT_CAPTURING = "<LWJGL debug enabled, not capturing>"
+    internal const val FOREIGN = "The window and the sound need a system with glibc, this one uses musl. Install the Flatpak, it brings glibc along, or start with --headless."
     private const val PROBE = "libreblock-probe"
 
     /** Why JNA could not be loaded, so nothing backed by it is tried again; null when it loaded or was not tried */
@@ -98,8 +102,23 @@ object NativeLibraries {
         try {
             preflight(rendering, nativeMemory)
         } catch (error: Throwable) {
+            if (rendering && foreign(error)) {
+                LogOptions.async = false
+                Log.log(LogMessageType.RENDERING, LogLevels.FATAL) { FOREIGN }
+                exitProcess(EXIT)
+            }
             error.printStackTrace()
             ClientCrashes.natives(error)
+        }
+    }
+
+    /** Whether [error] is a library that can not load because this process runs on musl: the ones of LWJGL are built for glibc. */
+    internal fun foreign(error: Throwable, maps: File = File("/proc/self/maps")): Boolean {
+        if (generateSequence(error) { it.cause }.none { it is UnsatisfiedLinkError }) return false
+        return try {
+            maps.useLines { lines -> lines.any { "/ld-musl-" in it } }
+        } catch (_: IOException) {
+            false
         }
     }
 

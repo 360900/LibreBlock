@@ -18,10 +18,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.DisabledOnOs
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
 @DisabledOnOs(OS.WINDOWS)
 class GcOptionTest {
+    @TempDir
+    lateinit var dir: File
 
     private fun run(command: String, vararg args: String): String {
         val script = File("packaging/gc.sh").absolutePath
@@ -52,10 +55,42 @@ class GcOptionTest {
         assertEquals("", run("gc_option", "33554432", "-XX:MaxRAMPercentage=50"))
     }
 
+    private fun root(memory: Long, group: String, vararg limits: Pair<String, String>): File {
+        for ((path, text) in listOf("proc/meminfo" to "MemTotal:       $memory kB\nMemFree: 1 kB\n", "proc/self/cgroup" to group) + limits) {
+            dir.resolve(path).apply { parentFile.mkdirs(); writeText("$text\n") }
+        }
+        return dir
+    }
+
     @Test
     @EnabledOnOs(OS.LINUX)
-    fun `memory from meminfo`() {
-        val total = File("/proc/meminfo").readLines().first { it.startsWith("MemTotal:") }.split(Regex("\\s+"))[1]
-        assertEquals(total, run("memory_kib"))
+    fun `memory of the machine without a limit`() {
+        assertEquals("33554432", run("memory_kib", root(33554432, "0::/user.slice", "sys/fs/cgroup/user.slice/memory.max" to "max").path))
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `memory of a container`() {
+        assertEquals("2097152", run("memory_kib", root(33554432, "0::/", "sys/fs/cgroup/memory.max" to "2147483648").path))
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `memory limit of an outer group`() {
+        val root = root(33554432, "1:net_cls:/\n0::/a.slice/b.scope", "sys/fs/cgroup/a.slice/memory.max" to "4294967296", "sys/fs/cgroup/a.slice/b.scope/memory.max" to "max")
+        assertEquals("4194304", run("memory_kib", root.path))
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `memory limit of a version 1 group`() {
+        val root = root(33554432, "5:cpu,memory:/docker/x\n1:name=systemd:/", "sys/fs/cgroup/memory/memory.limit_in_bytes" to "9223372036854771712", "sys/fs/cgroup/memory/docker/x/memory.limit_in_bytes" to "10737418240")
+        assertEquals("10485760", run("memory_kib", root.path))
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `a limit above the memory of the machine does not count`() {
+        assertEquals("8023552", run("memory_kib", root(8023552, "0::/", "sys/fs/cgroup/memory.max" to "17179869184").path))
     }
 }

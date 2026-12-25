@@ -58,6 +58,12 @@ class FindJavaTest {
     }
 
     @Test
+    fun `a java that does not run here is named as such`() {
+        val broken = dir.resolve("broken").apply { writeText("#!/nowhere/ld-linux.so\n"); setExecutable(true) }.path
+        assertEquals(Pair(1, "ERROR: LibreBlock needs Java 25 or newer, but the one at $broken does not start. Install Java 25 and put it on PATH, or set JAVA_HOME to it."), run(broken))
+    }
+
+    @Test
     fun `accepts early access version`() {
         val ea = java("java25ea", "25-ea")
         assertEquals(Pair(0, ea), run(ea))

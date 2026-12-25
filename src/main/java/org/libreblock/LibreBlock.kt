@@ -41,6 +41,7 @@ import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.NativeLibraries
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.accounts.Account
@@ -66,6 +67,7 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.logging.LogOptions
 import org.libreblock.util.system.DesktopAPI
 import org.libreblock.util.system.SoftHeapLimit
 import org.libreblock.util.system.SystemUtil
@@ -92,6 +94,11 @@ object LibreBlock {
         } catch (error: Throwable) {
             error.printStackTrace()
             exitProcess(-5)
+        }
+        ProfileOptions.create()?.let {
+            LogOptions.async = false
+            Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { it }
+            exitProcess(-1)
         }
         GameOptionsManager.enabled = true
         ShutdownWatchdog.enabled = true

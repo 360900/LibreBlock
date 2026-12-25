@@ -10,7 +10,12 @@
 #
 # This software is not affiliated with Mojang AB, the original developer of Minecraft.
 #
-# Inlined into bin/libreblock by the startScripts task (build.gradle.kts).
+# Inlined into bin/libreblock by the startScripts task (build.gradle.kts), read by the start script of the AUR package.
+# java_command MIN [APP]: the java command to use: of JAVA_HOME, bundled in APP, on PATH, installed.
+java_command () {
+    find_java "$1" ${JAVA_HOME:+"$JAVA_HOME/bin/java"} ${2:+"$2/runtime/bin/java"} "$(command -v java || true)" /usr/lib/jvm/*/bin/java /usr/lib64/jvm/*/bin/java /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java
+}
+
 # find_java MIN CANDIDATE...: prints the first candidate java command of feature version MIN or newer, or fails naming MIN.
 find_java () {
     min=$1 seen=
@@ -22,7 +27,11 @@ find_java () {
             echo "$candidate"
             return 0
         fi
-        seen=${seen:-, but found Java ${feature:-of unknown version} at $candidate}
+        if [ -n "$feature" ] ; then
+            seen=${seen:-, but found Java $feature at $candidate}
+        else
+            seen=${seen:-, but the one at $candidate does not start}
+        fi
     done
     echo "ERROR: LibreBlock needs Java $min or newer$seen. Install Java $min and put it on PATH, or set JAVA_HOME to it." >&2
     return 1

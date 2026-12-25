@@ -139,6 +139,7 @@ jobs:
 
       - name: Checksums
         run: |
+          for file in dist/*~*; do [ ! -e "$file" ] || mv "$file" "${file//\~/.}"; done # GitHub renames these when they are uploaded
           (cd dist && sha256sum -- *) > "$RUNNER_TEMP/SHA256SUMS"
           mv "$RUNNER_TEMP/SHA256SUMS" dist/
 

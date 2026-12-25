@@ -307,6 +307,18 @@ class NativeLibrariesTest {
         assertEquals("Loading library LWJGL system", memory.report.title)
     }
 
+    /** A library that can not load is the system's fault only on musl */
+    @Test
+    fun `a system without glibc is recognized`(@TempDir folder: File) {
+        val musl = File(folder, "musl").apply { writeText("7f1 r-xp 00000000 00:1 1 /usr/lib/jvm/lib/libjli.so\n7f2 r-xp 00000000 00:1 2 /lib/ld-musl-x86_64.so.1\n") }
+        val glibc = File(folder, "glibc").apply { writeText("7f2 r-xp 00000000 00:1 2 /usr/lib/ld-linux-x86-64.so.2\n") }
+        val error = ReportedException(CrashReport("Loading library OpenAL", UnsatisfiedLinkError("libopenal.so")))
+        assertTrue(NativeLibraries.foreign(error, musl))
+        assertFalse(NativeLibraries.foreign(error, glibc))
+        assertFalse(NativeLibraries.foreign(error, File(folder, "none")))
+        assertFalse(NativeLibraries.foreign(IllegalStateException("probe"), musl))
+    }
+
     /** Rendering without the optional sound, image and font libraries in the build: they are not loaded */
     @Test
     fun `rendering without the optional libraries`() {

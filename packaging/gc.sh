@@ -10,8 +10,29 @@
 #
 # This software is not affiliated with Mojang AB, the original developer of Minecraft.
 #
+# The limits of a control group and the groups above it, in bytes: version 2, then version 1; ROOT is for tests.
+cgroup_limits () {
+    for group in "/sys/fs/cgroup:memory.max:$(sed -n 's/^0:://p' "$1/proc/self/cgroup" 2>/dev/null)" \
+                 "/sys/fs/cgroup/memory:memory.limit_in_bytes:$(sed -n 's/^[0-9]*:\([^:]*,\)*memory\(,[^:]*\)*://p' "$1/proc/self/cgroup" 2>/dev/null)" ; do
+        base=$1${group%%:*} group=${group#*:}
+        name=${group%%:*} path=${group#*:}
+        while path=${path%/} ; do
+            cat "$base$path/$name" 2>/dev/null
+            [ -n "$path" ] || break
+            path=${path%/*}
+        done
+    done
+}
+
+# memory_kib [ROOT]: the memory this process may use
 memory_kib () {
-    sed -n 's/^MemTotal: *\([0-9]*\) kB$/\1/p' /proc/meminfo 2>/dev/null | grep . || echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 ))
+    kib=$(sed -n 's/^MemTotal: *\([0-9]*\) kB$/\1/p' "$1/proc/meminfo" 2>/dev/null | grep . || echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 )))
+    for limit in $(cgroup_limits "$1"); do
+        case $limit in *[!0-9]*|???????????????????*) continue ;; esac # max, in version 1 a number near 2^63
+        limit=$(( limit / 1024 ))
+        [ "$limit" -ge "$kib" ] || kib=$limit
+    done
+    echo "$kib"
 }
 
 gc_option () {

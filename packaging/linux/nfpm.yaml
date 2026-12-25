@@ -32,11 +32,14 @@ contents:
   - { src: packaging/linux/icons/128.png, dst: /usr/share/icons/hicolor/128x128/apps/org.libreblock.LibreBlock.png }
   - { src: packaging/linux/icons/256.png, dst: /usr/share/icons/hicolor/256x256/apps/org.libreblock.LibreBlock.png }
   - { src: packaging/linux/icons/512.png, dst: /usr/share/icons/hicolor/512x512/apps/org.libreblock.LibreBlock.png }
+  - { dst: /usr/share/licenses/libreblock, type: dir } # else an rpm leaves it behind
   - src: LICENSE.md
     dst: /usr/share/licenses/libreblock/LICENSE.md
 
 overrides:
   deb:
-    depends: [libgl1, libgtk-3-0t64 | libgtk-3-0]
+    depends: [libgl1, libgtk-3-0t64 | libgtk-3-0, libxtst6]
+    recommends: [libpulse0 | libasound2t64 | libasound2]
   rpm:
-    depends: [libGL.so.1()(64bit), libgtk-3.so.0()(64bit)]
+    depends: [libGL.so.1()(64bit), libgtk-3.so.0()(64bit), libgthread-2.0.so.0()(64bit), libXtst.so.6()(64bit), findutils]
+    recommends: [libpulse.so.0()(64bit)]

@@ -25,17 +25,21 @@ source=("$_pkgname-$pkgver.desktop::$_raw/packaging/linux/$_id.desktop"
         "$_pkgname-$pkgver-LICENSE.md::$_raw/LICENSE.md"
         "$_pkgname-$pkgver.sh::$_raw/packaging/aur/libreblock-bin/libreblock.sh"
         "$_pkgname-$pkgver-gc.sh::$_raw/packaging/gc.sh"
-        "$_pkgname-$pkgver-malloc.sh::$_raw/packaging/malloc.sh")
+        "$_pkgname-$pkgver-malloc.sh::$_raw/packaging/malloc.sh"
+        "$_pkgname-$pkgver-find-java.sh::$_raw/packaging/find-java.sh"
+        "$_pkgname-$pkgver-locale.sh::$_raw/packaging/locale.sh")
 source_x86_64=("$_pkgname-$pkgver-x86_64.jar::$_release/$_pkgname-linux-amd64-$pkgver.jar")
 source_aarch64=("$_pkgname-$pkgver-aarch64.jar::$_release/$_pkgname-linux-aarch64-$pkgver.jar")
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 sha256sums_x86_64=('SKIP')
 sha256sums_aarch64=('SKIP')
 
 package() {
   install -Dm644 "$_pkgname-$pkgver-$CARCH.jar" "$pkgdir/usr/share/java/$_pkgname/$_pkgname.jar"
-  install -Dm644 "$_pkgname-$pkgver-gc.sh" "$pkgdir/usr/share/java/$_pkgname/gc.sh"
-  install -Dm644 "$_pkgname-$pkgver-malloc.sh" "$pkgdir/usr/share/java/$_pkgname/malloc.sh"
+  local script
+  for script in find-java gc malloc locale; do
+    install -Dm644 "$_pkgname-$pkgver-$script.sh" "$pkgdir/usr/share/java/$_pkgname/$script.sh"
+  done
   install -Dm755 "$_pkgname-$pkgver.sh" "$pkgdir/usr/bin/$_pkgname"
 
   local size

@@ -24,7 +24,8 @@ object RunConfiguration {
 
     val user = System.getProperty("user.home")?.let { Path.of(it) } ?: throw IllegalStateException("Can not get user home!")
 
-    fun xdg(variable: String, fallback: String): Path = System.getenv(variable)?.takeIf { it.isNotBlank() }?.let { Path.of(it) } ?: (user / fallback)
+    /** The folder [variable] names; a relative one does not count, as the XDG base directory specification asks for. */
+    fun xdg(variable: String, fallback: String, environment: (String) -> String? = System::getenv): Path = environment(variable)?.takeIf { it.isNotBlank() }?.let { Path.of(it) }?.takeIf { it.isAbsolute } ?: (user / fallback)
 
     var home = run {
         if (PlatformInfo.OS == OSTypes.LINUX) return@run xdg("XDG_DATA_HOME", ".local/share") / "libreblock"
