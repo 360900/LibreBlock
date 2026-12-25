@@ -44,6 +44,14 @@ object IllagerAnimation {
 
     enum class Pose { CROSSED, ATTACKING, SPELLCASTING, BOW_AND_ARROW, CROSSBOW_HOLD, CROSSBOW_CHARGE, CELEBRATING, NEUTRAL }
 
+    /** Whether the crossbow is loaded, a target and the celebration do not count. */
+    fun pillagerPose(entity: Pillager) = when {
+        entity.isChargingCrossbow -> Pose.CROSSBOW_CHARGE
+        MobItems.holds(entity, MobItems.CROSSBOW) -> Pose.CROSSBOW_HOLD
+        entity.isAggressive -> Pose.ATTACKING
+        else -> Pose.NEUTRAL
+    }
+
     /** Behavior 53: weapon-down swing shared by illagers and piglins (behavior 56). */
     fun weaponDownSwing(pose: ModelPose, mainArm: Arms, swing: Float, age: Float) {
         val a2 = sin(swing * PI_F)
@@ -145,13 +153,8 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
     /** other/gaps-14 Edge case 7: a name tag for each copy of an invisible illusioner. */
     override val copyOffsets get() = copies ?: super.copyOffsets
 
-    private fun armPose(holding: Boolean): IllagerAnimation.Pose = when (entity) {
-        is Pillager -> when {
-            entity.isChargingCrossbow -> IllagerAnimation.Pose.CROSSBOW_CHARGE
-            holding && MobItems.mainHand(entity, MobItems.CROSSBOW) -> IllagerAnimation.Pose.CROSSBOW_HOLD
-            entity.isAggressive -> IllagerAnimation.Pose.ATTACKING
-            else -> IllagerAnimation.Pose.NEUTRAL
-        }
+    private fun armPose(): IllagerAnimation.Pose = when (entity) {
+        is Pillager -> IllagerAnimation.pillagerPose(entity)
 
         is Vindicator -> when {
             entity.isAggressive -> IllagerAnimation.Pose.ATTACKING
@@ -186,7 +189,7 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val holding = HeldItems.hasLayers(this, entity.equipment[EquipmentSlots.MAIN_HAND], state.mainArm)
-        IllagerAnimation.animate(pose, state, armPose(holding), !holding, HumanoidAnimation.crossbowCharge(entity), showHat)
+        IllagerAnimation.animate(pose, state, armPose(), !holding, HumanoidAnimation.crossbowCharge(entity, state.partial), showHat)
         if (entity is Illusioner) {
             copies = null
             if (!state.invisible) {

@@ -26,6 +26,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.TamableAnimal
+import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.animal.horse.Horse
 import org.libreblock.data.entities.entities.animal.water.Nautilus
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -267,6 +268,95 @@ class MountInventoryIT {
             assertEquals(mount.physics.velocity.z, -0.098, 1.0E-9, name)
             assertEquals(mount.physics.position, Vec3d(0.0, FLOOR, 0.0), name)
         }
+    }
+
+    private fun quickMove(mount: String, columns: Int, tame: Boolean = true, setup: PlaySession.(MountMenu) -> Unit): MountMenu {
+        val session = world()
+        session.spawn()
+        val entity = session.mount(mount) as AbstractHorse
+        if (tame) entity.data[AbstractHorse.FLAGS_DATA] = 0x02.toByte()
+        return session.open(columns).also { session.setup(it) }
+    }
+
+    private fun MountMenu.put(slot: Int, stack: ItemStack?) = setItem(slot, stack)
+    private fun MountMenu.shift(slot: Int) = click(slot, 0, Container.QUICK_MOVE)
+
+    /** Every filled slot of the menu outside of [ignored]. */
+    private fun MountMenu.filled(ignored: IntRange = IntRange.EMPTY) = slots.indices.filter { it !in ignored && this[it] != null }.associateWith { "${this[it]!!.item.identifier.path} ${this[it]!!.count}" }
+
+    fun `a full chest sends the stack across the player block`() {
+        val chest = 2..16
+        val main = quickMove("donkey", 5) { menu -> for (slot in chest) menu.put(slot, stack("dirt", 64)); menu.put(20, stack("stone", 64)) }
+        main.shift(20)
+        assertEquals(main.filled(chest), mapOf(44 to "stone 64"))
+
+        val hotbar = quickMove("donkey", 5) { menu -> for (slot in chest) menu.put(slot, stack("dirt", 64)); menu.put(45, stack("stone", 64)) }
+        hotbar.shift(45)
+        assertEquals(hotbar.filled(chest), mapOf(17 to "stone 64"))
+
+        val full = quickMove("donkey", 5) { menu -> for (slot in chest) menu.put(slot, stack("dirt", 64)); for (slot in 44..52) menu.put(slot, stack("dirt", 64)); menu.put(20, stack("stone", 5)) }
+        full.shift(20)
+        assertEquals(full.filled(chest), (44..52).associateWith { "dirt 64" } + (20 to "stone 5"))
+    }
+
+    fun `what the chest does not take goes across`() {
+        val menu = quickMove("donkey", 5) { menu -> for (slot in 2..15) menu.put(slot, stack("dirt", 64)); menu.put(16, stack("stone", 60)); menu.put(17, stack("stone", 10)) }
+        menu.shift(17)
+        assertEquals(menu.filled(2..15), mapOf(16 to "stone 64", 44 to "stone 6"))
+    }
+
+    fun `the move ends after it crossed the player block`() {
+        val menu = quickMove("horse", 0) { menu -> menu.put(2, stack("stone", 10)) }
+        assertNull(menu.quickMove(2))
+        assertEquals(menu.filled(), mapOf(29 to "stone 10"))
+    }
+
+    fun `a saddle goes to its slot, then the chest, then across`() {
+        val donkey = quickMove("donkey", 5) { it.put(44, stack("saddle")) }
+        donkey.shift(44)
+        assertEquals(donkey.filled(), mapOf(0 to "saddle 1"))
+
+        val taken = quickMove("donkey", 5) { it.put(0, stack("saddle")); it.put(44, stack("saddle")) }
+        taken.shift(44)
+        assertEquals(taken.filled(), mapOf(0 to "saddle 1", 2 to "saddle 1"))
+
+        val horse = quickMove("horse", 0) { it.put(0, stack("saddle")); it.put(2, stack("saddle")) }
+        horse.shift(2)
+        assertEquals(horse.filled(), mapOf(0 to "saddle 1", 29 to "saddle 1"))
+
+        val off = quickMove("horse", 0) { it.put(0, stack("saddle")) }
+        off.shift(0)
+        assertEquals(off.filled(), mapOf(37 to "saddle 1"))
+    }
+
+    fun `an untamed horse takes a saddle, an untamed donkey does not`() {
+        val horse = quickMove("horse", 0, tame = false) { it.put(2, stack("saddle")) }
+        horse.shift(2)
+        assertEquals(horse.filled(), mapOf(0 to "saddle 1"))
+
+        val donkey = quickMove("donkey", 0, tame = false) { it.put(2, stack("saddle")) }
+        donkey.shift(2)
+        assertEquals(donkey.filled(), mapOf(29 to "saddle 1"))
+    }
+
+    fun `armor of another mount goes to the chest`() {
+        val menu = quickMove("donkey", 5) { it.put(44, stack("iron_horse_armor")) }
+        menu.shift(44)
+        assertEquals(menu.filled(), mapOf(2 to "iron_horse_armor 1"))
+        val llama = quickMove("llama", 0) { it.put(2, stack("saddle")) }
+        llama.shift(2)
+        assertEquals(llama.filled(), mapOf(29 to "saddle 1"))
+    }
+
+    fun `one carpet of a stack goes on the llama`() {
+        val menu = quickMove("llama", 3) { it.put(11, stack("white_carpet", 16)) }
+        menu.shift(11)
+        assertEquals(menu.filled(), mapOf(1 to "white_carpet 1", 2 to "white_carpet 15"))
+
+        val chest = 2..10
+        val full = quickMove("llama", 3) { menu -> for (slot in chest) menu.put(slot, stack("dirt", 64)); menu.put(11, stack("white_carpet", 16)) }
+        full.shift(11)
+        assertEquals(full.filled(chest), mapOf(1 to "white_carpet 1", 38 to "white_carpet 15"))
     }
 
     private companion object {

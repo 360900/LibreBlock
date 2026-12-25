@@ -32,9 +32,9 @@ object MobItems {
 
     fun mainHand(entity: LivingEntity, item: ResourceLocation) = entity.equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier == item
 
-    fun mainHandEmpty(entity: LivingEntity) = entity.equipment[EquipmentSlots.MAIN_HAND] == null
+    fun holds(entity: LivingEntity, item: ResourceLocation) = mainHand(entity, item) || entity.equipment[EquipmentSlots.OFF_HAND]?.item?.identifier == item
 
-    fun offHandEmpty(entity: LivingEntity) = entity.equipment[EquipmentSlots.OFF_HAND] == null
+    fun mainHandEmpty(entity: LivingEntity) = entity.equipment[EquipmentSlots.MAIN_HAND] == null
 
     /** The arm pose of a humanoid mob for the item in [slot]: spear for a stab swing on that arm or an item in the item tag spears, otherwise empty. */
     fun pose(entity: LivingEntity, slot: EquipmentSlots): ArmPose {

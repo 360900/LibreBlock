@@ -13,15 +13,19 @@
 
 package org.libreblock.assets.pack
 
-import java.math.BigInteger
+import java.math.BigDecimal
+import kotlin.math.abs
 
 class PackMetadataException(message: String) : Exception(message)
 
+private const val MAX_SCALE = 9999
+
+/** The low 32 bits of the whole part of a number, whatever its form. */
 internal fun jsonInt(value: Any?): Int = when (value) {
-    is Byte, is Short, is Int -> value.toInt()
-    is Long -> value.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt() ?: throw PackMetadataException("Not a 32-bit integer: $value")
-    is BigInteger -> value.takeIf { it >= BigInteger.valueOf(Int.MIN_VALUE.toLong()) && it <= BigInteger.valueOf(Int.MAX_VALUE.toLong()) }?.toInt() ?: throw PackMetadataException("Not a 32-bit integer: $value")
-    else -> throw PackMetadataException("Not an integer: $value")
+    is Double, is Float -> jsonInt(BigDecimal(value.toString()))
+    is BigDecimal -> if (abs(value.scale()) > MAX_SCALE) throw PackMetadataException("Exponent out of range: $value") else value.toInt()
+    is Number -> value.toInt()
+    else -> throw PackMetadataException("Not a number: $value")
 }
 
 data class PackFormat(val major: Int, val minor: Int) : Comparable<PackFormat> {

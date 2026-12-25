@@ -77,6 +77,7 @@ import org.libreblock.util.json.Jackson
 import java.nio.channels.FileChannel
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.ExecutorService
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -341,9 +342,32 @@ class SingleplayerManagerTest {
             manager.followViewDistance(12)
             manager.followViewDistance(12)
             manager.followViewDistance(1)
-            val log = runtime.server!!.logTail.filter { it.contains("Management minecraft:serversettings/view_distance/set") }
-            assertEquals(listOf("""{"distance":12}""", """{"distance":2}"""), log.map { it.substringAfter("view_distance/set ") })
+            val log = { runtime.server!!.logTail.filter { it.contains("Management minecraft:serversettings/view_distance/set") }.map { it.substringAfter("view_distance/set ") } }
+            assertTrue(await { log().size == 2 })
+            assertEquals(listOf("""{"distance":12}""", """{"distance":2}"""), log())
         } finally {
+            manager.stop()
+        }
+    }
+
+    fun `a changed distance does not make the tick wait for the server`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Wait"))
+        val runtime = TestRuntime { fake("--management") }
+        val manager = manager(store, runtime)
+        val tasks = SingleplayerManager::class.java.getDeclaredField("tasks").apply { isAccessible = true }.get(manager) as ExecutorService
+        val busy = CountDownLatch(1)
+        val sent = { runtime.server!!.logTail.any { it.contains("view_distance/set ") } }
+        try {
+            manager.start(world, "Player")
+            tasks.execute { busy.await(30, TimeUnit.SECONDS) }
+            manager.followViewDistance(12)
+            Thread.sleep(200)
+            assertFalse(sent())
+            busy.countDown()
+            assertTrue(await { sent() })
+        } finally {
+            busy.countDown()
             manager.stop()
         }
     }
@@ -372,6 +396,7 @@ class SingleplayerManagerTest {
             run(paused = false)
             scaling = 1.5
             run(paused = false)
+            assertTrue(await { log("entity_broadcast_range/set ").isNotEmpty() })
             assertEquals(listOf("""{"distance":14}"""), log("simulation_distance/set "))
             assertEquals(listOf("""{"percentage_points":150}"""), log("entity_broadcast_range/set "))
 
@@ -460,6 +485,28 @@ class SingleplayerManagerTest {
         manager.attach(createSession())
         manager.followPause(paused = true, frozen = false)
         assertTrue(await { commands.servers.last() == listOf("tick freeze") })
+    }
+
+    fun `every switch of the pause reaches the server once and in order`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Held escape"))
+        val commands = TickCommands()
+        val runtime = TestRuntime(wrap = commands::wrap) { fake("--management") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            manager.attach(createSession())
+            val expected = ArrayList<String>()
+            for (paused in listOf(false, true, true, false, false, true, false, true, false)) {
+                manager.followPause(paused, frozen = false)
+                val command = if (paused) "tick freeze" else "tick unfreeze"
+                if (command != (expected.lastOrNull() ?: "tick unfreeze")) expected += command
+            }
+            assertEquals(expected.size, 6)
+            assertTrue(await { commands.servers.last() == expected })
+        } finally {
+            manager.stop()
+        }
     }
 
     fun `publishing while paused releases the world before the restart and on the published server`() {

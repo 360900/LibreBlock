@@ -14,12 +14,15 @@
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.monster.ZombifiedPiglin
 import org.libreblock.data.entities.entities.monster.piglin.AbstractPiglin
 import org.libreblock.data.entities.entities.monster.piglin.Piglin
 import org.libreblock.data.entities.entities.monster.piglin.PiglinBrute
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
@@ -32,6 +35,7 @@ import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.model.code.cos
 import org.libreblock.gui.rendering.entities.model.code.sin
+import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.PI
 
 /** Behaviors 55, 56 and 129: piglin, piglin brute and zombified piglin animation. */
@@ -39,6 +43,25 @@ object PiglinAnimation {
     private const val PI_F = PI.toFloat()
 
     enum class Pose { DEFAULT, ATTACKING_WITH_MELEE_WEAPON, CROSSBOW_HOLD, CROSSBOW_CHARGE, ADMIRING_ITEM, DANCING }
+
+    private val LOVED = minecraft("piglin_loved")
+
+    fun poseOf(entity: Piglin): Pose {
+        val main = entity.equipment[EquipmentSlots.MAIN_HAND]
+        val off = entity.equipment[EquipmentSlots.OFF_HAND]
+        return when {
+            entity.isDancing -> Pose.DANCING
+            off != null && entity.session.tags[MinecraftTagTypes.ITEM]?.isIn(LOVED, off.item) == true -> Pose.ADMIRING_ITEM
+            melee(entity) -> Pose.ATTACKING_WITH_MELEE_WEAPON
+            entity.isChargingCrossbow -> Pose.CROSSBOW_CHARGE
+            main != null && MobItems.holds(entity, MobItems.CROSSBOW) && ItemData.templates(main, "minecraft:charged_projectiles").isNotEmpty() -> Pose.CROSSBOW_HOLD
+            else -> Pose.DEFAULT
+        }
+    }
+
+    fun poseOf(entity: PiglinBrute) = if (melee(entity)) Pose.ATTACKING_WITH_MELEE_WEAPON else Pose.DEFAULT
+
+    private fun melee(entity: AbstractPiglin) = entity.isAggressive && entity.equipment[EquipmentSlots.MAIN_HAND]?.let { ItemData.has(it, "minecraft:tool") } == true
 
     /** Behavior 55: piglin ears roll formula (adult default 30 deg, baby 5 deg). */
     fun ears(pose: ModelPose, age: Float, walkPosition: Float, walkSpeed: Float, baby: Boolean) {
@@ -135,16 +158,8 @@ class PiglinRenderer<E : LivingEntity>(
     override fun isShaking() = super.isShaking() || (entity is AbstractPiglin && entity.isShaking)
 
     private fun poseOf(): PiglinAnimation.Pose = when (entity) {
-        is Piglin -> when {
-            entity.isDancing -> PiglinAnimation.Pose.DANCING
-            !MobItems.offHandEmpty(entity) && !entity.isAggressive -> PiglinAnimation.Pose.ADMIRING_ITEM
-            entity.isChargingCrossbow -> PiglinAnimation.Pose.CROSSBOW_CHARGE
-            MobItems.mainHand(entity, MobItems.CROSSBOW) -> PiglinAnimation.Pose.CROSSBOW_HOLD
-            entity.isAggressive -> PiglinAnimation.Pose.ATTACKING_WITH_MELEE_WEAPON
-            else -> PiglinAnimation.Pose.DEFAULT
-        }
-
-        is PiglinBrute -> if (entity.isAggressive) PiglinAnimation.Pose.ATTACKING_WITH_MELEE_WEAPON else PiglinAnimation.Pose.DEFAULT
+        is Piglin -> PiglinAnimation.poseOf(entity)
+        is PiglinBrute -> PiglinAnimation.poseOf(entity)
         else -> PiglinAnimation.Pose.DEFAULT
     }
 
@@ -157,7 +172,7 @@ class PiglinRenderer<E : LivingEntity>(
             val z = entity as ZombifiedPiglin
             PiglinAnimation.zombifiedPiglin(pose, state, z.isAggressive, MobItems.mainHandEmpty(z), isBaby, input)
         } else {
-            PiglinAnimation.piglin(pose, state, poseOf(), isBaby, input, HumanoidAnimation.crossbowCharge(entity))
+            PiglinAnimation.piglin(pose, state, poseOf(), isBaby, input, HumanoidAnimation.crossbowCharge(entity, state.partial))
         }
         submitBase(model.name, model.mesh, pose, base, translucent = true)
         worn.submit(base, pose, isBaby, state.headWalkPosition)

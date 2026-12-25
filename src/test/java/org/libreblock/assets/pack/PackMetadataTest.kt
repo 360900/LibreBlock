@@ -136,23 +136,80 @@ class PackMetadataTest {
     }
 
     @Test
-    fun `format numbers must be integers in range`() {
-        assertUnknown(""""pack_format": 1.0""")
-        assertUnknown(""""pack_format": 1.5""")
-        assertUnknown(""""pack_format": 4294967296""")
-        assertUnknown(""""pack_format": 1e30""")
-        assertUnknown(""""min_format": [104, 1.5], "max_format": 104""")
+    fun `format numbers keep the low 32 bits of their whole part`() {
+        val exact = PackFormat(104, 0)
+        assertRange(""""pack_format": 1.5""", PackFormat(1, 0), PackFormat(1, 0), PackCompatibility.TOO_OLD)
+        assertRange(""""pack_format": 4294967296""", PackFormat(0, 0), PackFormat(0, 0), PackCompatibility.TOO_OLD)
+        assertRange(""""pack_format": 46, "supported_formats": [46.5, 64]""", PackFormat(46, 0), PackFormat(64, 0), PackCompatibility.TOO_OLD)
+        for (value in listOf("104.0", "104.5", "104.9", "1.04e2", "104e0", "4294967400", "4294967400.5", "18446744073709551720", "18446744073709551720.0", "-4294967192")) {
+            assertRange(""""min_format": $value, "max_format": $value""", exact, PackFormat(104, open), PackCompatibility.COMPATIBLE)
+        }
+        for (value in listOf("-0", "-0.5", "0.5", "1e64", "1e9999", "1e-9999")) assertRange(""""min_format": [104, $value], "max_format": 104""", exact, PackFormat(104, open), PackCompatibility.COMPATIBLE)
+        assertRange(""""min_format": [104, 1.5], "max_format": 104""", PackFormat(104, 1), PackFormat(104, open), PackCompatibility.TOO_NEW)
+        assertRange(""""min_format": [104, 1e30], "max_format": 104""", PackFormat(104, 1073741824), PackFormat(104, open), PackCompatibility.TOO_NEW)
         assertUnknown(""""min_format": 104, "max_format": 4294967296""")
-        assertUnknown(""""pack_format": 46, "supported_formats": [46.5, 64]""")
-        assertNull(overlays("""{"directory": "x", "formats": [18.5, 64]}"""))
+        assertEquals(FormatRange.ofMajors(18, 64), overlays("""{"directory": "x", "formats": [18.5, 64.9]}""")!!.overlays.single().range)
     }
 
     @Test
-    fun `explicit null format keys are parse errors`() {
+    fun `strings, booleans and huge exponents are no format numbers`() {
+        for (value in listOf("\"104\"", "true", "1e10000", "1e-10000", "{}")) {
+            assertUnknown(""""min_format": $value, "max_format": $value""")
+            assertUnknown(""""min_format": [104, $value], "max_format": 104""")
+            assertNull(overlays("""{"directory": "x", "min_format": $value, "max_format": 104}"""))
+        }
+    }
+
+    @Test
+    fun `pack_format alone stays unknown in every form of the game version`() {
+        for (value in listOf("104", "104.0", "104.5", "1.04e2", "\"104\"")) assertUnknown(""""pack_format": $value""")
+        val data = PackMetadata.read("""{"pack": {"description": "d", "pack_format": 129.0}}""".toByteArray(), type = PackType.DATA)
+        assertEquals(PackCompatibility.UNKNOWN, data!!.compatibility)
+    }
+
+    @Test
+    fun `negative format numbers`() {
+        assertRange(""""pack_format": 15, "supported_formats": [-3, 64]""", PackFormat(-3, 0), PackFormat(64, 0), PackCompatibility.TOO_OLD)
+        assertUnknown(""""pack_format": -3, "supported_formats": [-3, 64]""")
+        assertUnknown(""""min_format": [104, 0, -1], "max_format": 104""")
+        assertUnknown(""""min_format": 104, "max_format": [104, 0, -1]""")
+        assertNull(overlays("""{"directory": "x", "min_format": -1, "max_format": 104}"""))
+        assertNotNull(overlays("""{"directory": "x", "formats": [-3, 64]}"""))
+    }
+
+    @Test
+    fun `a number that is not valid json drops the pack`() {
+        for (value in listOf("0104", "+104", ".5", "0x68", "NaN")) {
+            assertNull(read(""""pack_format": $value"""), value)
+            assertNull(read(""""min_format": 104, "max_format": 104""", """, "other": $value"""), value)
+        }
+    }
+
+    @Test
+    fun `the largest major is unknown without an error`() {
+        val warnings = ArrayList<String>()
+        val metadata = PackMetadata.read("""{"pack": {"description": "d", "min_format": 2147483647, "max_format": 2147483647}}""".toByteArray(), warn = { warnings += it })!!
+        assertEquals(emptyList<String>(), warnings)
+        assertEquals(PackCompatibility.UNKNOWN, metadata.compatibility)
+    }
+
+    @Test
+    fun `fractions in a description stay doubles`() {
+        val description = mapOf("text" to "A", "shadow_color" to listOf(0.5, 0.25, 0.0, 1.0))
+        assertEquals(description, PackMetadata.read("""{"pack": {"description": {"text": "A", "shadow_color": [0.5, 0.25, 0.0, 1.0]}, "min_format": 104, "max_format": 104}}""".toByteArray())!!.description)
+    }
+
+    @Test
+    fun `explicit null format keys count as absent`() {
         assertUnknown(""""pack_format": null""")
-        assertUnknown(""""min_format": 104, "max_format": 104, "pack_format": null""")
-        assertUnknown(""""pack_format": 46, "min_format": null""")
-        assertUnknown(""""pack_format": 46, "max_format": null""")
+        assertRange(""""min_format": 104, "max_format": 104, "pack_format": null, "supported_formats": null""", PackFormat(104, 0), PackFormat(104, open), PackCompatibility.COMPATIBLE)
+        assertRange(""""pack_format": 46, "min_format": null, "max_format": null""", PackFormat(46, 0), PackFormat(46, 0), PackCompatibility.TOO_OLD)
+        assertUnknown(""""min_format": null, "max_format": 104""")
+        assertUnknown(""""min_format": [104, null], "max_format": 104""")
+        assertNotNull(overlays("""{"directory": "x", "min_format": 104, "max_format": 104, "formats": null}"""))
+        assertEquals(emptyList<OverlayEntry>(), overlays("""{"directory": "x", "min_format": null, "max_format": null}""")!!.overlays)
+        assertNull(overlays("""{"directory": "x", "min_format": null, "max_format": 104}"""))
+        assertNull(overlays("""{"directory": "x", "formats": [18, null]}"""))
     }
 
     @Test

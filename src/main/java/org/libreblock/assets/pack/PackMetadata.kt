@@ -14,11 +14,13 @@
 package org.libreblock.assets.pack
 
 import com.fasterxml.jackson.core.JsonParser
+import com.fasterxml.jackson.databind.DeserializationFeature
 import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.math.BigDecimal
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
@@ -53,6 +55,7 @@ class PackMetadata(
 
     companion object {
         private val LOG: (String) -> Unit = { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { it } }
+        private val EXACT = Jackson.MAPPER.readerFor(Any::class.java).with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
         private val OVERLAY_DIRECTORY = Regex("[a-zA-Z0-9_.-]+")
         private val FEATURES = setOf("minecraft:vanilla", "minecraft:trade_rebalance", "minecraft:redstone_experiments", "minecraft:minecart_improvements")
 
@@ -69,14 +72,21 @@ class PackMetadata(
             val parser = Jackson.MAPPER.createParser(text)
             parser.disable(JsonParser.Feature.ALLOW_UNQUOTED_CONTROL_CHARS)
             if (parser.nextToken() == null) throw PackMetadataException("Empty pack.mcmeta")
-            return parser.readValueAs(Any::class.java) as? Map<*, *> ?: throw PackMetadataException("pack.mcmeta root is not an object")
+            return EXACT.readValue<Any?>(parser) as? Map<*, *> ?: throw PackMetadataException("pack.mcmeta root is not an object")
+        }
+
+        private fun Any?.doubles(): Any? = when (this) {
+            is BigDecimal -> toDouble()
+            is Map<*, *> -> mapValues { it.value.doubles() }
+            is List<*> -> map { it.doubles() }
+            else -> this
         }
 
         private fun Any?.section(name: String): Map<*, *> = this as? Map<*, *> ?: throw PackMetadataException("$name is not an object")
 
         /** The `description` of section `pack`: a text component that must decode without error, else the pack is not listed (data/resource-packs). */
         fun readDescription(pack: Map<*, *>): Any {
-            val description = pack["description"]
+            val description = pack["description"].doubles()
             if (description !is String && description !is Map<*, *> && description !is List<*>) throw PackMetadataException("Missing or invalid description")
             try {
                 TextComponentDecoder.decode(description, registries = false)
@@ -89,10 +99,10 @@ class PackMetadata(
         fun readPack(value: Any?, type: PackType = PackType.RESOURCES): Pair<Any, FormatRange> {
             val pack = value.section("pack")
             val description = readDescription(pack)
-            val packFormat = if (pack.containsKey("pack_format")) FormatRange.readInt(pack["pack_format"]) else null
-            val supported = if (pack.containsKey("supported_formats")) FormatRange.readIntRange(pack["supported_formats"]) else null
-            val min = if (pack.containsKey("min_format")) PackFormat.read(pack["min_format"], false) else null
-            val max = if (pack.containsKey("max_format")) PackFormat.read(pack["max_format"], true) else null
+            val packFormat = pack["pack_format"]?.let { FormatRange.readInt(it) }
+            val supported = pack["supported_formats"]?.let { FormatRange.readIntRange(it) }
+            val min = pack["min_format"]?.let { PackFormat.read(it, false) }
+            val max = pack["max_format"]?.let { PackFormat.read(it, true) }
             return Pair(description, FormatRange.validate(min, max, supported, packFormat, last = type.last))
         }
 
@@ -104,9 +114,9 @@ class PackMetadata(
                 if (!OVERLAY_DIRECTORY.matches(directory)) throw PackMetadataException("Invalid overlay directory: $directory")
                 Raw(
                     directory,
-                    if (entry.containsKey("min_format")) PackFormat.read(entry["min_format"], false) else null,
-                    if (entry.containsKey("max_format")) PackFormat.read(entry["max_format"], true) else null,
-                    if (entry.containsKey("formats")) FormatRange.readIntRange(entry["formats"]) else null,
+                    entry["min_format"]?.let { PackFormat.read(it, false) },
+                    entry["max_format"]?.let { PackFormat.read(it, true) },
+                    entry["formats"]?.let { FormatRange.readIntRange(it) },
                 )
             }
             val lowest = raw.minOfOrNull {

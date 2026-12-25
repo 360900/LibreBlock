@@ -126,7 +126,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         input.using = entity.usingHand?.getArm(state.mainArm)
         input.rightArm = avatarArmPose(Arms.RIGHT, state)
         input.leftArm = avatarArmPose(Arms.LEFT, state)
-        input.crossbowCharge = HumanoidAnimation.crossbowCharge(entity)
+        input.crossbowCharge = HumanoidAnimation.crossbowCharge(entity, state.partial)
         if ((if (state.mainArm == Arms.RIGHT) input.rightArm else input.leftArm).twoHanded) {
             if (state.mainArm == Arms.RIGHT) input.leftArm = if (held(Arms.LEFT, state) == null) ArmPose.EMPTY else ArmPose.ITEM
             else input.rightArm = if (held(Arms.RIGHT, state) == null) ArmPose.EMPTY else ArmPose.ITEM

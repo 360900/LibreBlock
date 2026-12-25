@@ -655,6 +655,62 @@ class ClientAudioTest {
         }
     }
 
+    fun `two switches of the pause screen in one frame cancel out`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        val saves = Files.createTempDirectory("libreblock-worlds")
+        val session = createPlaySession()
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            val player = AudioPlayer(client.rendering).apply { engine.backend = backend }
+            audio = player
+            client.rendering.audioPlayer = player
+            client.enterPlay(session)
+            val manager = SingleplayerManager(WorldStore(saves))
+            SingleplayerSessions.attach(session, manager)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            fun frames(block: () -> Unit) {
+                context.rendering.runOnRenderThread(block)
+                val frame = context.renderStats.totalFrames
+                await { context.renderStats.totalFrames > frame + 2 }
+            }
+            frames {
+                gui.clear()
+                player.load()
+                player.definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"))) { true }
+            }
+            assertFalse(context.paused)
+            player.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
+            await { minecraft(ZOMBIE) in backend.played }
+            val pauses = backend.pauses.get()
+            frames { gui.pause(); gui.clear() }
+            assertFalse(context.paused)
+            assertEquals(backend.pauses.get(), pauses)
+
+            frames { gui.pause() }
+            assertTrue(context.paused)
+            await { backend.pauses.get() == pauses + 1 }
+            frames { gui.clear(); gui.pause() }
+            assertTrue(context.paused)
+            assertEquals(backend.pauses.get(), pauses + 1)
+
+            frames { gui.clear() }
+            manager::published.forceSet(true)
+            frames { gui.pause() }
+            assertFalse(context.paused)
+        } finally {
+            SingleplayerSessions.detach(session)
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+            saves.toFile().deleteRecursively()
+        }
+    }
+
     /** World sounds paused by the loading overlay stay paused when a screen closes under it and resume when the overlay ends with no screen open. */
     fun `world sounds paused by the overlay resume when it ends`() {
         LibreBlockSIT.setup()

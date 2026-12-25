@@ -171,7 +171,7 @@ class ItemLayersTest {
         assertEquals(draws, 0)
     }
 
-    fun `a pillager holds a crossbow that has layers`() {
+    fun `a pillager holds a crossbow with and without layers`() {
         val entities = create()
         val item = entities.session.registries.item[minecraft("crossbow")]!!
         val loaded = ItemStack(item, components = ItemComponents(mapOf(minecraft("charged_projectiles") to listOf(mapOf("item" to entities.session.registries.item.getId(entities.session.registries.item[minecraft("arrow")]!!))))))
@@ -185,7 +185,10 @@ class ItemLayersTest {
         assertTrue(hold["right_arm"].visible && hold["left_arm"].visible)
         assertFalse(hold["arms"].visible)
         assertEquals(entities.pose(Pillager, loaded) { it.set("MOB_FLAGS", 0x04.toByte()) }.arms(), hold.arms())
-        assertEquals(entities.pose(Pillager, ItemStack(item)).arms(), entities.pose(Pillager, null).arms())
+        assertEquals(entities.pose(Pillager, ItemStack(item)).arms(), hold.arms())
+        val aggressive: (Pillager) -> Unit = { it.set("MOB_FLAGS", 0x04.toByte()) }
+        assertEquals(entities.pose(Pillager, entities.stack("apple"), aggressive).arms(), entities.pose(Pillager, null, aggressive).arms())
+        assertNotEquals(entities.pose(Pillager, entities.stack("stick"), aggressive).arms(), entities.pose(Pillager, null, aggressive).arms())
 
         val charge = entities.pose(Pillager, loaded) { it.set("PILLAGER_IS_CHARGING_CROSSBOW", true) }
         assertEquals(charge["right_arm"].yaw, -0.8f, 1.0e-5f)

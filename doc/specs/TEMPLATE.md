@@ -5,7 +5,7 @@ area: protocol
 source: test
 game-version: "26.4"
 status: draft
-author: model and session that wrote this
+author: session that wrote this
 reviewer: ""
 evidence: []
 implemented-in: []

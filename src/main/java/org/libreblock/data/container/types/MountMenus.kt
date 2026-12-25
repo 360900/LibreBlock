@@ -58,7 +58,7 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
             }
         override val icon get() = icon()
         override val active get() = active()
-        override fun mayPlace(stack: ItemStack) = (mount as? LivingEntity)?.let { VehicleEquipment.equippable(it, stack, equipment) } == true
+        override fun mayPlace(stack: ItemStack) = (mount as? LivingEntity)?.let { VehicleEquipment.wearable(it, stack, equipment) } == true
         override fun mayPickup() = stack.let { it == null || infiniteMaterials || !ItemRules.preventsArmorChange(session, it) }
     })
 
@@ -79,12 +79,11 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
         }
     }
 
-    /** Servers before 1.15 leave the stack where it is and do not correct a wrong prediction. */
-    private fun crossPlayer(index: Int, start: Int) = when {
-        ViaTranslation.older(session.connection, ProtocolVersion.v1_15) -> null
-        index in start + 27 until start + 36 -> move(index, start, start + 27, false)
-        index in start until start + 27 -> move(index, start + 27, start + 36, false)
-        else -> null
+    /** The last step of a quick move, so nothing is returned. Servers before 1.15 leave the stack where it is and do not correct a wrong prediction. */
+    private fun crossPlayer(index: Int, start: Int): ItemStack? {
+        if (ViaTranslation.older(session.connection, ProtocolVersion.v1_15)) return null
+        if (index >= start + 27) move(index, start, start + 27, false) else move(index, start + 27, start + 36, false)
+        return null
     }
 
     companion object {

@@ -5,7 +5,7 @@ area: combat
 source: test
 game-version: "26.4"
 status: draft
-author: claude-opus-5-6, clean room session impl-fx-leftovers-8
+author: clean room session impl-fx-leftovers-8
 reviewer: ""
 evidence: ["EntityPickParityTest#givenItemsEqualServer"]
 implemented-in: []

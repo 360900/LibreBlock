@@ -94,6 +94,7 @@ class UseAnimationsTest {
         player.use(crossbow, 10)
         assertEquals(player.armPose(Hands.MAIN), ArmPose.CROSSBOW_CHARGE)
         assertEquals(HumanoidAnimation.crossbowCharge(player), 0.4f)
+        assertEquals(HumanoidAnimation.crossbowCharge(player, 0.5f), 0.42f, 1.0E-6f)
         player.use(crossbow, 30)
         assertEquals(HumanoidAnimation.crossbowCharge(player), 1.0f)
         player.use(stack("crossbow", mapOf("enchantments" to mapOf("minecraft:quick_charge" to 1))), 10)
