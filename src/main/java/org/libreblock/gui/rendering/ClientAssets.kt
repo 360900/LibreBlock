@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering
 
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.assets.pack.PackReloads
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.client.resourcepack.PackService
@@ -35,14 +36,15 @@ object ClientAssets {
         return environment(profiles, AssetsLoader.createIntegrated(profiles.resources, version).also { it.load() })
     }
 
-    internal fun loadVersion(profiles: SelectedProfiles, progress: AssetsProgress?, startup: PackService.Startup): RenderEnvironment? {
+    /** [check] tells why the opened packs can not be used; only asked when there are some that can be dropped. */
+    internal fun loadVersion(profiles: SelectedProfiles, progress: AssetsProgress?, startup: PackService.Startup, check: () -> Throwable? = { null }): RenderEnvironment? {
         val version = AssetsVersionProperties.latest ?: return null
         var manager: SessionAssetsManager? = null
         try {
             val packs = startup.prepare() ?: return null
             manager = AssetsLoader.create(profiles.resources, version, progress = progress, packs = packs)
             val stack = checkNotNull(manager.packs)
-            if (!stack.loadStartup()) {
+            if (!stack.loadStartup() || packs.size > 1 && broken(check)) {
                 val required = startup.recover()
                 if (required == null) {
                     discard(manager)
@@ -56,6 +58,12 @@ object ClientAssets {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not load assets for $version, using integrated assets: $error" }
             return null
         }
+    }
+
+    private fun broken(check: () -> Throwable?): Boolean {
+        val failure = check() ?: return false
+        PackReloads.logFailure(failure, recovery = false)
+        return true
     }
 
     /** Unloads [manager], logging instead of throwing */

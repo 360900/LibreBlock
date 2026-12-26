@@ -14,6 +14,7 @@ package org.libreblock.client
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.SimpleLatch
@@ -41,6 +42,7 @@ import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.accounts.Account
@@ -61,6 +63,7 @@ import org.libreblock.local.LocalConnection
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.terminal.RunConfiguration
@@ -70,19 +73,24 @@ import org.libreblock.terminal.cli.CLI
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import javax.imageio.ImageIO
 import kotlin.io.path.div
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -393,6 +401,68 @@ class StartupPacksTest {
             assertTrue(assets.selectedPacks.isEmpty())
             await("the overlay dismissal") { client.context.assetsProgress!!.finished && client.context.renderer[GUIRenderer]!!.overlay == null }
             assertTrue(client.context.renderer[GUIRenderer]!!.gui.screens.single() is TitleScreen)
+        }
+    }
+
+    private fun pack(startup: Startup, vararg files: Pair<String, ByteArray>) {
+        for ((path, data) in files) {
+            val file = startup.target / "assets/minecraft" / path
+            Files.createDirectories(file.parent)
+            Files.write(file, data)
+        }
+    }
+
+    /** Starts with a pack of [files]; [test] runs once the title shows without the overlay. */
+    private fun starts(vararg files: Pair<String, ByteArray>, test: Startup.() -> Unit) {
+        fixture("broken") {
+            PackService.server.packs = emptyList()
+            pack(this, *files)
+            client.start(audio = false)
+            PackService.toast = { title, message -> toasts += title to message }
+            await("the title") { client.context.assetsProgress!!.finished && client.context.renderer[GUIRenderer]!!.overlay == null }
+            assertTrue(client.context.renderer[GUIRenderer]!!.gui.screens.single() is TitleScreen)
+            test()
+        }
+    }
+
+    private fun recoversAtStart(vararg files: Pair<String, ByteArray>) = starts(*files) {
+        assertEquals(toasts, listOf("resourcePack.load_fail" to null))
+        assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
+        assertEquals(client.environment.assets.packs!!.packs.map { it.id }, listOf("vanilla"))
+        assertTrue(assets.selectedPacks.isEmpty())
+        assertTrue(assets.incompatiblePacks.isEmpty())
+    }
+
+    fun `an atlas that can not be built at startup recovers to the required packs`() =
+        recoversAtStart("atlases/blocks.json" to """{"sources":[{"type":"directory","source":"block/","prefix":"block/"}]}""".toByteArray())
+
+    fun `a broken particle list at startup recovers to the required packs`() = recoversAtStart("particles/flame.json" to """{"textures":null}""".toByteArray())
+
+    fun `textures that fit no atlas at startup recover to the required packs`() {
+        fun image(width: Int, height: Int) = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_BYTE_BINARY), "png", it) }.toByteArray()
+        recoversAtStart("textures/block/stone.png" to image(16384, 1), "textures/block/dirt.png" to image(1, 16384))
+    }
+
+    fun `a broken model at startup keeps the packs`() = starts("models/block/stone.json" to "{".toByteArray(), "blockstates/dirt.json" to "{".toByteArray()) {
+        assertTrue(toasts.isEmpty())
+        assertEquals(PackService.repository.selectedIds, listOf("vanilla", "file/first.zip", "file/$name"))
+        assertEquals(assets.selectedPacks.toList(), listOf("first.zip", "file/$name"))
+    }
+
+    fun `what the start checked is kept for the join`() {
+        val made = CopyOnWriteArrayList<SessionPreload>()
+        fixture("fine") {
+            PackService.server.packs = emptyList()
+            val create = JoinPreload::class.java.getDeclaredField("create").apply { isAccessible = true }.get(client.preload).unsafeCast<(SelectedProfiles, Version) -> SessionPreload>()
+            client::preload.forceSet(JoinPreload { profiles, version -> create(profiles, version).also { made += it } })
+            client.start(audio = false)
+            await("the title") { client.context.assetsProgress!!.finished && client.context.renderer[GUIRenderer]!!.overlay == null }
+            val preload = made.single()
+            client.prepareJoin()
+            assertSame(client.preload.take(profiles, Versions["26.4"]!!), preload)
+            assertNotNull(preload.takeAtlases())
+            preload.close()
+            assertEquals(made.size, 1)
         }
     }
 

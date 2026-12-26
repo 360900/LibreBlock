@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.session.play
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
@@ -138,6 +139,19 @@ class SessionPreloadTest {
         val preload = SessionPreload(profiles, version, { registries }, { assets(Tracked()) }, loadAtlases = { throw IllegalStateException("broken texture") }).start { it() }
         assertNull(preload.takeAtlases())
         assertNotNull(preload.assets())
+    }
+
+    @Test
+    fun `only what the packs break is their failure`() {
+        fun failure(error: Throwable) = SessionPreload(profiles, version, { registries }, { assets(Tracked()) }, loadAtlases = { throw error }).start { it() }.packFailure()
+        val broken = IllegalStateException("broken texture")
+        val large = PackMemoryError("textures")
+        assertSame(broken, failure(broken))
+        assertSame(large, failure(large))
+        assertNull(failure(OutOfMemoryError()))
+        assertNull(SessionPreload(profiles, version, { registries }, { assets(Tracked()) }, loadAtlases = { atlases() }).start { it() }.packFailure())
+        assertNull(SessionPreload(profiles, version, { registries }, { assets(Tracked(failLoad = true)) }, loadAtlases = { atlases() }).start { it() }.packFailure())
+        assertNull(SessionPreload(profiles, version, { registries }, { assets(Tracked()) }, loadAtlases = { close(); throw broken }).start { it() }.packFailure())
     }
 
     @Test

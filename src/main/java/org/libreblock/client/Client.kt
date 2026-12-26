@@ -239,7 +239,7 @@ class Client(
         }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
             try {
-                val loaded = ClientAssets.loadVersion(profiles, progress, selection)
+                val loaded = ClientAssets.loadVersion(profiles, progress, selection, ::checkPacks)
                 val fonts = loaded?.let { context.prepareFonts(it.assets) }
                 val atlas = loaded?.let { gui()?.prepareAtlas(it.assets) }
                 val language = loaded?.let { ScreenText.prepareClient(it.assets, profiles.eros.general.language) }
@@ -264,6 +264,13 @@ class Client(
                 progress.finish()
             }
         }
+    }
+
+    /** Makes what the next join needs already now, where a pack that can not be used is noticed. */
+    private fun checkPacks(): Throwable? {
+        val failure = preload.check(profiles, Versions[VersionLoader.VANILLA] ?: return null)
+        if (session != null || context.window.iconified) preload.clear() // as in prepareJoin
+        return failure
     }
 
     fun applyEnvironment(environment: RenderEnvironment) {

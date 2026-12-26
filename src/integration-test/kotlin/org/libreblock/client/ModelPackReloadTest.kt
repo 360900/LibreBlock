@@ -25,7 +25,12 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.DefinitionAssets
+import org.libreblock.assets.pack.DirectoryPackResources
+import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackMemoryError
+import org.libreblock.assets.pack.PackPosition
+import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.session.packRevision
 import org.libreblock.client.resourcepack.PackService
@@ -887,6 +892,29 @@ class ModelPackReloadTest {
             assertSame(scene.context.session, scene.session)
             assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
             assertEquals(toasts, listOf("resourcePack.load_fail"))
+        }
+    }
+
+    fun `a broken own pack at the join leaves the active pack of the server`() = run { client, folder, toasts ->
+        val atlas = folder / "bad_atlas/assets/minecraft/atlases/blocks.json"
+        pack(folder / "bad_atlas", false)
+        Files.createDirectories(atlas.parent)
+        Files.writeString(atlas, """{"sources":[{"type":"directory","source":"block/","prefix":"block/"}]}""")
+        val previous = PackService.server.packs
+        pack(folder / "server_pack", false)
+        val server = Pack("server/00000000/test", "test", PackSource.SERVER, true, PackPosition.TOP, true, null, PackSources.VANILLA_METADATA) { DirectoryPackResources(folder / "server_pack") }
+        PackService.server.packs = listOf(server)
+        try {
+            PackService.refresh()
+            client.play(base + "file/bad_atlas") {
+                val recovered = CountDownLatch(1)
+                PackService.run { recovered.countDown() }
+                assertTrue(recovered.await(30, TimeUnit.SECONDS))
+                assertEquals(PackService.repository.selectedIds, listOf("vanilla", server.id))
+                assertEquals(toasts, listOf("resourcePack.load_fail"))
+            }
+        } finally {
+            PackService.server.packs = previous
         }
     }
 

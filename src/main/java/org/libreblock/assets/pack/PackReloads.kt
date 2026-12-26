@@ -156,7 +156,7 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
             Thread.currentThread().interrupt()
             throw failure
         }
-        if (failure != null) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Pack reload failed (recovery=$recovered): $failure" }
+        if (failure != null) logFailure(failure, recovered)
         if (!hooks.active()) return
         if (failure == null) {
             loaded(applied)
@@ -242,6 +242,8 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         const val OUT_OF_MEMORY = "libreblock:packs.memory.title"
         private const val WORLD_LEFT = "libreblock:packs.memory.message"
         const val RETENTION = 0.85
+
+        internal fun logFailure(failure: Throwable, recovery: Boolean) = Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Pack reload failed (recovery=$recovery): $failure" }
 
         /** Shown loading progress after [ticks] ticks moving towards [actual] */
         fun progress(shown: Double, actual: Double, ticks: Double) = (shown + (1.0 - RETENTION.pow(ticks)) * (actual - shown)).coerceIn(0.0, 1.0)

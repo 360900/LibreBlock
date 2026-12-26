@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.session.play
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.assets.session.packRevision
 import org.libreblock.client.resourcepack.PackService
@@ -26,6 +27,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.protocol.versions.Version
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -137,6 +139,14 @@ class SessionPreload(
     fun takeAtlases(): EarlyAtlases? {
         val atlases = synchronized(this) { atlases.also { atlases = null } } ?: return null
         return runCatching { atlases.join() }.getOrNull()
+    }
+
+    /** Waits for the atlases: why they can not be built from the packs, null when they are fine, nobody wants them any more or the packs are not the reason. */
+    internal fun packFailure(): Throwable? {
+        val atlases = synchronized(this) { atlases } ?: return null
+        val error = runCatching { atlases.join() }.exceptionOrNull() as? CompletionException ?: return null
+        if (unwanted || assets.isCompletedExceptionally) return null
+        return error.cause?.takeIf { it is Exception && it !is InterruptedException || it is PackMemoryError }
     }
 
     /** The language [code] of [assets], once; null if it is another one, out of date or broken, which loading it again reports. */

@@ -30,7 +30,10 @@ import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.config.profile.profiles.particle.ParticleProfile
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.config.profile.profiles.session.SessionProfile
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
@@ -63,6 +66,27 @@ class JoinPreloadTest {
     private fun assets() = SessionAssetsManager(AssetsManagerProperties(PackProperties(1))).apply {
         if (!offline) return@apply
         downloads = listOf(DownloadedAssetsManager { null }).onEach { this += it }
+    }
+
+    private fun checked(atlases: () -> EarlyAtlases) = JoinPreload({ packs }) { profiles, version ->
+        SessionPreload(profiles, version, { error("unused") }, { assets() }, { atlases() }).start { it() }.also { created += it }
+    }
+
+    @Test
+    fun `packs that are fine are checked once and kept for the join`() {
+        val preload = checked { EarlyAtlases(EarlyAtlases.Settings(4, TextureFiltering.NONE, 1, 1024), Any(), TextureAtlasRegistry(emptyMap())) }
+        assertNull(preload.check(profiles, version))
+        preload.prepare(profiles, version)
+        assertSame(created.single(), preload.take(profiles, version))
+        assertNotNull(created.single().takeAtlases())
+    }
+
+    @Test
+    fun `packs that can not be used are not kept`() {
+        val error = IllegalStateException("broken atlas")
+        val preload = checked { throw error }
+        assertSame(error, preload.check(profiles, version))
+        assertNull(created.single().assets())
     }
 
     private fun preload() = JoinPreload({ packs }) { profiles, version ->

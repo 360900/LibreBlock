@@ -16,9 +16,12 @@ package org.libreblock.gui.rendering.textures.atlas
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.session.packRevision
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.particle.ParticleDefinitions
+import org.libreblock.gui.rendering.particle.ParticleSprites
 
-/** Atlases built before the join that draws with them; they only [fit] while packs and settings are the same. */
-class EarlyAtlases internal constructor(private val settings: Settings, private val revision: Any, val registry: TextureAtlasRegistry) {
+/** Atlases and particle lists made before the join that draws with them; they only [fit][fits] while packs and settings are the same. */
+class EarlyAtlases internal constructor(private val settings: Settings, private val revision: Any, val registry: TextureAtlasRegistry, val particles: Map<ResourceLocation, ParticleSprites> = emptyMap()) {
 
     fun fits(settings: Settings, assets: AssetsManager) = this.settings == settings && revision === assets.packRevision
 
@@ -29,7 +32,8 @@ class EarlyAtlases internal constructor(private val settings: Settings, private 
     companion object {
         fun build(settings: Settings, assets: AssetsManager, memory: TextureMemory): EarlyAtlases {
             val revision = assets.packRevision // before the build: a reload meanwhile makes it stale
-            return EarlyAtlases(settings, revision, settings.build(assets, memory))
+            val particles = ParticleDefinitions.read(assets) // first: a broken list fails at once
+            return EarlyAtlases(settings, revision, settings.build(assets, memory), particles)
         }
     }
 }

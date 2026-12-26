@@ -40,6 +40,15 @@ class JoinPreload(private val packs: (ResourcesProfile) -> Any = PackService::st
         }
     }
 
+    /** Loads for the next join and waits for what the packs can break; the reason if they did, and nothing is kept then. */
+    fun check(profiles: SelectedProfiles, version: Version): Throwable? {
+        prepare(profiles, version)
+        val preload = synchronized(this) { idle?.preload } ?: return null
+        val failure = preload.packFailure() ?: return null
+        synchronized(this) { if (idle?.preload === preload) clear() }
+        return failure
+    }
+
     /**
      * The preload of a join that starts now, which owns it: the one of [prepare] if it still fits, else a new one that loads while the connection is made.
      * What could not be downloaded is tried again with every join, so one that lacks something is not handed out; a new one just tried.
