@@ -47,13 +47,13 @@ import java.time.format.FormatStyle
 abstract class WorldScreen(guiRenderer: GUIRenderer, background: Backgrounds = Backgrounds.MENU) : SpecScreen(guiRenderer, background) {
     fun lines(text: ChatComponent, width: Int): List<ChatComponent> = if (text.message.isEmpty()) emptyList() else TextLayout.split(text, width.toFloat(), context.font).map { it.text }
 
-    fun centred(canvas: HudCanvas, text: ChatComponent, y: Int, color: Int = HudCanvas.WHITE) = canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), y, color)
+    fun centred(canvas: HudCanvas, text: ChatComponent, y: Int, color: Int = HudCanvas.WHITE) = canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), y, color, wrap = false)
 
     /** Centres [text] within the column starting at [origin] and [span] pixels wide. */
-    fun centred(canvas: HudCanvas, text: ChatComponent, y: Int, origin: Int, span: Int, color: Int = HudCanvas.WHITE) = canvas.text(text, origin + (span - canvas.width(text)) / 2, y, color)
+    fun centred(canvas: HudCanvas, text: ChatComponent, y: Int, origin: Int, span: Int, color: Int = HudCanvas.WHITE) = canvas.text(text, origin + (span - canvas.width(text)) / 2, y, color, wrap = false)
 
     /** A header title in a vertical stack at least [stack] wide. */
-    fun stackTitle(canvas: HudCanvas, title: ChatComponent, y: Int, stack: Int = 0) = canvas.text(title, ScreenSpec.stackX(width, stack, canvas.width(title)), y)
+    fun stackTitle(canvas: HudCanvas, title: ChatComponent, y: Int, stack: Int = 0) = canvas.text(title, ScreenSpec.stackX(width, stack, canvas.width(title)), y, wrap = false)
 
     fun centredLines(canvas: HudCanvas, lines: List<ChatComponent>, y: Int, color: Int = HudCanvas.WHITE) {
         for ((index, line) in lines.withIndex()) centred(canvas, line, y + index * ScreenSpec.FONT_HEIGHT, color)
