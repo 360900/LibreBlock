@@ -157,6 +157,8 @@ class ComponentReferencesTest {
             assertEquals("Unknown registry key in minecraft:dialog: a:b", error.args[0], value)
         }
         assertThrows<CommandSyntaxError> { text("{text:\"a\",hover_event:{action:\"show_item\",id:\"apple\",components:{damage_type:\"a:b\"}}}") }
+        assertThrows<CommandSyntaxError> { text("{text:\"a\",hover_event:{action:\"show_item\",id:\"a:b\"}}") }
+        assertThrows<CommandSyntaxError> { text("{text:\"a\",hover_event:{action:\"show_entity\",id:\"a:b\",uuid:[I;1,2,3,4]}}") }
         assertThrows<CommandSyntaxError> { StyleArgumentType.parse(BrigadierReader("{${click("a:b")}}"), context) }
         val value = "{text:\"a\",${click("a:b")}}"
         text("{text:\"a\",separator:$value}")
