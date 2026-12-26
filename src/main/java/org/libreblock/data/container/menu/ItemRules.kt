@@ -166,7 +166,7 @@ object ItemRules {
     /** The bundle with [contents] in the component's wire form, item stack templates, so the changed slot hashes. */
     fun withBundleContents(session: PlaySession, stack: ItemStack, contents: List<ItemStack>): ItemStack {
         val templates = contents.map { ItemStackTemplate(session.registries.item.getId(it.item), it.count, it.components) }
-        return stack.copy(components = stack.components.copy(added = stack.components.added + (BUNDLE_CONTENTS to templates)))
+        return stack.copy(components = with(session, stack.item, stack.components, BUNDLE_CONTENTS, templates))
     }
 
     /** Bundle weight as an exact fraction; null when the arithmetic overflows. */

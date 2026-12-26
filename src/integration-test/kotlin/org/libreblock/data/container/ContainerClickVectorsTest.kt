@@ -72,6 +72,28 @@ class ContainerClickVectorsTest {
     private fun PlaySession.stone(count: Int = 1) = item("stone", count)
     private fun PlaySession.granite(count: Int = 1) = item("granite", count)
 
+    fun `emptying a bundle predicts its default component patch`() {
+        val session = createSession()
+        val menu = ContainerTestUtil.createChest(session)
+        val emptyBundle = session.item("bundle")
+        val eggs = session.item("egg", 4)
+        val fullBundle = ItemRules.withBundleContents(session, emptyBundle, listOf(eggs))
+
+        menu.floating = fullBundle
+        ContainerClicks.click(menu, 0, 1, Container.PICKUP)
+        val place = session.test().take() as ContainerClickC2SP
+        assertEquals(place.changes[0], eggs)
+        assertEquals(place.item, emptyBundle)
+
+        menu.floating = null
+        menu.setItem(1, fullBundle)
+        ContainerClicks.click(menu, 1, 1, Container.PICKUP)
+        val take = session.test().take() as ContainerClickC2SP
+        assertEquals(take.item, eggs)
+        assertEquals(take.changes[1], emptyBundle)
+        session.assertNoPacket()
+    }
+
     fun `basic click modes wire bytes vectors 610 to 620`() {
         // Left click slot 36 holding stone 1
         run {
