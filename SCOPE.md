@@ -132,6 +132,7 @@ Answers to questions asked during the session:
 - Brand (2026-12-19, asked: report "libreblock" or "vanilla" to servers by default, after explaining servers almost never reject unknown brands): "keep it"
 - Default pack colours, 2026-12-23: "if we match the brightness/contrast/hue with the original textures with a script, I think our pack would be better". Asked how strongly, with a small table of colour numbers in the public repo: "Full". Publishing the pack (push and release `pack-1`), after the before and after pictures: "yes".
 - Pack shaders, proxy and domain (2026-12-25; asked when packs that replace the text or core shaders should work, whether the client may differ from vanilla so that switching servers with different packs behind Velocity works, and whether libreblock.org is the user's): chose "Now, as parity", "Yes, make it work" and "It's mine".
+- Libraries shaderc and spvc (2026-12-26; asked whether to include them in the downloads, so that shaders of resource packs work): "are they GPLv3 compatible? If yes, ship them."
 
 ## Order of work
 
