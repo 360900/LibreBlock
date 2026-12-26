@@ -22,6 +22,7 @@ import org.libreblock.data.bossbar.Bossbar
 import org.libreblock.data.bossbar.BossbarFlags
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.Entity
@@ -30,12 +31,15 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.HealthCondition
+import org.libreblock.data.registries.blocks.properties.BedParts
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.world.World
 import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.audio.AbstractAudioPlayer
@@ -48,6 +52,8 @@ import org.libreblock.data.world.environment.BackgroundMusic
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.MusicTrack
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -329,6 +335,57 @@ class RespawnDataTest {
     }
 
     private fun PlaySession.scoreIndex(): Int = generateSequence(registries) { it.parent }.mapNotNull { it.entityDataIndexMap.entries.firstOrNull { entry -> "PLAYER_SCORE" in entry.key.toString() }?.value }.first()
+
+    private fun PlaySession.sleepThenRespawn(keep: Int) {
+        val index = generateSequence(registries) { it.parent }.firstNotNullOf { registries -> registries.entityDataIndexMap.entries.firstOrNull { "LIVING_ENTITY_BED_POSITION" in it.key.names }?.value }
+        player.data[index] = BlockPosition(0, 64, -1)
+        repeat(40) { player.sleepTimer.tick(true) }
+        respawn(keep)
+        player.forceTick()
+        assertEquals(player.sleepTimer.value, 0)
+        load.stop()
+    }
+
+    fun `kept sleep without a bed ends in the first tick and leaves no timer`() = session().run {
+        sleepThenRespawn(2)
+        world.initialize(1)
+        assertTrue(player.isSleeping)
+        val position = player.physics.position
+        player.forceTick()
+        assertFalse(player.isSleeping)
+        assertEquals(player.sleepTimer.value, 0)
+        assertEquals(player.physics.position.x, position.x)
+        assertEquals(player.physics.position.z, position.z)
+    }
+
+    fun `kept sleep with a bed goes on from an empty timer`() = session().run {
+        sleepThenRespawn(2)
+        world.initialize(1)
+        val foot = LevelEventTestUtil.state(LevelEventTestUtil.session(), "red_bed", BlockProperties.FACING to Directions.NORTH, BlockProperties.BED_PART to BedParts.FOOT)
+        world[BlockPosition(0, 64, 0)] = foot
+        world[BlockPosition(0, 64, -1)] = foot.withProperties(BlockProperties.BED_PART to BedParts.HEAD)
+        player.forceTick()
+        assertTrue(player.isSleeping)
+        assertEquals(player.sleepTimer.value, 1)
+        assertEquals(player.physics.position.x, 0.5)
+        assertEquals(player.physics.position.z, -0.5)
+    }
+
+    fun `a respawn without entity data wakes the player`() = session().run {
+        sleepThenRespawn(1)
+        assertFalse(player.isSleeping)
+        assertEquals(player.pose, Poses.STANDING)
+        assertEquals(player.physics.rotation.yaw, -180.0f)
+    }
+
+    fun `a jump key held through a respawn counts as pressed`() = session().run {
+        world.initialize(1)
+        player.input = PlayerMovementInput(jump = true)
+        player.forceTick()
+        assertTrue(player.physics().keys.jump)
+        respawn(3)
+        assertFalse(player.physics().keys.jump)
+    }
 
     fun `copied pose rebuilds the bounding box`() = session().run {
         old()

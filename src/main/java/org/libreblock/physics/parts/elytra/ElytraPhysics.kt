@@ -41,9 +41,9 @@ object ElytraPhysics {
         entity.session.connection.send(EntityActionC2SP(entity.id, EntityActionC2SP.EntityActions.START_ELYTRA_FLYING))
     }
 
-    fun LocalPlayerPhysics.canGlide(ignoreGround: Boolean = false): Boolean {
+    fun LocalPlayerPhysics.canGlide(): Boolean {
         if (entity.abilities.flying) return false
-        if (!ignoreGround && onGround) return false
+        if (onGround) return false
         if (entity.attachment.vehicle != null) return false
         if (entity.effects[MovementEffect.Levitation] != null) return false
         return EquipmentSlots.VALUES.any { slot -> entity.equipment[slot]?.let { isGlider(it, slot) } == true }

@@ -350,10 +350,11 @@ class HudSpecVectorsTest {
         timer.tick(false)
         assertEquals(101, timer.value)
         assertEquals((198 shl 24) or 0x101020, HudSpec.sleepColor(101.0f))
-        repeat(9) { timer.tick(false) }
-        assertEquals(0x101020, HudSpec.sleepColor(timer.value.toFloat()))
+        repeat(8) { timer.tick(false) }
+        assertEquals(109, timer.value)
         timer.tick(false)
         assertEquals(0, timer.value)
+        assertEquals(0x101020, HudSpec.sleepColor(110.0f))
         assertEquals((110 shl 24) or 0x101020, HudSpec.sleepColor(50.0f))
     }
 

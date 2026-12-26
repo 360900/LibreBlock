@@ -27,7 +27,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 
 /** Sleep fill (spec ui/hud statement 67), drawn even with the HUD hidden. */
 class SleepOverlayElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement {
-    private val timer = HudSpec.SleepTimer()
+    private var timer = 0
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
     override fun forceSilentApply() {
@@ -37,15 +37,16 @@ class SleepOverlayElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layo
 
     override fun tick() {
         super.tick()
-        val previous = timer.value
-        timer.tick(context.session?.player?.isSleeping == true)
-        if (previous != timer.value) cacheUpToDate = false
+        val timer = context.session?.player?.sleepTimer?.value ?: 0
+        if (this.timer == timer) return
+        this.timer = timer
+        cacheUpToDate = false
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (timer.value <= 0) return
+        if (timer <= 0) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-        canvas.fill(0, 0, canvas.width, canvas.height, HudSpec.sleepColor(timer.value.toFloat()))
+        canvas.fill(0, 0, canvas.width, canvas.height, HudSpec.sleepColor(timer.toFloat()))
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<SleepOverlayElement>> {

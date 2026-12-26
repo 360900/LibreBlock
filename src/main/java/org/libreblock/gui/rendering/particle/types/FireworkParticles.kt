@@ -39,7 +39,7 @@ class FireworkSparkParticle(session: PlaySession, x: Double, y: Double, z: Doubl
         setVelocity(velocityX, velocityY, velocityZ)
         quadSize *= 0.75f
         lifetime = 48 + random.nextInt(12)
-        spriteFromAge(ParticleSprites.SPARK)
+        sprites = session.world.particle?.definitions?.require(FireworkParticles.FIREWORK)
     }
 
     override fun light(partial: Float) = ParticleLight.FULL_BRIGHT
@@ -49,7 +49,7 @@ class FireworkSparkParticle(session: PlaySession, x: Double, y: Double, z: Doubl
     override fun tick() {
         super.tick()
         if (removed) return
-        spriteFromAge(ParticleSprites.SPARK)
+        spriteFromAge()
         val half = lifetime / 2
         if (age > half) {
             alpha = 1.0f - (age - half).toFloat() / lifetime
@@ -103,7 +103,7 @@ class FireworkStarterParticle(session: PlaySession, x: Double, y: Double, z: Dou
                 FireworkExplosion.Shapes.CREEPER -> shape(explosion, colors, 0.5, CREEPER, 0.034)
                 FireworkExplosion.Shapes.BURST -> burst(explosion, colors)
             }
-            session.world.particle?.let { it.add(FlashParticle(session, x, y, z, ParticleRandom()).apply { pickSprite(ParticleSprites.FLASH, it.random); color(colors[0]) }) }
+            session.world.particle?.let { it.add(FlashParticle(session, x, y, z, ParticleRandom()).apply { pickSprite(it.definitions.require(FireworkParticles.FLASH), it.random); color(colors[0]) }) }
         }
         life++
         if (life > lifetime) {
@@ -183,6 +183,8 @@ class FireworkStarterParticle(session: PlaySession, x: Double, y: Double, z: Dou
 
 object FireworkParticles {
     val POOF = minecraft("poof")
+    internal val FIREWORK = minecraft("firework")
+    internal val FLASH = minecraft("flash")
 
     /** A firework explosion at a point: a starter placed directly into the engine, or poofs through the insertion routine for an empty list. */
     fun explode(session: PlaySession, x: Double, y: Double, z: Double, velocityX: Double, velocityY: Double, velocityZ: Double, explosions: List<FireworkExplosion>, sound: Boolean) {

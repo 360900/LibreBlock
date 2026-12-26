@@ -190,7 +190,7 @@ class AtlasOwnershipTest {
             renderer.engine.add(particle)
             renderer.engine.tick()
             fun draw(set: ParticleSprites, missing: Boolean) {
-                particle.firstSprite(set)
+                particle.sprites = set
                 drawn.clear()
                 renderer.prepareDrawAsync()
                 val texture = drawn.single()
@@ -199,14 +199,15 @@ class AtlasOwnershipTest {
                 assertEquals(texture.argb(0, 0), if (missing) 0xFF000000.toInt() else red)
                 assertSame(texture.sprite, if (missing) atlas.missingSprite else atlas.sprites.getValue(set.names.single()))
             }
-            draw(ParticleSprites.HEART, true)
-            draw(ParticleSprites.ANGRY, true)
+            val heart = ParticleSprites(listOf(minecraft("heart")))
+            draw(heart, true)
+            draw(ParticleSprites(listOf(minecraft("angry"))), true)
             upper.clear()
             context.reloadTextures()
-            draw(ParticleSprites.HEART, false)
+            draw(heart, false)
             upper[PARTICLES.definitionPath] = filter
             context.reloadTextures()
-            draw(ParticleSprites.HEART, true)
+            draw(heart, true)
             assertEquals(image.argb(0, 0), red)
         } finally {
             renderer.unload()

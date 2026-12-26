@@ -42,12 +42,14 @@ import org.libreblock.gui.rendering.map.GpuMapTextureBackend
 import org.libreblock.gui.rendering.map.WorldMapDrawer
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.particle.ParticleDefinitions
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureMemory
 import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -186,6 +188,18 @@ object RenderLoader {
         var recovering = false // one recovery drops the packs
         val failed = { error: Throwable -> if (!recovering) reloadFailed(error); recovering = true }
         joinStep(timings, "atlases") { textures.atlases = joinAtlases(session, failed) }
+        joinStep(timings, "particle sprites") {
+            try {
+                val read = ParticleDefinitions.read(session.assets)
+                particles.apply(read)
+                textures.atlases?.takeIf { !recovering }?.get(TextureAtlasType.PARTICLES)?.let { ParticleDefinitions.warnMissing(read, it.sprites.keys) }
+            } catch (error: InterruptedException) {
+                throw error
+            } catch (error: Exception) {
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { error }
+                failed(error)
+            }
+        }
         // the arrays keep no more levels than the blocks atlas just built
         gl { joinStep(timings, "texture levels") { textures.static.rebuild(profile.textures.mipmaps, reload = false) } }
         textures.atlases?.let(textures.static::registerEarly)

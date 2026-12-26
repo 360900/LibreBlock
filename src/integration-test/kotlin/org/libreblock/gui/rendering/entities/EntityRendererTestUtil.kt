@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatu
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.particle.ParticleDefinitions
 import org.libreblock.gui.rendering.shader.ShaderManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
@@ -68,6 +69,7 @@ object EntityRendererTestUtil {
         val context = RenderContext::class.java.allocate()
         context::thread.forceSet(Thread.currentThread())
         context::events.forceSet(EventMaster())
+        context::particles.forceSet(ParticleDefinitions())
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(context.system.createTextureManager())
         context::shaders.forceSet(ShaderManager(context))

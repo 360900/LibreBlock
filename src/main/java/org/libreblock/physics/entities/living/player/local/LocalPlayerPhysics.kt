@@ -56,7 +56,6 @@ import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
 import org.libreblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
 import org.libreblock.physics.parts.climbing.ClimbablePhysics
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
-import org.libreblock.physics.parts.elytra.ElytraPhysics.canGlide
 import org.libreblock.physics.parts.elytra.ElytraPhysics.tickElytra
 import kotlin.math.abs
 import kotlin.math.floor
@@ -299,10 +298,15 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
             input.applyAirResistance()
             return
         }
+        input.jumping = keys.jump
+    }
+
+    /** After the glide start: a glide that starts again in this tick is not slowed. */
+    private fun applyInput() {
+        if (entity.session.camera.entity != entity) return
         val modified = modifyInput(moveVector)
         input.sideways = modified.x
         input.forwards = modified.y
-        input.jumping = keys.jump
     }
 
     private fun updateFlyY() {
@@ -339,6 +343,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         val autoJumped = autoJumpRequest
         if (autoJumped) {
             if (entity.session.camera.entity === entity) input.jumping = true
+            keys = keys.copy(jump = true)
             autoJumpRequest = false
         }
 
@@ -347,6 +352,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
         val toggled = updateFlying(previous, autoJumped)
         tickElytra(previous, toggled, vehicle)
+        applyInput()
         sink()
         updateFlyY()
 
@@ -355,9 +361,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         checkFlying()
     }
 
-    override fun updateGliding() {
-        if (entity.isFlyingWithElytra && !canGlide(ignoreGround = false)) entity.isFlyingWithElytra = false
-    }
+    override val glides get() = super.glides && !entity.abilities.flying
 
     override fun getVelocityMultiplier(): Float {
         if (entity.abilities.flying || entity.isFlyingWithElytra) {

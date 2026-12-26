@@ -826,6 +826,32 @@ class ModelPackReloadTest {
         }
     }
 
+    fun `a broken particle file drops the packs, one of a type without textures does not`() = run { client, folder, toasts ->
+        client.play(base) { scene ->
+            val flame = minecraft("flame")
+            fun select(name: String, vararg files: Pair<String, String>) {
+                pack(folder / name, false)
+                for ((path, text) in files) {
+                    val file = folder / name / "assets/minecraft/particles/$path.json"
+                    Files.createDirectories(file.parent)
+                    Files.writeString(file, text)
+                }
+                PackService.refresh()
+                PackService.repository.select(base + "file/$name")
+                PackService.reloads.reload()
+            }
+            select("sprites", "flame" to """{"textures":["heart","glow"]}""", "block" to "{")
+            assertEquals(toasts, emptyList<String>())
+            assertEquals(scene.context.particles.require(flame).names, listOf(minecraft("heart"), minecraft("glow")))
+
+            select("null_sprites", "flame" to """{"textures":null}""")
+            assertEquals(toasts, listOf("resourcePack.load_fail"))
+            assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
+            // the integrated assets have no file for it, so the last list stays
+            assertEquals(scene.context.particles.require(flame).names, listOf(minecraft("heart"), minecraft("glow")))
+        }
+    }
+
     fun `a failed atlas preparation recovers cleanly and leaves no half-applied pack`() = run { client, folder, toasts ->
         client.play(base) { scene ->
             val bad = folder / "bad_atlas"
@@ -855,6 +881,28 @@ class ModelPackReloadTest {
         Files.writeString(atlas, """{"sources":[{"type":"directory","source":"block/","prefix":"block/"}]}""")
         PackService.refresh()
         client.play(base + "file/bad_atlas") { scene ->
+            val recovered = CountDownLatch(1)
+            PackService.run { recovered.countDown() }
+            assertTrue(recovered.await(30, TimeUnit.SECONDS))
+            assertSame(scene.context.session, scene.session)
+            assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
+            assertEquals(toasts, listOf("resourcePack.load_fail"))
+        }
+    }
+
+    fun `particle files count from the join on and a broken one drops the packs`() = run { client, folder, toasts ->
+        val flame = minecraft("flame")
+        val file = folder / "sprites/assets/minecraft/particles/flame.json"
+        pack(folder / "sprites", false)
+        Files.createDirectories(file.parent)
+        Files.writeString(file, """{"textures":["heart"]}""")
+        PackService.refresh()
+        client.play(base + "file/sprites") { scene ->
+            assertEquals(scene.context.particles.require(flame).names, listOf(minecraft("heart")))
+            assertEquals(toasts, emptyList<String>())
+        }
+        Files.writeString(file, """{"textures":null}""")
+        client.play(base + "file/sprites") { scene ->
             val recovered = CountDownLatch(1)
             PackService.run { recovered.countDown() }
             assertTrue(recovered.await(30, TimeUnit.SECONDS))

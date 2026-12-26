@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.particle.types
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.gui.rendering.particle.ParticleProvider
 import org.libreblock.gui.rendering.particle.ParticleSpawn
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
@@ -64,11 +63,9 @@ class SuspendedTownParticle(session: PlaySession, x: Double, y: Double, z: Doubl
 
 object SuspendedParticles {
 
-    private fun suspended(spawn: ParticleSpawn, velocity: Vec3d, fast: Boolean, sprites: ParticleSprites, red: Float, green: Float, blue: Float): SuspendedParticle {
-        val sprite = spawn.engine.nextInt(sprites.names.size)
+    private fun suspended(spawn: ParticleSpawn, velocity: Vec3d, fast: Boolean, red: Float, green: Float, blue: Float): SuspendedParticle {
         return SuspendedParticle(spawn.session, spawn.x, spawn.y, spawn.z, velocity, spawn.own, fast).apply {
-            this.sprites = sprites
-            spriteIndex = sprite
+            pickSprite(spawn)
             color(red, green, blue)
         }
     }
@@ -77,38 +74,36 @@ object SuspendedParticles {
         val x = spawn.engine.nextGaussian() * 1.0E-6
         val y = spawn.engine.nextGaussian() * 1.0E-4
         val z = spawn.engine.nextGaussian() * 1.0E-6
-        return suspended(spawn, Vec3d(x, y, z), true, ParticleSprites.GENERIC_0, 0.9f, 0.4f, 0.5f)
+        return suspended(spawn, Vec3d(x, y, z), true, 0.9f, 0.4f, 0.5f)
     }
 
     private fun warped(spawn: ParticleSpawn): SuspendedParticle {
         val y = spawn.engine.nextFloat() * -1.9f * spawn.engine.nextFloat() * 0.1f
-        return suspended(spawn, Vec3d(0.0, y.toDouble(), 0.0), true, ParticleSprites.GENERIC_0, 0.1f, 0.1f, 0.3f).apply { setSize(0.001f, 0.001f) }
+        return suspended(spawn, Vec3d(0.0, y.toDouble(), 0.0), true, 0.1f, 0.1f, 0.3f).apply { setSize(0.001f, 0.001f) }
     }
 
-    private fun blossom(spawn: ParticleSpawn) = suspended(spawn, Vec3d(0.0, -0.8, 0.0), true, ParticleSprites.DRIP_FALL, 0.32f, 0.5f, 0.22f).apply {
+    private fun blossom(spawn: ParticleSpawn) = suspended(spawn, Vec3d(0.0, -0.8, 0.0), true, 0.32f, 0.5f, 0.22f).apply {
         lifetime = 500 + spawn.engine.nextInt(501)
         gravity = 0.01f
         limited = true
     }
 
-    private fun town(spawn: ParticleSpawn, sprites: ParticleSprites, apply: SuspendedTownParticle.() -> Unit = {}): SuspendedTownParticle {
-        val sprite = spawn.engine.nextInt(sprites.names.size)
+    private fun town(spawn: ParticleSpawn, apply: SuspendedTownParticle.() -> Unit = {}): SuspendedTownParticle {
         return SuspendedTownParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocity, spawn.own).apply {
-            this.sprites = sprites
-            spriteIndex = sprite
+            pickSprite(spawn)
             apply()
         }
     }
 
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "underwater" to { suspended(it, it.velocity, false, ParticleSprites.GENERIC_0, 0.4f, 0.4f, 0.7f) },
+        "underwater" to { suspended(it, it.velocity, false, 0.4f, 0.4f, 0.7f) },
         "crimson_spore" to { crimson(it) },
         "warped_spore" to { warped(it) },
         "spore_blossom_air" to { blossom(it) },
-        "happy_villager" to { town(it, ParticleSprites.GLINT) { color(1.0f, 1.0f, 1.0f) } },
-        "composter" to { town(it, ParticleSprites.GLINT) { color(1.0f, 1.0f, 1.0f); lifetime = 3 + it.session.world.random.nextInt(5) } },
-        "dolphin" to { town(it, ParticleSprites.GENERIC_0) { color(0.3f, 0.5f, 1.0f); alpha = 1.0f - it.engine.nextFloat() * 0.7f; lifetime /= 2 } },
-        "mycelium" to { town(it, ParticleSprites.GENERIC_0) },
-        "egg_crack" to { town(it, ParticleSprites.GLINT) { color(1.0f, 1.0f, 1.0f) } },
+        "happy_villager" to { town(it) { color(1.0f, 1.0f, 1.0f) } },
+        "composter" to { town(it) { color(1.0f, 1.0f, 1.0f); lifetime = 3 + it.session.world.random.nextInt(5) } },
+        "dolphin" to { town(it) { color(0.3f, 0.5f, 1.0f); alpha = 1.0f - it.engine.nextFloat() * 0.7f; lifetime /= 2 } },
+        "mycelium" to { town(it) },
+        "egg_crack" to { town(it) { color(1.0f, 1.0f, 1.0f) } },
     )
 }

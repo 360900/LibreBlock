@@ -169,6 +169,9 @@ abstract class PlayerEntity(
         (physics as PlayerPhysics<*>).finishTick()
     }
 
+    /** The server's wake animation. */
+    open fun wake() = stopSleeping()
+
     protected fun tickCloak() = cloak.tick(physics.position)
 
     override fun createInterpolator(): EntityInterpolator = SteppedInterpolator(this, PLAYER_STEPS, PLAYER_WEIGHT)

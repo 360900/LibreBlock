@@ -31,7 +31,6 @@ class DustParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
         setVelocity(velocityX * 0.1, velocityY * 0.1, velocityZ * 0.1)
         quadSize *= 0.75f * scale
         lifetime = max(((8.0 / (random.nextDouble() * 0.8 + 0.2)).toInt() * scale).toInt(), 1)
-        firstSprite(ParticleSprites.GENERIC)
     }
 
     fun color(color: Int, brightness: Float) = FloatArray(3) { (random.nextFloat() * 0.2f + 0.8f) * (((color shr (16 - it * 8)) and 0xFF) / 255.0f) * brightness }
@@ -52,7 +51,7 @@ class DustParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
 
     override fun tick() {
         super.tick()
-        spriteFromAge(ParticleSprites.GENERIC)
+        spriteFromAge()
     }
 
     companion object {
@@ -61,13 +60,12 @@ class DustParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
 }
 
 /** `minecraft:soul` and `minecraft:sculk_soul`, rule 136. */
-class SoulParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, val frames: ParticleSprites, val glowing: Boolean) : RisingParticle(session, x, y, z, velocity, random) {
+class SoulParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, val glowing: Boolean) : RisingParticle(session, x, y, z, velocity, random) {
     override val layer get() = ParticleLayers.TRANSLUCENT
 
     init {
         quadSize *= 1.5f
         scale(1.5f)
-        firstSprite(frames)
         alpha = 1.0f
     }
 
@@ -75,7 +73,7 @@ class SoulParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
 
     override fun tick() {
         super.tick()
-        spriteFromAge(frames)
+        spriteFromAge()
     }
 }
 
@@ -101,7 +99,7 @@ object DustParticles {
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
         "dust" to { dust(it) },
         "dust_color_transition" to { transition(it) },
-        "soul" to { SoulParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, ParticleSprites.SOUL, false) },
-        "sculk_soul" to { SoulParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, ParticleSprites.SCULK_SOUL, true) },
+        "soul" to { SoulParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, false) },
+        "sculk_soul" to { SoulParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, true) },
     )
 }

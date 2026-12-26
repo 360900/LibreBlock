@@ -80,7 +80,8 @@ class ParticleRenderer(
     var meshes: Map<ParticleMeshLayer, Mesh?> = emptyMap()
 
     val engine = ParticleEngine(random)
-    private val sprites: MutableMap<ResourceLocation, Texture> = HashMap()
+    override val definitions = context.particles
+    @Volatile private var sprites: Map<ResourceLocation, Texture> = emptyMap()
     @Volatile private var guardians = FloatArray(0)
     private val guardianInstances = ArrayList<SkeletalInstance>()
 
@@ -119,11 +120,14 @@ class ParticleRenderer(
 
     override fun init(latch: AbstractLatch) {
         profile::enabled.observe(this, true) { enabled = it }
-        for (set in ParticleSprites.ALL) {
-            for (name in set.names) sprites.getOrPut(name) { context.textures.static.sprite(TextureAtlasType.PARTICLES, name) }
-        }
+        updateSprites()
         context.textures.static.sprite(TextureAtlasType.ITEMS, MissingTexture.ID)
         DefaultParticleBehavior.register(session, this)
+    }
+
+    /** Registers every sprite of the [definitions]; one the atlas does not have shows the missing texture. */
+    fun updateSprites() {
+        sprites = definitions.names.associateWith { context.textures.static.sprite(TextureAtlasType.PARTICLES, it) }
     }
 
     override fun postInit(latch: AbstractLatch) {

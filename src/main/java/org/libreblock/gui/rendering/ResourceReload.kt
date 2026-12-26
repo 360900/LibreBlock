@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.SplashTexts
+import org.libreblock.gui.rendering.particle.ParticleDefinitions
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.shader.Shader
@@ -37,6 +38,7 @@ import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureMemory
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.logging.Log
@@ -234,7 +236,16 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null, fram
             frames.gl("renderers") { if (inSession()) ignoreAll { BlockEntityRenderSystem.of(context).load() } }
             frames.await("shader wait") { !inSession() || context.transparency.prepare() }
         },
-        pipeline.step({ Unit }) { frames.gl("renderers") { context.renderer[ParticleRenderer]?.removeAll() } },
+        pipeline.step({ ParticleDefinitions.read(assets) }) { read ->
+            frames.gl("renderers") {
+                val renderer = context.renderer[ParticleRenderer]
+                renderer?.removeAll()
+                context.particles.apply(read)
+                context.textures.atlases?.get(TextureAtlasType.PARTICLES)?.let { ParticleDefinitions.warnMissing(read, it.sprites.keys) }
+                if (inSession()) renderer?.updateSprites()
+            }
+            if (inSession()) static.placeLate(frames)
+        },
         pipeline.step({ Unit }) { frames.gl("renderers") { context.framebuffer.post.retryFailed() } },
         pipeline.step({ Unit }) { frames.gl("renderers") { context.renderer[SkyRenderer]?.reload() } },
         pipeline.step({ Unit }) { frames.gl("renderers") { context.renderer[CloudRenderer]?.reload() } },

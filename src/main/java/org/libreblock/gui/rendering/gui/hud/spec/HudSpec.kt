@@ -625,7 +625,7 @@ object HudSpec {
 
     // sleep, demo and saving
 
-    /** Client-side sleep timer: ramps up over 100 ticks while sleeping, then down over 10 after waking (constants table, sleep fill). */
+    /** Client-side sleep timer: ramps up over 100 ticks while sleeping; awake it goes on to 110 from any value above 0, then to 0 (constants table, sleep fill). */
     class SleepTimer {
         var value = 0
             private set
@@ -633,9 +633,18 @@ object HudSpec {
         fun tick(sleeping: Boolean) {
             value = when {
                 sleeping -> minOf(value + 1, 100)
-                value in 100 until 110 -> value + 1
+                value in 1 until 109 -> value + 1
                 else -> 0
             }
+        }
+
+        /** The wake animation: the fill fades from full. */
+        fun wake() {
+            value = 100
+        }
+
+        fun reset() {
+            value = 0
         }
     }
 

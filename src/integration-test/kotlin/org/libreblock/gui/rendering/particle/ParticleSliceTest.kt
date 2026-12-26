@@ -50,6 +50,7 @@ class ParticleSliceTest {
     private fun create(): ParticleRenderer {
         val context = RenderContext::class.java.allocate()
         context::events.forceSet(EventMaster())
+        context::particles.forceSet(ParticleDefinitions())
         context::session.forceSet(createSession(1))
         context::state.forceSet(DataObserver(RenderingStates.RUNNING))
         context::system.forceSet(DummyRenderSystem(context))

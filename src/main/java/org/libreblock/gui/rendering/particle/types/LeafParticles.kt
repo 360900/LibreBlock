@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.particle.types
 
 import org.libreblock.gui.rendering.particle.ParticleProvider
 import org.libreblock.gui.rendering.particle.ParticleSpawn
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 import kotlin.math.cos
@@ -84,16 +83,16 @@ class LeafParticle(
 
 object LeafParticles {
 
-    private fun cherry(spawn: ParticleSpawn) = LeafParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.own, 0.25f, 2.0f, false, true, 1.0f, 0.0f).apply { pickSprite(ParticleSprites.CHERRY, spawn.engine) }
+    private fun cherry(spawn: ParticleSpawn) = LeafParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.own, 0.25f, 2.0f, false, true, 1.0f, 0.0f).apply { pickSprite(spawn) }
 
-    private fun swirling(spawn: ParticleSpawn, sprites: ParticleSprites) = LeafParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.own, 0.07f, 10.0f, true, false, 2.0f, 0.021f).apply { pickSprite(sprites, spawn.engine) }
+    private fun swirling(spawn: ParticleSpawn) = LeafParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.own, 0.07f, 10.0f, true, false, 2.0f, 0.021f).apply { pickSprite(spawn) }
 
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
         "cherry_leaves" to { cherry(it) },
-        "pale_oak_leaves" to { swirling(it, ParticleSprites.PALE_OAK) },
-        "red_poplar_leaves" to { swirling(it, ParticleSprites.RED_POPLAR) },
-        "orange_poplar_leaves" to { swirling(it, ParticleSprites.ORANGE_POPLAR) },
-        "yellow_poplar_leaves" to { swirling(it, ParticleSprites.YELLOW_POPLAR) },
-        "tinted_leaves" to { swirling(it, ParticleSprites.LEAF).apply { color(it.int("color")) } },
+        "pale_oak_leaves" to { swirling(it) },
+        "red_poplar_leaves" to { swirling(it) },
+        "orange_poplar_leaves" to { swirling(it) },
+        "yellow_poplar_leaves" to { swirling(it) },
+        "tinted_leaves" to { swirling(it).apply { color(it.int("color")) } },
     )
 }

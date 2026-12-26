@@ -33,12 +33,11 @@ class SnowflakeParticle(session: PlaySession, x: Double, y: Double, z: Double, v
         quadSize = 0.1f * (random.nextFloat() * random.nextFloat() + 1.0f)
         lifetime = (16.0f / (random.nextFloat() * 0.8f + 0.2f)).toInt() + 2
         color(0.923f, 0.964f, 0.999f)
-        spriteFromAge(ParticleSprites.GENERIC)
     }
 
     override fun tick() {
         super.tick()
-        spriteFromAge(ParticleSprites.GENERIC)
+        spriteFromAge()
         velocityX *= 0.95
         velocityY *= 0.9
         velocityZ *= 0.95
@@ -76,7 +75,6 @@ class SweepParticle(session: PlaySession, x: Double, y: Double, z: Double, size:
         val gray = random.nextFloat() * 0.6f + 0.4f
         color(gray, gray, gray)
         quadSize = (1.0 - size * 0.5).toFloat()
-        spriteFromAge(ParticleSprites.SWEEP)
     }
 
     override fun light(partial: Float) = ParticleLight.FULL_BRIGHT
@@ -84,12 +82,12 @@ class SweepParticle(session: PlaySession, x: Double, y: Double, z: Double, size:
     override fun tick() {
         savePrevious()
         if (!ageOrRemove()) return
-        spriteFromAge(ParticleSprites.SWEEP)
+        spriteFromAge()
     }
 }
 
 /** `minecraft:gust` and `minecraft:small_gust`, rules 41 and 42. */
-class GustParticle(session: PlaySession, x: Double, y: Double, z: Double, random: Random, val frames: ParticleSprites, small: Boolean) : BillboardParticle(session, x, y, z, null, random) {
+class GustParticle(session: PlaySession, x: Double, y: Double, z: Double, random: Random, small: Boolean) : BillboardParticle(session, x, y, z, null, random) {
 
     init {
         lifetime = 12 + random.nextInt(4)
@@ -100,14 +98,13 @@ class GustParticle(session: PlaySession, x: Double, y: Double, z: Double, random
             quadSize *= 0.15f
             scale(0.15f)
         }
-        spriteFromAge(frames)
     }
 
     override fun light(partial: Float) = ParticleLight.FULL_BRIGHT
 
     override fun tick() {
         if (!ageOrRemove()) return
-        spriteFromAge(frames)
+        spriteFromAge()
     }
 }
 
@@ -144,14 +141,13 @@ class GlowParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
         speedUp = true
         quadSize *= 0.75f
         physics = false
-        spriteFromAge(ParticleSprites.GLOW)
     }
 
     override fun light(partial: Float) = ParticleLight.smooth(super.light(partial), (age + partial) / lifetime)
 
     override fun tick() {
         super.tick()
-        spriteFromAge(ParticleSprites.GLOW)
+        spriteFromAge()
     }
 }
 
@@ -218,16 +214,16 @@ object SimpleParticles {
 
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
         "snowflake" to { SnowflakeParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own) },
-        "note" to { NoteParticle(it.session, it.x, it.y, it.z, it.velocityX, it.own).apply { pickSprite(ParticleSprites.NOTE, it.engine) } },
+        "note" to { NoteParticle(it.session, it.x, it.y, it.z, it.velocityX, it.own).apply { pickSprite(it) } },
         "sweep_attack" to { SweepParticle(it.session, it.x, it.y, it.z, it.velocityX, it.own) },
-        "gust" to { GustParticle(it.session, it.x, it.y, it.z, it.own, ParticleSprites.GUST, false) },
-        "small_gust" to { GustParticle(it.session, it.x, it.y, it.z, it.own, ParticleSprites.SMALL_GUST, true) },
-        "trail" to { TrailParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, Vec3d(it.double("target_x"), it.double("target_y"), it.double("target_z")), it.int("color"), it.int("duration")).apply { pickSprite(ParticleSprites.GENERIC_0, it.engine) } },
+        "gust" to { GustParticle(it.session, it.x, it.y, it.z, it.own, false) },
+        "small_gust" to { GustParticle(it.session, it.x, it.y, it.z, it.own, true) },
+        "trail" to { TrailParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, Vec3d(it.double("target_x"), it.double("target_y"), it.double("target_z")), it.int("color"), it.int("duration")).apply { pickSprite(it) } },
         "electric_spark" to { glow(it, 1.0f, 0.9f, 1.0f, it.velocityX * 0.25, it.velocityY * 0.25, it.velocityZ * 0.25, 2 + it.engine.nextInt(2)) },
         "wax_on" to { wax(it, 0.91f, 0.55f, 0.08f) },
         "wax_off" to { wax(it, 1.0f, 0.9f, 1.0f) },
         "scrape" to { scrape(it) },
         "glow" to { squidGlow(it) },
-        "freezing" to { FreezingParticle(it.session, it.x, it.y, it.z, it.velocity, it.own).apply { pickSprite(ParticleSprites.FREEZING, it.engine) } },
+        "freezing" to { FreezingParticle(it.session, it.x, it.y, it.z, it.velocity, it.own).apply { pickSprite(it) } },
     )
 }

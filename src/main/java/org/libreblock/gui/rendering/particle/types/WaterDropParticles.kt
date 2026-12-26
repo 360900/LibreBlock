@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.particle.types
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.gui.rendering.particle.ParticleProvider
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.gui.rendering.particle.ParticleWorld
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
@@ -69,7 +68,6 @@ class WakeParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
     init {
         setVelocity(velocityX, velocityY, velocityZ)
         gravity = 0.0f
-        firstSprite(ParticleSprites.SPLASH)
     }
 
     override fun tick() {
@@ -83,14 +81,14 @@ class WakeParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
         velocityZ *= 0.98
         val size = life * 0.001f
         setSize(size, size)
-        spriteIndex = (life % 4) * (ParticleSprites.SPLASH.names.size - 1) / 4
+        spriteIndex = (life % 4) * ((sprites?.names?.size ?: 1) - 1) / 4
     }
 }
 
 object WaterDropParticles {
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "rain" to { WaterDropParticle(it.session, it.x, it.y, it.z, it.own).apply { pickSprite(ParticleSprites.SPLASH, it.engine) } },
-        "splash" to { SplashParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(ParticleSprites.SPLASH, it.engine) } },
+        "rain" to { WaterDropParticle(it.session, it.x, it.y, it.z, it.own).apply { pickSprite(it) } },
+        "splash" to { SplashParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(it) } },
         "fishing" to { WakeParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own) },
     )
 }

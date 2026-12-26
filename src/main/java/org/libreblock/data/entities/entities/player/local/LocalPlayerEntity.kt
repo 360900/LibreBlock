@@ -78,6 +78,7 @@ class LocalPlayerEntity(
     val distortion = ScreenDistortion()
     val hands = HandState()
     val totemActivation = TotemActivation()
+    val sleepTimer = HudSpec.SleepTimer()
     var experienceCondition by observed(ExperienceCondition())
     var experienceDisplayStart = HudSpec.EXPERIENCE_UNSET
     var compass by observed(CompassPosition())
@@ -183,6 +184,7 @@ class LocalPlayerEntity(
     override fun tick() {
         if (session.load.tracker != null) return
         if (strength.tick(items.inventory[EquipmentSlots.MAIN_HAND])) hands.resetSwap()
+        sleepTimer.tick(isSleeping)
         items.cooldown.tick()
         items.inventory.tick()
         session.camera.interactions.use.tickUsing()
@@ -215,6 +217,16 @@ class LocalPlayerEntity(
     private fun tickDistortion() {
         if (distortion.tickPortal()) session.world.audio?.play(PORTAL_TRIGGER, null as Vec3d?, 0.25f, 0.8f + 0.4f * random.nextFloat(), SoundCategories.AMBIENT)
         distortion.tickSpin(effectBlend(VisionEffect.Nausea, 1.0f))
+    }
+
+    override fun stopSleeping() {
+        super.stopSleeping()
+        sleepTimer.reset()
+    }
+
+    override fun wake() {
+        super.wake()
+        sleepTimer.wake()
     }
 
     override fun draw() = Unit

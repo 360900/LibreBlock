@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.particle.types
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.gui.rendering.particle.ParticleProvider
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
@@ -39,7 +38,7 @@ class HeartParticle(session: PlaySession, x: Double, y: Double, z: Double, rando
 
 object HeartParticles {
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "heart" to { HeartParticle(it.session, it.x, it.y, it.z, it.own).apply { pickSprite(ParticleSprites.HEART, it.engine) } },
-        "angry_villager" to { HeartParticle(it.session, it.x, it.y + 0.5, it.z, it.own).apply { pickSprite(ParticleSprites.ANGRY, it.engine); color(1.0f, 1.0f, 1.0f) } },
+        "heart" to { HeartParticle(it.session, it.x, it.y, it.z, it.own).apply { pickSprite(it) } },
+        "angry_villager" to { HeartParticle(it.session, it.x, it.y + 0.5, it.z, it.own).apply { pickSprite(it); color(1.0f, 1.0f, 1.0f) } },
     )
 }

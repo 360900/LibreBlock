@@ -33,7 +33,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** `minecraft:sculk_charge` and `minecraft:sculk_charge_pop`, spec `rendering/particles` rules 100 and 101. */
-class SculkChargeParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, val frames: ParticleSprites, scale: Float) : BillboardParticle(session, x, y, z, velocity, random) {
+class SculkChargeParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, scale: Float) : BillboardParticle(session, x, y, z, velocity, random) {
     override val layer get() = ParticleLayers.TRANSLUCENT
 
     init {
@@ -41,14 +41,13 @@ class SculkChargeParticle(session: PlaySession, x: Double, y: Double, z: Double,
         quadSize *= scale
         scale(scale)
         physics = false
-        spriteFromAge(frames)
     }
 
     override fun light(partial: Float) = ParticleLight.block15(super.light(partial))
 
     override fun tick() {
         super.tick()
-        spriteFromAge(frames)
+        spriteFromAge()
     }
 }
 
@@ -98,7 +97,7 @@ class ShriekParticle(session: PlaySession, x: Double, y: Double, z: Double, rand
 }
 
 /** `minecraft:trial_spawner_detection` and its ominous form, rules 103 and 104. */
-class TrialDetectionParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, val frames: ParticleSprites) : BillboardParticle(session, x, y, z, Vec3d.EMPTY, random) {
+class TrialDetectionParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : BillboardParticle(session, x, y, z, Vec3d.EMPTY, random) {
     override val yawOnly get() = true
 
     init {
@@ -110,7 +109,6 @@ class TrialDetectionParticle(session: PlaySession, x: Double, y: Double, z: Doub
         speedUp = true
         quadSize *= 0.75f * 1.5f
         lifetime = maxOf((8.0f / (random.nextFloat() * 0.5f + 0.5f) * 1.5f).toInt(), 1)
-        spriteFromAge(frames)
     }
 
     override fun light(partial: Float) = ParticleLight.block15(super.light(partial))
@@ -119,7 +117,7 @@ class TrialDetectionParticle(session: PlaySession, x: Double, y: Double, z: Doub
 
     override fun tick() {
         super.tick()
-        spriteFromAge(frames)
+        spriteFromAge()
     }
 }
 
@@ -275,7 +273,7 @@ class OminousSpawningParticle(session: PlaySession, x: Double, y: Double, z: Dou
 
 object SculkParticles {
 
-    private fun charge(spawn: ParticleSpawn, sprites: ParticleSprites, scale: Float, lifetime: Int, bound: Int) = SculkChargeParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocity, spawn.own, sprites, scale).apply {
+    private fun charge(spawn: ParticleSpawn, scale: Float, lifetime: Int, bound: Int) = SculkChargeParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocity, spawn.own, scale).apply {
         setVelocity(spawn.velocityX, spawn.velocityY, spawn.velocityZ)
         (spawn.data as? SculkChargeParticleData)?.let { roll = it.roll; previousRoll = it.roll }
         this.lifetime = lifetime + spawn.engine.nextInt(bound)
@@ -285,22 +283,22 @@ object SculkParticles {
     private fun ominous(spawn: ParticleSpawn): OminousSpawningParticle {
         val scale = 3.0f + spawn.session.world.random.nextFloat() * 2.0f
         return OminousSpawningParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocityX, spawn.velocityY, spawn.velocityZ, spawn.own).apply {
-            pickSprite(ParticleSprites.OMINOUS_SPAWNING, spawn.engine)
+            pickSprite(spawn)
             quadSize *= scale
             scale(scale)
         }
     }
 
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "sculk_charge" to { charge(it, ParticleSprites.SCULK_CHARGE, 1.5f, 8, 12) },
-        "sculk_charge_pop" to { charge(it, ParticleSprites.SCULK_CHARGE_POP, 1.0f, 6, 4) },
-        "shriek" to { ShriekParticle(it.session, it.x, it.y, it.z, it.own, (it.data as? ShriekParticleData)?.delay ?: 0).apply { pickSprite(ParticleSprites.SHRIEK, it.engine) } },
-        "trial_spawner_detection" to { TrialDetectionParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, ParticleSprites.TRIAL_DETECTION) },
-        "trial_spawner_detection_ominous" to { TrialDetectionParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, ParticleSprites.TRIAL_DETECTION_OMINOUS) },
-        "vault_connection" to { FlyingParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, true, 0.0f, 0.6f, 0.25f, 1.0f).apply { quadSize *= 1.5f; scale(1.5f); pickSprite(ParticleSprites.VAULT_CONNECTION, it.engine) } },
-        "enchant" to { FlyingParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(ParticleSprites.ENCHANT, it.engine) } },
-        "nautilus" to { FlyingParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(ParticleSprites.NAUTILUS, it.engine) } },
-        "vibration" to { (it.data as? VibrationParticleData)?.let { data -> VibrationParticle(it.session, it.x, it.y, it.z, it.own, data.source, data.arrival).apply { pickSprite(ParticleSprites.VIBRATION, it.engine) } } },
+        "sculk_charge" to { charge(it, 1.5f, 8, 12) },
+        "sculk_charge_pop" to { charge(it, 1.0f, 6, 4) },
+        "shriek" to { ShriekParticle(it.session, it.x, it.y, it.z, it.own, (it.data as? ShriekParticleData)?.delay ?: 0).apply { pickSprite(it) } },
+        "trial_spawner_detection" to { TrialDetectionParticle(it.session, it.x, it.y, it.z, it.velocity, it.own) },
+        "trial_spawner_detection_ominous" to { TrialDetectionParticle(it.session, it.x, it.y, it.z, it.velocity, it.own) },
+        "vault_connection" to { FlyingParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, true, 0.0f, 0.6f, 0.25f, 1.0f).apply { quadSize *= 1.5f; scale(1.5f); pickSprite(it) } },
+        "enchant" to { FlyingParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(it) } },
+        "nautilus" to { FlyingParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(it) } },
+        "vibration" to { (it.data as? VibrationParticleData)?.let { data -> VibrationParticle(it.session, it.x, it.y, it.z, it.own, data.source, data.arrival).apply { pickSprite(it) } } },
         "ominous_spawning" to { ominous(it) },
     )
 }

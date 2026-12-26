@@ -21,6 +21,7 @@ import org.libreblock.test.FailingDisk
 import org.libreblock.test.LogCapture
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.util.logging.Log
 import org.testng.SkipException
 import java.util.concurrent.TimeUnit
 import org.libreblock.config.profile.ProfileOptions
@@ -982,7 +983,7 @@ internal object WorldLocaleChild {
         store.markPlayed(store.worlds.single { it.name == "Plain" })
         val created = store.create(SingleplayerWorld(name = "K\u00F6ln"))
         System.out.println("listed: $listed, created: ${listed + created.directoryName}")
-        System.out.flush()
+        Log.await() // the log prints standard output on its own thread
         Runtime.getRuntime().halt(0)
     }
 }

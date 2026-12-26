@@ -109,8 +109,8 @@ object DripParticles {
     private val LAVA_BLUE = 0.083333336f
     private val TEAR = floatArrayOf(0.51171875f, 0.03125f, 0.890625f)
 
-    private fun <T : DripParticle> T.with(spawn: ParticleSpawn, sprites: ParticleSprites, red: Float? = null, green: Float = 0.0f, blue: Float = 0.0f): T {
-        pickSprite(sprites, spawn.engine)
+    private fun <T : DripParticle> T.with(spawn: ParticleSpawn, red: Float? = null, green: Float = 0.0f, blue: Float = 0.0f): T {
+        pickSprite(spawn)
         if (red != null) color(red, green, blue)
         return this
     }
@@ -122,22 +122,22 @@ object DripParticles {
     private fun land(spawn: ParticleSpawn, fluid: FluidKind, glowing: Boolean) = LandedDripParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.own, fluid, glowing)
 
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "dripping_water" to { hang(it, FluidKind.WATER, false, "falling_water").with(it, ParticleSprites.DRIP_HANG, 0.2f, 0.3f, 1.0f) },
-        "falling_water" to { fall(it, FluidKind.WATER, false, "splash").with(it, ParticleSprites.DRIP_FALL, 0.2f, 0.3f, 1.0f) },
-        "dripping_dripstone_water" to { hang(it, FluidKind.WATER, false, "falling_dripstone_water").with(it, ParticleSprites.DRIP_HANG, 0.2f, 0.3f, 1.0f) },
-        "falling_dripstone_water" to { fall(it, FluidKind.WATER, false, "splash", "block.pointed_dripstone.drip_water").with(it, ParticleSprites.DRIP_FALL, 0.2f, 0.3f, 1.0f) },
-        "dripping_lava" to { hang(it, FluidKind.LAVA, true, "falling_lava", cooling = true).with(it, ParticleSprites.DRIP_HANG) },
-        "falling_lava" to { fall(it, FluidKind.LAVA, true, "landing_lava").with(it, ParticleSprites.DRIP_FALL, LAVA_RED, LAVA_GREEN, LAVA_BLUE) },
-        "landing_lava" to { land(it, FluidKind.LAVA, true).with(it, ParticleSprites.DRIP_LAND, LAVA_RED, LAVA_GREEN, LAVA_BLUE) },
-        "dripping_dripstone_lava" to { hang(it, FluidKind.LAVA, true, "falling_dripstone_lava", cooling = true).with(it, ParticleSprites.DRIP_HANG) },
-        "falling_dripstone_lava" to { fall(it, FluidKind.LAVA, true, "landing_lava", "block.pointed_dripstone.drip_lava").with(it, ParticleSprites.DRIP_FALL, LAVA_RED, LAVA_GREEN, LAVA_BLUE) },
-        "dripping_honey" to { hang(it, FluidKind.NONE, false, "falling_honey").apply { gravity *= 0.01f; lifetime = 100 }.with(it, ParticleSprites.DRIP_HANG, 0.622f, 0.508f, 0.082f) },
-        "falling_honey" to { fall(it, FluidKind.NONE, false, "landing_honey", "block.beehive.drip").apply { gravity = 0.01f }.with(it, ParticleSprites.DRIP_FALL, 0.582f, 0.448f, 0.082f) },
-        "landing_honey" to { land(it, FluidKind.NONE, false).with(it, ParticleSprites.DRIP_LAND, 0.522f, 0.408f, 0.082f).apply { lifetime = (128.0f / (it.engine.nextFloat() * 0.8f + 0.2f)).toInt() } },
-        "falling_nectar" to { fall(it, FluidKind.NONE, false, null).with(it, ParticleSprites.DRIP_FALL, 0.92f, 0.782f, 0.72f).apply { gravity = 0.007f; lifetime = (16.0f / (it.engine.nextFloat() * 0.8f + 0.2f)).toInt() } },
-        "falling_spore_blossom" to { fall(it, FluidKind.NONE, false, null, offset = 0.1f).apply { gravity = 0.005f }.with(it, ParticleSprites.DRIP_FALL, 0.32f, 0.5f, 0.22f) },
-        "dripping_obsidian_tear" to { hang(it, FluidKind.NONE, true, "falling_obsidian_tear").apply { gravity *= 0.01f; lifetime = 100 }.with(it, ParticleSprites.DRIP_HANG, TEAR[0], TEAR[1], TEAR[2]) },
-        "falling_obsidian_tear" to { fall(it, FluidKind.NONE, true, "landing_obsidian_tear").apply { gravity = 0.01f }.with(it, ParticleSprites.DRIP_FALL, TEAR[0], TEAR[1], TEAR[2]) },
-        "landing_obsidian_tear" to { land(it, FluidKind.NONE, true).with(it, ParticleSprites.DRIP_LAND, TEAR[0], TEAR[1], TEAR[2]).apply { lifetime = (28.0f / (it.engine.nextFloat() * 0.8f + 0.2f)).toInt() } },
+        "dripping_water" to { hang(it, FluidKind.WATER, false, "falling_water").with(it, 0.2f, 0.3f, 1.0f) },
+        "falling_water" to { fall(it, FluidKind.WATER, false, "splash").with(it, 0.2f, 0.3f, 1.0f) },
+        "dripping_dripstone_water" to { hang(it, FluidKind.WATER, false, "falling_dripstone_water").with(it, 0.2f, 0.3f, 1.0f) },
+        "falling_dripstone_water" to { fall(it, FluidKind.WATER, false, "splash", "block.pointed_dripstone.drip_water").with(it, 0.2f, 0.3f, 1.0f) },
+        "dripping_lava" to { hang(it, FluidKind.LAVA, true, "falling_lava", cooling = true).with(it) },
+        "falling_lava" to { fall(it, FluidKind.LAVA, true, "landing_lava").with(it, LAVA_RED, LAVA_GREEN, LAVA_BLUE) },
+        "landing_lava" to { land(it, FluidKind.LAVA, true).with(it, LAVA_RED, LAVA_GREEN, LAVA_BLUE) },
+        "dripping_dripstone_lava" to { hang(it, FluidKind.LAVA, true, "falling_dripstone_lava", cooling = true).with(it) },
+        "falling_dripstone_lava" to { fall(it, FluidKind.LAVA, true, "landing_lava", "block.pointed_dripstone.drip_lava").with(it, LAVA_RED, LAVA_GREEN, LAVA_BLUE) },
+        "dripping_honey" to { hang(it, FluidKind.NONE, false, "falling_honey").apply { gravity *= 0.01f; lifetime = 100 }.with(it, 0.622f, 0.508f, 0.082f) },
+        "falling_honey" to { fall(it, FluidKind.NONE, false, "landing_honey", "block.beehive.drip").apply { gravity = 0.01f }.with(it, 0.582f, 0.448f, 0.082f) },
+        "landing_honey" to { land(it, FluidKind.NONE, false).with(it, 0.522f, 0.408f, 0.082f).apply { lifetime = (128.0f / (it.engine.nextFloat() * 0.8f + 0.2f)).toInt() } },
+        "falling_nectar" to { fall(it, FluidKind.NONE, false, null).with(it, 0.92f, 0.782f, 0.72f).apply { gravity = 0.007f; lifetime = (16.0f / (it.engine.nextFloat() * 0.8f + 0.2f)).toInt() } },
+        "falling_spore_blossom" to { fall(it, FluidKind.NONE, false, null, offset = 0.1f).apply { gravity = 0.005f }.with(it, 0.32f, 0.5f, 0.22f) },
+        "dripping_obsidian_tear" to { hang(it, FluidKind.NONE, true, "falling_obsidian_tear").apply { gravity *= 0.01f; lifetime = 100 }.with(it, TEAR[0], TEAR[1], TEAR[2]) },
+        "falling_obsidian_tear" to { fall(it, FluidKind.NONE, true, "landing_obsidian_tear").apply { gravity = 0.01f }.with(it, TEAR[0], TEAR[1], TEAR[2]) },
+        "landing_obsidian_tear" to { land(it, FluidKind.NONE, true).with(it, TEAR[0], TEAR[1], TEAR[2]).apply { lifetime = (28.0f / (it.engine.nextFloat() * 0.8f + 0.2f)).toInt() } },
     )
 }

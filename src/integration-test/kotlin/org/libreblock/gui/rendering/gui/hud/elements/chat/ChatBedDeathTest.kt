@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
@@ -106,6 +107,20 @@ class ChatBedDeathTest {
         chat.tick()
         assertTrue(field("bed"))
         type(text)
+    }
+
+    fun `the in-bed chat stays after a move and closes at the next check after the data is cleared`() = run {
+        sleep()
+        fire {
+            play.player.forceTeleport(Vec3d(100.0, 70.0, 100.0))
+            chat.tick()
+            assertSame((screen as ChatElement), chat)
+            assertTrue(field("bed"))
+            bed(null)
+            assertSame((screen as ChatElement), chat)
+            chat.tick()
+            assertNull(screen)
+        }
     }
 
     fun `the death screen replaces the in-bed chat and keeps its text as draft`() = run {

@@ -1410,6 +1410,90 @@ class MovementSpecIT {
         assertFalse(player.isSleeping)
     }
 
+    private fun PlaySession.asleep(ticks: Int): LocalPlayerEntity {
+        bed("red_bed")
+        val player = spawn(yaw = 30.0f)
+        player.data[bed] = BlockPosition(0, 64, -1)
+        player.tick(ticks)
+        assertEquals(player.sleepTimer.value, ticks)
+        return player
+    }
+
+    fun `cleared data ends the sleep where the player is and the timer goes on to its end`() {
+        val session = world()
+        val player = session.asleep(40)
+        val position = player.physics.position
+        player.data[bed] = null
+        assertFalse(player.isSleeping)
+        assertEquals(player.pose, Poses.SLEEPING)
+        assertEquals(player.physics.position, position)
+        assertEquals(session.world[BlockPosition(0, 64, 0)]!![BlockProperties.BED_OCCUPIED], true)
+        player.tick()
+        assertEquals(player.sleepTimer.value, 41)
+        assertEquals(player.pose, Poses.STANDING)
+        player.tick(59)
+        assertEquals(player.sleepTimer.value, 100)
+        player.tick(9)
+        assertEquals(player.sleepTimer.value, 109)
+        player.tick()
+        assertEquals(player.sleepTimer.value, 0)
+    }
+
+    fun `the wake animation fills the timer and stands the player up`() {
+        val session = world()
+        val player = session.asleep(40)
+        session.wake(player)
+        assertFalse(player.isSleeping)
+        assertEquals(player.sleepTimer.value, 100)
+        player.position(1.5, FLOOR, -0.5)
+        player.tick(9)
+        assertEquals(player.sleepTimer.value, 109)
+        player.tick()
+        assertEquals(player.sleepTimer.value, 0)
+    }
+
+    fun `a position packet moves a sleeper without waking it and the view still turns by the bed`() {
+        val session = world()
+        val context = EntityRendererTestUtil.createContext(session)
+        val player = session.asleep(5)
+        PositionRotationS2CP(PlayInByteBuffer(PlayOutByteBuffer(session).apply {
+            writeVarInt(3)
+            writeVec3d(Vec3d(100.0, 70.0, 100.0))
+            writeVec3d(Vec3d.EMPTY)
+            writeFloat(12.0f)
+            writeFloat(0.0f)
+            writeInt(0)
+        }.toArray(), session)).handle(session)
+        player.position(100.0, 70.0, 100.0)
+        assertTrue(player.isSleeping)
+        assertEquals(session.packets().filterIsInstance<ConfirmTeleportC2SP>().map { it.teleportId }, listOf(3))
+        assertEquals(player.bedFacing, Directions.NORTH)
+        player.tick()
+        assertTrue(player.isSleeping)
+        assertEquals(player.pose, Poses.SLEEPING)
+        assertEquals(player.sleepTimer.value, 6)
+        assertEquals(FirstPersonView(context.camera).place(false).second, EntityRotation(0.0f, 0.0f))
+    }
+
+    fun `a pose alone does not end the sleep`() {
+        val player = world().asleep(3)
+        player.pose = Poses.STANDING
+        assertTrue(player.isSleeping)
+        player.tick()
+        assertEquals(player.pose, Poses.SLEEPING)
+        assertEquals(player.sleepTimer.value, 4)
+    }
+
+    fun `a sleep ended by the first tick leaves no timer`() {
+        val player = world().spawn(z = 5.5)
+        player.data[bed] = BlockPosition(0, 64, -1)
+        player.tick()
+        assertFalse(player.isSleeping)
+        assertEquals(player.sleepTimer.value, 0)
+        player.tick()
+        assertEquals(player.sleepTimer.value, 0)
+    }
+
     fun `109 sideways input`() {
         val left = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(left = true))
         left.tick()

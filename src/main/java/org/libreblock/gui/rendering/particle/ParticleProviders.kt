@@ -35,6 +35,8 @@ class ParticleSpawn(
 ) {
     val type get() = data.type
     val velocity get() = Vec3d(velocityX, velocityY, velocityZ)
+    val definitions get() = renderer?.definitions ?: ParticleDefinitions.DEFAULT
+    val sprites get() = definitions.require(type.identifier)
 
     operator fun get(key: String): Any? = (data as? CodecParticleData)?.values?.get(key)
     fun int(key: String) = (this[key] as? Number)?.toInt() ?: 0
@@ -58,5 +60,9 @@ object ParticleProviders {
 
     operator fun contains(type: ResourceLocation) = type in PROVIDERS
 
-    fun create(spawn: ParticleSpawn): Particle? = PROVIDERS[spawn.type.identifier]?.invoke(spawn)
+    fun create(spawn: ParticleSpawn): Particle? {
+        val particle = PROVIDERS[spawn.type.identifier]?.invoke(spawn)
+        if (particle is BillboardParticle && particle.sprites == null) particle.sprites = spawn.definitions[spawn.type.identifier]
+        return particle
+    }
 }

@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.particle.types
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.gui.rendering.particle.ParticleProvider
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 import kotlin.math.max
@@ -53,8 +52,8 @@ class CritParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
 
 object CritParticles {
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "crit" to { CritParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(ParticleSprites.CRITICAL_HIT, it.engine) } },
-        "enchanted_hit" to { CritParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, enchanted = true).apply { pickSprite(ParticleSprites.ENCHANTED_HIT, it.engine) } },
-        "damage_indicator" to { CritParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY + 1.0, it.velocityZ, it.own, damage = true).apply { pickSprite(ParticleSprites.DAMAGE, it.engine) } },
+        "crit" to { CritParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(it) } },
+        "enchanted_hit" to { CritParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, enchanted = true).apply { pickSprite(it) } },
+        "damage_indicator" to { CritParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY + 1.0, it.velocityZ, it.own, damage = true).apply { pickSprite(it) } },
     )
 }

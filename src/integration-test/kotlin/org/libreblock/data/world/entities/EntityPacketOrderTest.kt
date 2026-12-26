@@ -57,6 +57,7 @@ import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityObjectSpawnS2
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.test.IT
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -174,6 +175,17 @@ class EntityPacketOrderTest {
         audio.engine.tick(false)
         assertEquals(audio.voices.size, 1)
         assertTrue(audio.voices.single().released)
+    }
+
+    fun `passengers of an unknown vehicle are dropped with one warning`() {
+        val session = LevelEventTestUtil.session()
+        val riders = listOf(session.spawn("zombie", 4)!!, session.spawn("pig", 5)!!)
+        assertEquals(LogCapture.warnings { session.passengers(77, 4, 5, 6) }, listOf("Received passengers for unknown entity"))
+        val vehicle = session.spawn("pig", 77)!!
+        for (rider in riders) assertNull(rider.attachment.vehicle)
+        assertTrue(vehicle.attachment.passengers.isEmpty())
+        session.passengers(77, 5, 4)
+        assertEquals(vehicle.attachment.passengers.toList(), listOf(riders[1], riders[0]))
     }
 
     fun `an unknown passenger empties the vehicle for good`() {

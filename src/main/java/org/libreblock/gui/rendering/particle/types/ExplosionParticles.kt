@@ -18,12 +18,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.particle.ParticleGroups
 import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.particle.ParticleProvider
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
 /** `minecraft:explosion` and `minecraft:sonic_boom`, spec `rendering/particles` rules 52 and 53. */
-class ExplosionParticle(session: PlaySession, x: Double, y: Double, z: Double, size: Double, random: Random, val frames: ParticleSprites, sonic: Boolean = false) : BillboardParticle(session, x, y, z, Vec3d.EMPTY, random) {
+class ExplosionParticle(session: PlaySession, x: Double, y: Double, z: Double, size: Double, random: Random, sonic: Boolean = false) : BillboardParticle(session, x, y, z, Vec3d.EMPTY, random) {
 
     init {
         lifetime = 6 + random.nextInt(4)
@@ -34,7 +33,6 @@ class ExplosionParticle(session: PlaySession, x: Double, y: Double, z: Double, s
             lifetime = 16
             quadSize = 1.5f
         }
-        spriteFromAge(frames)
     }
 
     override fun light(partial: Float) = ParticleLight.FULL_BRIGHT
@@ -42,7 +40,7 @@ class ExplosionParticle(session: PlaySession, x: Double, y: Double, z: Double, s
     override fun tick() {
         savePrevious()
         if (!ageOrRemove()) return
-        spriteFromAge(frames)
+        spriteFromAge()
     }
 }
 
@@ -83,19 +81,18 @@ class PoofParticle(session: PlaySession, x: Double, y: Double, z: Double, veloci
         color(gray, gray, gray)
         quadSize = 0.1f * (random.nextFloat() * random.nextFloat() * 6.0f + 1.0f)
         lifetime = (16.0f / (random.nextFloat() * 0.8f + 0.2f)).toInt() + 2
-        spriteFromAge(ParticleSprites.GENERIC)
     }
 
     override fun tick() {
         super.tick()
-        spriteFromAge(ParticleSprites.GENERIC)
+        spriteFromAge()
     }
 }
 
 object ExplosionParticles {
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "explosion" to { ExplosionParticle(it.session, it.x, it.y, it.z, it.velocityX, it.own, ParticleSprites.EXPLOSION) },
-        "sonic_boom" to { ExplosionParticle(it.session, it.x, it.y, it.z, it.velocityX, it.own, ParticleSprites.SONIC_BOOM, sonic = true) },
+        "explosion" to { ExplosionParticle(it.session, it.x, it.y, it.z, it.velocityX, it.own) },
+        "sonic_boom" to { ExplosionParticle(it.session, it.x, it.y, it.z, it.velocityX, it.own, sonic = true) },
         "explosion_emitter" to { ExplosionEmitterParticle(it.session, it.x, it.y, it.z, it.own) },
         "poof" to { PoofParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, -0.1f) },
         "spit" to { PoofParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, 0.5f) },

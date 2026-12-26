@@ -31,7 +31,6 @@ class DragonBreathParticle(session: PlaySession, x: Double, y: Double, z: Double
         quadSize *= 0.75f
         lifetime = (20.0f / (random.nextFloat() * 0.8f + 0.2f)).toInt()
         physics = false
-        spriteFromAge(ParticleSprites.DRAGON_BREATH)
     }
 
     override fun quadSize(partial: Float) = quadSize * growth(partial)
@@ -39,7 +38,7 @@ class DragonBreathParticle(session: PlaySession, x: Double, y: Double, z: Double
     override fun tick() {
         savePrevious()
         if (!ageOrRemove()) return
-        spriteFromAge(ParticleSprites.DRAGON_BREATH)
+        spriteFromAge()
         if (onGround) {
             velocityY = 0.0
             hitGround = true
@@ -112,7 +111,6 @@ class FlashParticle(session: PlaySession, x: Double, y: Double, z: Double, rando
 
     init {
         lifetime = 4
-        firstSprite(ParticleSprites.FLASH)
     }
 
     override fun drawAlpha(partial: Float) = 0.6f - (age + partial - 1.0f) * 0.125f
@@ -130,8 +128,8 @@ object PortalParticles {
 
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
         "dragon_breath" to { dragonBreath(it) },
-        "portal" to { PortalParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(ParticleSprites.GENERIC_UP, it.engine) } },
-        "reverse_portal" to { ReversePortalParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(ParticleSprites.GENERIC_UP, it.engine) } },
-        "flash" to { FlashParticle(it.session, it.x, it.y, it.z, it.own).apply { pickSprite(ParticleSprites.FLASH, it.engine); color(it.int("color")); alpha = ((it.int("color") ushr 24) and 0xFF) / 255.0f } },
+        "portal" to { PortalParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(it) } },
+        "reverse_portal" to { ReversePortalParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(it) } },
+        "flash" to { FlashParticle(it.session, it.x, it.y, it.z, it.own).apply { pickSprite(it); color(it.int("color")); alpha = ((it.int("color") ushr 24) and 0xFF) / 255.0f } },
     )
 }

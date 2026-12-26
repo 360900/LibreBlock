@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.particle.types
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.particle.ParticleProvider
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.gui.rendering.particle.ParticleWorld
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
@@ -120,7 +119,6 @@ class BubblePopParticle(session: PlaySession, x: Double, y: Double, z: Double, v
         lifetime = 4
         gravity = 0.008f
         setVelocity(velocityX, velocityY, velocityZ)
-        spriteFromAge(ParticleSprites.BUBBLE_POP)
     }
 
     override fun tick() {
@@ -128,15 +126,15 @@ class BubblePopParticle(session: PlaySession, x: Double, y: Double, z: Double, v
         if (!ageOrRemove()) return
         velocityY -= gravity
         move(velocityX, velocityY, velocityZ)
-        spriteFromAge(ParticleSprites.BUBBLE_POP)
+        spriteFromAge()
     }
 }
 
 object BubbleParticles {
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "bubble" to { BubbleParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(ParticleSprites.BUBBLE, it.engine) } },
-        "bubble_column_up" to { BubbleColumnUpParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, it.float("pop_chance")).apply { pickSprite(ParticleSprites.BUBBLE, it.engine) } },
-        "sulfur_bubbles" to { SulfurBubbleParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.own).apply { pickSprite(ParticleSprites.BUBBLE_WHITE, it.engine) } },
+        "bubble" to { BubbleParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own).apply { pickSprite(it) } },
+        "bubble_column_up" to { BubbleColumnUpParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, it.float("pop_chance")).apply { pickSprite(it) } },
+        "sulfur_bubbles" to { SulfurBubbleParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.own).apply { pickSprite(it) } },
         "bubble_pop" to { BubblePopParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own) },
     )
 }

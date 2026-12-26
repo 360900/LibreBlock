@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.gui.rendering.particle.ParticleLayers
 import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.particle.ParticleRandom
+import org.libreblock.gui.rendering.particle.ParticleSpawn
 import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.gui.rendering.particle.mesh.ParticleConsumer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -41,6 +42,7 @@ abstract class BillboardParticle(
     var roll = 0.0f
     var previousRoll = 0.0f
 
+    /** The texture list of the particle's type; [ParticleProviders] sets it when the constructor is done. */
     var sprites: ParticleSprites? = null
     var spriteIndex = 0
     var texture: Texture? = null
@@ -60,19 +62,16 @@ abstract class BillboardParticle(
 
     fun color(rgb: Int) = color(((rgb shr 16) and 0xFF) / 255.0f, ((rgb shr 8) and 0xFF) / 255.0f, (rgb and 0xFF) / 255.0f)
 
+    fun pickSprite(spawn: ParticleSpawn) = pickSprite(spawn.sprites, spawn.engine)
+
     fun pickSprite(sprites: ParticleSprites, random: Random) {
         this.sprites = sprites
         this.spriteIndex = random.nextInt(sprites.names.size)
     }
 
-    fun firstSprite(sprites: ParticleSprites) {
-        this.sprites = sprites
-        this.spriteIndex = 0
-    }
-
-    fun spriteFromAge(sprites: ParticleSprites) {
-        this.sprites = sprites
-        if (removed) return
+    fun spriteFromAge() {
+        val sprites = sprites
+        if (removed || sprites == null) return
         spriteIndex = if (lifetime <= 0) 0 else age * (sprites.names.size - 1) / lifetime
     }
 

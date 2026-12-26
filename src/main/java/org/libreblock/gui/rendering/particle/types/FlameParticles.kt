@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.particle.ParticleProvider
 import org.libreblock.gui.rendering.particle.ParticleSpawn
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
@@ -62,14 +61,14 @@ class MobGrowthParticle(session: PlaySession, x: Double, y: Double, z: Double, v
 
 object FlameParticles {
 
-    private fun flame(spawn: ParticleSpawn, sprites: ParticleSprites) = FlameParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocity, spawn.own).apply { pickSprite(sprites, spawn.engine) }
+    private fun flame(spawn: ParticleSpawn) = FlameParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocity, spawn.own).apply { pickSprite(spawn) }
 
     val PROVIDERS: Map<String, ParticleProvider> = mapOf(
-        "flame" to { flame(it, ParticleSprites.FLAME) },
-        "copper_fire_flame" to { flame(it, ParticleSprites.COPPER_FIRE_FLAME) },
-        "soul_fire_flame" to { flame(it, ParticleSprites.SOUL_FIRE_FLAME) },
-        "small_flame" to { flame(it, ParticleSprites.FLAME).apply { quadSize *= 0.5f; scale(0.5f) } },
-        "pause_mob_growth" to { MobGrowthParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, false).apply { pickSprite(ParticleSprites.GLINT, it.engine) } },
-        "reset_mob_growth" to { MobGrowthParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, true).apply { pickSprite(ParticleSprites.GLINT, it.engine) } },
+        "flame" to { flame(it) },
+        "copper_fire_flame" to { flame(it) },
+        "soul_fire_flame" to { flame(it) },
+        "small_flame" to { flame(it).apply { quadSize *= 0.5f; scale(0.5f) } },
+        "pause_mob_growth" to { MobGrowthParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, false).apply { pickSprite(it) } },
+        "reset_mob_growth" to { MobGrowthParticle(it.session, it.x, it.y, it.z, it.velocity, it.own, true).apply { pickSprite(it) } },
     )
 }

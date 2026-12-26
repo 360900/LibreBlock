@@ -56,6 +56,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         }
 
     open val waterSlowdown: Float get() = if (entity.isSprinting) 0.9f else 0.8f
+    protected open val glides: Boolean get() = entity.isFlyingWithElytra
     open val skipsFluidStepOut: Boolean get() = false
     open fun canFloatWhileRidden(): Boolean = org.libreblock.data.entities.entities.properties.riding.VehicleEquipment.canFloatWhileRidden(entity)
 
@@ -159,12 +160,12 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
                     velocity.y += SWIM_UPWARDS
                 }
             }
-            entity.isFlyingWithElytra && isClimbing() -> {
+            glides && isClimbing() -> {
                 entity.isFlyingWithElytra = false
                 travelNormal(input)
             }
 
-            entity.isFlyingWithElytra -> travelElytra(gravity)
+            glides -> travelElytra(gravity)
             else -> travelNormal(input)
         }
     }
@@ -196,7 +197,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         if (entity.clientControlled) LandingSounds.vehicle(entity, state, distance)
     }
 
-    protected open fun updateGliding() = Unit
     protected open fun push() {
         val physics = entity.session.player.physics
         if (physics !is LocalPlayerPhysics) return
@@ -236,7 +236,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         if (!canMove) input.reset()
         tryJump()
         if (this !is LocalPlayerPhysics) this.input.applyAirResistance()
-        updateGliding()
 
         travel(this.input)
         if (deferInsideBlocks) {

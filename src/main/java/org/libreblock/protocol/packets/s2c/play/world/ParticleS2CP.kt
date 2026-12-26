@@ -49,10 +49,8 @@ class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             renderer.insert(session, type, Vec3d(x, y, z), MVec3d(velocityX, velocityY, velocityZ), data, alwaysVisible, overrideLimiter)
         }
 
-        if (count == 0) {
-            return insert(position.x, position.y, position.z, (maxSpeed.x * distance.x).toDouble(), (maxSpeed.y * distance.y).toDouble(), (maxSpeed.z * distance.z).toDouble())
-        }
         try {
+            if (count == 0) return insert(position.x, position.y, position.z, (maxSpeed.x * distance.x).toDouble(), (maxSpeed.y * distance.y).toDouble(), (maxSpeed.z * distance.z).toDouble())
             for (i in 0 until count) {
                 if (randomizationType == RandomizationTypes.DEFAULT) {
                     val x = position.x + RANDOM.nextGaussian() * distance.x
@@ -71,7 +69,7 @@ class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 }
             }
         } catch (error: Throwable) {
-            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Particle insertion failed, skipping the rest of the packet: $error" }
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Could not spawn particle effect $data: $error" }
         }
     }
 

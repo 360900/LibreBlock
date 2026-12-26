@@ -19,6 +19,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.gui.rendering.particle.ParticleDefinitions
 import org.libreblock.gui.rendering.particle.ParticleProviders
 import org.libreblock.gui.rendering.particle.ParticleRandom
 import org.libreblock.gui.rendering.particle.ParticleSpawn
@@ -35,6 +36,9 @@ interface AbstractParticleRenderer {
 
     /** The main camera position for the distance rules, or null to measure from the camera entity. */
     val camera: Vec3d? get() = null
+
+    /** The texture lists new particles take theirs from. */
+    val definitions: ParticleDefinitions get() = ParticleDefinitions.DEFAULT
 
     /** Render-group admission of an already created particle. */
     fun add(particle: Particle)

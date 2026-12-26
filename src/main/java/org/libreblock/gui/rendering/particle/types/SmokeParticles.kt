@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.gui.rendering.particle.ParticleLayers
 import org.libreblock.gui.rendering.particle.ParticleProvider
 import org.libreblock.gui.rendering.particle.ParticleSpawn
-import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 import kotlin.math.abs
@@ -29,7 +28,6 @@ open class SmokeParticle(
     velocity: Vec3d, random: Random,
     factorX: Float, factorY: Float, factorZ: Float,
     colorRandom: Float, maxLifetime: Int, gravity: Float, physics: Boolean, scale: Float,
-    val frames: ParticleSprites,
 ) : BillboardParticle(session, x, y, z, Vec3d.EMPTY, random) {
 
     init {
@@ -44,19 +42,18 @@ open class SmokeParticle(
         lifetime = max((maxLifetime / (random.nextFloat() * 0.8f + 0.2f) * scale).toInt(), 1)
         this.gravity = gravity
         this.physics = physics
-        spriteFromAge(frames)
     }
 
     override fun quadSize(partial: Float) = quadSize * growth(partial)
 
     override fun tick() {
         super.tick()
-        spriteFromAge(frames)
+        spriteFromAge()
     }
 }
 
 /** `minecraft:dust_plume`, rule 63. */
-class DustPlumeParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : SmokeParticle(session, x, y, z, velocity.plus(y = 0.15f.toDouble()), random, 0.7f, 0.6f, 0.7f, 0.5f, 7, 0.5f, false, 1.0f, ParticleSprites.GENERIC) {
+class DustPlumeParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : SmokeParticle(session, x, y, z, velocity.plus(y = 0.15f.toDouble()), random, 0.7f, 0.6f, 0.7f, 0.5f, 7, 0.5f, false, 1.0f) {
 
     init {
         val shade = random.nextFloat() * 0.2f
@@ -78,7 +75,7 @@ class DustPlumeParticle(session: PlaySession, x: Double, y: Double, z: Double, v
 }
 
 /** `minecraft:noxious_gas`, rule 64. */
-class NoxiousGasParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : SmokeParticle(session, x, y, z, velocity, random, 0.1f, 0.1f, 0.1f, 0.3f, 5, -0.02f, true, 3.0f, ParticleSprites.NOXIOUS_GAS) {
+class NoxiousGasParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : SmokeParticle(session, x, y, z, velocity, random, 0.1f, 0.1f, 0.1f, 0.3f, 5, -0.02f, true, 3.0f) {
     val fadeStart: Float
     override val layer get() = ParticleLayers.TRANSLUCENT
 
@@ -97,25 +94,25 @@ class NoxiousGasParticle(session: PlaySession, x: Double, y: Double, z: Double, 
 object SmokeParticles {
     private val SMOKE_FACTOR = 0.1f
 
-    private fun smoke(spawn: ParticleSpawn, scale: Float) = SmokeParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocity, spawn.own, SMOKE_FACTOR, SMOKE_FACTOR, SMOKE_FACTOR, 0.3f, 8, -0.1f, true, scale, ParticleSprites.GENERIC)
+    private fun smoke(spawn: ParticleSpawn, scale: Float) = SmokeParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocity, spawn.own, SMOKE_FACTOR, SMOKE_FACTOR, SMOKE_FACTOR, 0.3f, 8, -0.1f, true, scale)
 
     private fun whiteAsh(spawn: ParticleSpawn): SmokeParticle {
         val engine = spawn.engine
         val x = (engine.nextFloat() * 2.0f - 1.0f) * -1.9f * (engine.nextFloat() * 2.0f - 1.0f) * 0.1f
         val y = engine.nextFloat() * -0.5f * engine.nextFloat() * 0.1f * 5.0f
         val z = (engine.nextFloat() * 2.0f - 1.0f) * -1.9f * (engine.nextFloat() * 2.0f - 1.0f) * 0.1f
-        return SmokeParticle(spawn.session, spawn.x, spawn.y, spawn.z, Vec3d(x.toDouble(), y.toDouble(), z.toDouble()), spawn.own, 0.1f, -0.1f, 0.1f, 0.0f, 20, 0.0125f, false, 1.0f, ParticleSprites.GENERIC_0).apply {
+        return SmokeParticle(spawn.session, spawn.x, spawn.y, spawn.z, Vec3d(x.toDouble(), y.toDouble(), z.toDouble()), spawn.own, 0.1f, -0.1f, 0.1f, 0.0f, 20, 0.0125f, false, 1.0f).apply {
             color(DustPlumeParticle.PLUME_RED, DustPlumeParticle.PLUME_GREEN, DustPlumeParticle.PLUME_BLUE)
         }
     }
 
-    private fun geyser(spawn: ParticleSpawn, sprites: ParticleSprites): SmokeParticle {
+    private fun geyser(spawn: ParticleSpawn): SmokeParticle {
         val water = spawn.int("water_blocks")
         val burst = spawn.float("burst_impulse_base") + 0.25f * water
         val x = spawn.x + (spawn.engine.nextFloat() - 0.5f) * 0.5f
         val y = spawn.y + 0.2 + (spawn.engine.nextFloat() - 0.5f) * 0.5f
         val z = spawn.z + (spawn.engine.nextFloat() - 0.5f) * 0.5f
-        return SmokeParticle(spawn.session, x, y, z, spawn.velocity, spawn.own, burst, burst, burst, 0.0f, 8, 0.0f, true, 3.0f + 0.125f * water, sprites).apply {
+        return SmokeParticle(spawn.session, x, y, z, spawn.velocity, spawn.own, burst, burst, burst, 0.0f, 8, 0.0f, true, 3.0f + 0.125f * water).apply {
             friction = 0.725f
             velocityY = abs(velocityY)
             color(1.0f, 1.0f, 1.0f)
@@ -127,11 +124,11 @@ object SmokeParticles {
         "smoke" to { smoke(it, 1.0f) },
         "large_smoke" to { smoke(it, 2.5f) },
         "white_smoke" to { smoke(it, 1.0f).apply { color(0.7294118f, 0.69411767f, 0.7607843f) } },
-        "ash" to { SmokeParticle(it.session, it.x, it.y, it.z, Vec3d.EMPTY, it.own, 0.1f, -0.1f, 0.1f, 0.5f, 20, 0.1f, false, 1.0f, ParticleSprites.GENERIC_0) },
+        "ash" to { SmokeParticle(it.session, it.x, it.y, it.z, Vec3d.EMPTY, it.own, 0.1f, -0.1f, 0.1f, 0.5f, 20, 0.1f, false, 1.0f) },
         "white_ash" to { whiteAsh(it) },
         "dust_plume" to { DustPlumeParticle(it.session, it.x, it.y, it.z, it.velocity, it.own) },
         "noxious_gas" to { NoxiousGasParticle(it.session, it.x, it.y, it.z, it.velocity, it.own) },
-        "geyser_base" to { geyser(it, ParticleSprites.GEYSER_BASE) },
-        "geyser_poof" to { geyser(it, ParticleSprites.GEYSER_POOF) },
+        "geyser_base" to { geyser(it) },
+        "geyser_poof" to { geyser(it) },
     )
 }

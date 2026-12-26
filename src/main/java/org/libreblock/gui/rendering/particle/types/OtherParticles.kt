@@ -71,7 +71,6 @@ class FallingDustParticle(session: PlaySession, x: Double, y: Double, z: Double,
 
     init {
         color(red, green, blue)
-        firstSprite(ParticleSprites.GENERIC)
         quadSize *= 0.67499995f
         lifetime = max(((32.0f / (random.nextFloat() * 0.8f + 0.2f)).toInt() * 0.9f).toInt(), 1)
         rotationSpeed = (random.nextFloat() - 0.5f) * 0.1f
@@ -83,7 +82,7 @@ class FallingDustParticle(session: PlaySession, x: Double, y: Double, z: Double,
     override fun tick() {
         savePrevious()
         if (!ageOrRemove()) return
-        spriteFromAge(ParticleSprites.GENERIC)
+        spriteFromAge()
         previousRoll = roll
         roll += PI.toFloat() * rotationSpeed * 2.0f
         if (onGround) {
@@ -175,7 +174,6 @@ class CloudParticle(session: PlaySession, x: Double, y: Double, z: Double, veloc
         quadSize *= 1.875f
         lifetime = max(((8.0f / (random.nextFloat() * 0.8f + 0.3f)).toInt() * 2.5f).toInt(), 1)
         physics = false
-        spriteFromAge(ParticleSprites.GENERIC)
     }
 
     override fun quadSize(partial: Float) = quadSize * growth(partial)
@@ -183,7 +181,7 @@ class CloudParticle(session: PlaySession, x: Double, y: Double, z: Double, veloc
     override fun tick() {
         super.tick()
         if (removed) return
-        spriteFromAge(ParticleSprites.GENERIC)
+        spriteFromAge()
         val player = nearestPlayer() ?: return
         val position = player.physics.position
         if (y <= position.y) return
@@ -299,7 +297,7 @@ class ItemPickupParticle(session: PlaySession, val item: Entity, val target: Ent
 }
 
 /** The spell family of rule 127. */
-class SpellParticle(session: PlaySession, x: Double, y: Double, z: Double, velocityX: Double, velocityY: Double, velocityZ: Double, random: Random, val frames: ParticleSprites) :
+class SpellParticle(session: PlaySession, x: Double, y: Double, z: Double, velocityX: Double, velocityY: Double, velocityZ: Double, random: Random) :
     BillboardParticle(session, x, y, z, Vec3d(0.5 - SOURCE.nextDouble(), velocityY, 0.5 - SOURCE.nextDouble()), random) {
     var originalAlpha = 1.0f
         private set
@@ -317,7 +315,6 @@ class SpellParticle(session: PlaySession, x: Double, y: Double, z: Double, veloc
         quadSize *= 0.75f
         lifetime = (8.0f / (random.nextFloat() * 0.8f + 0.2f)).toInt()
         physics = false
-        spriteFromAge(frames)
         if (scoped()) storeAlpha(0.0f)
     }
 
@@ -336,7 +333,7 @@ class SpellParticle(session: PlaySession, x: Double, y: Double, z: Double, veloc
 
     override fun tick() {
         super.tick()
-        spriteFromAge(frames)
+        spriteFromAge()
         alpha = if (scoped()) 0.0f else alpha + (originalAlpha - alpha) * 0.05f
     }
 
@@ -431,7 +428,6 @@ class GeyserPlumeParticle(session: PlaySession, x: Double, y: Double, z: Double,
         minSize = base * (2.0f + h / 8.0f)
         maxSize = base * (3.0f + h / 8.0f)
         quadSize = minSize
-        spriteFromAge(ParticleSprites.GEYSER_PLUME)
     }
 
     override fun tick() {
@@ -451,7 +447,7 @@ class GeyserPlumeParticle(session: PlaySession, x: Double, y: Double, z: Double,
         gravity = propulsion * (progress * progress * progress) * 0.12f
         velocityX = (progress * sprayX).toDouble()
         velocityZ = (progress * sprayZ).toDouble()
-        spriteFromAge(ParticleSprites.GEYSER_PLUME)
+        spriteFromAge()
         quadSize = minSize + progress * (maxSize - minSize)
     }
 }
@@ -561,11 +557,10 @@ class GustEmitterParticle(session: PlaySession, x: Double, y: Double, z: Double,
 }
 
 /** The animated billboard family of rule 134. */
-open class AnimatedParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, val frames: ParticleSprites, val fade: Int? = null) : BillboardParticle(session, x, y, z, null, random) {
+open class AnimatedParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, val fade: Int? = null) : BillboardParticle(session, x, y, z, null, random) {
     override val layer get() = ParticleLayers.TRANSLUCENT
 
     init {
-        firstSprite(frames)
         setVelocity(velocity.x, velocity.y, velocity.z)
     }
 
@@ -573,7 +568,7 @@ open class AnimatedParticle(session: PlaySession, x: Double, y: Double, z: Doubl
 
     override fun tick() {
         super.tick()
-        spriteFromAge(frames)
+        spriteFromAge()
         val half = lifetime / 2
         if (age <= half) return
         alpha = 1.0f - (age - half).toFloat() / lifetime
@@ -584,7 +579,7 @@ open class AnimatedParticle(session: PlaySession, x: Double, y: Double, z: Doubl
     }
 }
 
-class EndRodParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : AnimatedParticle(session, x, y, z, velocity, random, ParticleSprites.GLITTER, 15916745) {
+class EndRodParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : AnimatedParticle(session, x, y, z, velocity, random, 15916745) {
     init {
         gravity = 0.0125f
         friction = 0.91f
@@ -595,7 +590,7 @@ class EndRodParticle(session: PlaySession, x: Double, y: Double, z: Double, velo
     override fun move(x: Double, y: Double, z: Double) = moveBox(x, y, z)
 }
 
-class TotemParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : AnimatedParticle(session, x, y, z, velocity, random, ParticleSprites.GLITTER) {
+class TotemParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : AnimatedParticle(session, x, y, z, velocity, random) {
     init {
         gravity = 1.25f
         friction = 0.6f
@@ -606,7 +601,7 @@ class TotemParticle(session: PlaySession, x: Double, y: Double, z: Double, veloc
     }
 }
 
-class SquidInkParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, glowing: Boolean) : AnimatedParticle(session, x, y, z, velocity, random, ParticleSprites.GENERIC) {
+class SquidInkParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random, glowing: Boolean) : AnimatedParticle(session, x, y, z, velocity, random) {
     init {
         friction = 0.92f
         gravity = 0.0f
@@ -647,20 +642,17 @@ object OtherParticles {
     }
 
     private fun item(spawn: ParticleSpawn, item: String?, input: Vec3d?) = ItemPieceParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.own, input).apply {
-        if (item == null) firstSprite(ParticleSprites.SULFUR_CUBE_GOO)
-        else texture = ParticleWorld.itemSprite(session, session.registries.item[minecraft(item)], null, spawn.engine)
+        if (item != null) texture = ParticleWorld.itemSprite(session, session.registries.item[minecraft(item)], null, spawn.engine)
     }
 
-    private fun spell(spawn: ParticleSpawn, sprites: ParticleSprites) = SpellParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocityX, spawn.velocityY, spawn.velocityZ, spawn.own, sprites)
+    private fun spell(spawn: ParticleSpawn) = SpellParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocityX, spawn.velocityY, spawn.velocityZ, spawn.own)
 
     private fun firefly(spawn: ParticleSpawn): FireflyParticle {
         val x = 0.5 - spawn.engine.nextDouble()
         val y = if (spawn.engine.nextBoolean()) spawn.velocityY else -spawn.velocityY
         val z = 0.5 - spawn.engine.nextDouble()
-        val sprite = spawn.engine.nextInt(ParticleSprites.FIREFLY.names.size)
         return FireflyParticle(spawn.session, spawn.x, spawn.y, spawn.z, Vec3d(x, y, z), spawn.own).apply {
-            sprites = ParticleSprites.FIREFLY
-            spriteIndex = sprite
+            pickSprite(spawn)
             lifetime = 200 + spawn.engine.nextInt(101)
         }
     }
@@ -682,20 +674,20 @@ object OtherParticles {
         "item_slime" to { item(it, "slime_ball", null) },
         "item_cobweb" to { item(it, "cobweb", null) },
         "sulfur_cube_goo" to { item(it, null, null) },
-        "lava" to { LavaParticle(it.session, it.x, it.y, it.z, it.own).apply { pickSprite(ParticleSprites.LAVA, it.engine) } },
-        "campfire_cosy_smoke" to { CampfireSmokeParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, false).apply { alpha = 0.9f; pickSprite(ParticleSprites.BIG_SMOKE, it.engine) } },
-        "campfire_signal_smoke" to { CampfireSmokeParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, true).apply { alpha = 0.95f; pickSprite(ParticleSprites.BIG_SMOKE, it.engine) } },
+        "lava" to { LavaParticle(it.session, it.x, it.y, it.z, it.own).apply { pickSprite(it) } },
+        "campfire_cosy_smoke" to { CampfireSmokeParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, false).apply { alpha = 0.9f; pickSprite(it) } },
+        "campfire_signal_smoke" to { CampfireSmokeParticle(it.session, it.x, it.y, it.z, it.velocityX, it.velocityY, it.velocityZ, it.own, true).apply { alpha = 0.95f; pickSprite(it) } },
         "cloud" to { CloudParticle(it.session, it.x, it.y, it.z, it.velocity, it.own) },
         "sneeze" to { CloudParticle(it.session, it.x, it.y, it.z, it.velocity, it.own).apply { color(0.22f, 1.0f, 0.53f); alpha = 0.4f } },
         "elder_guardian" to { ElderGuardianParticle(it.session, it.x, it.y, it.z, it.own) },
-        "effect" to { spell(it, ParticleSprites.EFFECT).apply { color(it.int("color")); power(it.float("power")) } },
-        "instant_effect" to { spell(it, ParticleSprites.SPELL).apply { color(it.int("color")); power(it.float("power")) } },
-        "entity_effect" to { spell(it, ParticleSprites.EFFECT).apply { color(it.int("color")); storeAlpha(((it.int("color") ushr 24) and 0xFF) / 255.0f) } },
-        "infested" to { spell(it, ParticleSprites.INFESTED) },
-        "raid_omen" to { spell(it, ParticleSprites.RAID_OMEN) },
-        "trial_omen" to { spell(it, ParticleSprites.TRIAL_OMEN) },
-        "witch" to { spell(it, ParticleSprites.SPELL).apply { val brightness = it.engine.nextFloat() * 0.5f + 0.35f; color(brightness, 0.0f, brightness) } },
-        "current_down" to { CurrentDownParticle(it.session, it.x, it.y, it.z, it.own, it.float("radius")).apply { pickSprite(ParticleSprites.BUBBLE, it.engine) } },
+        "effect" to { spell(it).apply { color(it.int("color")); power(it.float("power")) } },
+        "instant_effect" to { spell(it).apply { color(it.int("color")); power(it.float("power")) } },
+        "entity_effect" to { spell(it).apply { color(it.int("color")); storeAlpha(((it.int("color") ushr 24) and 0xFF) / 255.0f) } },
+        "infested" to { spell(it) },
+        "raid_omen" to { spell(it) },
+        "trial_omen" to { spell(it) },
+        "witch" to { spell(it).apply { val brightness = it.engine.nextFloat() * 0.5f + 0.35f; color(brightness, 0.0f, brightness) } },
+        "current_down" to { CurrentDownParticle(it.session, it.x, it.y, it.z, it.own, it.float("radius")).apply { pickSprite(it) } },
         "firefly" to { firefly(it) },
         "geyser_plume" to { plume(it) },
         "geyser" to { GeyserParticle(it.session, it.x, it.y, it.z, it.own, it.int("water_blocks"), it.velocity) },

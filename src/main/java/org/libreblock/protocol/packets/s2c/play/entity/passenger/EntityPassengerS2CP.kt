@@ -36,7 +36,7 @@ class EntityPassengerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val entities = session.world.entities
         val vehicle = entities[vehicle]
         if (vehicle == null) {
-            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Passengers for unknown vehicle ${this.vehicle}" }
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Received passengers for unknown entity" }
             return
         }
         val player = session.player
