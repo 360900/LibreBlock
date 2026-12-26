@@ -94,6 +94,10 @@ import org.libreblock.modding.event.events.session.play.PlaySessionCreateEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
+import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
+import org.libreblock.protocol.network.session.play.PacketTestUtil.test
+import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
@@ -1806,6 +1810,35 @@ class ConnectFlowTest {
             PackService.run { PackService.handler.leave(false) }
             awaitPacks()
             pack.toFile().deleteRecursively()
+        }
+    }
+
+    /** The pack thread may only get to a pack once the connection reconfigures: the server that asks then did not send it. */
+    fun `a pack sent before a reconfiguration is not answered after it`() = withClient { _, _ ->
+        awaitPacks()
+        val session = createPlaySession().apply { server = ServerData("A", "127.0.0.1").apply { resourcePackPolicy = ServerData.ResourcePackPolicy.ENABLED } }
+        val new = UUID.randomUUID()
+        try {
+            PackService.run { PackService.bind(session) }
+            awaitPacks()
+            while (session.test().take() != null) Unit
+            val blocked = CountDownLatch(1)
+            val resume = CountDownLatch(1)
+            PackService.run {
+                blocked.countDown()
+                check(resume.await(30, SECONDS))
+            }
+            assertTrue(blocked.await(30, SECONDS))
+            PackService.push(session, UUID.randomUUID(), "invalid://old", "", false, null)
+            PackService.dropPrompt(session)
+            PackService.push(session, new, "invalid://new", "", false, null)
+            resume.countDown()
+            awaitPacks()
+            assertEquals(session.assertPacket(ResourcepackC2SP::class.java).let { it.uuid to it.status }, new to ResourcepackC2SP.ResourcePackStates.INVALID_URL)
+            session.assertNoPacket()
+        } finally {
+            PackService.run { PackService.leave(session, false) }
+            awaitPacks()
         }
     }
 

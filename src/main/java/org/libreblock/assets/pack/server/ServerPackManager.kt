@@ -47,6 +47,7 @@ enum class ActivationState { INACTIVE, PENDING, ACTIVE }
 
 class ServerPackEntry(val id: UUID, val url: URL?, val hash: String?) {
     var path: Path? = null
+    internal var phase: Long = 0
     var removal: RemovalReason? = null
         private set
     var download = DownloadState.REQUESTED
@@ -100,6 +101,14 @@ class ServerPackManager(
     @Volatile
     private var activation: Activation? = null
     private var scheduled = false
+    private val phaseLock = Any()
+    private var phase = 0L
+
+    val currentPhase: Long get() = synchronized(phaseLock) { phase }
+
+    fun beginPhase() {
+        synchronized(phaseLock) { phase++ }
+    }
 
     /** Replaced on every connect and leave: batches of an older binding are dropped */
     @Volatile
@@ -114,6 +123,7 @@ class ServerPackManager(
 
     /** Ends the batches of the connection that is gone, on any thread: the main thread may be busy with a reload. New ones wait for [rebind]: the main thread leaving, or the next connection. */
     fun fence() {
+        beginPhase()
         fenced = true
         binding = Any()
         downloads.cancel()
@@ -121,6 +131,7 @@ class ServerPackManager(
 
     /** A new connection owns replies and batches; kept packs whose download the previous one had not finished download again */
     fun rebind() {
+        beginPhase()
         binding = Any()
         fenced = false
         downloads.cancel()
@@ -128,7 +139,13 @@ class ServerPackManager(
         scheduleUpdate()
     }
 
-    private fun reply(entry: ServerPackEntry, response: PackResponse) = replies(entry.id, response)
+    private fun reply(entry: ServerPackEntry, response: PackResponse) = reply(entry.phase, entry.id, response)
+
+    fun reply(phase: Long, id: UUID, response: PackResponse) {
+        synchronized(phaseLock) {
+            if (phase == this.phase) replies(id, response)
+        }
+    }
 
     private fun accept(entry: ServerPackEntry) {
         entry.accepted = true
@@ -147,11 +164,12 @@ class ServerPackManager(
         scheduleUpdate()
     }
 
-    fun push(id: UUID, url: URL?, hash: String?) = push(ServerPackEntry(id, url, hash))
+    fun push(id: UUID, url: URL?, hash: String?, phase: Long = currentPhase) = push(ServerPackEntry(id, url, hash), phase)
 
-    fun pushLocal(id: UUID, path: Path) = push(ServerPackEntry(id, null, null).apply { this.path = path; download = DownloadState.DONE })
+    fun pushLocal(id: UUID, path: Path) = push(ServerPackEntry(id, null, null).apply { this.path = path; download = DownloadState.DONE }, currentPhase)
 
-    private fun push(entry: ServerPackEntry) {
+    private fun push(entry: ServerPackEntry, phase: Long) {
+        entry.phase = phase
         if (promptState == PromptState.DECLINED) {
             reply(entry, PackResponse.DECLINED)
             return

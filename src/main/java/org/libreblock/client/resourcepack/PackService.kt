@@ -274,14 +274,23 @@ object PackService {
         }
     }
 
-    /** A reconfiguration takes the question screen: its packs are neither accepted nor declined, and only asked for again when the server sends them. */
-    fun dropPrompt(session: PlaySession) = run {
-        if (this.session === session) handler.dropPrompt()
+    /** A reconfiguration ends the answers for the packs sent before it and takes the question screen: its packs are neither accepted nor declined, and only asked for again when the server sends them. */
+    fun dropPrompt(session: PlaySession) {
+        synchronized(switch) {
+            if (this.session !== session) return
+            manager.beginPhase()
+        }
+        run {
+            if (this.session === session) handler.dropPrompt()
+        }
     }
 
     /** Packets of a connection that is no longer bound are dropped (data/resource-packs 52-54) */
-    fun push(session: PlaySession, id: UUID, url: String, hash: String, required: Boolean, text: Any?) = run {
-        if (this.session === session) handler.push(id, url, hash, required, text)
+    fun push(session: PlaySession, id: UUID, url: String, hash: String, required: Boolean, text: Any?) {
+        val phase = manager.currentPhase
+        run {
+            if (this.session === session) handler.push(id, url, hash, required, text, phase)
+        }
     }
 
     fun pop(session: PlaySession, id: UUID?) = run {

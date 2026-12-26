@@ -36,7 +36,7 @@ enum class ServerPackStatus(val accept: Boolean?) {
     }
 }
 
-class PackPushRequest(val id: UUID, val url: URL, val hash: String?)
+class PackPushRequest(val id: UUID, val url: URL, val hash: String?, val phase: Long)
 
 class PackPrompt(val requests: List<PackPushRequest>, val required: Boolean, val text: Any?)
 
@@ -80,15 +80,15 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
         }
     }
 
-    fun push(id: UUID, url: String, hash: String, required: Boolean, text: Any?) {
+    fun push(id: UUID, url: String, hash: String, required: Boolean, text: Any?, phase: Long = manager.currentPhase) {
         val parsed = ServerPackDownload.validUrl(url)
         if (parsed == null) {
-            manager.replies(id, PackResponse.INVALID_URL)
+            manager.reply(phase, id, PackResponse.INVALID_URL)
             return
         }
-        val request = PackPushRequest(id, parsed, ServerPackDownload.hash(hash))
+        val request = PackPushRequest(id, parsed, ServerPackDownload.hash(hash), phase)
         if (status == ServerPackStatus.ENABLED || (status == ServerPackStatus.DISABLED && !required)) {
-            manager.push(request.id, request.url, request.hash)
+            manager.push(request.id, request.url, request.hash, phase)
             return
         }
         val prompt = PackPrompt((this.prompt?.requests ?: emptyList()) + request, required, text)
@@ -145,7 +145,7 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
     }
 
     private fun pushAll(requests: List<PackPushRequest>) {
-        for (request in requests) manager.push(request.id, request.url, request.hash)
+        for (request in requests) manager.push(request.id, request.url, request.hash, request.phase)
     }
 
     private fun logOnlyReplies(): (UUID, PackResponse) -> Unit = { id, response ->

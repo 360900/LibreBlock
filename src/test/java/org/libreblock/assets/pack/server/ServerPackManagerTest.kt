@@ -484,12 +484,201 @@ class ServerPackManagerTest {
     fun `an open question is lost at a reconfiguration`() {
         setup(ServerPackStatus.PROMPT)
         push(a)
-        handler.dropPrompt()
+        reconfigure()
         drain()
         replies()
         assertEquals(null, ui.prompt)
         push(b)
         assertEquals(listOf(b), ui.prompt!!.requests.map { it.id })
+    }
+
+    private fun reconfigure() {
+        manager.beginPhase()
+        handler.dropPrompt()
+    }
+
+    @Test
+    fun `a reconfiguration stops reporting packs that stay loaded`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        reconfigure()
+        drain()
+        replies()
+        push(b)
+        replies(b to ACCEPTED, b to DOWNLOADED, b to APPLIED)
+        assertEquals(listOf(a, b), manager.entries.map { it.id })
+        assertTrue(manager.entries.all { it.activation == ActivationState.ACTIVE })
+        assertEquals(2, source.packs.size)
+    }
+
+    @Test
+    fun `a reconfiguration while a pack downloads keeps it loaded without later replies`() {
+        setup(ServerPackStatus.ENABLED)
+        handler.push(a, "https://example.invalid/$a.zip", "", false, null)
+        replies(a to ACCEPTED)
+        reconfigure()
+        drain()
+        replies()
+        assertEquals(ActivationState.ACTIVE, manager.entries.single().activation)
+        assertEquals(1, source.packs.size)
+    }
+
+    @Test
+    fun `a reconfiguration while a pack waits for its reload sends nothing more`() {
+        setup(ServerPackStatus.ENABLED)
+        handler.push(a, "https://example.invalid/$a.zip", "", false, null)
+        while (!manager.activationPending) {
+            assertTrue(tasks.isNotEmpty())
+            tasks.removeFirst()()
+        }
+        replies(a to ACCEPTED, a to DOWNLOADED)
+        reconfigure()
+        drain()
+        replies()
+        assertEquals(ActivationState.ACTIVE, manager.entries.single().activation)
+        assertEquals(1, source.packs.size)
+    }
+
+    @Test
+    fun `a reconfiguration while a pack waits for reload and sends it again gets answers`() {
+        setup(ServerPackStatus.ENABLED)
+        handler.push(a, "https://example.invalid/$a.zip", "", false, null)
+        while (!manager.activationPending) {
+            assertTrue(tasks.isNotEmpty())
+            tasks.removeFirst()()
+        }
+        replies(a to ACCEPTED, a to DOWNLOADED)
+        reconfigure()
+        handler.push(a, "https://example.invalid/$a.zip", "", false, null)
+        drain()
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        assertEquals(1, source.packs.size)
+        assertEquals(1, manager.entries.size)
+        assertEquals(ActivationState.ACTIVE, manager.entries.single().activation)
+    }
+
+    @Test
+    fun `a reconfiguration with the same pack again answers for it`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        reconfigure()
+        drain()
+        replies()
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        assertEquals(1, source.packs.size)
+        assertEquals(1, manager.entries.size)
+        assertEquals(ActivationState.ACTIVE, manager.entries.single().activation)
+    }
+
+    @Test
+    fun `a reconfiguration with the same pack under another id answers only for the new id`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        reconfigure()
+        drain()
+        replies()
+        handler.push(b, "https://example.invalid/$a.zip", "", false, null)
+        drain()
+        replies(b to ACCEPTED, b to DOWNLOADED, b to APPLIED)
+        assertEquals(listOf(a, b), manager.entries.map { it.id })
+        assertTrue(manager.entries.all { it.activation == ActivationState.ACTIVE })
+        assertEquals(2, source.packs.size)
+    }
+
+    @Test
+    fun `a failed new pack after a reconfiguration does not report the old pack`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        reconfigure()
+        drain()
+        replies()
+        broken += b
+        push(b)
+        replies(b to ACCEPTED, b to DOWNLOADED, b to ACTIVATION_FAILED)
+        assertEquals(a, manager.entries.single().id)
+        assertEquals(ActivationState.ACTIVE, manager.entries.single().activation)
+        assertEquals(1, source.packs.size)
+    }
+
+    @Test
+    fun `a new pack failing to download after a reconfiguration does not report the old pack`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        reconfigure()
+        drain()
+        replies()
+        failing += b
+        push(b)
+        replies(b to ACCEPTED, b to DOWNLOAD_FAILED)
+        assertEquals(a, manager.entries.single().id)
+        assertEquals(ActivationState.ACTIVE, manager.entries.single().activation)
+        assertEquals(1, source.packs.size)
+    }
+
+    @Test
+    fun `popping a kept pack after a reconfiguration unloads it silently`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        reconfigure()
+        handler.pop(a)
+        drain()
+        replies()
+        assertEquals(emptyList<Any>(), manager.entries)
+        assertEquals(emptyList<Any>(), source.packs)
+    }
+
+    @Test
+    fun `a transfer does not report kept packs applied again`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        handler.leave(keep = true)
+        drain()
+        val next = mutableListOf<Pair<UUID, PackResponse>>()
+        handler.connect({ id, response -> next += id to response }, ServerPackStatus.ENABLED)
+        drain()
+        push(b)
+        drain()
+        assertEquals(listOf(b to ACCEPTED, b to DOWNLOADED, b to APPLIED), next)
+        assertEquals(listOf(a, b), manager.entries.map { it.id })
+        assertTrue(manager.entries.all { it.activation == ActivationState.ACTIVE })
+        assertEquals(2, source.packs.size)
+    }
+
+    @Test
+    fun `a kept download completing after a transfer stays loaded without replies`() {
+        val callbacks = mutableListOf<(BatchResult) -> Unit>()
+        val queued = ArrayDeque<() -> Unit>()
+        val stored = object : ServerPackDownloads {
+            override fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit) {
+                callbacks += callback
+            }
+        }
+        val ref = arrayOfNulls<ServerPackManager>(1)
+        val mgr = ServerPackManager(stored, ServerPackReloads(source) { queued += { ref[0]!!.reloadSucceeded() } }) { queued += it }
+        ref[0] = mgr
+        val h = ServerPackHandler(mgr, ui)
+        val old = mutableListOf<Pair<UUID, PackResponse>>()
+        h.connect({ id, response -> old += id to response }, ServerPackStatus.ENABLED)
+        h.push(a, "https://example.invalid/$a.zip", "", false, null)
+        assertEquals(listOf(a to ACCEPTED), old)
+        h.leave(keep = true)
+        val next = mutableListOf<Pair<UUID, PackResponse>>()
+        h.connect({ id, response -> next += id to response }, ServerPackStatus.ENABLED)
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(1, callbacks.size)
+        callbacks[0](BatchResult(mapOf(a to TestPacks.zip(root / "$a.zip", mapOf("pack.mcmeta" to TestPacks.META))), emptySet()))
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(emptyList<Pair<UUID, PackResponse>>(), next)
+        assertEquals(ActivationState.ACTIVE, mgr.entries.single().activation)
+        assertEquals(1, source.packs.size)
     }
 
     @Test
