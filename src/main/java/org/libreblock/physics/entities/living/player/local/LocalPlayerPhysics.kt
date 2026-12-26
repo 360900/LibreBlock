@@ -286,7 +286,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     private fun readInput() {
-        entity.pressed?.let { entity.input = it }
+        entity.readKeys()?.let { entity.input = it }
         val keys = entity.input
         this.keys = keys
         val forward = impulse(keys.forward, keys.backward)

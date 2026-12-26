@@ -20,6 +20,7 @@ import org.libreblock.data.registries.blocks.light.LightProperties
 import org.libreblock.data.registries.blocks.light.OpaqueProperty
 import org.libreblock.data.registries.blocks.light.StateLightProperties
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.FixedCollision
 import org.libreblock.data.registries.blocks.shapes.Rule
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
@@ -47,6 +48,10 @@ class BlockState(
     val flags = updateFlags(flags)
     private val hashCode = _hashCode()
     var model: BlockRender? = null
+
+    @Volatile private var _fixedCollision: FixedCollision? = null
+    /** Asked for each block near everything that moves, so it is worked out only once. */
+    val fixedCollision: FixedCollision get() = _fixedCollision ?: FixedCollision.of(this).also { _fixedCollision = it }
 
     private fun updateFlags(flags: IntInlineSet): IntInlineSet {
         var flags = flags

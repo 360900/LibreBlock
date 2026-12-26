@@ -22,6 +22,7 @@ import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.registries.blocks.shapes.collision.context.ParticleCollisionContext
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.collision.CollisionShape
+import org.libreblock.data.registries.shapes.collision.NearShapes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
@@ -193,7 +194,7 @@ abstract class Particle(
         var dx = x
         var dy = y
         var dz = z
-        if (physics && (x != 0.0 || y != 0.0 || z != 0.0) && x * x + y * y + z * z < MAX_COLLISION_SPEED && !CollisionShape.isFree(session.world, aabb, x, y, z)) {
+        if (physics && (x != 0.0 || y != 0.0 || z != 0.0) && x * x + y * y + z * z < MAX_COLLISION_SPEED && !CollisionShape.isFree(session.world, aabb, x, y, z, NEAR.get())) {
             val collided = collide(x, y, z)
             dx = collided[0]; dy = collided[1]; dz = collided[2]
         }
@@ -207,15 +208,15 @@ abstract class Particle(
 
     protected open fun collide(x: Double, y: Double, z: Double): DoubleArray {
         val box = aabb
+        val near = NEAR.get()
+        if (near.complete) return stopped(x, y, z) { axis, offset, distance -> near.calculateMaxDistance(box, offset, distance, axis) }
         val movement = Vec3d(x, y, z)
         val context = ParticleCollisionContext(this, box)
         // the box around a long movement has very many blocks, those along each axis are few
         val shape = if (movement.length2() < LONG_MOVEMENT) CollisionShape(session.world, context, box, movement, null) else null
-        val offset = MVec3d()
 
-        fun distance(axis: Axes, distance: Double): Double {
-            if (distance == 0.0) return 0.0
-            if (shape != null) return shape.calculateMaxDistance(box, offset.unsafe, distance, axis)
+        fun distance(axis: Axes, offset: Vec3d, distance: Double): Double {
+            if (shape != null) return shape.calculateMaxDistance(box, offset, distance, axis)
             val way = when (axis) {
                 Axes.X -> Vec3d(distance, 0.0, 0.0)
                 Axes.Y -> Vec3d(0.0, distance, 0.0)
@@ -223,25 +224,28 @@ abstract class Particle(
             }
             val along = CollisionShape(session.world, context, box, movement, null, path = (box + Vec3d(offset.x, offset.y, offset.z)).extend(way))
             try {
-                return along.calculateMaxDistance(box, offset.unsafe, distance, axis)
+                return along.calculateMaxDistance(box, offset, distance, axis)
             } finally {
                 along.free()
             }
         }
 
         try {
-            offset.y = distance(Axes.Y, y)
-            if (abs(x) < abs(z)) {
-                offset.z = distance(Axes.Z, z)
-                offset.x = distance(Axes.X, x)
-            } else {
-                offset.x = distance(Axes.X, x)
-                offset.z = distance(Axes.Z, z)
-            }
-            return doubleArrayOf(offset.x, offset.y, offset.z)
+            return stopped(x, y, z, ::distance)
         } finally {
             shape?.free()
         }
+    }
+
+    /** The movement one axis after the other, each as far as [distance] says from the offset so far. */
+    private inline fun stopped(x: Double, y: Double, z: Double, distance: (Axes, Vec3d, Double) -> Double): DoubleArray {
+        val offset = MVec3d()
+        if (y != 0.0) offset.y = distance(Axes.Y, offset.unsafe, y)
+        val zFirst = abs(x) < abs(z)
+        if (zFirst && z != 0.0) offset.z = distance(Axes.Z, offset.unsafe, z)
+        if (x != 0.0) offset.x = distance(Axes.X, offset.unsafe, x)
+        if (!zFirst && z != 0.0) offset.z = distance(Axes.Z, offset.unsafe, z)
+        return doubleArrayOf(offset.x, offset.y, offset.z)
     }
 
     /** Inserts a child particle through the world insertion routine of rule 3. */
@@ -254,6 +258,7 @@ abstract class Particle(
     val blockPosition get() = BlockPosition(floor(x).toInt().clampX(), floor(y).toInt().clampY(), floor(z).toInt().clampZ())
 
     companion object {
+        private val NEAR = ThreadLocal.withInitial { NearShapes() }
         const val JITTER = 0.4f
         const val SINGLE_0_1 = 0.1f
         const val MAX_COLLISION_SPEED = 10000.0

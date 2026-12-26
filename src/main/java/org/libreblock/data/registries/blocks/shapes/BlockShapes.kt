@@ -103,6 +103,20 @@ data class MovingPiston(
     val progress: Double,
 )
 
+/** The collision [shape] of a state for every place and entity. */
+class FixedCollision(val shape: Shape?) {
+    companion object {
+        /** The collision depends on more than the state, or no rule gives it. */
+        val NONE = FixedCollision(null)
+
+        fun of(state: BlockState): FixedCollision {
+            val rule = BlockShapes[state.block.identifier] ?: return NONE
+            if (rule.rule.contextual(rule.block)) return NONE
+            return FixedCollision(rule.collision(state.shapeProperties()))
+        }
+    }
+}
+
 /** A block's shape rule, see spec `block/shapes` section "Rules". */
 class BlockShape internal constructor(
     val block: ResourceLocation,

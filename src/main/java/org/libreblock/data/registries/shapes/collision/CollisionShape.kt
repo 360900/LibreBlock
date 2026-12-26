@@ -25,9 +25,11 @@ import de.bixilon.kutil.memory.allocator.TemporaryAllocator
 import org.libreblock.data.Axes
 import org.libreblock.data.entities.entities.properties.FluidWalker
 import org.libreblock.data.registries.blocks.MinecraftBlocks
+import org.libreblock.data.registries.blocks.shapes.FixedCollision
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
@@ -139,7 +141,7 @@ class CollisionShape(
         for ((position, state, chunk) in WorldIterator(looked, world, chunk)) {
             val block = state.block
             val faces = aabbs.faces(position)
-            if (faces == 3 || faces == 2 && block.identifier != MinecraftBlocks.MOVING_PISTON) continue
+            if (faces == 3 || faces == 2 && !state.isMovingPiston()) continue
             if (entityContext != null && entityContext.isMinecartBlocked(position)) continue
             if (faces == 0 && fluidWalker && block is FluidBlock) {
                 val liquidShape = block.getCollisionShape(world, context, position, state)
@@ -245,13 +247,18 @@ class CollisionShape(
 
 
     companion object {
-        private const val FREE_CELLS = 100
+        const val FREE_CELLS = 100
+
+        /** Asks for the name last, it is slow to compare. */
+        private fun BlockState.isMovingPiston() = fixedCollision === FixedCollision.NONE && block.identifier == MinecraftBlocks.MOVING_PISTON
 
         /**
-         * Whether no block is near enough to stop a box without an entity that moves by ([x], [y], [z]). Allocates nothing and may answer false where the shape turns out empty.
+         * Whether no block can stop a box without an entity that moves by ([x], [y], [z]). Allocates nothing and may answer false where the shape turns out empty.
          * The cells are those of the shape: of the outermost ones only blocks reaching out of their own cell count.
+         * With [near] it collects the shapes in the way instead of ending at the first.
          */
-        fun isFree(world: World, box: AABB, x: Double, y: Double, z: Double): Boolean {
+        fun isFree(world: World, box: AABB, x: Double, y: Double, z: Double, near: NearShapes? = null): Boolean {
+            near?.clear()
             val minX = ((box.min.x + minOf(x, 0.0) - 1.0E-7).floor - 1).clampX()
             val minY = ((box.min.y + minOf(y, 0.0) - 1.0E-7).floor - 1).clampY()
             val minZ = ((box.min.z + minOf(z, 0.0) - 1.0E-7).floor - 1).clampZ()
@@ -273,14 +280,34 @@ class CollisionShape(
                     if (faces == 3) continue
                     val state = chunk[BlockPosition(blockX, blockY, blockZ).inChunkPosition] ?: continue
                     if (BlockStateFlags.COLLISIONS !in state.flags) continue
-                    if (faces == 2 && state.block.identifier != MinecraftBlocks.MOVING_PISTON) continue
-                    if (faces == 1 && BlockStateFlags.FULL_COLLISION in state.flags) continue
-                    return false
+                    if (faces == 2 && !state.isMovingPiston()) continue
+                    val shape = if (BlockStateFlags.FULL_COLLISION in state.flags) {
+                        if (faces == 1) continue
+                        Shape.FULL
+                    } else {
+                        val fixed = state.fixedCollision
+                        if (fixed === FixedCollision.NONE) return false
+                        fixed.shape ?: continue
+                    }
+                    if (!shape.touches(box, x, y, z, blockX, blockY, blockZ)) continue
+                    if (near == null) return false
+                    near.add(box, BlockPosition(blockX, blockY, blockZ), shape)
                 }
             }
-            return true
+            near?.complete = true
+            return near == null || near.count == 0
         }
 
+        /** Whether the shape at the block ([blockX], [blockY], [blockZ]) reaches into the area [box] sweeps by ([x], [y], [z]). */
+        private fun Shape.touches(box: AABB, x: Double, y: Double, z: Double, blockX: Int, blockY: Int, blockZ: Int): Boolean = when (this) {
+            is AABB -> min.x + blockX <= box.max.x + maxOf(x, 0.0) + TOUCH && max.x + blockX >= box.min.x + minOf(x, 0.0) - TOUCH &&
+                min.y + blockY <= box.max.y + maxOf(y, 0.0) + TOUCH && max.y + blockY >= box.min.y + minOf(y, 0.0) - TOUCH &&
+                min.z + blockZ <= box.max.z + maxOf(z, 0.0) + TOUCH && max.z + blockZ >= box.min.z + minOf(z, 0.0) - TOUCH
+            is AABBList -> aabbs.any { it.touches(box, x, y, z, blockX, blockY, blockZ) }
+            else -> true
+        }
+
+        private const val TOUCH = 1.0E-7
         private const val MAX_CELLS = 1L shl 20
         private const val MAX_MOVEMENT = 6.0E7
         private const val MAX_HALVINGS = 32

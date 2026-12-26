@@ -16,6 +16,7 @@ package org.libreblock.data.registries.blocks.types.properties.shape.collision
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.FixedCollision
 import org.libreblock.data.registries.blocks.shapes.Rule
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
@@ -36,6 +37,8 @@ interface CollidableBlock {
     fun getCollisionShape(state: BlockState): Shape? = collisionShape ?: state.collisionShape
     fun getCollisionShape(session: PlaySession, context: CollisionContext?, position: BlockPosition, state: BlockState): Shape? {
         val block = this as? Block ?: return getCollisionShape(state)
+        val fixed = state.fixedCollision
+        if (fixed !== FixedCollision.NONE) return if ((context as? EntityCollisionContext)?.isMinecartBlocked(position) == true) null else fixed.shape
         val shape = BlockShapes[block.identifier] ?: return getCollisionShape(state)
         val base = context?.let { ShapeContext.of(it) } ?: ShapeContext.EMPTY
         val live = when (shape.rule) {

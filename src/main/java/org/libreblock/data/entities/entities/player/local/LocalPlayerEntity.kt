@@ -55,6 +55,7 @@ import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.ItemUsing
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.recipes.book.ClientRecipeBook
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.KUtil.startInit
@@ -127,6 +128,21 @@ class LocalPlayerEntity(
 
     /** The keys held now, set every frame; null before the first frame. */
     @Volatile var pressed: PlayerMovementInput? = null
+
+    /** The keys of frames whose due ticks a packet held up, one for each of these ticks. */
+    private val held = ArrayDeque<PlayerMovementInput>()
+
+    /** The [due] ticks could not run in this frame: those without a reading get the one of now. */
+    fun holdKeys(due: Int) = synchronized(held) {
+        val pressed = pressed ?: return@synchronized
+        while (held.size < minOf(due, TickTimer.MAX_TICKS)) held += pressed
+    }
+
+    /** The due ticks ran, no older reading counts any more. */
+    fun dropKeys() = synchronized(held) { held.clear() }
+
+    /** The keys the next tick reads; null before the first frame. */
+    fun readKeys(): PlayerMovementInput? = synchronized(held) { held.pollFirst() } ?: pressed
 
     /** The keys of the current tick, the ones the server is told about. */
     var input = PlayerMovementInput()

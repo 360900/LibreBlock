@@ -143,6 +143,12 @@ internal enum class Rule(val id: String) {
         else -> false
     }
 
+    /** Whether the collision depends on more than the state: its place, the asking entity or a block entity. */
+    fun contextual(block: ResourceLocation) = when (this) {
+        LIQUID, MOVING_PISTON, POWDER_SNOW, SCAFFOLDING, SHULKER -> true
+        else -> moved(block)
+    }
+
     fun outline(shape: BlockShape, p: StateProperties, position: BlockPosition, context: ShapeContext): List<Box> = when (this) {
         FULL, LEAVES, GLASS, HONEY, SINKING, CHORUS_FLOWER, POWDER_SNOW, SCULK_SHRIEKER, FULL_NO_COLLISION -> FULL_SHAPE
         EMPTY, LIQUID, MOVING_PISTON -> emptyList()

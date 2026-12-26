@@ -35,6 +35,8 @@ import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP.EntityActions
@@ -45,8 +47,11 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The flag byte of the server against the glide, swimming and sneaking of the local player, and the keys that start a glide. */
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
@@ -373,5 +378,52 @@ class GlideServerUpdatesIT {
         assertEquals(player.step(jump).starts(), 0)
         player.step(none)
         assertEquals(player.step(jump).starts(), 1)
+    }
+
+    /** Keys, then packets, then the ticks of the same frame: a packet that holds up a due tick must not cost it its keys. */
+    fun `a press is read by the tick a packet held up`() {
+        val player = falling()
+        player.step()
+        val session = player.session
+        val ticker = SessionTicker(session)
+        val read = ArrayList<Boolean>()
+        ticker += Runnable { player.tick(1); read += player.isFlyingWithElytra }
+        TickTimer.GAME.restart(1000L)
+        player.pressed = none
+        assertEquals(ticker.frame(1050L), 1)
+
+        val holding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val packet = Thread { ticker.exclusive { holding.countDown(); release.await(10, TimeUnit.SECONDS) } }.apply { start() }
+        try {
+            assertTrue(holding.await(10, TimeUnit.SECONDS))
+            player.pressed = jump
+            assertNull(ticker.frame(1110L))
+            player.pressed = none
+            assertNull(ticker.frame(1120L))
+        } finally {
+            release.countDown()
+            packet.join(10_000L)
+        }
+        session.packets()
+        assertEquals(ticker.frame(1130L), 1)
+        assertTrue(read.last())
+        assertEquals(session.packets().starts(), 1)
+
+        assertEquals(ticker.frame(1180L), 1)
+        assertFalse(player.physics().keys.jump)
+    }
+
+    fun `a press between two due ticks is not kept`() {
+        val player = falling()
+        player.pressed = jump
+        player.holdKeys(0)
+        player.pressed = none
+        assertEquals(player.readKeys(), none)
+        player.pressed = jump
+        player.holdKeys(1)
+        player.dropKeys()
+        player.pressed = none
+        assertEquals(player.readKeys(), none)
     }
 }

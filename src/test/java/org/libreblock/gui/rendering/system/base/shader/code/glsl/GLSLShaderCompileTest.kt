@@ -233,6 +233,15 @@ class GLSLShaderCompileTest {
         assertTrue(glint in texture..28, "texture and glint: $glint")
     }
 
+    /** llvmpipe compiles the terrain shader at the first draw of each layer, in the middle of the game. */
+    @Test
+    fun `terrain samples through one lookup on llvmpipe`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
+        val defines = ChunkRenderer.layerDefines(ChunkMeshTypes.CUTOUT)
+        fun count(defines: Map<String, Any>) = samplerSwitches(preprocess(file, assets[file].readAsString(), defines))
+        assertEquals(5, count(defines) - count(defines + ("LLVMPIPE" to "")))
+    }
+
     /** The world item shader: the held item vertex stage with the block fragment stage and the item defines, in every transparency stage. */
     @TestFactory
     fun `item shader compiles with its defines`(): List<DynamicTest> {
@@ -254,7 +263,7 @@ class GLSLShaderCompileTest {
         listOf("vsh", "fsh").map { stage ->
             DynamicTest.dynamicTest("$type $stage") {
                 val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.$stage")
-                compile(file, assets[file].readAsString(), ChunkRenderer.layerDefines(type))?.let { fail("$file ($type) does not compile:\n$it") }
+                for (driver in listOf(emptyMap(), mapOf("LLVMPIPE" to ""))) compile(file, assets[file].readAsString(), ChunkRenderer.layerDefines(type) + driver)?.let { fail("$file ($type) does not compile:\n$it") }
             }
         }
     }

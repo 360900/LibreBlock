@@ -13,17 +13,25 @@
 
 package org.libreblock.data.registries.shapes.collision
 
+import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.Axes
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.FixedCollision
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.shapes.collision.context.ParticleCollisionContext
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.particle.ParticleTestUtil
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Random
@@ -48,9 +56,9 @@ class FreeCollisionTest {
         return session
     }
 
-    /** Where nothing is said to be near, the real query finds nothing either. */
+    /** Where nothing is said to be in the way, the real query does not shorten the movement either. */
     fun `free space has no shape`() {
-        val session = session("stone", "oak_fence", "oak_slab", "short_grass", "snow", "ladder")
+        val session = session("stone", "oak_fence", "oak_slab", "short_grass", "snow", "ladder", "oak_stairs", "scaffolding", "bamboo")
         val random = Random(3)
         val particle = TestParticle(session, 65.0)
         var free = 0
@@ -62,9 +70,77 @@ class FreeCollisionTest {
             val movement = Vec3d(next(1.0), next(1.0), next(1.0))
             if (!CollisionShape.isFree(session.world, box, movement.x, movement.y, movement.z)) return@repeat
             free++
-            assertEquals(CollisionShape(session.world, ParticleCollisionContext(particle, box), box, movement, null).count, 0, "$box $movement")
+            val shape = CollisionShape(session.world, ParticleCollisionContext(particle, box), box, movement, null)
+            val offset = MVec3d()
+            for (axis in listOf(Axes.Y, Axes.X, Axes.Z)) {
+                val distance = movement[axis]
+                assertEquals(shape.calculateMaxDistance(box, offset.unsafe, distance, axis), distance, 0.0, "$box $movement")
+                offset[axis] = distance
+            }
+            shape.free()
         }
         assertTrue(free > 1000, "$free")
+    }
+
+    /** The shapes the quick query collects stop a box exactly where the real query does. */
+    fun `near shapes stop like the real query`() {
+        val session = session("stone", "oak_fence", "oak_slab", "snow", "ladder", "oak_stairs", "scaffolding", "bamboo", "cobblestone_wall", "hopper", "lectern")
+        val random = Random(5)
+        val particle = TestParticle(session, 65.0)
+        val near = NearShapes()
+        var stopped = 0
+        repeat(40_000) {
+            fun next(range: Double) = (random.nextDouble() - 0.5) * range
+            val x = next(14.0); val y = 65.0 + next(12.0); val z = next(14.0)
+            val size = 0.05 + random.nextDouble() * 0.4
+            val box = AABB(x, y, z, x + size, y + size, z + size)
+            val movement = Vec3d(next(1.0), next(1.0), next(1.0))
+            CollisionShape.isFree(session.world, box, movement.x, movement.y, movement.z, near)
+            if (!near.complete) return@repeat
+            val shape = CollisionShape(session.world, ParticleCollisionContext(particle, box), box, movement, null)
+            val offset = MVec3d()
+            for (axis in listOf(Axes.Y, Axes.X, Axes.Z)) {
+                val distance = shape.calculateMaxDistance(box, offset.unsafe, movement[axis], axis)
+                assertEquals(near.calculateMaxDistance(box, offset.unsafe, movement[axis], axis), distance, 0.0, "$box $movement")
+                if (distance != movement[axis]) stopped++
+                offset[axis] = distance
+            }
+            shape.free()
+        }
+        assertTrue(stopped > 1000, "$stopped")
+    }
+
+    /** Beside a fence, not at it: one shape for each such particle and tick took 5 microseconds. */
+    fun `a particle beside a fence asks for no collision shape`() {
+        val session = createSession(1)
+        session.world.fill(4, 60, 4, 4, 70, 4, session.registries.block[minecraft("oak_fence")]!!.states.default)
+        val beside = AABB(4.75, 65.0, 4.75, 4.95, 65.2, 4.95)
+        assertTrue(CollisionShape.isFree(session.world, beside, 0.0, -0.05, 0.0))
+        assertFalse(CollisionShape.isFree(session.world, beside, -0.2, 0.0, -0.2))
+        assertFalse(CollisionShape.isFree(session.world, AABB(4.4, 71.51, 4.4, 4.6, 71.7, 4.6), 0.0, -0.05, 0.0))
+        assertTrue(CollisionShape.isFree(session.world, AABB(4.4, 71.51, 4.4, 4.6, 71.7, 4.6), 0.0, 0.05, 0.0))
+    }
+
+    /** The shape kept with a state is the one its rule gives there and for that entity. */
+    fun `kept shapes equal those of the rules`() {
+        val session = createSession(1)
+        val context = ParticleCollisionContext(TestParticle(session, 65.0))
+        val position = BlockPosition(3, 64, -7)
+        var kept = 0
+        for (block in session.registries.block) {
+            val rule = BlockShapes[block.identifier] ?: continue
+            for (state in block.states) {
+                val fixed = state.fixedCollision
+                if (fixed === FixedCollision.NONE) continue
+                kept++
+                assertEquals(fixed.shape, rule.collision(state.shapeProperties(), position, ShapeContext.of(context)), "$state")
+                assertSame(state.fixedCollision, fixed)
+            }
+        }
+        assertTrue(kept > 1000, "$kept")
+        for (name in listOf("scaffolding", "powder_snow", "shulker_box", "moving_piston", "bamboo", "water")) {
+            assertSame(session.registries.block[minecraft(name)]!!.states.default.fixedCollision, FixedCollision.NONE, name)
+        }
     }
 
     fun `blocks near a box are not free`() {

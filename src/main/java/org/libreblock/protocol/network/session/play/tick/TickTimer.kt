@@ -58,6 +58,10 @@ class TickTimer {
         return ticks
     }
 
+    /** The ticks [advance] would return, without advancing. */
+    @Synchronized
+    fun due(now: Long, target: Float): Int = (residual + (now - last).toFloat() / target).toInt()
+
     /** The milliseconds from [now] until [advance] has a tick to run, at least 1. */
     @Synchronized
     fun untilTick(now: Long): Long = (ceil((1.0f - residual) * target).toLong() - (now - last)).coerceAtLeast(1L)

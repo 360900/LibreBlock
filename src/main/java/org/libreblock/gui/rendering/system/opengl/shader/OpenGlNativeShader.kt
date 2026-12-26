@@ -81,6 +81,7 @@ class OpenGlNativeShader(
         for (hack in system.vendor.hacks) {
             code.defines[hack.name] = ""
         }
+        if (type == ShaderType.FRAGMENT && "TERRAIN_SAMPLING" in defines && system.llvmpipe) code.defines["LLVMPIPE"] = ""
         if (type == ShaderType.FRAGMENT && system.indexedSamplers) {
             code.extensions += OpenGlRenderSystem.GPU_SHADER5
             code.defines[DriverHacks.UNIFORM_ARRAY_AS_ARRAY.name] = ""

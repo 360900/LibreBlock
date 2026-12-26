@@ -193,12 +193,27 @@ class SessionTicker(private val session: PlaySession) {
         }
     }
 
+    /** The last frame did not get to its ticks, the player holds the keys for them. */
+    private var holding = false
+
     /**
      * Advances the timer to [now], calls [due] with the ticks to do, then runs at most 10 of them, all under the tick lock; null while another frame runs or a packet holds the lock:
-     * the render thread must not block on it, as a packet may wait for the render thread, and the time carries over to the next frame.
+     * the render thread must not block on it, as a packet may wait for the render thread, and the time carries over to the next frame, with the keys the due ticks had to read.
      * The first frame of a session that was not drawn before ends the menus' time with their due ticks and goes on with the session's.
      */
-    fun frame(now: Long, due: (Int) -> Unit = {}): Int? = locked(wait = false) {
+    fun frame(now: Long, due: (Int) -> Unit = {}): Int? {
+        val ticks = advance(now, due)
+        if (ticks == null) {
+            session.player.holdKeys((if (separate) own else timer).due(now, target()))
+            holding = true
+        } else if (holding) {
+            session.player.dropKeys()
+            holding = false
+        }
+        return ticks
+    }
+
+    private fun advance(now: Long, due: (Int) -> Unit): Int? = locked(wait = false) {
         val ticks: Int
         if (separate) {
             val menu = timer.advance(now, TickTimer.BASE)
