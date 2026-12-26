@@ -82,7 +82,7 @@ class RespawnDataTest {
             if (sound is ElytraSound) glideStartPoses += sound.player.pose
         }
         override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) = Unit
-        override fun stopAll() = Unit
+        override fun stopAll() = glideStartPoses.clear()
         override fun stop(sound: ResourceLocation) = Unit
     }
 
@@ -404,6 +404,18 @@ class RespawnDataTest {
         respawn(2)
         assertEquals(audio.glideStartPoses, listOf(Poses.STANDING))
         assertEquals(player.pose, Poses.ELYTRA_FLYING)
+    }
+
+    fun `a glide kept through a dimension change is heard in the new level`() = session().run {
+        old()
+        player.isFlyingWithElytra = true
+        val audio = RecordingAudio()
+        world.audio = audio
+        world.name = minecraft("the_nether")
+        audio.play(ElytraSound(player, player.sounds))
+        respawn(2)
+        assertTrue(player.isFlyingWithElytra)
+        assertEquals(audio.glideStartPoses, listOf(Poses.STANDING)) // the new one alone
     }
 
     fun `entity data fields differing from default follow the bit`() {

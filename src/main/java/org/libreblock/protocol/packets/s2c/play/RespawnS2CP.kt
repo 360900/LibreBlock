@@ -68,6 +68,8 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val fresh = session.player.isDeadOrDying && ViaTranslation.older(session.connection, ProtocolVersion.v1_16)
         val keepAttributes = keepAttributes && !fresh
         val keepEntityData = keepEntityData && !fresh
+        val changed = this.dimension != session.world.dimension || this.world != session.world.name
+        if (changed) session.world.audio?.stopAll() // before the new player, whose kept glide starts its wind
         session.player.respawn(keepAttributes, keepEntityData)
         session.player.lastDeathLocation = lastDeathPosition
         session.player.portalCooldown = portalCooldown
@@ -75,9 +77,8 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.player.permissionLevel = 0
         session.player.abilities = previousLocal.rewrite(Abilities())
 
-        val changed = this.dimension != session.world.dimension || this.world != session.world.name
         val renamed = this.world != session.world.name
-        if (changed) session.util.resetWorld()
+        if (changed) session.util.resetWorld(sounds = false)
         if (renamed) session.world.difficulty?.let { session.world.difficulty = WorldDifficulty(it.difficulty, false) }
 
         session.world.dimension = dimension

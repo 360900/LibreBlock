@@ -119,8 +119,9 @@ class SessionUtil(
         session.camera.set(session.player)
     }
 
-    fun resetWorld() {
-        session.world.audio?.stopAll()
+    /** Clears the level; without [sounds] the caller has stopped those of the old one. */
+    fun resetWorld(sounds: Boolean = true) {
+        if (sounds) session.world.audio?.stopAll()
         session.world.entities.clear(session)
         session.world.clear()
         session.predictions.reset()
