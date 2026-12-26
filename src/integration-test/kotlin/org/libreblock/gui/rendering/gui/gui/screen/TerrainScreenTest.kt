@@ -15,7 +15,9 @@ package org.libreblock.gui.rendering.gui.gui.screen
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.narrator.Narrator
@@ -27,15 +29,22 @@ import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.mesh.GuiCacheCheck
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RedrawProbe
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.gui.rendering.title.Panorama
+import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
@@ -83,6 +92,34 @@ class TerrainScreenTest {
         session.state = PlaySessionStates.DISCONNECTED
         screen.tick()
         assertTrue(speech.said.isEmpty())
+    }
+
+    /** A menu screen without an animation flag still follows the turning panorama while the blur option is off. */
+    fun `a still menu screen draws its turning panorama again`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(427.0f, 240.0f))
+        GUIRenderer::class.java.getDeclaredField("windowSize").apply { isAccessible = true }.set(renderer, Vec2f(427.0f, 240.0f)._0)
+        renderer.environment.profiles.gui.menuBackgroundBlur = 0
+        renderer.context::profile.forceSet(session.profiles.rendering)
+        val assets = MemoryAssetsManager()
+        val image = png(8, 8, 0xFF112233.toInt())
+        for (face in 0 until 6) assets.push(minecraft("textures/gui/title/background/panorama_$face.png"), image)
+        assets.push(minecraft("textures/gui/title/background/panorama_overlay.png"), image)
+        session.assets += assets
+        ScreenSprites.register(renderer.atlas)
+        renderer.atlas.load()
+        renderer.context.textures.static.load(null)
+        renderer.context.textures.static.upload(null)
+        val screen = object : Screen(renderer) {}
+        screen.forceSilentApply()
+        val probe = RedrawProbe(screen)
+        probe.frame()
+        val drawn = screen.cache.data.toArray()
+        Panorama.advance(20.0f, 1.0f)
+        val fresh = GuiMeshCache(renderer.context, renderer.halfSize)
+        GuiAnimation.ignore { screen.forceRender(Vec2f.EMPTY, fresh, null) }
+        assertTrue(GuiCacheCheck.difference(drawn, fresh.data.toArray()) != -1, "the panorama faces move with the spin")
+        assertTrue(probe.frame(), "the screen draws the turning panorama again")
     }
 
     /** The Other loading screen draws the panorama and menu background, not a black fill (ui/title-loading, ui/screens). */

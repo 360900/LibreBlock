@@ -19,6 +19,8 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -45,6 +47,7 @@ object ScreenBackground {
 
     /** The title panorama (statement 17): six cube faces from the active pack when all six exist with one size, else a plain dark background, then the overlay. */
     fun panorama(canvas: HudCanvas) {
+        if (canvas.consumer is GuiMeshCache) GuiAnimation.mark()
         Panorama.update(System.nanoTime(), canvas.gui.context.environmentOrNull?.profiles?.gui?.accessibility?.panoramaSpeed ?: 1.0f)
         val width = canvas.width
         val height = canvas.height

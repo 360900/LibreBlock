@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.damage.DamageEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
@@ -148,7 +149,9 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val alpha = if (timer > 0) HudSpec.selectedNameAlpha(timer) else 0
         drawn.add(alpha)
         if (alpha > 0) {
-            drawn.add(selectedName.remembered)
+            val remembered = selectedName.remembered
+            drawn.add(remembered)
+            if (remembered != null) drawn.text(selectedNameText(remembered))
             drawn.add(HudCanvas.backdrop(guiRenderer, 0.0f))
         }
         return drawn.changed()
@@ -509,7 +512,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         if (timer <= 0) return
         val alpha = HudSpec.selectedNameAlpha(timer)
         if (alpha <= 0) return
-        val name = selectedName(stack)
+        val name = selectedNameText(stack)
         val width = canvas.width(name)
         canvas.textWithBackdrop(name, (canvas.width - width) / 2, HudSpec.selectedNameY(canvas.height, player.localGamemode.survival), width, HudCanvas.alpha(alpha))
     }
@@ -520,7 +523,19 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         tags = session.tags,
     )
 
-    private fun selectedName(stack: ItemStack): ChatComponent = ItemTooltipGenerator.styledHoverName(stack, tooltipContext())
+    private var nameStack: ItemStack? = null
+    private var nameLanguage: Translator? = null
+    private var nameText: ChatComponent? = null
+
+    /** The hover name of a selected stack, kept while it is selected so that dynamic parts of it are followed. */
+    private fun selectedNameText(stack: ItemStack): ChatComponent {
+        val text = nameText
+        val language = session.language
+        if (nameStack === stack && nameLanguage === language && text != null) return text
+        nameStack = stack
+        nameLanguage = language
+        return ItemTooltipGenerator.styledHoverName(stack, tooltipContext()).also { nameText = it }
+    }
 
     private fun attackStrength() = player.attackStrength(0.0f)
 

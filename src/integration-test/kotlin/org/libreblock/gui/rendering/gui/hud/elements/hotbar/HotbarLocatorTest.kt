@@ -32,6 +32,9 @@ import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.KeybindContents
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.gui.rendering.camera.Camera
@@ -49,10 +52,12 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.gui.test.RedrawProbe
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
@@ -87,6 +92,8 @@ class HotbarLocatorTest {
 
     private class SizingRecorder(private val recorder: Recorder) : GuiVertexConsumer by recorder {
         override fun ensureSize(primitives: Int) = Unit
+
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
     }
 
     private fun encodedFont(): FontManager {
@@ -200,6 +207,55 @@ class HotbarLocatorTest {
         val recorder = Recorder()
         hotbar.forceRender(Vec2f.EMPTY, SizingRecorder(recorder), null)
         assertEquals(recorder.chars.toString(), "Second Book")
+    }
+
+    fun `selected item name follows a rebound key`() {
+        val session = createSession()
+        session.world.loaded = true
+        val components = ItemComponents(added = mapOf(minecraft("custom_name") to mapOf("keybind" to "key.jump")))
+        session.player.items.inventory.setItem(36, ItemStack(session.registries.item[minecraft("stone")]!!, 1, components = components))
+        session.player.items.hotbar = 0
+        val (renderer, hotbar) = renderer(session)
+        renderer.context.font = encodedFont()
+        renderer.context::profile.forceSet(session.profiles.rendering)
+        renderer.context.textures.static.load(null)
+        renderer.context.textures.static.upload(null)
+        val resolver = KeybindContents.resolver
+        try {
+            var bound = "A"
+            KeybindContents.resolver = { bound }
+            hotbar.tick()
+            val probe = RedrawProbe(hotbar).apply { settle() }
+            probe.redraws("the selected item name with its key") { bound = "Space" }
+            val recorder = Recorder()
+            hotbar.forceRender(Vec2f.EMPTY, SizingRecorder(recorder), null)
+            assertEquals(recorder.chars.toString(), "Space")
+        } finally {
+            KeybindContents.resolver = resolver
+        }
+    }
+
+    fun `selected item name follows the language`() {
+        val session = createSession()
+        session.world.loaded = true
+        fun language(name: String) = object : Translator {
+            override fun template(key: ResourceLocation?) = name
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?) = TextComponent(name)
+        }
+        session.language = language("Stone")
+        session.player.items.inventory.setItem(36, ItemStack(session.registries.item[minecraft("stone")]!!, 1))
+        session.player.items.hotbar = 0
+        val (renderer, hotbar) = renderer(session)
+        renderer.context.font = encodedFont()
+        renderer.context::profile.forceSet(session.profiles.rendering)
+        renderer.context.textures.static.load(null)
+        renderer.context.textures.static.upload(null)
+        hotbar.tick()
+        val probe = RedrawProbe(hotbar).apply { settle() }
+        probe.redraws("the selected item name in another language") { session.language = language("Stein") }
+        val recorder = Recorder()
+        hotbar.forceRender(Vec2f.EMPTY, SizingRecorder(recorder), null)
+        assertEquals(recorder.chars.toString(), "Stein")
     }
 
     fun `selected item name stays centred on one line beyond the screen width`() {
