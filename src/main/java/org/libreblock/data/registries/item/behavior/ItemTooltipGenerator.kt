@@ -606,7 +606,7 @@ object ItemTooltipGenerator {
                 val childLines = mutableListOf<ChatComponent>()
                 val childDisplay = tooltipDisplay(first, ctx.registries)
                 val childCtx = ctx.copy(hasPlayer = false, advanced = false, creative = false, gamemasterPermission = false)
-                appendDetails(first, childCtx, childDisplay, childLines, depth + 1)
+                if (!childDisplay.hideTooltip) appendDetails(first, childCtx, childDisplay, childLines, depth + 1)
                 for (childLine in childLines) {
                     lines.add(styled(BaseComponent(TextComponent("  "), childLine), ChatColors.GRAY))
                 }

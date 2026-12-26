@@ -578,13 +578,12 @@ class ContainerFocusAndClickFixesTest {
         val s = createSession()
         val emerald = s.item("emerald")
         val plan = MerchantScreen.buttonPlan(Trade(emerald, s.item("bread"), null, true, 0, 12, 1, 1, 0.0f, 0), 0, 0, false)
-        assertEquals(plan.subList(1, 5), listOf(
+        assertEquals(plan.subList(1, 4), listOf(
             Draw.Item(emerald, 5, 1, count = 1),
-            Draw.Count(1, 5, 1),
-            plan[3],
+            plan[2],
             Draw.Count(2, 19, 1),
         ))
-        assertEquals((plan[3] as Draw.Sprite).path, "container/villager/discount_strikethrough")
+        assertEquals((plan[2] as Draw.Sprite).path, "container/villager/discount_strikethrough")
     }
 
     fun `a hidden tooltip shows no bundle preview`() {

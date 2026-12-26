@@ -32,6 +32,7 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.camera.arm.HandTransforms
+import org.libreblock.gui.rendering.camera.arm.UseAnimations
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
@@ -60,7 +61,7 @@ class UseAnimationsTest {
 
     private fun LocalPlayerEntity.use(stack: ItemStack, ticks: Int) {
         equipment[EquipmentSlots.MAIN_HAND] = stack
-        using = ItemUsing(Hands.MAIN, stack, 0).apply { tick = ticks }
+        using = ItemUsing(Hands.MAIN, stack, UseAnimations.of(stack, session.registries).second - ticks).apply { tick = ticks }
     }
 
     private val horn = stack("goat_horn", mapOf("instrument" to mapOf("use_duration" to 7.0f, "range" to 256.0f)))

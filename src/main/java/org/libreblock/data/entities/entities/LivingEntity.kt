@@ -323,6 +323,8 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     open val usingTicks: Int get() = remoteUse.elapsedTicks
 
+    open val remainingUseTicks: Int get() = remoteUse.remainingTicks
+
     /** Using an item with `minecraft:blocks_attacks` for at least its block delay (entity/combat-visuals 22). */
     val isBlocking: Boolean
         get() {
@@ -448,8 +450,11 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     private fun tickRemoteUse() {
         if (!remoteUse.active) return
-        ItemUseLifecycle.tick(RemoteUseCallbacks(this, remoteUse))
+        val callbacks = RemoteUseCallbacks(this, remoteUse)
+        ItemUseLifecycle.tick(callbacks) { stack, remaining -> remoteUseTick(callbacks, stack, remaining) }
     }
+
+    protected open fun remoteUseTick(callbacks: RemoteUseCallbacks, stack: ItemStack, remaining: Int) = ItemUseLifecycle.defaultUseTick(callbacks, stack, remaining)
 
     override fun tick() {
         if (firstTick) {

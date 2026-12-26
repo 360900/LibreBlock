@@ -65,6 +65,25 @@ class ItemTooltipGeneratorTest {
     private fun isBold(c: ChatComponent): Boolean = FormattingCodes.BOLD in firstText(c).formatting
 
     @Test
+    fun `nested projectile keeps its name but hides its details`() {
+        val fragment = ItemStack(TestItem("disc_fragment_5"))
+        val hidden = fragment.copy(components = ItemComponents(
+            added = mapOf(minecraft("tooltip_display") to mapOf("hide_tooltip" to true)),
+        ))
+        val crossbow = ItemStack(TestItem("crossbow"), components = ItemComponents(
+            added = mapOf(minecraft("charged_projectiles") to listOf(hidden, hidden, fragment)),
+        ))
+
+        val lines = ItemTooltipGenerator.generate(crossbow, ItemTooltipGenerator.TooltipContext(creative = true)).map { it.message }
+        assertEquals(listOf(
+            "item.minecraft.crossbow",
+            "item.minecraft.crossbow.projectile.multiple(2, item.minecraft.disc_fragment_5)",
+            "item.minecraft.crossbow.projectile.single([item.minecraft.disc_fragment_5])",
+            "  item.minecraft.disc_fragment_5.desc",
+        ), lines)
+    }
+
+    @Test
     fun `test vector written book title not italic author and generation`() {
         val book = TestItem("written_book")
         val stack = ItemStack(

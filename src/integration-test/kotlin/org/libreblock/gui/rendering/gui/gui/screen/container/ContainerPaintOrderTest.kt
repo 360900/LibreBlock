@@ -181,6 +181,27 @@ class ContainerPaintOrderTest {
         ))
     }
 
+    fun `quick drag draws one in the preview slots and on the cursor`() {
+        val session = createSession()
+        val menu = session.open(ChestMenu(session, ContainerTestUtil.menuType("generic_9x3"), null, 5, 3))
+        menu.setItem(2, session.item("stick"))
+        menu.floating = session.item("stick", 3)
+        val screen = ChestScreen(gui(session), menu).apply { onOpen() }
+        screen.move(100, 78)
+        val (first, second, ordinary) = menu.slots
+        screen.input.press(0, first, false, ContainerInput.Modifiers(), 0)
+        screen.input.drag(first)
+        screen.input.drag(second)
+        assertEquals(screen.input.carriedCount(), 1)
+
+        val painting = screen.paint()
+        for (slot in listOf(first, second)) {
+            assertEquals(screen.at(painting, slot.x + 12, slot.y + 10).takeLast(2), listOf("item:stick", "text"))
+        }
+        assertEquals(screen.at(painting, 104, 80).takeLast(2), listOf("item:stick", "text"))
+        assertEquals(screen.at(painting, ordinary.x + 12, ordinary.y + 10).last(), "item:stick")
+    }
+
     fun `an anvil title covers the typed name, but not the cost line`() {
         val session = createSession()
         val menu = session.open(AnvilMenu(session, ContainerTestUtil.menuType("anvil"), title, 5))

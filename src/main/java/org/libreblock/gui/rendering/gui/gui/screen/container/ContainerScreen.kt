@@ -538,7 +538,7 @@ abstract class ContainerScreen<C : Container>(
             hud.fill(x, top, x + 16, bottom, COOLDOWN_COLOR)
         }
         val count = countOverride ?: stack.count
-        if (count != 1) {
+        if (countOverride != null || count != 1) {
             val label = TextComponent(count)
             hud.text(label, x + 17 - hud.width(label), y + 9, countColor, shadow = true)
         }

@@ -43,6 +43,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.arm.ArmRenderer
+import org.libreblock.gui.rendering.camera.arm.HandTransforms
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
@@ -178,6 +179,29 @@ class ItemLayersTest {
             system.onDraw = null
         }
         assertEquals(draws, 0)
+    }
+
+    fun `first person eating uses the active countdown after the stack refreshes`() {
+        val context = EntityRendererTestUtil.createContext()
+        val player = context.requireSession().player
+        val apple = player.session.registries.item[minecraft("apple")]!!
+        fun food(seconds: Float) = ItemStack(apple, components = ItemComponents(mapOf(
+            minecraft("consumable") to mapOf("consume_seconds" to seconds, "animation" to "eat"),
+        )))
+        val first = food(1.6f)
+        val replacement = food(3.0f)
+        player.items.inventory[Hands.MAIN] = first
+        player.itemUse.start(Hands.MAIN, first, 32)
+        repeat(13) { player.itemUse.decrementRemaining() }
+        player.items.inventory[Hands.MAIN] = replacement
+        player.itemUse.refreshOrStop(player.items.inventory[Hands.MAIN])
+
+        val actual = MMat4f()
+        val pose = ArmRenderer::class.java.declaredMethods.single { it.name.startsWith("pose-") }.apply { isAccessible = true }
+        pose.invoke(ArmRenderer(context), player, Hands.MAIN, replacement, actual._0, 1.0f, null, 0.0f, 0.2f, 0.5f)
+
+        val expected = MMat4f().apply { HandTransforms.eat(this, 1.0f, 19.5f, 60, 0.2f) }
+        for (row in 0..2) for (column in 0..3) assertEquals(actual[row, column], expected[row, column], 1.0e-5f)
     }
 
     fun `a pillager holds a crossbow with and without layers`() {

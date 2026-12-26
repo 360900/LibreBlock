@@ -22,9 +22,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
@@ -278,6 +281,23 @@ class ItemDrawingTest {
         assertEquals(null, ItemDecorations.bar(stack("bundle", components = mapOf(ItemStackComponents.BUNDLE_CONTENTS to emptyList<Any>())), null))
         val nested = stack("bundle", components = mapOf(ItemStackComponents.BUNDLE_CONTENTS to listOf(bundle)))
         assertEquals(ItemDecorations.Weight(9, 16), ItemDecorations.bundleWeight(nested, null))
+    }
+
+    @Test
+    fun `nested bundle fullness uses the effective contents component`() {
+        val redBundle = object : Item(minecraft("red_bundle")) {}.apply {
+            defaults = mapOf("minecraft:max_stack_size" to 1, "minecraft:bundle_contents" to emptyList<Any>())
+        }
+        val empty = ItemStack(redBundle)
+        val outer = stack("bundle", components = mapOf(ItemStackComponents.BUNDLE_CONTENTS to listOf(empty)))
+        val context = ItemResolveContext(outer, DisplayContext.GUI, null, null, 0, TestEnvironment())
+
+        assertEquals(0.0625f, ItemRangeProperty.BundleFullness.get(context))
+        assertArrayEquals(intArrayOf(1, 0xFF7087FF.toInt()), ItemDecorations.bar(outer, null))
+
+        val removed = empty.copy(components = ItemComponents(removed = setOf(ItemStackComponents.BUNDLE_CONTENTS)))
+        val ordinary = stack("bundle", components = mapOf(ItemStackComponents.BUNDLE_CONTENTS to listOf(removed)))
+        assertEquals(1.0f, ItemRangeProperty.BundleFullness.get(context.with(ordinary)))
     }
 
     @Test

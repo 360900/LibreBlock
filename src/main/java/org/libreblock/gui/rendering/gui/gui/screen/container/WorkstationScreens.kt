@@ -1508,7 +1508,6 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
                 val discounted = MerchantMenu.discountedCount(offer)
                 if (discounted != input1.count) {
                     plan += Draw.Item(input1, x + 5, y + 1, count = input1.count)
-                    if (input1.count == 1) plan += Draw.Count(1, x + 5, y + 1)
                     plan += Draw.Sprite("container/villager/discount_strikethrough", x + 12, y + 13, 9, 2)
                     plan += Draw.Count(discounted, x + 19, y + 1)
                 } else {

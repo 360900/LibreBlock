@@ -24,7 +24,6 @@ import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Avatar
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
@@ -99,15 +98,9 @@ open class EntityItemOwner(val entity: Entity) : ItemOwnerView {
     /** The player's active fishing hook, not any hook it owns. */
     override val fishing get() = (entity as? PlayerEntity)?.fishing != null
 
-    override val useStack: ItemStack?
-        get() = when (livingEntity?.usingHand) {
-            Hands.MAIN -> mainHand
-            Hands.OFF -> offHand
-            else -> null
-        }
-
+    override val useStack get() = livingEntity?.usingItem
     override val useDuration get() = useStack?.let { PerItemPredictions.useDuration(it, entity.session.registries) } ?: 0
-    override val remainingUseTicks get() = useDuration - (livingEntity?.usingTicks ?: 0)
+    override val remainingUseTicks get() = livingEntity?.remainingUseTicks ?: 0
 
     override fun cooldown(stack: ItemStack, partialTick: Float) = local?.items?.cooldown?.fraction(stack, partialTick) ?: 0.0f
 }

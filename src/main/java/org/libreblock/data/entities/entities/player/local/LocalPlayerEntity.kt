@@ -265,6 +265,8 @@ class LocalPlayerEntity(
 
     override val usingTicks: Int get() = using?.tick ?: 0
 
+    override val remainingUseTicks: Int get() = itemUse.remainingTicks
+
     override val health: Double
         get() = healthCondition.hp.toDouble()
 

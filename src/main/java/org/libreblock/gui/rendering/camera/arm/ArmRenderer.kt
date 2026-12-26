@@ -225,7 +225,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     private fun pose(player: LocalPlayerEntity, hand: Hands, stack: ItemStack, matrix: MMat4f, s: Float, type: SwingTypes?, a: Float, v: Float, partial: Float) {
         val using = player.using?.takeIf { it.hand == hand }
         val (animation, duration) = UseAnimations.of(stack, player.session.registries)
-        val remaining = using?.let { duration - it.tick } ?: 0
+        val remaining = using?.remaining ?: 0
         val time = duration - (remaining - partial + 1.0f)
         if (HandTransforms.spinPose(stack.item.identifier == UseAnimations.CROSSBOW_ITEM, using != null && remaining > 0, player.isRiptideAttacking)) return HandTransforms.spinAttack(matrix, s, v)
         if (stack.item.identifier == UseAnimations.CROSSBOW_ITEM) {

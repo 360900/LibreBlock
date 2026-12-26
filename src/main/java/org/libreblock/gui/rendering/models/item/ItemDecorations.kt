@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.models.item
 
-import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -97,19 +96,36 @@ object ItemDecorations {
     private fun weight(contents: List<*>, registries: Registries?): Weight? {
         var total = Weight.ZERO
         for (entry in contents) {
-            val (components, count, maxStack) = when (entry) {
-                is ItemStack -> Triple(entry.components, entry.count, ItemStackComponents.maxStackSize(entry))
-                is ItemStackTemplate -> Triple(entry.components, entry.count, registries?.item?.getOrNull(entry.item)?.let { ItemStackComponents.maxStackSize(ItemStack(it, components = entry.components)) } ?: entry.components.maxStackSize ?: 64)
+            val (unit, count) = when (entry) {
+                is ItemStack -> unit(entry, registries) to entry.count
+                is ItemStackTemplate -> {
+                    val item = registries?.item?.getOrNull(entry.item)
+                    val unit = if (item != null) {
+                        unit(ItemStack(item, components = entry.components), registries)
+                    } else {
+                        val patch = entry.components
+                        unit(patch[ItemStackComponents.BUNDLE_CONTENTS], patch[ItemStackComponents.BEES], patch.maxStackSize ?: 64, registries)
+                    }
+                    unit to entry.count
+                }
                 else -> continue
             }
-            total = (total + ((unit(components, maxStack, registries) ?: return null) * count ?: return null)) ?: return null
+            val entryWeight = unit?.times(count) ?: return null
+            total = (total + entryWeight) ?: return null
         }
         return total
     }
 
-    private fun unit(components: ItemComponents, maxStack: Int, registries: Registries?): Weight? {
-        (components[ItemStackComponents.BUNDLE_CONTENTS] as? List<*>)?.let { return weight(it, registries)?.plus(Weight.NESTED) }
-        if ((components[ItemStackComponents.BEES] as? List<*>)?.isNotEmpty() == true) return Weight(1, 1)
+    private fun unit(stack: ItemStack, registries: Registries?) = unit(
+        ItemStackComponents.get(stack, ItemStackComponents.BUNDLE_CONTENTS, registries),
+        ItemStackComponents.get(stack, ItemStackComponents.BEES, registries),
+        ItemStackComponents.maxStackSize(stack),
+        registries,
+    )
+
+    private fun unit(contents: Any?, bees: Any?, maxStack: Int, registries: Registries?): Weight? {
+        if (contents is List<*>) return weight(contents, registries)?.plus(Weight.NESTED)
+        if (bees is List<*> && bees.isNotEmpty()) return Weight(1, 1)
         return Weight.of(1, maxStack.toLong())
     }
 
