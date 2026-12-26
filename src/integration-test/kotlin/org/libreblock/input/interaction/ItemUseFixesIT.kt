@@ -96,6 +96,30 @@ class ItemUseFixesIT {
         return block.states.first { state -> properties.all { (key, value) -> with(BlockPredicates) { state.value(key) } == value } && (properties.isNotEmpty() || state == block.states.default) }
     }
 
+    fun `wheat seeds plant the crop but harvested wheat does not`() {
+        val player = modern()
+        val session = player.session
+        session.tags("supports_crops" to setOf("farmland"))
+        session.world.dimension = session.world.dimension.copy(light = true, skyLight = true)
+        val soil = BlockPosition(0, 63, 2)
+        val crop = soil + Directions.UP
+        val farmland = session.state("farmland")
+        session.world[soil] = farmland
+        val target = BlockTarget(Vec3d(0.5, 63.9375, 2.5), 2.0, Directions.UP, farmland, null, soil)
+        val use = session.camera.interactions.use
+
+        val wheat = player.stack("wheat")
+        player.items.inventory[Hands.MAIN] = wheat
+        assertEquals(use.useOn(target, Hands.MAIN), UseHandler.Results.PASS)
+        assertNull(session.world[crop])
+        assertSame(player.items.inventory[Hands.MAIN], wheat)
+
+        player.items.inventory[Hands.MAIN] = player.stack("wheat_seeds")
+        assertEquals(use.useOn(target, Hands.MAIN), UseHandler.Results.SUCCESS)
+        assertEquals(session.world[crop], session.state("wheat", "age" to "0"))
+        assertNull(player.items.inventory[Hands.MAIN])
+    }
+
     fun `bucket fluid replaceability uses the legacy solid flag`() {
         fun place(target: String): BlockState? {
             val player = modern()

@@ -29,6 +29,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
 import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.TintedBlock
+import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.util.KUtil.toResourceLocation
 
 open class PixLyzerItem(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : Item(identifier), DurableItem, StackableItem, TintedBlock {
@@ -50,9 +51,10 @@ open class PixLyzerItem(identifier: ResourceLocation, registries: Registries, da
             var factory = PixLyzerItemFactories[className]
             if (factory == null) {
                 val placing = BlockFlags.placing(identifier)?.takeIf { registries.block[it] != null }
+                val registeredItem = if (registries.version >= ProtocolVersions.V_26_4) BlockFlags[identifier]?.item else null
                 factory = when {
                     "food_properties" in data -> PixLyzerFoodItem
-                    registries.block[identifier] != null -> PixLyzerBlockItem
+                    registries.block[identifier] != null && (registeredItem == null || registeredItem == identifier) -> PixLyzerBlockItem
                     placing != null -> return PixLyzerBlockItem(identifier, registries, data + ("block" to placing))
                     else -> PixLyzerItem
                 }
