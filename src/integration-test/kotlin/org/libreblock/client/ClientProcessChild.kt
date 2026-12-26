@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
+import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.sound.OpenALBackend
 import org.libreblock.gui.rendering.sound.SoundBackend
@@ -65,6 +66,7 @@ import org.libreblock.util.logging.LogOptions
 import java.io.File
 import java.io.PrintStream
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
@@ -114,6 +116,10 @@ object ClientProcessChild {
             "exit-while-drawing" -> runCatching(::exitWhileDrawing).getOrElse {
                 it.printStackTrace()
                 exitProcess(1)
+            }
+            "exit-while-frame-fails" -> runCatching { exitWhileDrawing(failing = true) }.getOrElse {
+                it.printStackTrace()
+                Runtime.getRuntime().halt(1)
             }
             "versions" -> failVersionLoad()
             "terminal-window" -> return connectWithoutWindow()
@@ -167,15 +173,34 @@ object ClientProcessChild {
         error("Shutdown returned instead of exiting")
     }
 
-    /** Ends the process like a signal does, by its shutdown hooks only, while the render loop runs. */
-    private fun exitWhileDrawing() {
+    /** Ends the process like a signal does, by its shutdown hooks only, while the render loop runs; its last frame can be [failing]. */
+    private fun exitWhileDrawing(failing: Boolean = false) {
         KUtil.init()
         WindowFactory.factory = object : WindowFactory {
             override fun create(context: RenderContext): Window = object : DummyWindow(context) {
                 override fun destroy() = println(DESTROYED)
             }
         }
-        Client(createProfiles()).start(audio = false, assets = false)
+        val client = Client(createProfiles())
+        client.start(audio = false, assets = false)
+        if (failing) {
+            ClientCrashes.enabled = true
+            ClientCrashes.prepare()
+            val drawing = CountDownLatch(1)
+            client.rendering.runOnRenderThread {
+                client.context.renderer.register(object : Renderer {
+                    override val context = client.context
+                    override val framebuffer = null
+
+                    override fun postDraw() {
+                        drawing.countDown()
+                        while (!ShutdownManager.shuttingDown) Thread.sleep(1)
+                        error("last frame")
+                    }
+                })
+            }
+            drawing.await()
+        }
         exitProcess(0)
     }
 

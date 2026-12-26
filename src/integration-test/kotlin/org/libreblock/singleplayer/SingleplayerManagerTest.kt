@@ -40,6 +40,10 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessa
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.packets.s2c.common.KickS2CP
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.test.LogCapture
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -414,6 +418,26 @@ class SingleplayerManagerTest {
             assertEquals(listOf("freeze", "unfreeze", "freeze"), log("Console: tick "))
         } finally {
             TickTimer.GAME.paused = previous
+            SingleplayerSessions.detach(session)
+            manager.stop()
+        }
+    }
+
+    fun `the kick of a hosted world that ends is no warning`() {
+        val store = store()
+        val manager = manager(store, TestRuntime { fake("--management") })
+        val session = createSession()
+        fun kick() = LogCapture.warnings("Kicked") {
+            session::connection.forceSet(NetworkConnection(ServerAddress("test"), false).apply { state = ProtocolStates.PLAY })
+            PlayPacketTestUtil.read(session, PlayPacketTestUtil.text("closing"), ::KickS2CP).handle(session)
+        }.size
+        try {
+            manager.start(store.create(SingleplayerWorld(name = "Kick")), "Player")
+            SingleplayerSessions.attach(session, manager)
+            assertEquals(1, kick())
+            manager.stop()
+            assertEquals(0, kick())
+        } finally {
             SingleplayerSessions.detach(session)
             manager.stop()
         }

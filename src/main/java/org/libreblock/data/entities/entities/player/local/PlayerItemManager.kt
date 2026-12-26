@@ -13,6 +13,7 @@
 
 package org.libreblock.data.entities.entities.player.local
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedBiMapOf
 import de.bixilon.kutil.collections.map.bi.SynchronizedBiMap
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
@@ -24,6 +25,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.recipe.ClientRecipes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
+import org.libreblock.protocol.via.ViaTranslation
 
 class PlayerItemManager(private val player: LocalPlayerEntity) {
     val inventory = PlayerInventory(this, player.session)
@@ -70,6 +72,13 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
         if (opened !== container) return false
         opened = null
         return true
+    }
+
+    /** The server's word on the stack at the cursor of [container]. */
+    fun carry(container: Container, stack: ItemStack?) {
+        // Sent before the server read that the inventory is closed; these servers then throw the stack without telling.
+        val thrown = container is PlayerInventory && opened !== container && ViaTranslation.older(player.session.connection, ProtocolVersion.v1_17)
+        container.floating = if (thrown) null else stack
     }
 
     /** A server close: the menu [id] names and the open menu close without a reply; window 0 stays registered. */

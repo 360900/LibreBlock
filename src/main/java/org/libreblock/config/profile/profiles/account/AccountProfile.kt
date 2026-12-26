@@ -86,6 +86,10 @@ class AccountProfile(
         }
     }
 
+    /** The id of the selected account if there is no such account. */
+    @get:JsonIgnore
+    val absent: String? get() = _selected?.takeIf { it !in entries }
+
     override fun toString(): String {
         return storage?.toString() ?: super.toString()
     }

@@ -239,7 +239,8 @@ class FabricServer(
         val requested = management != null && try {
             management.stop(limit)
         } catch (error: Exception) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: server/stop failed, using the console: ${error.message}" }
+            val level = if (started) LogLevels.WARN else LogLevels.INFO // a server that still starts refuses it
+            Log.log(LogMessageType.GENERAL, level) { "Singleplayer: server/stop failed, using the console: ${error.message}" }
             false
         }
         process.requestStop(if (requested) null else ServerProcess.STOP)

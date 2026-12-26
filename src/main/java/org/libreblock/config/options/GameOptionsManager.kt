@@ -76,6 +76,9 @@ object GameOptionsManager : ObserverOwner {
     /** Whether a cycle option changed while saves were held on the current thread. */
     private val heldBack = ThreadLocal.withInitial { false }
 
+    /** Guards which of the two files holds the keys of a controls profile. */
+    private val KEYS = Any()
+
     private val bindings = ArrayList<Binding>()
     private var syncing = false
     @Volatile
@@ -153,7 +156,7 @@ object GameOptionsManager : ObserverOwner {
      * The key lines belong to one controls profile. When [controls] is another one, they are kept in the old profile and those kept in [controls] take their place;
      * a profile without kept lines puts in the keys rebound in it, and the default ones for the others.
      */
-    fun useKeys(controls: ControlsProfile, options: GameOptions = this.options) {
+    fun useKeys(controls: ControlsProfile, options: GameOptions = this.options): Unit = synchronized(KEYS) {
         if (!enabled || options.fileReadFailed) return
         val name = controls.storage?.name ?: return
         val owner = options.controlsProfile.value
@@ -171,7 +174,9 @@ object GameOptionsManager : ObserverOwner {
             options.controlsProfile.set(name)
         }
         if (owner.isEmpty() && controls.keys.isEmpty()) return
-        if (options.save(wait = true)) controls.keys.clear() // they must be in one of the two files
+        options.save { // they must be in one of the two files
+            synchronized(KEYS) { if (options.controlsProfile.value == name) controls.keys.clear() } // or they were kept again meanwhile
+        }
     }
 
     fun attach(profiles: SelectedProfiles, options: GameOptions = this.options) {

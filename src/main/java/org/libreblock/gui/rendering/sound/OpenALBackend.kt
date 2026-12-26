@@ -65,6 +65,7 @@ class OpenALBackend(
     private var systemDefault: String? = null
     private var lastPoll = 0L
     private var lost = false
+    private var absent: String? = null
 
     /** The device list and system default when no device opened; a change to either is worth another try. */
     @Volatile
@@ -108,11 +109,18 @@ class OpenALBackend(
         for (candidate in candidates.distinct()) {
             val device = system.open(candidate)
             if (device == MemoryUtil.NULL) continue
-            if (create(device)) return
+            if (create(device)) return warnAbsent()
             alcCloseDevice(device)
         }
         missing = devices to default
         Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "No usable OpenAL device, sound stays off" }
+    }
+
+    /** Once until the device is back: the engine opens again on every resource reload. */
+    private fun warnAbsent() {
+        val preferred = preferred()?.takeIf { it != name }
+        if (preferred != null && preferred != absent) Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not open the selected sound device $preferred, using $name" }
+        absent = preferred
     }
 
     private fun create(device: Long): Boolean {

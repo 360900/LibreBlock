@@ -61,7 +61,11 @@ class FileStorage(
     @Volatile
     var loaded: ByteArray? = null
 
-    /** What the last save wrote: a change event that finds it is the program's own. */
+    /** The defaults a new profile has: what another client that created it too has different was changed there. */
+    @Volatile
+    var created: ByteArray? = null
+
+    /** What the last save wrote, without what others changed: a change event that finds it is the program's own. */
     @Volatile
     var written: ByteArray? = null
 
@@ -74,6 +78,14 @@ class FileStorage(
         if (updating || invalid) return
         invalid = true
         ProfileIOManager.save(this)
+    }
+
+    /** The next save writes the whole profile, as if there never was a file. */
+    fun renew() = synchronized(this) {
+        loaded = null
+        written = null
+        created = null
+        invalid = true
     }
 
     override fun toString(): String {

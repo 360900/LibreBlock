@@ -24,6 +24,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.OpenURLClickEvent
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -137,6 +138,25 @@ class DialogFocusTest {
         warning.onFocusChange(true)
         val rw = RecordingGuiConsumer().also { warning.forceRender(Vec2f.EMPTY, it, null) }
         assertTrue(drew(renderer, rw, "dialog/warning_button_highlighted"))
+    }
+
+    /** A held key sends one press and then only repeats. */
+    fun `held Return and Space press dialog widgets again`() {
+        val renderer = renderer(SessionTestUtil.createSession())
+        var submits = 0
+        var clicks = 0
+        val checkbox = DialogCheckbox(renderer, TextComponent("a"), false)
+        val warning = DialogWarningButton(renderer, TextComponent("tip")) { submits++ }
+        val message = DialogMessageElement(renderer, TextComponent("link").apply { clickEvent = OpenURLClickEvent("https://example.org") }, 100) { clicks++ }
+        for (key in listOf(KeyCodes.KEY_ENTER, KeyCodes.KEY_SPACE)) {
+            for (type in listOf(KeyChangeTypes.PRESS, KeyChangeTypes.REPEAT, KeyChangeTypes.REPEAT, KeyChangeTypes.RELEASE)) {
+                for (element in listOf(checkbox, warning, message)) element.onKey(key, type)
+                if (type == KeyChangeTypes.PRESS) assertEquals(checkbox.checked, key == KeyCodes.KEY_ENTER)
+            }
+            assertEquals(checkbox.checked, key == KeyCodes.KEY_ENTER)
+        }
+        assertEquals(submits, 6)
+        assertEquals(clicks, 6)
     }
 
     fun `a bundle in a server dialog shows its contents in the item tooltip`() {

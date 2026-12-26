@@ -21,7 +21,6 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.time.TimeUtil.sleep
-import org.libreblock.config.KeptFiles
 import org.libreblock.config.ParseErrors
 import org.libreblock.config.SaveQueue
 import org.libreblock.config.SettingsNotices
@@ -46,6 +45,8 @@ object ProfileIOManager {
     private val save: MutableSet<FileStorage> = mutableSetOf()
     /** Saves that failed, tried again with the next one and at exit. */
     private val failed: MutableSet<FileStorage> = mutableSetOf()
+    /** Those whose last save failed, which the log has already. */
+    private val unsaved: MutableSet<FileStorage> = mutableSetOf()
     private val delete: MutableSet<FileStorage> = mutableSetOf()
     private val reload: MutableSet<FileStorage> = mutableSetOf()
     private val selected: MutableSet<StorageProfileManager<*>> = mutableSetOf()
@@ -89,10 +90,13 @@ object ProfileIOManager {
     private fun delete() {
         delete.work { profile, storage, manager ->
             storage.profile = null
+            fun deleted(error: Throwable?) {
+                if (error != null) Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not delete $storage: $error" }
+            }
             try {
-                if (!manager.hides(storage.path.toPath())) storage.path.toPath().let { SaveQueue.instance.now(it) { KeptFiles.delete(it) } }
+                if (!manager.hides(storage.path.toPath())) SaveQueue.instance.delete(storage.path.toPath(), ::deleted)
             } catch (error: IOException) {
-                Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not delete $storage: $error" }
+                deleted(error)
             }
         }
     }
@@ -111,16 +115,25 @@ object ProfileIOManager {
                 manager.save(profile)
             } catch (error: Exception) {
                 storage.invalid = false // or no later change would be saved
-                val count = queue.locked {
-                    if (storage in delete) return@work
-                    failed += storage
-                    failed.size
-                }
-                val first = storage !in retry
-                Log.log(LogMessageType.PROFILES, if (first) LogLevels.WARN else LogLevels.VERBOSE) { "Can not save $storage: $error" }
-                if (first && count == 1) SettingsNotices += SettingsNotices.notSaved(error)
+                failed(storage, error)
             }
         }
+    }
+
+    /** [storage] is tried again with the next save and at exit. */
+    internal fun failed(storage: FileStorage, error: Throwable) {
+        val first = queue.locked {
+            if (storage in delete || storage.profile == null) return
+            failed += storage
+            unsaved.add(storage)
+        }
+        Log.log(LogMessageType.PROFILES, if (first) LogLevels.WARN else LogLevels.VERBOSE) { "Can not save $storage: $error" }
+        SettingsNotices.saved(storage.path.toPath(), error, ProfileOptions.path)
+    }
+
+    internal fun saved(storage: FileStorage) {
+        queue.locked { unsaved -= storage }
+        SettingsNotices.saved(storage.path.toPath(), null)
     }
 
     /** Writes what still waits, before the process ends. */
@@ -163,23 +176,37 @@ object ProfileIOManager {
     private fun read(profile: Profile, storage: FileStorage, manager: StorageProfileManager<Profile>, saving: Boolean = false) {
         val file = storage.path.toPath()
         val bytes: ByteArray
+        val written: ByteArray?
         val content = synchronized(storage) { // not in the middle of a save
             bytes = SaveQueue.instance.read(file, manager.private)
             storage.unchecked = null
-            if (bytes.contentEquals(storage.written) || saving && !storage.locked && bytes.contentEquals(storage.loaded)) return healthy(storage)
+            written = storage.written
+            if (bytes.contentEquals(written) || saving && !storage.locked && bytes.contentEquals(storage.loaded)) return healthy(storage)
+            if (!saving && storage.invalid && !storage.locked && !storage.unread && ProfileOptions.saving) { // a change made here since: its save merges both
+                save(storage)
+                return reload(storage)
+            }
             Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Reloading profile $storage" }
             try {
-                Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>().also { storage.written = null }
+                Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>()
             } catch (error: Exception) {
                 return unread(storage, error)
             }
         }
+        var updated = false
         try {
-            GameOptionsManager.reloaded(profile) { manager.update(profile, content) }
+            GameOptionsManager.reloaded(profile) { updated = manager.update(profile, content, yields = !saving && !storage.locked && !storage.unread && ProfileOptions.saving) }
         } catch (error: Exception) {
             return unread(storage, error)
         }
-        storage.loaded = bytes
+        if (!updated) { // changed meanwhile
+            save(storage)
+            return reload(storage)
+        }
+        synchronized(storage) {
+            if (storage.written === written) storage.written = null
+            storage.loaded = bytes
+        }
         storage.unread = false
         if (storage.locked && !storage.unkept) { // the file can be read again
             storage.invalid = false
@@ -220,6 +247,7 @@ object ProfileIOManager {
         queue.locked {
             save -= storage
             failed -= storage
+            unsaved -= storage
             reload -= storage
             delete += storage
         }

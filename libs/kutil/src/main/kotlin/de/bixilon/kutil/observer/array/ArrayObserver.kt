@@ -18,7 +18,7 @@ import de.bixilon.kutil.observer.IllegalFieldError
 import de.bixilon.kutil.observer.ObserveUtil.delegate
 import de.bixilon.kutil.observer.ObserveUtil.invalid
 import de.bixilon.kutil.observer.ObserverReference
-import de.bixilon.kutil.observer.RemoveObserver
+import de.bixilon.kutil.observer.notify
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.properties.ReadOnlyProperty
@@ -37,22 +37,11 @@ open class ArrayObserver<V>(
     init {
         this.value.addObserver {
             lock.lock()
-            val iterator = observers.iterator()
-            for ((reference, _, observer) in iterator) {
-                if (reference.invalid) {
-                    iterator.remove()
-                    continue
-                }
-                try {
-                    observer(it)
-                } catch (_: RemoveObserver) {
-                    iterator.remove()
-                    continue
-                } catch (exception: Throwable) {
-                    exception.printStackTrace()
-                }
+            try {
+                observers.notify(it)
+            } finally {
+                lock.unlock()
             }
-            lock.unlock()
         }
     }
 

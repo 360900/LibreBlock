@@ -392,7 +392,7 @@ class GameOptionsTest {
         options.save()
         assertTrue(Files.isSymbolicLink(link))
         assertTrue("fov:0.5" in Files.readAllLines(target))
-        assertEquals(listOf("options.txt"), Files.list(target.parent).use { files -> files.map { it.fileName.toString() }.toList() })
+        assertEquals(listOf("options.txt"), FailingDisk.names(target.parent))
     }
 
     @Test
@@ -591,7 +591,7 @@ class GameOptionsTest {
         val file = dir.resolve("options.txt")
         GameOptions(file).save()
         GameOptions(file).apply { assertTrue(load()); save() }
-        assertEquals(listOf("options.txt"), Files.list(dir).use { files -> files.map { it.fileName.toString() }.toList() })
+        assertEquals(listOf("options.txt"), FailingDisk.names(dir))
     }
 
     @Test

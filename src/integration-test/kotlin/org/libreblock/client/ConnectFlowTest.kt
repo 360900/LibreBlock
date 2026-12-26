@@ -58,6 +58,7 @@ import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.JoinTimings
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.entities.renderer.decoration.PaintingRenderer
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
@@ -121,6 +122,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.test.LogCapture
 import org.libreblock.terminal.cli.CLI
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -1312,18 +1314,31 @@ class ConnectFlowTest {
         client.connect(session, starter = {})
         session.state = PlaySessionStates.PLAYING
         val latch = held.get(30, SECONDS)
-        try {
-            // preparePlay's final wait decrements its initial count; only this test's hold is left.
-            until("preparePlay to reach its final wait") { latch.count == 1 }
-            client.rendering.stop()
-        } finally {
-            latch.dec()
+        val lines = LogCapture.errors {
+            try {
+                // preparePlay's final wait decrements its initial count; only this test's hold is left.
+                until("preparePlay to reach its final wait") { latch.count == 1 }
+                client.rendering.stop()
+            } finally {
+                latch.dec()
+            }
+            awaitState(client, ClientStates.DISCONNECTED)
         }
-        awaitState(client, ClientStates.DISCONNECTED)
+        assertEquals(lines.filter { "Could not load the world" in it }, emptyList<String>(), "closing the client during a join is no error")
         assertNull(context.preparing, "failed commit left the preparing session behind")
         assertNull(context.session)
         session.releaseAssets()
         assertFalse(session.assets.loaded, "failed commit did not release the claimed session assets")
+    }
+
+    fun `fonts that can not be built once the loop has ended are no warning`() = withClient { client, _ ->
+        val context = client.context
+        fun warnings() = LogCapture.warnings("Could not build the fonts") { context.prepareFonts(MemoryAssetsManager()).close() }
+        assertEquals(warnings().size, 1)
+
+        client.rendering.stop()
+        until("the end of the loop") { context.state == RenderingStates.QUITTING || context.state == RenderingStates.STOPPED }
+        assertEquals(warnings(), emptyList<String>())
     }
 
     /** The next session inherits the entry, cookies and seen players, but not the insecure-server toast flag; only its ordinary disconnect clears the packs. */

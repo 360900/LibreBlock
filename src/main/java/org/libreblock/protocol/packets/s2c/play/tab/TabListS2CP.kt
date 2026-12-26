@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.tab
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
@@ -22,6 +23,7 @@ import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.packets.s2c.play.tab.actions.AbstractAction
 import org.libreblock.protocol.packets.s2c.play.tab.actions.Actions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -70,7 +72,9 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         for ((uuid, data) in updates) {
             val item = tabList.uuid[uuid]
             if (item == null) {
-                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Ignoring player info update for unknown player $uuid" }
+                // Older servers tell everybody the game mode of a joining player before its entry, which has the same one.
+                val level = if (actions.singleOrNull() == Actions.GAMEMODE && ViaTranslation.older(session.connection, ProtocolVersion.v1_19_3)) LogLevels.VERBOSE else LogLevels.WARN
+                Log.log(LogMessageType.NETWORK_IN, level) { "Ignoring player info update for unknown player $uuid" }
                 continue
             }
             if (data.initializeChat) session.secureChat.initialize(item, uuid, data.chatSession)

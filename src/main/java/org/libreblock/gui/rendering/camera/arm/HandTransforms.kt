@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.camera.arm
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.entities.entities.swing.SwingTypes
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.abs
@@ -95,7 +96,7 @@ object HandTransforms {
         matrix.rotateX(-11.935f)
         matrix.rotateY(s * 65.3f)
         matrix.rotateZ(s * -9.785f)
-        draw(matrix, s, t, minOf(t / chargeTicks, 1.0f), 0.04f)
+        draw(matrix, s, t, minOf(PerItemPredictions.chargeFraction(t, chargeTicks), 1.0f), 0.04f)
     }
 
     fun crossbowCharged(matrix: MMat4f, s: Float) {

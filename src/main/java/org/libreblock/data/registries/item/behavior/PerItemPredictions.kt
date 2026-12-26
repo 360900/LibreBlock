@@ -171,8 +171,11 @@ object PerItemPredictions {
     /** rendering/entity-models 25: the used ticks, clamped to the charge duration, divided by that duration. */
     fun crossbowChargeProgress(stack: ItemStack, usedTicks: Float, random: Random, registries: Registries? = null): Float {
         val duration = crossbowChargeDuration(stack, random, registries)
-        return usedTicks.coerceIn(0.0f, duration.toFloat()) / duration
+        return chargeFraction(usedTicks.coerceIn(0.0f, duration.toFloat()), duration)
     }
+
+    /** A charge that takes no time is at its end from the start. */
+    fun chargeFraction(used: Float, duration: Int) = if (duration <= 0) 1.0f else used / duration
 
     /** Statement 17: crossbow release check. */
     fun releaseCrossbow(stack: ItemStack, remainingTicks: Int, random: Random, registries: Registries? = null): Boolean {

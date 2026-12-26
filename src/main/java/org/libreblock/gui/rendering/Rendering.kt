@@ -383,7 +383,10 @@ class Rendering(
 
     private class Cancelled : Exception(null, null, false, false)
 
-    private fun gl(action: () -> Unit) = check(runOnRenderThread(action)) { "The render loop is not running" }
+    /** Nothing is left to prepare for once the render loop has ended. */
+    private fun gl(action: () -> Unit) {
+        if (!runOnRenderThread(action)) throw Cancelled()
+    }
 
     fun detachSession(expected: PlaySession? = null) {
         if (tasks.isStopped) return

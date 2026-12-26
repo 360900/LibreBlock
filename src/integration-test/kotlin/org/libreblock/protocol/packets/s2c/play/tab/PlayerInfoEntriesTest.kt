@@ -21,12 +21,15 @@ import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.text.TextComponent
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.repeat
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.text
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.varInt
 import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityObjectSpawnS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -63,6 +66,26 @@ class PlayerInfoEntriesTest {
     private fun PlaySession.remote(uuid: UUID): RemotePlayerEntity {
         spawn(uuid)
         return world.entities[uuid] as RemotePlayerEntity
+    }
+
+    /** Measured on 1.16.5: each join sends it to every player. */
+    fun `a game mode before the entry is no warning on servers that send it so`() {
+        for ((protocol, warnings) in listOf(754 to 0, ProtocolDefinition.PROTOCOL_VERSION to 1)) {
+            val session = session()
+            (session.connection as TestNetwork).serverProtocol = protocol
+            assertEquals(LogCapture.warnings("unknown player") { session.update(0x04, u to "01") }.size, warnings, "$protocol")
+            assertNull(session.tabList.uuid[u])
+        }
+    }
+
+    fun `any other update for an unknown player is a warning on every server`() {
+        for (protocol in listOf(754, ProtocolDefinition.PROTOCOL_VERSION)) {
+            val session = session()
+            (session.connection as TestNetwork).serverProtocol = protocol
+            for ((action, value) in listOf(0x10 to varInt(80), 0x08 to "01", 0x14 to "01 ${varInt(80)}")) {
+                assertEquals(LogCapture.warnings("unknown player") { session.update(action, u to value) }.size, 1, "$protocol $action")
+            }
+        }
     }
 
     fun `a remote spawn without a profile is ignored`() {

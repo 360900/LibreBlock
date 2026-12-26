@@ -45,6 +45,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStreamReader
 import java.util.TreeMap
+import java.util.concurrent.ConcurrentHashMap
 
 object LanguageUtil {
     const val FALLBACK_LANGUAGE = "en_us"
@@ -172,9 +173,21 @@ object LanguageUtil {
         return listOf(FALLBACK_LANGUAGE, code)
     }
 
+    /** Codes no pack has, logged once until one has them: every reload loads the language again, also for the menus. */
+    private val absent: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    private fun warnAbsent(code: String, languages: Map<String, LanguageInfo>) {
+        if (code in languages) {
+            absent -= code
+        } else if (code.isNotEmpty() && code != FALLBACK_LANGUAGE && absent.add(code)) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "The selected language $code does not exist, using $FALLBACK_LANGUAGE" }
+        }
+    }
+
     fun loadGame(code: String, assets: AssetsManager, jar: AssetsManager? = assets.jar()): GameLanguage {
         val preReload = assets is SessionAssetsManager && assets.preReload
         val languages = if (preReload) mapOf(FALLBACK_LANGUAGE to ENGLISH) else assets.languages()
+        if (!preReload) warnAbsent(code, languages)
         val stack = stack(code, languages)
         val data: MutableMap<String, String> = HashMap()
 

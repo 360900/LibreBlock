@@ -31,4 +31,8 @@ enum class RenderingStates {
 
     val active: Boolean
         get() = running
+
+    /** Nothing is drawn any more, and what drawing needs can be gone. */
+    val ended: Boolean
+        get() = this == QUITTING || this == STOPPED
 }

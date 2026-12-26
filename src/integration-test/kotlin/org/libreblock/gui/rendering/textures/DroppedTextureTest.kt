@@ -14,6 +14,7 @@ package org.libreblock.gui.rendering.textures
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.MemoryAssetsManager
@@ -44,8 +45,14 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.data.TextureData
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.textures.TextureTestUtil.Pack
@@ -60,6 +67,8 @@ import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 /** rendering/textures rule 2: a texture dropped as oversized leaves the loaded state, so state-checking consumers skip it. */
 @Test(groups = ["textures"])
@@ -67,6 +76,31 @@ class DroppedTextureTest {
     private val red = 0xFFFF0000.toInt()
     private val blue = 0xFF0000FF.toInt()
     private val oversized = DummyStaticTextureArray.MAX_RESOLUTION + 16
+
+    /** A worker loads a texture while the render thread waits for its state. */
+    @Test(timeOut = 60_000)
+    fun `a texture that says it is loaded is complete`() {
+        val data = TextureData(RGBA8Buffer(Vec2i(1, 1)))
+        val sampler = TextureSampler.STANDALONE
+        val snapshot = Texture.Snapshot(TextureStates.LOADED, Vec2i(1, 1), null, null, null, sampler, TextureTransparencies.OPAQUE, data, null)
+        val textures = Array(200_000) { Texture(MemoryLoader { RGBA8Buffer(Vec2i(1, 1)) }) }
+        val seen = AtomicInteger(-1)
+        val worker = thread {
+            for ((index, texture) in textures.withIndex()) {
+                while (seen.get() < index - 1) Thread.onSpinWait()
+                texture.restore(snapshot)
+            }
+        }
+        var torn = 0
+        for ((index, texture) in textures.withIndex()) {
+            while (texture.state != TextureStates.LOADED) Thread.onSpinWait()
+            val loaded: TextureData? = texture.data
+            if (loaded !== data || texture.sampler !== sampler) torn++
+            seen.set(index)
+        }
+        worker.join()
+        assertEquals(torn, 0)
+    }
 
     /** rendering/entity-light-shadows B11: no shadow is drawn while its texture is dropped. */
     fun `dropped shadow is skipped until a reload restores it`() {

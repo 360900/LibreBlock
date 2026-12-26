@@ -331,10 +331,10 @@ class RenderContext(
     /** Builds the fonts of [assets] for [reloadFonts] off the render thread; no build when the current ones are built from [key] or the build fails, which the render thread then retries */
     fun prepareFonts(assets: AssetsManager, key: String? = fontKey(assets)): PreparedFonts {
         // while loading the fonts are built with the render system
-        val build = if (state == RenderingStates.LOADING) null else try {
+        val build = if (state == RenderingStates.LOADING || state.ended) null else try {
             if (fontsCurrent(key)) null else font.build(this, assets)
         } catch (error: Exception) {
-            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Could not build the fonts off the render thread: $error" }
+            if (!state.ended) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Could not build the fonts off the render thread: $error" }
             null
         }
         return PreparedFonts(assets, key, build)

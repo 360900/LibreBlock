@@ -212,6 +212,9 @@ class SingleplayerManager(
     @Volatile
     private var stopping = false
 
+    /** Whether the world ends because the player or the end of the client asked for it. */
+    val ending get() = stopping || exiting
+
     /** Stops asked for and not done yet. While there is one, a start (also one that only begins now) ends at its next step or wait and stops its server. */
     private val stops = AtomicInteger()
     private val stopRequested: () -> Boolean = { stops.get() > 0 }

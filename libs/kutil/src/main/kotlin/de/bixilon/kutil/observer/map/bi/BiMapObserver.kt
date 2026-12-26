@@ -21,7 +21,7 @@ import de.bixilon.kutil.observer.IllegalFieldError
 import de.bixilon.kutil.observer.ObserveUtil.invalid
 import de.bixilon.kutil.observer.ObserveUtil.observer
 import de.bixilon.kutil.observer.ObserverReference
-import de.bixilon.kutil.observer.RemoveObserver
+import de.bixilon.kutil.observer.notify
 import de.bixilon.kutil.observer.map.MapChange
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,22 +40,11 @@ open class BiMapObserver<K, V>(value: AbstractMutableBiMap<K, V>) : ReadWritePro
     init {
         this.value.addObserver {
             lock.lock()
-            val iterator = observers.iterator()
-            for ((reference, _, observer) in iterator) {
-                if (reference.invalid) {
-                    iterator.remove()
-                    continue
-                }
-                try {
-                    observer(it)
-                } catch (_: RemoveObserver) {
-                    iterator.remove()
-                    continue
-                } catch (exception: Throwable) {
-                    exception.printStackTrace()
-                }
+            try {
+                observers.notify(it)
+            } finally {
+                lock.unlock()
             }
-            lock.unlock()
         }
     }
 

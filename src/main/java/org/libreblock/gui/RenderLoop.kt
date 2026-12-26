@@ -23,6 +23,7 @@ import org.libreblock.config.options.OptionsSpec
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.math.simple.DoubleMath.rounded10
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
@@ -76,7 +77,7 @@ class RenderLoop(
     private var titleKey: TitleKey? = null
     private var baseTitle: String? = null
     private var recovering = false
-    private val slowFrames by lazy { SlowFrames().also { ShutdownManager += { writeSlowFrames(end = true) } } } // the process can end before the loop does
+    private val slowFrames by lazy { SlowFrames().also { ignoreAll { ShutdownManager += { writeSlowFrames(end = true) } } } } // the process can end before the loop does, and takes no hook once it does
     private val slowFramesFile = SlowFramesFile()
     private val gpuQueries = ArrayList<RenderQuery>()
     private val gpuQueryPending = ArrayDeque<RenderQuery>()
@@ -373,6 +374,12 @@ class RenderLoop(
     /** The first out-of-memory error recovers (other/client-lifecycle-telemetry 8), any other error, or one raised by the recovery itself, crashes. */
     private fun fail(error: Throwable) {
         ClientCrashes.release()
+        if (ShutdownManager.shuttingDown) {
+            // The process already ends and waits for this loop: a crash would wait for that end in turn.
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "The last frame failed: ${error.stackTraceToString().trimEnd()}" }
+            context.state = RenderingStates.QUITTING
+            return
+        }
         if (!recovers(error, recovering)) return crash(error)
         recovering = true
         try {

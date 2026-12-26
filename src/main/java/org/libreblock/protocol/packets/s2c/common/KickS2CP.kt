@@ -21,6 +21,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -44,7 +45,7 @@ class KickS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         } else {
             session.state = PlaySessionStates.KICKED
         }
-        Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Kicked from ${session.connection.identifier}: $reason" }
+        Log.log(LogMessageType.NETWORK, if (SingleplayerSessions.manager(session)?.ending == true) LogLevels.INFO else LogLevels.WARN) { "Kicked from ${session.connection.identifier}: $reason" }
     }
 
     override fun log(reducedLog: Boolean) {

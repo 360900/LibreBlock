@@ -17,8 +17,8 @@ package org.libreblock.config.options
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.KeptFiles
-import org.libreblock.config.SaveQueue
 import org.libreblock.config.ParseErrors
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.SettingsNotices
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -46,10 +46,6 @@ class GameOptions(
     /** The last disk load could not read the file, so [save] must not replace it. */
     internal var fileReadFailed = false
         private set
-
-    /** The last save failed: the player is told once until one works again. */
-    @Volatile
-    private var saveFailed = false
 
     private var fileFromNewerVersion = false
 
@@ -329,22 +325,21 @@ class GameOptions(
     fun lines(): List<String> {
         val lines = ArrayList<String>(ordered.size + 1)
         lines += "$VERSION:$DATA_VERSION"
-        for (option in ordered) {
-            if (option === fullscreenResolution && !isUnread(option) && fullscreenResolution.mode() == null) continue
-            lines += savedLine(option) ?: continue
-        }
+        for (option in ordered) lines += line(option) ?: continue
         return lines
     }
+
+    private fun line(option: GameOption<*>) = if (option === fullscreenResolution && !isUnread(option) && fullscreenResolution.mode() == null) null else savedLine(option)
 
     /** Reads `options.txt`; a read failure blocks [save] until a later load reads it or finds it absent. */
     @Synchronized
     fun load(): Boolean {
         val file = file ?: return true
+        val bytes: ByteArray?
         val lines = try {
-            val waiting = SaveQueue.instance.waiting(file)
             // A dangling link is unreadable, not absent.
-            if (waiting != null) waiting.toString(Charsets.UTF_8).lineSequence().toList().let { if (it.last().isEmpty()) it.dropLast(1) else it }
-            else KeptFiles.readable(file).let { if (Files.notExists(it, LinkOption.NOFOLLOW_LINKS)) null else Files.readAllLines(it, Charsets.UTF_8) }
+            bytes = SaveQueue.instance.waiting(file) ?: KeptFiles.readable(file).let { if (Files.notExists(it, LinkOption.NOFOLLOW_LINKS)) null else Files.readAllBytes(it) }
+            bytes?.let { splitLines(decode(it)) }
         } catch (exception: IOException) {
             fileReadFailed = true
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options, saving disabled until reload: $exception" }
@@ -352,11 +347,62 @@ class GameOptions(
             return false
         }
         fileReadFailed = false
-        if (lines != null) return load(lines, fromDisk = true).also { if (dropped || unread != null) keep(file) }
+        content = bytes ?: text(lines()).toByteArray(Charsets.UTF_8) // another client may create it before this one saves
+        if (lines != null) return load(lines, fromDisk = true).also {
+            if (!fullscreenResolution.value.isNullOrBlank() && fullscreenResolution.mode() == null) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read the fullscreen resolution ${fullscreenResolution.value}, using the mode of the desktop" }
+            }
+            if (dropped || unread != null) keep(file)
+            if (version(decode(bytes!!)) < DATA_VERSION) content = text(lines()).toByteArray(Charsets.UTF_8) // another client upgrades it as well
+        }
         unread = null
         fileFromNewerVersion = false
         return true
     }
+
+    /** The file as this client read or saved it last: only the lines that are different by now are changes made here. */
+    private var content: ByteArray? = null
+
+    /** [other] with the lines that are different in [own] than in [base]: all others may have been changed by another client since. */
+    private fun merged(file: Path, base: ByteArray?, own: ByteArray, other: ByteArray?): ByteArray {
+        if (base == null || other == null) return own
+        val text = try {
+            decode(other)
+        } catch (_: IOException) {
+            val kept = KeptFiles.copy(file, ".corrupt")
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "The options were damaged since they were loaded, the file was kept as $kept" }
+            SettingsNotices += SettingsNotices.Notice(SettingsNotices.DROPPED, kept.fileName.toString())
+            return own
+        }
+        val version = version(text)
+        val before = when {
+            version == version(base.toString(Charsets.UTF_8)) -> byKey(base)
+            version > DATA_VERSION -> emptyMap() // its values may mean something else: only the lines this client does not know stay
+            else -> return own
+        }
+        val mine = byKey(own)
+        val left = LinkedHashMap(mine)
+        val lines = ArrayList<String>()
+        for (line in splitLines(text)) {
+            val key = line.substringBefore(':')
+            val changed = ':' in line && key != VERSION && mine[key] != before[key]
+            left -= key
+            lines += if (changed) mine[key] ?: continue else line
+        }
+        for ((key, line) in left) if (line != before[key] || key != fullscreenResolution.key && key != controlsProfile.key) lines += line // those two have no line without a value
+        return text(lines, if ("\r\n" in text) "\r\n" else "\n").toByteArray(Charsets.UTF_8)
+    }
+
+    private fun byKey(bytes: ByteArray) = splitLines(bytes.toString(Charsets.UTF_8)).filter { ':' in it }.associateBy { it.substringBefore(':') }
+
+    private fun version(text: String) = OptionsFixer.version(text.lineSequence().filter { it.startsWith("$VERSION:") }.associate { VERSION to it.substringAfter(':') })
+
+    private fun splitLines(text: String) = text.lines().let { if (it.last().isEmpty()) it.dropLast(1) else it }
+
+    private fun text(lines: List<String>, separator: String = System.lineSeparator()) = lines.joinToString(separator, postfix = separator)
+
+    /** Fails on bytes that are no text. */
+    private fun decode(bytes: ByteArray) = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
 
     /** Copies the damaged [file] before a save drops what could not be read; [save] leaves it alone where that fails. */
     private fun keep(file: Path) {
@@ -375,62 +421,58 @@ class GameOptions(
     /**
      * Writes all options; a file from a newer version keeps its version and the lines this client does not know.
      * A file whose load aborted stays as it is until an option changes, and then keeps its unread lines.
-     * Returns false if the file could not be written; the client writes it in the background unless told to [wait].
+     * Returns false if the file could not be written; the client writes it in the background, and calls [written] once that is done.
      */
     @Synchronized
-    fun save(wait: Boolean = false) = if (unread == null || changed) save(ordered, wait) else true
+    fun save(written: () -> Unit = {}): Boolean {
+        if (unread == null || changed) return save(ordered, written)
+        written()
+        return true
+    }
 
     /** Writes the lines of [changed] into a file from a newer version or one whose load aborted, or all options into any other. */
-    private fun save(changed: List<GameOption<*>>, wait: Boolean = false): Boolean {
+    private fun save(changed: List<GameOption<*>>, written: () -> Unit = {}): Boolean {
         val file = file ?: return true
         if (fileReadFailed) return false
         try {
             file.parent?.let { Files.createDirectories(it) }
             val newer = readNewer(file)
             fileFromNewerVersion = newer != null
-            val kept = newer ?: if (unread != null && changed !== ordered) decode(file) else null
-            val text = if (kept != null) update(kept, changed) else lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator())
-            val bytes = text.toByteArray(Charsets.UTF_8)
-            if (wait) SaveQueue.instance.now(file) { KeptFiles.replace(file, bytes, sync = true) }.also { saved(null) } else SaveQueue.instance.save(file, bytes, ::saved)
+            val kept = newer ?: if (unread != null && changed !== ordered) decode(SaveQueue.instance.read(file)) else null
+            val bytes = (if (kept != null) update(kept, changed) else text(lines())).toByteArray(Charsets.UTF_8)
+            SaveQueue.instance.save(file, bytes, content, { base, own, other -> merged(file, base, own, other) }, done = { saved(file, it); if (it == null) written() })
+            content = bytes
         } catch (exception: Exception) {
-            saved(exception)
+            saved(file, exception)
             return false
         }
         return true
     }
 
-    private fun saved(error: Throwable?) {
-        if (error != null) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $error" }
-            if (!saveFailed) SettingsNotices += SettingsNotices.notSaved(error)
-        }
-        saveFailed = error != null
+    private fun saved(file: Path, error: Throwable?) {
+        if (error != null) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $error" }
+        SettingsNotices.saved(file, error)
     }
-
-    /** The text of [file], or the one that waits to be written; fails on bytes that are no text. */
-    private fun decode(file: Path) = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(SaveQueue.instance.read(file))).toString()
 
     /** The text of [file] if a newer version wrote it. */
     private fun readNewer(file: Path): String? {
         if (SaveQueue.instance.waiting(file) == null && Files.notExists(KeptFiles.readable(file))) return null
         val text = try {
-            decode(file)
+            decode(SaveQueue.instance.read(file))
         } catch (exception: IOException) {
             if (fileFromNewerVersion) throw exception
             return null
         }
-        val version = text.lineSequence().filter { it.startsWith("$VERSION:") }.associate { VERSION to it.substringAfter(':') }
-        return if (OptionsFixer.version(version) > DATA_VERSION) text else null
+        return if (version(text) > DATA_VERSION) text else null
     }
 
     /** [text] with the lines of [changed] replaced in place, or added at the end; all other lines stay as they are. */
     private fun update(text: String, changed: List<GameOption<*>>): String {
         val separator = if ("\r\n" in text) "\r\n" else "\n"
-        val lines = text.lines().let { if (it.last().isEmpty()) it.dropLast(1) else it }
         val missing = changed.associateByTo(LinkedHashMap()) { it.key }
         val options = missing.toMap()
-        val next = ArrayList<String>(lines.size)
-        for (line in lines) {
+        val next = ArrayList<String>()
+        for (line in splitLines(text)) {
             val option = if (':' in line) options[line.substringBefore(':')] else null
             if (option == null) {
                 next += line
@@ -440,7 +482,7 @@ class GameOptions(
             next += savedLine(option) ?: continue
         }
         for (option in missing.values) next += savedLine(option) ?: continue
-        return next.joinToString(separator, postfix = separator)
+        return text(next, separator)
     }
 
     private fun savedLine(option: GameOption<*>): String? {

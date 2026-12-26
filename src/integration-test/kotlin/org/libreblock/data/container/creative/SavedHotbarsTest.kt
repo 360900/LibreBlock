@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.test.FailingDisk
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -218,7 +219,7 @@ class SavedHotbarsTest {
             write(path, mapOf("DataVersion" to 3600, "0" to List(9) { mapOf("id" to name, "Count" to 1.toByte()) }))
             assertEquals(notices { SavedHotbars(path).isEmpty(0) }.size, 1)
         }
-        assertEquals(Files.list(path.parent).use { it.toList() }.size, 2)
+        assertEquals(FailingDisk.names(path.parent).size, 2)
     }
 
     fun `two clients keep each other's hotbars`() {

@@ -36,7 +36,7 @@ class ContainerItemsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 container.setItem(slotId, stack)
             }
             container.serverRevision = revision
-            container.floating = floatingItem
+            session.player.items.carry(container, floatingItem)
         }
     }
 

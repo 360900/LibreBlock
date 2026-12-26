@@ -138,6 +138,8 @@ class ZipPackResources(private val zip: ZipFile, private val prefix: String = ""
         result
     }
 
+    fun holds(directory: String) = zip.entries().asSequence().any { it.name.startsWith("$prefix$directory/") }
+
     fun overlay(directory: String) = ZipPackResources(zip, "$prefix$directory/", "$name/$directory", false, type)
 
     override fun root(file: String): ByteArray? = zip.getEntry(prefix + file)?.takeUnless { it.isDirectory }?.let { entry -> zip.getInputStream(entry).use { it.readBytes() } }
@@ -212,6 +214,10 @@ object PackResourcesOpener {
         val root = if (file.isDirectory()) DirectoryPackResources(file, type = type) else ZipPackResources(file, type)
         val overlays = metadata?.activeOverlays() ?: emptyList()
         if (overlays.isEmpty()) return root
-        return OverlayPackResources(root, overlays.map { if (root is ZipPackResources) root.overlay(it) else DirectoryPackResources(file.resolve(it).normalize(), "${file.name}/$it", type) })
+        return OverlayPackResources(root, overlays.map { directory ->
+            val exists = if (root is ZipPackResources) root.holds(directory) else file.resolve(directory).isDirectory()
+            if (!exists) PackWarnings.warn(file, "Pack $file has no folder for its overlay $directory")
+            if (root is ZipPackResources) root.overlay(directory) else DirectoryPackResources(file.resolve(directory).normalize(), "${file.name}/$directory", type)
+        })
     }
 }

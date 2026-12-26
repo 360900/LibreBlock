@@ -31,6 +31,7 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.tick
 import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.gui.rendering.camera.arm.HandTransforms
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
@@ -105,6 +106,17 @@ class UseAnimationsTest {
         val charged = stack("crossbow", mapOf("charged_projectiles" to listOf(mapOf("item" to 1))))
         player.equipment[EquipmentSlots.MAIN_HAND] = charged
         assertEquals(player.armPose(Hands.MAIN), ArmPose.CROSSBOW_HOLD)
+    }
+
+    fun `a crossbow without charge time is drawn as at the end of the charge`() {
+        val player = world().spawn()
+        for (level in 5..6) for (ticks in intArrayOf(0, 1, 30)) {
+            player.use(stack("crossbow", mapOf("enchantments" to mapOf("minecraft:quick_charge" to level))), ticks)
+            assertEquals(HumanoidAnimation.crossbowCharge(player), 1.0f)
+        }
+        fun matrix(time: Float, ticks: Int) = MMat4f().apply { HandTransforms.crossbowCharge(this, 1.0f, time, ticks) }.unsafe
+        assertEquals(matrix(0.0f, 0), matrix(0.0f, -1).also { assertFalse("NaN" in it.toString()) })
+        assertFalse("NaN" in matrix(0.0f, 0).toString())
     }
 
     fun `player model takes the entity's pose for each arm`() {

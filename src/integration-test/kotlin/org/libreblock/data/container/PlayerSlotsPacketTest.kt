@@ -92,6 +92,23 @@ class PlayerSlotsPacketTest {
         }
     }
 
+    /** Seen on 1.16.5: its answer to the last click was still on its way when the inventory was closed. */
+    fun `a cursor stack sent before the server read the close does not come back`() {
+        for ((protocol, kept) in listOf(47 to false, 754 to false, 755 to true)) {
+            for (send in listOf<PlaySession.(ItemStack?) -> Unit>({ setContent(0, 1, emptyList(), it) }, { setCursor(it) })) {
+                val session = session()
+                (session.connection as TestNetwork).serverProtocol = protocol
+                session.player.items.opened = session.inventory
+                session.send(session.stack("iron_ingot", 11))
+                assertStack(session.inventory.floating, "iron_ingot", 11)
+
+                session.inventory.close()
+                session.send(session.stack("iron_ingot", 11))
+                assertEquals(session.inventory.floating != null, kept, "$protocol")
+            }
+        }
+    }
+
     fun `set player inventory writes the backing index`() {
         val session = session()
         val inventory = session.inventory

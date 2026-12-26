@@ -13,6 +13,7 @@
 
 package org.libreblock.test
 
+import org.libreblock.config.FolderLock
 import org.libreblock.config.KeptFiles
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -131,6 +132,7 @@ internal class FailingDisk(private val folder: Path) : KeptFiles.Disk() {
     }
 
     companion object {
-        fun names(folder: Path) = Files.list(folder).use { files -> files.map { it.fileName.toString() }.sorted().toList() }
+        /** Everything in [folder] but the lock, which stays there. */
+        fun names(folder: Path) = Files.list(folder).use { files -> files.map { it.fileName.toString() }.filter { it != FolderLock.NAME }.sorted().toList() }
     }
 }

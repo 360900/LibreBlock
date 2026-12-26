@@ -244,6 +244,21 @@ class ClientLifecycleTest {
         }
     }
 
+    /** The crash sequence would wait for the exit that waits for the render loop. */
+    fun `a frame that fails while the process exits is no crash`() {
+        val home = Files.createTempDirectory("libreblock-exit-while-frame-fails")
+        try {
+            val (code, output) = ClientProcessChild.run("exit-while-frame-fails", home)
+            assertEquals(code, 0, output)
+            assertTrue(ClientProcessChild.DESTROYED in output, output)
+            assertTrue("The last frame failed" in output, output)
+            assertFalse("Crash Report" in output, output)
+            assertFalse("did not end within" in output, output)
+        } finally {
+            home.toFile().deleteRecursively()
+        }
+    }
+
     fun `attach detach and attach again`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()

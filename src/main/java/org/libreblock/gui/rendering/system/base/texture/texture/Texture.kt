@@ -51,6 +51,7 @@ class Texture(
     val mipmaps: Int = 1,
     initialSampler: TextureSampler = TextureSampler.SPRITE,
 ) : ShaderTexture {
+    @Volatile
     var state = TextureStates.DECLARED
     private var _size: Vec2i? = null
     val size: Vec2i get() = _size!!
@@ -107,7 +108,6 @@ class Texture(
     )
 
     fun restore(snapshot: Snapshot) {
-        state = snapshot.state
         _size = snapshot.size
         sprite = snapshot.sprite
         atlas = snapshot.atlas
@@ -116,6 +116,7 @@ class Texture(
         transparency = snapshot.transparency ?: unsafeNull()
         data = snapshot.data ?: unsafeNull()
         visible = snapshot.visible
+        state = snapshot.state // last: the render thread takes a loaded texture as complete
     }
 
     /** A reload can publish other atlases and mipmap levels while a worker reads the old ones */

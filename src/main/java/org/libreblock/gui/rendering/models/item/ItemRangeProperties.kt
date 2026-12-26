@@ -87,7 +87,7 @@ sealed interface ItemRangeProperty {
             val owner = ctx.owner ?: return 0.0f
             val random = owner.livingRandom ?: return 0.0f
             if ((ItemStackComponents.get(ctx.stack, ItemStackComponents.CHARGED_PROJECTILES, ctx.registries) as? List<*>)?.isNotEmpty() == true) return 0.0f
-            return (CROSSBOW_USE_DURATION - owner.remainingUseTicks).toFloat() / PerItemPredictions.crossbowChargeDuration(ctx.stack, random, ctx.registries)
+            return PerItemPredictions.chargeFraction((CROSSBOW_USE_DURATION - owner.remainingUseTicks).toFloat(), PerItemPredictions.crossbowChargeDuration(ctx.stack, random, ctx.registries))
         }
     }
 

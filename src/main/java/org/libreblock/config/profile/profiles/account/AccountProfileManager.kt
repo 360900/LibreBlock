@@ -15,12 +15,20 @@ package org.libreblock.config.profile.profiles.account
 
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.config.profile.storage.StorageProfileManager
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 object AccountProfileManager : StorageProfileManager<AccountProfile>() {
     override val type get() = AccountProfile
     override val latestVersion get() = 2
     override val private get() = true
 
+
+    override fun load() {
+        super.load()
+        selected.absent?.let { id -> Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "The selected account $id does not exist, choose another one" } }
+    }
 
     override fun migrate(version: Int, data: ObjectNode) = when (version) {
         1 -> AccountProfileMigration.migrate1(data)

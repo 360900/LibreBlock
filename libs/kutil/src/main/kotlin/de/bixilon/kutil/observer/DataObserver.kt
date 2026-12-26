@@ -54,22 +54,7 @@ open class DataObserver<V>(
 
     protected fun unsafeSet(value: V) {
         this.value = value
-
-        val iterator = observers.iterator()
-        for ((reference, _, observer) in iterator) {
-            if (reference.invalid) {
-                iterator.remove()
-                continue
-            }
-            try {
-                observer.invoke(value)
-            } catch (_: RemoveObserver) {
-                iterator.remove()
-                continue
-            } catch (exception: Throwable) {
-                exception.printStackTrace()
-            }
-        }
+        observers.notify(value)
     }
 
     override fun setValue(thisRef: Any, property: KProperty<*>, value: V) {

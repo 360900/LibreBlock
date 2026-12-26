@@ -144,6 +144,38 @@ class ContainerFocusAndClickFixesTest {
         assertTrue(screen.canPop)
     }
 
+    /** A held key sends one press and then only repeats, until its release. */
+    private fun ContainerScreen<*>.hold(key: KeyCodes, repeats: Int = 2) {
+        key(key)
+        repeat(repeats) { key(key, KeyChangeTypes.REPEAT) }
+        key(key, KeyChangeTypes.RELEASE)
+    }
+
+    fun `a held Return or trade key presses a trade button again, a slot only once`() {
+        val s = createSession()
+        val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6).also { s.player.items.containers[6] = it }
+        menu.update(List(3) { Trade(s.item("emerald"), s.item("bread"), null, true, 0, 12, 1, 0, 0.0f, 0) }, 1, 0, true, false)
+        val screen = MerchantScreen(gui(s), menu).apply { onOpen() }
+        fun trades() = generateSequence { s.test().take() }.filterIsInstance<TradeC2SP>().map { it.id }.toList()
+        screen.key(KeyCodes.KEY_TAB)
+        screen.tabOrder.focus(MerchantScreen.TradeFocus(1))
+        trades()
+        screen.hold(KeyCodes.KEY_ENTER)
+        assertEquals(trades(), listOf(1, 1, 1))
+        screen.hold(KeyCodes.KEY_R)
+        assertEquals(trades(), listOf(1, 1, 1))
+
+        val inv = ContainerTestUtil.createInventory(s)
+        inv.setItem(36, s.item("stone", 3))
+        val sent = ArrayList<Triple<Int, Int, Int>>()
+        val input = ContainerInput(inv) { slot, button, mode -> sent += Triple(slot, button, mode) }
+        for (repeat in listOf(false, true, true)) input.keyPress(KeyCodes.KEY_ENTER, repeat, inv.slots[36], null, ContainerInput.Modifiers(), 0L, selection = true)
+        assertEquals(sent, listOf(Triple(36, 0, Container.PICKUP)))
+        sent.clear()
+        for (repeat in listOf(false, true, true)) input.keyPress(KeyCodes.KEY_Q, repeat, null, inv.slots[36], ContainerInput.Modifiers(), 0L, drop = true)
+        assertEquals(sent, List(3) { Triple(36, 0, Container.THROW) })
+    }
+
     fun `arrow presses run the key steps, so Return after moving away and back is no double press`() {
         val s = createSession()
         val inv = ContainerTestUtil.createInventory(s)

@@ -35,7 +35,6 @@ import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.map.bi.BiMapObserver.Companion.observedBiMap
-import de.bixilon.kutil.stream.InputStreamUtil.readAsString
 import org.libreblock.config.KeptFiles
 import org.libreblock.config.ParseErrors
 import org.libreblock.config.SaveQueue
@@ -52,7 +51,6 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
@@ -102,7 +100,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     }
 
     /** A number too large for an int stays too large: it is a newer version and no negative one. */
-    private fun version(node: JsonNode) = if (node.isIntegralNumber && !node.canConvertToInt()) (if (node.bigIntegerValue().signum() > 0) Int.MAX_VALUE else Int.MIN_VALUE) else node.intValue()
+    private fun version(node: JsonNode?) = if (node == null) -1 else if (node.isIntegralNumber && !node.canConvertToInt()) (if (node.bigIntegerValue().signum() > 0) Int.MAX_VALUE else Int.MIN_VALUE) else node.intValue()
 
     private fun createDefault() {
         val default = create(DEFAULT_NAME)
@@ -125,9 +123,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
     private fun loadSelected(root: File): String? {
         val file = root / SELECTED
-        if (!file.isFile) return null
+        if (!file.isFile && SaveQueue.instance.waiting(file.toPath()) == null) return null
         return try {
-            FileInputStream(KeptFiles.readable(file.toPath()).toFile()).use { stream -> stream.readAsString() }
+            SaveQueue.instance.read(file.toPath()).also { chosen = it }.toString(Charsets.UTF_8)
         } catch (error: IOException) {
             Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not read $file, using $DEFAULT_NAME: $error" }
             DEFAULT_NAME
@@ -137,13 +135,25 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     fun saveSelected(name: String? = this.selected.storage?.nullCast<FileStorage>()?.name) {
         if (unlisted != null) return
         val file = root / SELECTED
+        fun saved(error: Throwable?) { // only the choice is lost
+            if (error != null) Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not save the name of the selected profile: $error" }
+        }
         try {
             file.mkdirParent()
-            KeptFiles.replace(file.toPath(), name?.encodeNetwork() ?: ByteArray(0), sync = true)
-        } catch (error: IOException) { // only the choice is lost
-            Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not save the name of the selected profile: $error" }
+            val own = name?.encodeNetwork() ?: ByteArray(0)
+            SaveQueue.instance.save(file.toPath(), own, chosen, ::choose, done = ::saved)
+            chosen = own
+        } catch (error: IOException) {
+            saved(error)
         }
     }
+
+    /** The name of the selected profile as this client read or saved it last. */
+    @Volatile
+    private var chosen: ByteArray? = null
+
+    /** What another client selected stays, unless this one selected something since. Without a name so far, this one only writes the default. */
+    private fun choose(base: ByteArray?, own: ByteArray, other: ByteArray?) = if (other != null && own.contentEquals(base ?: DEFAULT_NAME.encodeNetwork())) other else own
 
     open fun load() {
         val path = ProfileOptions.path / identifier.namespace / identifier.path
@@ -160,11 +170,13 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         val files = (Files.newDirectoryStream(path).use { it.toList() } + unfinished).distinct().map(Path::toFile)
         unlisted = null
 
-        var selected = loadSelected(root)
+        val loadedName = loadSelected(root)
+        var selected = loadedName
         if (selected == null) {
             selected = DEFAULT_NAME
             saveSelected(selected)
         }
+        val named = loadedName?.takeIf { it.isNotEmpty() }
         if (!selected.isValidName()) selected = DEFAULT_NAME
 
         for (file in files) {
@@ -183,7 +195,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             }
         }
 
-        this.selected = this[selected] ?: create(selected)
+        this.selected = this[selected] ?: create(selected).also {
+            if (named != null) Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "The selected ${identifier.path} profile $named does not exist, using a new one named $selected" }
+        }
         observe()
     }
 
@@ -240,7 +254,12 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         val profile = type.create(storage)
         storage.profile = profile
         storage.replaced = kept
-        if (kept == null) storage.locked = true else storage.invalidate()
+        if (kept == null) {
+            storage.locked = true
+        } else {
+            storage.created = write(profile)
+            storage.invalidate()
+        }
         return profile
     }
 
@@ -269,14 +288,20 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         return profile
     }
 
-    fun update(profile: P, data: ObjectNode) {
+    /** Puts [data] into [profile]. With [yields] a change that is not saved yet comes first: false then, and nothing is done. */
+    fun update(profile: P, data: ObjectNode, yields: Boolean = false): Boolean {
         val storage = profile.storage.nullCast<FileStorage>() ?: throw IllegalArgumentException("Storage not set!")
+        if (yields && storage.invalid) return false
         val migrated = migrate(data)
         if (migrated >= 0) {
             Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Profile ${storage.name} (type=$identifier) was migrated from version $migrated to $latestVersion" }
             storage.invalidate()
         }
         profile.lock.lock()
+        if (yields && migrated < 0 && storage.invalid) {
+            profile.lock.unlock()
+            return false
+        }
         storage.updating = true
         try {
             unsafeUpdate(profile, data)
@@ -286,6 +311,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             profile.lock.unlock()
         }
         if (storage.dropped) storage.invalidate() // or the same file is kept and reported again at every start
+        return true
     }
 
     fun unsafeUpdate(profile: P, data: ObjectNode) {
@@ -363,6 +389,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         storage.profile = profile
         this.profiles[name] = profile
 
+        if (!storage.locked) storage.created = write(profile)
         storage.invalidate()
 
         return profile
@@ -386,6 +413,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
                 synchronized(next) { exchange(current, storage, profile, next) }
             }
         }
+        if (ProfileOptions.saving && !next.locked && !next.path.exists()) next.renew() // another client deleted it, but it is used here
         for (changed in arrayOf(storage, next)) if (changed.invalid) ProfileIOManager.save(changed) // a save that was due looked for the other profile
         ProfileIOManager.saveSelected(this)
         current
@@ -416,44 +444,37 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         }
     }
 
-    fun save(profile: P) = save(profile) { path, bytes, write -> SaveQueue.instance.now(path, write) }
-
-    /** Like [save], but the client writes the file in the background: a failure is only told to the player then. */
-    fun saveLater(profile: P) = save(profile) { path, bytes, write -> SaveQueue.instance.save(path, bytes, { if (it != null) notSaved(path, it) }, write) }
-
-    private fun notSaved(path: Path, error: Throwable) {
-        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not save $path: $error" }
-        SettingsNotices += SettingsNotices.notSaved(error)
-    }
-
-    private fun save(profile: P, replace: (Path, ByteArray, () -> Unit) -> Unit) {
+    /** Saves [profile] if it changed. The client writes the file in the background, and [ProfileIOManager.failed] hears of a failure then; otherwise it is thrown. */
+    fun save(profile: P) {
         val storage = profile.storage?.nullCast<FileStorage>() ?: throw IllegalArgumentException("Storage unset!")
-        synchronized(storage) { save(profile, storage, replace) }
+        synchronized(storage) { save(profile, storage) }
     }
 
-    private fun save(profile: P, storage: FileStorage, replace: (Path, ByteArray, () -> Unit) -> Unit) {
+    private fun save(profile: P, storage: FileStorage) {
         if (!storage.invalid || storage.locked) return
-        val path = storage.path
-        path.mkdirParent()
+        val file = storage.path.toPath()
+        storage.path.mkdirParent()
         if (storage.unread) {
             keepDropped(storage)
             storage.unread = false
             if (storage.locked) return
         }
 
-        Log.log(LogMessageType.PROFILES, LogLevels.VERBOSE) { "Saving profile to $path" }
+        Log.log(LogMessageType.PROFILES, LogLevels.VERBOSE) { "Saving profile to $file" }
         profile.lock.acquire()
         storage.invalid = false // do it before actually saving it. If the data changes while writing it gets saved another time
 
         val previous = storage.written
         try {
-            val node = Jackson.MAPPER.valueToTree<ObjectNode>(profile) // TODO: cache jacksonType
-            node.put(VERSION, latestVersion)
-            val string = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node)
-            val bytes = string.encodeNetwork()
-            storage.written = bytes
+            val own = write(profile)
+            storage.written = own
             val like = storage.replaced
-            replace(path.toPath(), bytes) { KeptFiles.replace(path.toPath(), bytes, sync = true, private = private, like = like) }
+            var taken = false
+            val merge = SaveQueue.Merge { base, mine, other -> merged(storage, base, mine, other).also { taken = it != null && it !== mine } }
+            SaveQueue.instance.save(file, own, previous ?: storage.loaded, merge, private, { error ->
+                if (error != null) ProfileIOManager.failed(storage, error) else ProfileIOManager.saved(storage)
+                if (error == null && taken) ProfileIOManager.reload(storage) // the profile takes the values of the other client from the file
+            }) { KeptFiles.replace(file, it, sync = true, private = private, like = like) }
             storage.loaded = null
         } catch (error: Throwable) {
             storage.written = previous
@@ -462,6 +483,36 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         } finally {
             profile.lock.release()
         }
+    }
+
+    private fun write(profile: P): ByteArray {
+        val node = Jackson.MAPPER.valueToTree<ObjectNode>(profile) // TODO: cache jacksonType
+        node.put(VERSION, latestVersion)
+        return write(node)
+    }
+
+    private fun write(node: ObjectNode) = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node).encodeNetwork()
+
+    /** [own], made from [base], with what [other] changed since. Null if another client deleted the file and this one has nothing new for it or uses another profile. */
+    private fun merged(storage: FileStorage, base: ByteArray?, own: ByteArray, other: ByteArray?): ByteArray? {
+        val before = (base ?: storage.created)?.let(::tree)?.takeIf { version(it[VERSION]) == latestVersion }
+        val mine = tree(own)!!
+        if (other == null) return if (base == null || before != mine && storage.profile === selected) own else null
+        val theirs = tree(other)
+        val version = theirs?.let { version(it[VERSION]) }
+        if (theirs == null || version == null || version > latestVersion) { // damaged since, or for a newer client
+            keepDropped(storage)
+            return if (storage.locked) null else own
+        }
+        if (version < latestVersion) return own
+        val merged = ProfileMerge.merge(before, mine, theirs)
+        return if (merged == mine) own else write(merged)
+    }
+
+    private fun tree(bytes: ByteArray): ObjectNode? = try {
+        Jackson.MAPPER.readTree(bytes) as? ObjectNode
+    } catch (_: IOException) {
+        null
     }
 
     fun delete(name: String) {

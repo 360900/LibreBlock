@@ -41,6 +41,9 @@ import org.libreblock.config.profile.profiles.resources.ResourcesProfileManager
 import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.config.profile.profiles.session.SessionProfileManager
 import org.libreblock.config.profile.storage.StorageProfileManager
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -81,18 +84,25 @@ class SelectedProfiles(
     fun overriding(overrides: Map<ProfileType<*>, String>): SelectedProfiles = SelectedProfiles(
         overrides = overrides,
         eros = eros,
-        account = overrides[AccountProfile]?.let { AccountProfileManager[it] } ?: account,
-        particle = overrides[ParticleProfile]?.let { ParticleProfileManager[it] } ?: particle,
-        audio = overrides[AudioProfile]?.let { AudioProfileManager[it] } ?: audio,
-        entity = overrides[EntityProfile]?.let { EntityProfileManager[it] } ?: entity,
-        resources = overrides[ResourcesProfile]?.let { ResourcesProfileManager[it] } ?: resources,
-        rendering = overrides[RenderingProfile]?.let { RenderingProfileManager[it] } ?: rendering,
-        block = overrides[BlockProfile]?.let { BlockProfileManager[it] } ?: block,
-        session = overrides[SessionProfile]?.let { SessionProfileManager[it] } ?: session,
-        gui = overrides[GUIProfile]?.let { GUIProfileManager[it] } ?: gui,
-        controls = overrides[ControlsProfile]?.let { ControlsProfileManager[it] } ?: controls,
-        other = overrides[OtherProfile]?.let { OtherProfileManager[it] } ?: other,
+        account = overridden(overrides, AccountProfileManager) ?: account,
+        particle = overridden(overrides, ParticleProfileManager) ?: particle,
+        audio = overridden(overrides, AudioProfileManager) ?: audio,
+        entity = overridden(overrides, EntityProfileManager) ?: entity,
+        resources = overridden(overrides, ResourcesProfileManager) ?: resources,
+        rendering = overridden(overrides, RenderingProfileManager) ?: rendering,
+        block = overridden(overrides, BlockProfileManager) ?: block,
+        session = overridden(overrides, SessionProfileManager) ?: session,
+        gui = overridden(overrides, GUIProfileManager) ?: gui,
+        controls = overridden(overrides, ControlsProfileManager) ?: controls,
+        other = overridden(overrides, OtherProfileManager) ?: other,
     )
+
+    private fun <P : Profile> overridden(overrides: Map<ProfileType<*>, String>, manager: StorageProfileManager<P>): P? {
+        val name = overrides[manager.type] ?: return null
+        manager[name]?.let { return it }
+        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "The ${manager.identifier.path} profile $name for connections does not exist, using the selected one" }
+        return null
+    }
 
     private fun <P : Profile> pin(type: ProfileType<P>, profile: P) = Pin(profile).also { pins[type] = it }
 

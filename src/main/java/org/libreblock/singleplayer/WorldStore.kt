@@ -264,7 +264,7 @@ class WorldStore(
     private fun persist() {
         val storage = profile.storage as? FileStorage ?: error("World store is not loaded")
         storage.invalid = true
-        manager.saveLater(profile)
+        manager.save(profile)
     }
 
     private fun sanitizeDirectoryName(name: String): String {

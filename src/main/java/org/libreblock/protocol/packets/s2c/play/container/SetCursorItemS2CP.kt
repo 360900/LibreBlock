@@ -26,8 +26,9 @@ class SetCursorItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     /** inventory/player-slots rule 24: left alone while the creative screen is open. */
     override fun handle(session: PlaySession) {
         Tutorial.instance.item(item?.item)
-        if (session.player.items.creative.sync.attached) return
-        (session.player.items.opened ?: session.player.items.inventory).floating = item
+        val items = session.player.items
+        if (items.creative.sync.attached) return
+        items.carry(items.opened ?: items.inventory, item)
     }
 
     override fun log(reducedLog: Boolean) {

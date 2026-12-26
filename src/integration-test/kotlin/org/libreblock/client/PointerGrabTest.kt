@@ -76,8 +76,7 @@ class PointerGrabTest {
             GameOptionsManager.enabled = false
             GameOptionsManager.attach(createProfiles(), previous)
             client.stop()
-            Files.deleteIfExists(file)
-            Files.deleteIfExists(file.parent)
+            file.parent.toFile().deleteRecursively()
         }
     }
 

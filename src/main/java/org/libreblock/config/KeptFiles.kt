@@ -18,6 +18,7 @@ import de.bixilon.kutil.os.PlatformInfo
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
 import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.CopyOption
@@ -37,6 +38,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.LockSupport
 import java.util.concurrent.locks.ReentrantLock
@@ -77,6 +79,9 @@ object KeptFiles {
         open fun move(source: Path, target: Path, vararg options: CopyOption) {
             Files.move(source, target, *options)
         }
+
+        /** The lock on the file of [channel]; null while another process has it. */
+        open fun lock(channel: FileChannel): FileLock? = channel.tryLock()
 
         /** The free bytes where [file] is; null where the system does not tell. */
         open fun space(file: Path): Long? = try {
@@ -211,10 +216,39 @@ object KeptFiles {
     }
 
     /** Runs [action] while nothing else in this process replaces [file]: for a save that reads the file first. */
-    fun <T> exclusive(file: Path, action: () -> T): T {
+    fun <T> exclusive(file: Path, action: () -> T): T = lock(file).withLock(action)
+
+    private fun lock(file: Path): ReentrantLock {
         val target = resolve(file).toAbsolutePath().normalize()
         val key = quietly { target.parent?.toRealPath()?.resolve(target.fileName) } ?: target
-        return locks[Math.floorMod(key.hashCode(), locks.size)].withLock(action)
+        return locks[Math.floorMod(key.hashCode(), locks.size)]
+    }
+
+    /**
+     * Like [exclusive], but also while no other client saves into the same folder: for a save that merges what the others wrote. With a [limit] it waits only so long for both, and then does without.
+     *
+     * The order of the locks, for everything that saves:
+     * 1. storage: what guards the values in memory, like the monitors of the options, the server list, the hotbars and a profile, or the lock of the profile thread;
+     * 2. folder: [FolderLock], between the clients;
+     * 3. file: [exclusive];
+     * 4. queue: the one inside [SaveQueue], or of the sets of profiles to save.
+     *
+     * While the client runs, only the thread of [SaveQueue] takes the second one, and it holds no first one then: whoever saves waits for no disk and no other client.
+     * Only the first look at the saved hotbars takes it on the render thread, with a [limit] of milliseconds.
+     */
+    fun <T> shared(file: Path, limit: Duration? = null, action: () -> T): T {
+        val folder = resolve(file).toAbsolutePath().normalize().parent ?: return exclusive(file, action)
+        if (limit == null) return FolderLock.hold(folder) { exclusive(file, action) }
+        val end = System.nanoTime() + limit.toNanos()
+        return FolderLock.hold(folder, limit) {
+            val lock = lock(file) // a slow disk may keep it, also for another file with the same one
+            if (!lock.tryLock(max(end - System.nanoTime(), 0L), TimeUnit.NANOSECONDS)) return@hold action()
+            try {
+                action()
+            } finally {
+                lock.unlock()
+            }
+        }
     }
 
     private fun forceFolder(file: Path) = file.toAbsolutePath().parent?.let { quietly { disk.forceFolder(it) } }

@@ -11,6 +11,7 @@
 
 package de.bixilon.kutil.observer
 
+import de.bixilon.kutil.observer.ObserveUtil.invalid
 import java.lang.ref.WeakReference
 
 data class ObserverReference<C>(
@@ -18,3 +19,18 @@ data class ObserverReference<C>(
     val id: Int,
     val observer: C,
 )
+
+/** Calls every observer; one may add or remove others, also by a change that starts a round of its own. */
+internal fun <T> MutableList<ObserverReference<(T) -> Unit>>.notify(value: T) {
+    for (entry in toList()) {
+        if (none { it === entry }) continue
+        try {
+            if (entry.reference.invalid) throw RemoveObserver()
+            entry.observer(value)
+        } catch (_: RemoveObserver) {
+            removeIf { it === entry }
+        } catch (exception: Throwable) {
+            exception.printStackTrace()
+        }
+    }
+}

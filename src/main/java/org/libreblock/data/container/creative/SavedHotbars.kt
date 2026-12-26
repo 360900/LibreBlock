@@ -17,6 +17,7 @@ import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.config.KeptFiles
 import org.libreblock.config.ParseErrors
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.SettingsNotices
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -34,6 +35,7 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import kotlin.math.floor
 
 /** The saved hotbars in `hotbar.nbt` (ui/creative-inventory rules 40 to 42), loaded once on first use. */
@@ -56,7 +58,7 @@ class SavedHotbars(val path: Path) {
     private var damaged = false
 
     @Synchronized
-    private fun load(): Array<List<Map<String, Any>>> = hotbars ?: KeptFiles.exclusive(path) {
+    private fun load(): Array<List<Map<String, Any>>> = hotbars ?: KeptFiles.shared(path, BRIEF) { // an old file is moved
         val loaded = read() ?: Array(HOTBARS) { EMPTY }
         hotbars = loaded
         if (damaged) trySave() // or the next start finds and reports the same file
@@ -69,10 +71,11 @@ class SavedHotbars(val path: Path) {
         backup = false
         damaged = false
         content = null
-        val source = KeptFiles.readable(path)
-        if (Files.notExists(source)) return null
+        val waiting = SaveQueue.instance.waiting(path)
+        val source = if (waiting == null) KeptFiles.readable(path) else path
+        if (waiting == null && Files.notExists(source)) return null
         val bytes = try {
-            Files.readAllBytes(source)
+            waiting ?: Files.readAllBytes(source)
         } catch (error: IOException) { // may be healthy
             blocked = true
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read the saved hotbars: $error" }
@@ -81,8 +84,7 @@ class SavedHotbars(val path: Path) {
         }
         try {
             content = bytes
-            @Suppress("UNCHECKED_CAST")
-            val root = InByteBuffer(bytes).readNBTTag(false, true) as Map<String, Any>
+            val root = root(bytes)
             val version = version(root[DATA_VERSION])
             if (version < HotbarFixer.MINIMUM) {
                 val kept = KeptFiles.move(path, ".old")
@@ -116,7 +118,7 @@ class SavedHotbars(val path: Path) {
     /** Reads the file again when another client changed it, or it could not be read. */
     private fun refresh() {
         load()
-        val bytes = catchAll { Files.readAllBytes(KeptFiles.readable(path)) }
+        val bytes = catchAll { SaveQueue.instance.read(path) }
         if (blocked || !bytes.contentEquals(content)) read()?.let { hotbars = it }
     }
 
@@ -126,36 +128,55 @@ class SavedHotbars(val path: Path) {
     /** The stacks of hotbar [index]; a stack that fails to parse is empty (rule 41). */
     fun get(index: Int, registries: Registries): List<ItemStack?> = load()[index].map { decode(it, registries) }
 
-    /** False when the file could not be written. */
+    /** False when the file can not be written; the client writes it in the background and tells the player if that fails. */
+    fun set(index: Int, stacks: List<ItemStack?>, registries: Registries): Boolean = set(index, List(SLOTS) { encode(stacks.getOrNull(it), registries) })
+
     @Synchronized
-    fun set(index: Int, stacks: List<ItemStack?>, registries: Registries): Boolean = KeptFiles.exclusive(path) {
+    internal fun set(index: Int, stacks: List<Map<String, Any>>): Boolean {
         refresh()
-        load()[index] = List(SLOTS) { encode(stacks.getOrNull(it), registries) }
-        !blocked && trySave()
+        load()[index] = stacks
+        return !blocked && trySave()
     }
+
+    internal fun raw(index: Int) = load()[index]
 
     private fun trySave(): Boolean = try {
         save()
         true
     } catch (error: IOException) {
-        Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not save hotbars: $error" }
-        SettingsNotices += SettingsNotices.notSaved(error)
+        saved(error)
         false
     }
 
+    private fun saved(error: Throwable?) {
+        if (error != null) Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not save hotbars: $error" }
+        SettingsNotices.saved(path, error)
+    }
+
     private fun save() {
-        val root = LinkedHashMap<String, Any>()
-        root[DATA_VERSION] = VERSION
-        load().forEachIndexed { index, hotbar -> root[index.toString()] = hotbar }
-        val buffer = OutByteBuffer()
-        buffer.writeNBT(root, false, true)
-        val bytes = buffer.toArray()
+        val bytes = bytes(load())
         Files.createDirectories(path.parent)
         if (backup && Files.exists(path)) KeptFiles.copy(path, BACKUP)
         backup = false
-        KeptFiles.replace(path, bytes, like = replaced)
+        val like = replaced
+        SaveQueue.instance.save(path, bytes, content, ::merged, done = ::saved) { KeptFiles.replace(path, it, sync = true, like = like) }
         damaged = false
         content = bytes
+    }
+
+    /** [own], made from [base], with the hotbars that another client saved in [other] since. */
+    private fun merged(base: ByteArray?, own: ByteArray, other: ByteArray?): ByteArray {
+        if (other == null) return own
+        val theirs = catchAll { hotbars(other) }
+        if (theirs == null) {
+            val kept = KeptFiles.copy(path, BACKUP)
+            Log.log(LogMessageType.OTHER, LogLevels.WARN) { "The saved hotbars can not be read any more, the file was kept as $kept" }
+            SettingsNotices += SettingsNotices.Notice(SettingsNotices.DROPPED, kept.fileName.toString())
+            return own
+        }
+        val before = base?.let { catchAll { hotbars(it) } } ?: Array(HOTBARS) { EMPTY }
+        val mine = hotbars(own)
+        return bytes(Array(HOTBARS) { if (bytes(arrayOf(mine[it])).contentEquals(bytes(arrayOf(before[it])))) theirs[it] else mine[it] })
     }
 
     companion object {
@@ -164,6 +185,9 @@ class SavedHotbars(val path: Path) {
         const val VERSION = 5136
         const val DATA_VERSION = "DataVersion"
         private const val BACKUP = ".bak"
+
+        /** For the render thread, which reads the file. */
+        private val BRIEF = Duration.ofMillis(20)
         private val EMPTY = List(SLOTS) { emptyMap<String, Any>() }
 
         val DEFAULT by lazy { SavedHotbars(RunConfiguration.home / "hotbar.nbt") }
@@ -177,6 +201,24 @@ class SavedHotbars(val path: Path) {
             is Long -> value.toInt()
             is Number -> value.toInt()
             else -> DEFAULT_VERSION
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun root(bytes: ByteArray) = InByteBuffer(bytes).readNBTTag(false, true) as Map<String, Any>
+
+        /** The hotbars in [bytes]; fails on a version that can not be read. */
+        private fun hotbars(bytes: ByteArray): Array<List<Map<String, Any>>> {
+            val root = root(bytes)
+            val version = version(root[DATA_VERSION])
+            if (version < HotbarFixer.MINIMUM) throw IOException("Too old: $version")
+            return Array(HOTBARS) { read(HotbarFixer.upgrade(root[it.toString()], version)) }
+        }
+
+        private fun bytes(hotbars: Array<List<Map<String, Any>>>): ByteArray {
+            val root = LinkedHashMap<String, Any>()
+            root[DATA_VERSION] = VERSION
+            hotbars.forEachIndexed { index, hotbar -> root[index.toString()] = hotbar }
+            return OutByteBuffer().apply { writeNBT(root, false, true) }.toArray()
         }
 
         /** Whether [read] takes all of [value]; an empty list has nothing to lose. */

@@ -26,12 +26,30 @@ object SettingsNotices {
     private val known = HashSet<Notice>()
     private var show: ((Notice) -> Unit)? = null
 
+    /** The files whose last save failed, with their place and what the player was told. */
+    private val unsaved = HashMap<Path, Pair<Path?, Notice>>()
+
     operator fun plusAssign(notice: Notice) {
         val show = synchronized(this) {
             if (!known.add(notice) && notice.key != NOT_SAVED && notice.key != DENIED) return // a list read again finds the same file
             show ?: run { if (notice !in waiting) waiting += notice; return }
         }
         show(notice)
+    }
+
+    /** [file] was saved, or not because of [error]: that is told once until it works again, also when other files of the same [place] have the same problem. */
+    fun saved(file: Path, error: Throwable?, place: Path? = file.parent) {
+        val notice = error?.let(::notSaved)
+        synchronized(this) {
+            if (notice == null) {
+                unsaved.remove(file)
+                return
+            }
+            val told = (place to notice) in unsaved.values
+            unsaved[file] = place to notice
+            if (told) return
+        }
+        this += notice!!
     }
 
     /** Hands waiting and later notices to [show]; null lets later ones wait again. */

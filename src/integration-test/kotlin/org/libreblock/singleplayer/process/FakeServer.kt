@@ -343,7 +343,7 @@ object FakeServer {
                             }
                         }
                     }
-                    "minecraft:server/stop" -> {
+                    "minecraft:server/stop" -> if ("--refuse-early" in options && !started) error(-32600, "Invalid Request") else {
                         answer("true")
                         for (event in listOf("stopping", "saving", "saved")) {
                             val notification = "minecraft:notification/server/$event"

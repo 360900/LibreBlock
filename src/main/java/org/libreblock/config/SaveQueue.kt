@@ -18,6 +18,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
@@ -25,12 +26,67 @@ import kotlin.concurrent.withLock
 
 /**
  * Replaces files whose content must be on the disk before it takes the place of the old one: a disk can take long for that, so the client does it on a thread of its own.
- * Whoever reads such a file in between gets the content that waits, by [read]. Not [started], or after [stop], each save is done when it returns.
+ * Whoever reads such a file in between gets the content that waits, by [read]. Not [started][start], or after [stop], each save is done when it returns.
+ *
+ * Other clients write the same files. A save therefore says which content its own one was made from, and only when it is written, under the lock of the folder, what others changed since is merged in.
  */
 class SaveQueue {
-    /** [done] gets the error of a failed write, or null. */
-    private class Save(val bytes: ByteArray, val write: () -> Unit, val done: (Throwable?) -> Unit) {
+    /**
+     * Brings the own content, made from the base, together with the other one the file has now: null without any, like the base. Null leaves the file as it is.
+     * It runs under the locks of the folder and the file, so it takes none of the values in memory.
+     */
+    fun interface Merge {
+        fun merge(base: ByteArray?, own: ByteArray, other: ByteArray?): ByteArray?
+    }
+
+    /**
+     * [own]: what this client wants in the file; null to delete it.
+     * [base]: the content others may have changed since, null if there was none.
+     * [emptied]: this client deleted the file before, but that is not written yet: nothing in it counts.
+     * [done] gets the error of a failed write, or null.
+     */
+    private class Save(
+        val own: ByteArray?,
+        @Volatile var base: ByteArray?,
+        val merge: Merge?,
+        val private: Boolean,
+        val write: (ByteArray) -> Unit,
+        val done: (Throwable?) -> Unit,
+        @Volatile var emptied: Boolean = false,
+    ) {
         var failed = false
+
+        /** This one with the changes of [waiting], which it replaces before those are written. */
+        fun replacing(waiting: Save): Save {
+            if (merge == null || own == null) return this
+            if (waiting.own == null) return Save(own, null, merge, private, write, done, true)
+            val all = if (base.contentEquals(waiting.own)) own else merge.merge(base, own, waiting.own) ?: own
+            return Save(all, waiting.base, merge, private, write, done, waiting.emptied)
+        }
+
+        /** [replaced], whose changes this one has too, is in the file now. */
+        fun follow(replaced: Save) {
+            base = replaced.own
+            emptied = false
+        }
+
+        /** Runs [action] under the locks of [file]; the one of the folder is only for files that other clients change too. */
+        fun <T> exclusive(file: Path, action: () -> T): T = if (merge == null && own != null) KeptFiles.exclusive(file, action) else KeptFiles.shared(file, action = action)
+
+        fun write(file: Path) {
+            if (own == null) {
+                KeptFiles.delete(file)
+                return
+            }
+            if (merge == null || emptied) return write(own)
+            val other = try {
+                Files.readAllBytes(KeptFiles.readable(file, private))
+            } catch (_: NoSuchFileException) {
+                null
+            }
+            val base = base
+            write((if (other.contentEquals(base)) own else merge.merge(base, own, other)) ?: return)
+        }
     }
 
     private val lock = ReentrantLock()
@@ -51,30 +107,50 @@ class SaveQueue {
 
     private fun key(file: Path) = file.toAbsolutePath().normalize()
 
-    /** Replaces [file] with [bytes] by [write], later if the queue runs; only the newest content of a file is written. An error goes to [done] then, and is thrown otherwise. */
-    fun save(file: Path, bytes: ByteArray, done: (Throwable?) -> Unit = {}, write: () -> Unit = { KeptFiles.replace(file, bytes, sync = true) }) {
+    /** Replaces [file], which no other client changes, with [bytes] by [write], later if the queue runs; only the newest content of a file is written. An error goes to [done] then, and is thrown otherwise. */
+    fun save(file: Path, bytes: ByteArray, done: (Throwable?) -> Unit = {}, write: () -> Unit = { KeptFiles.replace(file, bytes, sync = true) }) =
+        save(file, Save(bytes, null, null, false, { write() }, done))
+
+    /** Like the other one, for a file that other clients [merge] their changes into as well: [bytes] were made from [base], the content this client read or saved last. */
+    fun save(
+        file: Path,
+        bytes: ByteArray,
+        base: ByteArray?,
+        merge: Merge,
+        private: Boolean = false,
+        done: (Throwable?) -> Unit = {},
+        write: (ByteArray) -> Unit = { KeptFiles.replace(file, it, sync = true, private = private) },
+    ) = save(file, Save(bytes, base, merge, private, write, done))
+
+    /** Deletes [file] like a save replaces it: another client that saves it at the same time sees that it is gone. */
+    fun delete(file: Path, done: (Throwable?) -> Unit = {}) = save(file, Save(null, null, null, false, {}, done))
+
+    private fun save(file: Path, save: Save) {
         val key = key(file)
         val queued = lock.withLock {
-            (thread != null && !stopping).also { if (it) { saves[key] = Save(bytes, write, done); changed.signalAll() } }
+            (thread != null && !stopping).also { if (it) { saves[key] = saves[key]?.let(save::replacing) ?: save; changed.signalAll() } }
         }
         if (queued) return
-        now(file, write)
-        done(null)
+        direct(key, save)
+        save.done(null)
     }
 
     /** Replaces [file] by [write] before it returns; what waits for the file is older and dropped. */
-    fun now(file: Path, write: () -> Unit) = KeptFiles.exclusive(file) {
-        val key = key(file)
+    fun now(file: Path, write: () -> Unit) = direct(key(file), Save(ByteArray(0), null, null, false, { write() }, {}))
+
+    private fun direct(key: Path, save: Save) = save.exclusive(key) {
         val older = lock.withLock { saves[key] }
-        write()
-        if (older != null) lock.withLock { saves.remove(key, older) }
-        Unit
+        (older?.let(save::replacing) ?: save).write(key)
+        if (older != null) lock.withLock { if (!saves.remove(key, older)) saves[key]?.follow(older) }
     }
 
     /** The content of [file] that waits to be written, or else what the disk has. */
-    fun read(file: Path, private: Boolean = false): ByteArray = waiting(file) ?: Files.readAllBytes(KeptFiles.readable(file, private))
+    fun read(file: Path, private: Boolean = false): ByteArray {
+        val save = lock.withLock { saves[key(file)] } ?: return Files.readAllBytes(KeptFiles.readable(file, private))
+        return save.own ?: throw NoSuchFileException(file.toString())
+    }
 
-    fun waiting(file: Path): ByteArray? = lock.withLock { saves[key(file)]?.bytes }
+    fun waiting(file: Path): ByteArray? = lock.withLock { saves[key(file)]?.own }
 
     private fun next() = saves.entries.firstOrNull { !it.value.failed }?.toPair()
 
@@ -93,9 +169,9 @@ class SaveQueue {
 
     private fun write(key: Path, save: Save) {
         val error = try {
-            KeptFiles.exclusive(key) {
+            save.exclusive(key) {
                 if (lock.withLock { saves[key] !== save }) return@exclusive false // a newer one waits, or is written already
-                save.write()
+                save.write(key)
                 true
             }.let { if (!it) return }
             null
@@ -103,7 +179,7 @@ class SaveQueue {
             error
         }
         lock.withLock {
-            if (error != null) save.failed = true else saves.remove(key, save)
+            if (error != null) save.failed = true else if (!saves.remove(key, save)) saves[key]?.follow(save)
             changed.signalAll()
         }
         try {

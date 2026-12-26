@@ -24,6 +24,7 @@ import org.libreblock.singleplayer.runtime.InstalledLibrary
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeAsset
 import org.libreblock.singleplayer.runtime.RuntimeManifest
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -36,6 +37,7 @@ import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -306,6 +308,25 @@ class FabricServerTest {
             } finally {
                 server.close()
             }
+        }
+    }
+
+    /** A server that still starts knows no stop there. */
+    @Test(timeOut = 30_000)
+    fun `a stop during the start uses the console without a warning`() {
+        val server = server(options = arrayOf("--management", "--startup-delay=1500", "--refuse-early"))
+        val start = thread { runCatching { server.start() } }
+        try {
+            await { server.management != null }
+            val warnings = LogCapture.warnings("Singleplayer") { server.stop() }
+
+            assertEquals(warnings, emptyList<String>())
+            assertFalse(server.isAlive)
+            assertEquals(server.exitCode, 0)
+            assertTrue(server.logTail.any { it.contains("Management minecraft:server/stop") })
+        } finally {
+            server.close()
+            start.join()
         }
     }
 

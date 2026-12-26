@@ -15,8 +15,8 @@ package org.libreblock.client.server
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import org.libreblock.config.KeptFiles
-import org.libreblock.config.SaveQueue
 import org.libreblock.config.ParseErrors
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.SettingsNotices
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
@@ -142,7 +142,7 @@ class ServerList(val directory: Path = RunConfiguration.home) {
 
     private fun snapshot() = entries(servers, hidden)
 
-    /** Takes over what another client saved since the load: each field, place and entry that is as it was loaded here becomes what it is there. */
+    /** Takes over what another client saved since the load. */
     private fun merge() {
         val waiting = SaveQueue.instance.waiting(file)
         if (waiting == null && Files.notExists(KeptFiles.readable(file))) return
@@ -151,8 +151,14 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         } catch (error: IOException) {
             return unreadable(file, error)
         }
-        if (bytes.contentEquals(content)) return
-        val parsed = catchAll { parse(bytes) } ?: return keep(file, IOException("Damaged since it was loaded"), SettingsNotices.DROPPED)
+        if (!bytes.contentEquals(content)) merge(bytes)
+    }
+
+    /** Takes over the changes in [bytes]: each field, place and entry that is as it was loaded here becomes what it is there. */
+    private fun merge(bytes: ByteArray) {
+        val content = content
+        this.content = bytes // also when the save fails: the next one compares with what was taken over
+        val parsed = catchAll { parse(bytes) } ?: return keep(file, IOException("Damaged since it was loaded"), SettingsNotices.DROPPED).also { if (blocked) this.content = content }
         if (!parsed.complete) keep(file, IOException("Some entries can not be read"), SettingsNotices.DROPPED)
         val own = snapshot()
         val other = entries(parsed.visible, parsed.hidden)
@@ -182,8 +188,18 @@ class ServerList(val directory: Path = RunConfiguration.home) {
             order.mapTo(list) { merged.getValue(it).server }
         }
         trim()
-        content = bytes // also when the save fails: the next one compares with what was taken over
         known = other
+    }
+
+    /** [own], made from [base], with what [other] changed since. */
+    private fun merged(base: ByteArray?, own: ByteArray, other: ByteArray?): ByteArray {
+        if (other == null) return own
+        val list = ServerList(directory)
+        list.use(parse(own))
+        list.known = base?.let { catchAll { parse(it) } }?.let { entries(it.visible, it.hidden) } ?: emptyMap()
+        list.merge(other)
+        if (list.blocked) throw IOException("The damaged server list can not be kept")
+        return list.bytes()
     }
 
     /** The fields of [own], but those that are as they were [known] from [other]. */
@@ -225,30 +241,38 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         try {
             merge()
             if (blocked) return
-            val list = ArrayList<Map<String, Any>>()
-            for (server in servers) list += server.toNbt() + ("hidden" to 0.toByte())
-            for (server in hidden) list += server.toNbt() + ("hidden" to 1.toByte())
-            val buffer = OutByteBuffer()
-            buffer.writeNBT(mapOf("servers" to list), compressed = false, named = true)
-            val bytes = buffer.toArray()
-            SaveQueue.instance.save(file, bytes, { if (it != null) failed(it) }) { replace(bytes) }
+            val bytes = bytes()
+            SaveQueue.instance.save(file, bytes, content, ::merged, done = ::saved, write = ::replace)
             damaged = false
             content = bytes
             known = snapshot()
         } catch (error: Throwable) {
-            failed(error)
+            saved(error)
         }
     }
 
-    private fun failed(error: Throwable) {
-        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not save the server list: $error" }
-        SettingsNotices += SettingsNotices.notSaved(error)
+    private fun bytes(): ByteArray {
+        val list = ArrayList<Map<String, Any>>()
+        for (server in servers) list += server.toNbt() + ("hidden" to 0.toByte())
+        for (server in hidden) list += server.toNbt() + ("hidden" to 1.toByte())
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("servers" to list), compressed = false, named = true)
+        return buffer.toArray()
+    }
+
+    private fun saved(error: Throwable?) {
+        if (error != null) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not save the server list: $error" }
+        SettingsNotices.saved(file, error)
     }
 
     private fun replace(bytes: ByteArray) {
         Files.createDirectories(directory)
         val source = KeptFiles.readable(file)
-        if (Files.exists(source) && catchAll { parse(Files.readAllBytes(source)).complete } == true) retry { KeptFiles.copy(source, directory.resolve(BACKUP)) }
+        if (Files.exists(source) && catchAll { parse(Files.readAllBytes(source)).complete } == true) try {
+            retry { KeptFiles.copy(source, directory.resolve(BACKUP)) }
+        } catch (error: IOException) {
+            if (Files.isWritable(directory)) throw error // else only the backup stays an older one
+        }
         KeptFiles.replace(file, bytes, sync = true)
     }
 

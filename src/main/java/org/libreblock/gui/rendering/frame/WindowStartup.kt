@@ -15,6 +15,10 @@ package org.libreblock.gui.rendering.frame
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.config.options.FullscreenResolutionOption
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 object WindowStartup {
@@ -45,8 +49,16 @@ object WindowStartup {
         return FullscreenOptions(actualFullscreen, if (actualFullscreen) actualExclusive else exclusive)
     }
 
+    /** The modes that were missing since the start, logged once and not on every switch to full screen. */
+    private val absent: MutableSet<FullscreenResolutionOption.VideoMode> = ConcurrentHashMap.newKeySet()
+
     fun chooseVideoMode(modes: List<VideoMode>, preferred: FullscreenResolutionOption.VideoMode?, desktop: VideoMode): VideoMode {
         if (preferred == null) return desktop
-        return modes.firstOrNull { it.matches(preferred) && it.red >= 8 && it.green >= 8 && it.blue >= 8 } ?: desktop
+        modes.firstOrNull { it.matches(preferred) && it.red >= 8 && it.green >= 8 && it.blue >= 8 }?.let { return it }
+        if (absent.add(preferred)) Log.log(LogMessageType.RENDERING, LogLevels.WARN) {
+            val (width, height) = preferred
+            "The monitor does not have the selected fullscreen mode ${width}x$height@${preferred.refreshRate}, using ${desktop.width}x${desktop.height}@${desktop.refreshRate}"
+        }
+        return desktop
     }
 }
