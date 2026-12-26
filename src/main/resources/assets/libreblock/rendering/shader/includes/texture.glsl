@@ -162,22 +162,26 @@ lowp vec4 texture_terrain(uint handle, vec3 uv, vec2 du, vec2 dv) {
     vec2 o = clamp((uv.xy / s - c - 0.5f) * s / t + 0.5f, 0.0f, 1.0f);
     vec3 snapped = vec3((c + o) * s, uv.z);
     #ifdef LLVMPIPE
-    // compiling a lookup takes longer than drawing with it: one for all, a level is a square slope there
+    // One lookup for both mip levels; mix them here so the driver does not approximate a fractional level from gradients.
     float texel = min(s.x, s.y);
     float blend = uUseRGSS ? smoothstep(1.0f, 2.0f, max(t.x, t.y) / texel) : 0.0f;
     float lod = single || blend <= 0.0f ? 0.0f : max(0.0f, log2(sqrt(length(du) * length(dv)) / texel));
+    float portion = fract(lod);
+    vec2 level = s * exp2(floor(lod));
     vec4 nearest = vec4(0.0f);
-    vec4 rgss = vec4(0.0f);
-    int count = blend > 0.0f ? 5 : 1;
+    vec4 lower = vec4(0.0f);
+    vec4 upper = vec4(0.0f);
+    int count = blend > 0.0f ? (portion > 0.0f ? 9 : 5) : 1;
     for (int i = 0; i < count; i++) {
-        vec2 offset = i < 3 ? vec2(0.125f, 0.375f) : vec2(0.375f, -0.125f);
-        if ((i & 1) == 0) offset = -offset;
+        int tap = (i - 1) & 3;
+        vec2 offset = tap < 2 ? vec2(0.125f, 0.375f) : vec2(0.375f, -0.125f);
+        if ((tap & 1) != 0) offset = -offset;
         bool sloped = i == 0 && !single;
-        vec2 level = i == 0 ? s * 0.5f : s * exp2(lod);
-        vec4 found = texture_grad(array, i == 0 ? snapped : vec3(uv.xy + offset * s, uv.z), sloped ? du : vec2(level.x, 0.0f), sloped ? dv : vec2(0.0f, level.y));
-        if (i == 0) nearest = found; else rgss += found;
+        vec2 slope = i == 0 ? s * 0.5f : (i > 4 ? level * 2.0f : level);
+        vec4 found = texture_grad(array, i == 0 ? snapped : vec3(uv.xy + offset * s, uv.z), sloped ? du : vec2(slope.x, 0.0f), sloped ? dv : vec2(0.0f, slope.y));
+        if (i == 0) nearest = found; else if (i > 4) upper += found; else lower += found;
     }
-    return blend > 0.0f ? mix(nearest, rgss * 0.25f, blend) : nearest;
+    return blend > 0.0f ? mix(nearest, mix(lower, upper, portion) * 0.25f, blend) : nearest;
     #else
     vec4 nearest = single ? texture_lod(array, snapped, 0.0f) : texture_grad(array, snapped, du, dv);
     if (!uUseRGSS) return nearest;

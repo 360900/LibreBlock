@@ -41,7 +41,12 @@ class PointerCursor(private val applyMode: (CursorModes) -> Unit, private val ap
     fun pointer(present: Boolean) {
         if (this.present == present) return
         this.present = present
-        applyMode(if (present) mode else CursorModes.NORMAL)
-        applyShape(if (present) shape else MemoryUtil.NULL)
+        if (present) {
+            applyMode(mode)
+            applyShape(shape)
+        } else {
+            if (mode != CursorModes.NORMAL) applyMode(CursorModes.NORMAL)
+            if (shape != MemoryUtil.NULL) applyShape(MemoryUtil.NULL)
+        }
     }
 }

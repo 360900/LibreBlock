@@ -304,8 +304,9 @@ class PackStackAssetsManager(
         override fun getAssetsManager(path: ResourceLocation) = if (useSnapshot { it.plain?.find(path) } != null) this else null
     }
 
-    private class PackLayer(private val pack: StackedPack) : AssetsManager {
+    internal class PackLayer(private val pack: StackedPack) : AssetsManager {
         private val resources get() = pack.resources
+        fun isPaletteAlias(path: ResourceLocation) = pack.isPaletteAlias(path)
         override val loaded get() = true
         override val builtin get() = false
         override val namespaces get() = resources.namespaces ?: emptySet()

@@ -18,7 +18,7 @@ import org.libreblock.gui.rendering.system.window.glfw.wayland.LibWayland.uint
 import org.libreblock.util.system.clipboard.WaylandClipboard
 
 /** What GLFW does not offer for a window on Wayland: frame callbacks, the output it is on and a clipboard that never makes the window thread wait. */
-class WaylandClient(display: Long, private val surface: Long, private val pointer: (present: Boolean) -> Unit = {}) : AutoCloseable {
+class WaylandClient(display: Long, private val surface: Long, private val pointer: (present: Boolean) -> Unit) : AutoCloseable {
     private val connection = WaylandConnection(display)
     private val queued: Long
     private val presentation: Long
@@ -26,7 +26,8 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
     private var feedback = 0L
 
     private var seat = 0L
-    private var pointerPresent = true
+    private var pointerPresent = false
+    private var pointerLost = false
     private var pointerReported = true
     private var clipboard: WaylandClipboard? = null
 
@@ -48,6 +49,7 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
             presentation = connection.bind("wp_presentation", PRESENTATION, 1)
             if (presentation != 0L) connection.listen(presentation) { _, _ -> }
             connection.flush()
+            reportPointer(false)
         } catch (error: Throwable) {
             close()
             throw error
@@ -59,16 +61,27 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
         if (seat == 0L) {
             seat = connection.bind("wl_seat", 1)
             if (seat == 0L) return
-            connection.listen(seat) { opcode, arguments -> if (opcode == SEAT_CAPABILITIES) pointerPresent = arguments.uint(0) and POINTER != 0 }
+            connection.listen(seat) { opcode, arguments ->
+                if (opcode == SEAT_CAPABILITIES) {
+                    pointerPresent = arguments.uint(0) and POINTER != 0
+                    if (!pointerPresent) pointerLost = true
+                }
+            }
         }
         if (clipboard != null) return
         clipboard = WaylandClipboard.open(connection, seat)?.also { WaylandClipboard.current = it }
     }
 
-    private fun reportPointer() {
-        if (pointerPresent == pointerReported) return
-        pointerReported = pointerPresent
-        pointer(pointerPresent)
+    private fun reportPointer(present: Boolean) {
+        if (present == pointerReported) return
+        pointerReported = present
+        pointer(present)
+    }
+
+    private fun reportLoss() {
+        if (!pointerLost) return
+        pointerLost = false
+        reportPointer(false)
     }
 
     private fun requestFrame() {
@@ -108,17 +121,19 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
     fun shown() = pacer.retry()
 
     /**
-     * [library] is GLFW's polling. It returns once it handled events that were read before, as every wait of [frame] does, and only without any it looks at its own
-     * timers: keys would not repeat as long as each frame waits. The timer of a cursor crashes without a pointer, so its loss is reported before GLFW hears of it,
-     * and its return afterwards.
+     * GLFW can return after dispatching pending events without reaching its timers, so poll twice.
+     * Clear a lost cursor before the next poll, even if the pointer came back in the same batch.
      */
     fun poll(library: () -> Unit) {
         connection.await(0)
-        if (!pointerPresent) reportPointer()
-        library()
+        reportLoss()
         library()
         connection.dispatch()
-        reportPointer()
+        reportLoss()
+        library()
+        connection.dispatch()
+        reportLoss()
+        reportPointer(pointerPresent)
     }
 
     override fun close() {

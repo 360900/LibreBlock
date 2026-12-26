@@ -317,6 +317,25 @@ class OldPackResourcesTest {
     }
 
     @Test
+    fun `real palettes are looked up across layers before legacy palettes`() {
+        val assets = join(769 to mapOf(
+            "assets/minecraft/textures/palettes/trims/gold.png" to "lower palette",
+            "assets/minecraft/textures/trims/iron.png" to "lower alias",
+            "assets/minecraft/textures/palettes/trims/copper.png" to "lower copper",
+        ), 769 to mapOf(
+            "assets/minecraft/textures/trims/gold.png" to "upper texture",
+            "assets/minecraft/textures/trims/iron.png" to "upper alias",
+            "assets/minecraft/textures/palettes/trims/copper.png" to "upper copper",
+        ))
+        for ((metal, expected) in mapOf("gold" to "lower palette", "iron" to "upper alias", "copper" to "upper copper")) {
+            val palette = "textures/palettes/trims/$metal.png"
+            assertEquals(expected, assets.text(palette), palette)
+            assertEquals(expected, TextureAssetAccess.getTopBytes(assets, minecraft(palette))?.decodeToString(), palette)
+        }
+        assertEquals("upper texture", assets.text("textures/trims/gold.png"))
+    }
+
+    @Test
     fun `directories and filters of an atlas know the old names`() {
         val directory = """{"type":"directory","source":"item","prefix":"other/"}"""
         assertEquals(setOf("other/chain", "other/iron_chain", "other/apple"), sprites(directory).keys)

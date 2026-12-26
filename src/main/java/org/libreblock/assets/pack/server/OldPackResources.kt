@@ -89,8 +89,13 @@ class OldPackResources(private val pack: PackResources, private val renamed: Ren
         }
     }
 
-    /** The name of [path] in the pack; metadata belongs to the image that is used. Palettes of atlases had no directory of their own. */
-    private fun stored(namespace: String, path: String) = named(namespace, path) ?: if (renamed.isEmpty || !path.startsWith(PALETTES)) null else named(namespace, TEXTURES + path.removePrefix(PALETTES))
+    /** The name of [path] in the pack; metadata belongs to the image that is used. */
+    private fun stored(namespace: String, path: String) = named(namespace, path) ?: legacyPalette(namespace, path)
+
+    internal fun isPaletteAlias(namespace: String, path: String) = legacyPalette(namespace, path) != null && named(namespace, path) == null
+
+    private fun legacyPalette(namespace: String, path: String) =
+        if (renamed.isEmpty || !path.startsWith(PALETTES)) null else named(namespace, TEXTURES + path.removePrefix(PALETTES))
 
     private fun named(namespace: String, path: String): String? {
         if (renamed.isEmpty || namespace != Namespaces.MINECRAFT) return path.takeIf { pack.has(namespace, it) }

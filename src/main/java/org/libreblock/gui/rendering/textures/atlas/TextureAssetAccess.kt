@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.json.JsonMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.pack.PackStackAssetsManager.PackLayer
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
@@ -153,12 +154,18 @@ object TextureAssetAccess {
     }
 
     fun getTopBytes(assets: AssetsManager, path: ResourceLocation): ByteArray? = assets.useLayers { layers ->
+        var aliases: MutableList<AssetsManager>? = null
         for (layer in layers) {
-            val stream = layer.getOrNull(path)
-            if (stream != null) return@useLayers stream.use { it.readBytes() }
-            if (layer.blocksLower(path)) return@useLayers null
+            // Only use the old palette location if no visible layer has the actual palette file.
+            if (layer is PackLayer && layer.isPaletteAlias(path)) {
+                val found = aliases ?: mutableListOf<AssetsManager>().also { aliases = it }
+                found += layer
+            } else {
+                layer.getOrNull(path)?.use { return@useLayers it.readBytes() }
+            }
+            if (layer.blocksLower(path)) break
         }
-        null
+        aliases?.firstNotNullOfOrNull { it.getOrNull(path)?.use { stream -> stream.readBytes() } }
     }
 
     fun existsTop(assets: AssetsManager, path: ResourceLocation): Boolean = assets.useLayers { layers ->

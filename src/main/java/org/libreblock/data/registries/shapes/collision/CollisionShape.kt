@@ -98,12 +98,6 @@ class CollisionShape(
     private fun AABBIterator.faces(position: BlockPosition) =
         (if (position.x == min.x || position.x == max.x) 1 else 0) + (if (position.y == min.y || position.y == max.y) 1 else 0) + (if (position.z == min.z || position.z == max.z) 1 else 0)
 
-    private fun Shape.outside(): Boolean = when (this) {
-        is AABB -> min.x < 0.0 || min.y < 0.0 || min.z < 0.0 || max.x > 1.0 || max.y > 1.0 || max.z > 1.0
-        is AABBList -> any { it.outside() }
-        else -> true
-    }
-
     init {
         val aabbs = iterator(aabb, movement)
         val looked = if (path == null) aabbs else cells(path, Vec3d.EMPTY)
@@ -252,6 +246,12 @@ class CollisionShape(
         /** Asks for the name last, it is slow to compare. */
         private fun BlockState.isMovingPiston() = fixedCollision === FixedCollision.NONE && block.identifier == MinecraftBlocks.MOVING_PISTON
 
+        private fun Shape.outside(): Boolean = when (this) {
+            is AABB -> min.x < 0.0 || min.y < 0.0 || min.z < 0.0 || max.x > 1.0 || max.y > 1.0 || max.z > 1.0
+            is AABBList -> any { it.outside() }
+            else -> true
+        }
+
         /**
          * Whether no block can stop a box without an entity that moves by ([x], [y], [z]). Allocates nothing and may answer false where the shape turns out empty.
          * The cells are those of the shape: of the outermost ones only blocks reaching out of their own cell count.
@@ -290,6 +290,7 @@ class CollisionShape(
                         fixed.shape ?: continue
                     }
                     if (!shape.touches(box, x, y, z, blockX, blockY, blockZ)) continue
+                    if (faces == 1 && !shape.outside()) continue
                     if (near == null) return false
                     near.add(box, BlockPosition(blockX, blockY, blockZ), shape)
                 }

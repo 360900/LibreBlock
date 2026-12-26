@@ -13,10 +13,13 @@
 
 package org.libreblock.assets.pack
 
+import org.libreblock.assets.pack.server.OldPackResources
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.util.TreeMap
 
-class StackedPack(val resources: PackResources, val filter: ResourceFilter? = null, val knownNamespace: String? = null)
+class StackedPack(val resources: PackResources, val filter: ResourceFilter? = null, val knownNamespace: String? = null) {
+    internal fun isPaletteAlias(path: ResourceLocation) = (resources as? OldPackResources)?.isPaletteAlias(path.namespace, path.path) == true
+}
 
 class PackResource(val pack: StackedPack, val location: ResourceLocation, private val metadataSource: StackedPack?, private val data: (() -> ByteArray)? = null) {
     fun read(): ByteArray = data?.invoke() ?: pack.resources.read(location.namespace, location.path) ?: throw java.io.FileNotFoundException(location.toString())
@@ -63,12 +66,17 @@ class PackStack(val packs: List<StackedPack>) {
 
     fun find(location: ResourceLocation): PackResource? {
         val layers = layers(location.namespace)
+        fun resource(index: Int) = PackResource(layers[index].pack!!, location, metadataSource(layers, layers.lastIndex, index, location))
+        var alias = -1
         for (index in layers.indices.reversed()) {
             val layer = layers[index]
-            if (layer.has(location)) return PackResource(layer.pack!!, location, metadataSource(layers, layers.lastIndex, index, location))
-            if (layer.covers(location.path)) return null
+            if (layer.has(location)) {
+                if (!layer.pack!!.isPaletteAlias(location)) return resource(index)
+                if (alias < 0) alias = index
+            }
+            if (layer.covers(location.path)) break
         }
-        return null
+        return if (alias >= 0) resource(alias) else null
     }
 
     /** Packs that may hold a copy of [location], bottom to top, without reading; respects filters. */

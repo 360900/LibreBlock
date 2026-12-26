@@ -131,6 +131,7 @@ class LocalPlayerEntity(
 
     /** The keys of frames whose due ticks a packet held up, one for each of these ticks. */
     private val held = ArrayDeque<PlayerMovementInput>()
+    private var keysRead = false
 
     /** The [due] ticks could not run in this frame: those without a reading get the one of now. */
     fun holdKeys(due: Int) = synchronized(held) {
@@ -138,11 +139,22 @@ class LocalPlayerEntity(
         while (held.size < minOf(due, TickTimer.MAX_TICKS)) held += pressed
     }
 
-    /** The due ticks ran, no older reading counts any more. */
+    /** Movement is paused or unloaded; its queued readings no longer count. */
     fun dropKeys() = synchronized(held) { held.clear() }
 
-    /** The keys the next tick reads; null before the first frame. */
-    fun readKeys(): PlayerMovementInput? = synchronized(held) { held.pollFirst() } ?: pressed
+    /** The keys the next tick reads, null before the first frame; a slower tick rate can leave readings for later frames. */
+    fun readKeys(): PlayerMovementInput? = synchronized(held) {
+        keysRead = true
+        held.pollFirst()
+    } ?: pressed
+
+    fun startKeys() = synchronized(held) { keysRead = false }
+
+    /** The tick since [startKeys] uses up its reading also when the player did not move, as on a vehicle that stands still. Returns whether more are left. */
+    fun endKeys() = synchronized(held) {
+        if (!keysRead) held.pollFirst()
+        held.isNotEmpty()
+    }
 
     /** The keys of the current tick, the ones the server is told about. */
     var input = PlayerMovementInput()

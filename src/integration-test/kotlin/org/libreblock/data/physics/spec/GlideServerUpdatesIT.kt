@@ -394,6 +394,7 @@ class GlideServerUpdatesIT {
         val player = falling()
         player.step()
         val session = player.session
+        session.world.loaded = true
         val ticker = SessionTicker(session)
         val read = ArrayList<Boolean>()
         ticker += Runnable { player.tick(1); read += player.isFlyingWithElytra }
@@ -401,18 +402,11 @@ class GlideServerUpdatesIT {
         player.pressed = none
         assertEquals(ticker.frame(1050L), 1)
 
-        val holding = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val packet = Thread { ticker.exclusive { holding.countDown(); release.await(10, TimeUnit.SECONDS) } }.apply { start() }
-        try {
-            assertTrue(holding.await(10, TimeUnit.SECONDS))
+        heldByPacket(ticker) {
             player.pressed = jump
             assertNull(ticker.frame(1110L))
             player.pressed = none
             assertNull(ticker.frame(1120L))
-        } finally {
-            release.countDown()
-            packet.join(10_000L)
         }
         session.packets()
         assertEquals(ticker.frame(1130L), 1)
@@ -421,6 +415,101 @@ class GlideServerUpdatesIT {
 
         assertEquals(ticker.frame(1180L), 1)
         assertFalse(player.physics().keys.jump)
+    }
+
+    private fun heldByPacket(ticker: SessionTicker, block: () -> Unit) {
+        val holding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val packet = Thread { ticker.exclusive { holding.countDown(); release.await(10, TimeUnit.SECONDS) } }.apply { start() }
+        try {
+            assertTrue(holding.await(10, TimeUnit.SECONDS))
+            block()
+        } finally {
+            release.countDown()
+            packet.join(10_000L)
+        }
+    }
+
+    private fun frameInput(moves: () -> Boolean = { true }, test: (LocalPlayerEntity, SessionTicker, List<Boolean>) -> Unit) {
+        val player = falling()
+        player.step()
+        val session = player.session
+        session.world.loaded = true
+        val readings = mutableListOf<Boolean>()
+        val ticker = SessionTicker(session)
+        ticker += Runnable {
+            if (!moves()) return@Runnable
+            player.tick(1)
+            readings += player.physics().keys.jump
+        }
+        val previous = ticker.timer.paused
+        try {
+            ticker.timer.paused = false
+            ticker.timer.restart(1000L)
+            test(player, ticker, readings)
+        } finally {
+            ticker.timer.paused = previous
+        }
+    }
+
+    fun `a frame blocked while paused cannot supply input after resuming`() = frameInput { player, ticker, readings ->
+        ticker.timer.paused = true
+        heldByPacket(ticker) {
+            player.pressed = jump
+            assertNull(ticker.frame(1050L))
+        }
+        assertTrue(readings.isEmpty())
+        player.pressed = none
+        ticker.timer.paused = false
+        assertEquals(ticker.frame(1050L), 1)
+        assertEquals(readings, listOf(false))
+        assertEquals(player.session.packets().starts(), 0)
+    }
+
+    fun `a slower tick rate can leave a recovered frame with no tick for the held jump`() = frameInput { player, ticker, readings ->
+        heldByPacket(ticker) {
+            player.pressed = jump
+            assertNull(ticker.frame(1050L))
+            player.session.world.ticks.state(10.0f, false)
+        }
+        player.pressed = none
+        assertEquals(ticker.frame(1050L), 0)
+        assertTrue(readings.isEmpty())
+        assertEquals(ticker.frame(1100L), 1)
+        assertEquals(ticker.frame(1200L), 1)
+        assertEquals(readings, listOf(true, false))
+        assertEquals(player.session.packets().starts(), 1)
+    }
+
+    fun `a tick without movement uses up its reading`() {
+        var moves = false
+        frameInput({ moves }) { player, ticker, readings ->
+            heldByPacket(ticker) {
+                player.pressed = jump
+                assertNull(ticker.frame(1050L))
+            }
+            player.pressed = none
+            assertEquals(ticker.frame(1050L), 1)
+            moves = true
+            assertEquals(ticker.frame(1100L), 1)
+            assertEquals(readings, listOf(false))
+        }
+    }
+
+    fun `a slower tick rate reads held input in order across catch up frames`() = frameInput { player, ticker, readings ->
+        heldByPacket(ticker) {
+            for ((time, input) in listOf(1050L to none, 1100L to none, 1150L to jump, 1200L to none)) {
+                player.pressed = input
+                assertNull(ticker.frame(time))
+            }
+            player.session.world.ticks.state(10.0f, false)
+        }
+        assertEquals(ticker.frame(1200L), 2)
+        assertEquals(readings, listOf(false, false))
+        assertEquals(ticker.frame(1300L), 1)
+        assertEquals(ticker.frame(1400L), 1)
+        assertEquals(readings, listOf(false, false, true, false))
+        assertEquals(player.session.packets().starts(), 1)
     }
 
     fun `a press between two due ticks is not kept`() {

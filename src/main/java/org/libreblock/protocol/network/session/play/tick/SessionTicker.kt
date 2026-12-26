@@ -193,8 +193,8 @@ class SessionTicker(private val session: PlaySession) {
         }
     }
 
-    /** The last frame did not get to its ticks, the player holds the keys for them. */
-    private var holding = false
+    /** The player may hold keys for ticks that a packet held up. */
+    @Volatile private var holding = false
 
     /**
      * Advances the timer to [now], calls [due] with the ticks to do, then runs at most 10 of them, all under the tick lock; null while another frame runs or a packet holds the lock:
@@ -202,13 +202,12 @@ class SessionTicker(private val session: PlaySession) {
      * The first frame of a session that was not drawn before ends the menus' time with their due ticks and goes on with the session's.
      */
     fun frame(now: Long, due: (Int) -> Unit = {}): Int? {
+        val readsKeys = !timer.paused && session.world.loaded && session.load.tracker == null
+        if (!readsKeys) session.player.dropKeys()
         val ticks = advance(now, due)
-        if (ticks == null) {
+        if (ticks == null && readsKeys) {
             session.player.holdKeys((if (separate) own else timer).due(now, target()))
             holding = true
-        } else if (holding) {
-            session.player.dropKeys()
-            holding = false
         }
         return ticks
     }
@@ -262,6 +261,8 @@ class SessionTicker(private val session: PlaySession) {
     private fun tick() {
         val profiler = profiler()
         val paused = timer.paused
+        val holding = holding
+        if (holding) session.player.startKeys()
         if (!paused && session.world.loaded) session.world.ticks.tick()
         for (task in tasks) {
             if (paused && task in skipPaused) continue
@@ -273,7 +274,9 @@ class SessionTicker(private val session: PlaySession) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { error }
             }
         }
-        if (!paused && session.world.loaded && !standsStill()) session.connection.send(ClientTickEndC2SP())
+        if (paused || !session.world.loaded) return
+        if (holding) this.holding = session.player.endKeys()
+        if (!standsStill()) session.connection.send(ClientTickEndC2SP())
     }
 
     /** The translation tells a 1.8 server with each tick end without a movement that the player stands where it is, also in the air: not for a player that does not tick yet, the server kicks it for flying. */
