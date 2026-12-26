@@ -4,64 +4,61 @@
       "model": "block/sign/mangrove/standing"
     },
     "rotation=1": {
-      "model": "block/sign/mangrove/standing",
-      "y": 22.5
+      "model": "block/sign/mangrove/standing_1"
     },
     "rotation=2": {
-      "model": "block/sign/mangrove/standing",
-      "y": 45
+      "model": "block/sign/mangrove/standing_2"
     },
     "rotation=3": {
-      "model": "block/sign/mangrove/standing",
-      "y": 67.5
+      "model": "block/sign/mangrove/standing_3"
     },
     "rotation=4": {
       "model": "block/sign/mangrove/standing",
       "y": 90
     },
     "rotation=5": {
-      "model": "block/sign/mangrove/standing",
-      "y": 112.5
+      "model": "block/sign/mangrove/standing_1",
+      "y": 90
     },
     "rotation=6": {
-      "model": "block/sign/mangrove/standing",
-      "y": 135
+      "model": "block/sign/mangrove/standing_2",
+      "y": 90
     },
     "rotation=7": {
-      "model": "block/sign/mangrove/standing",
-      "y": 157.5
+      "model": "block/sign/mangrove/standing_3",
+      "y": 90
     },
     "rotation=8": {
       "model": "block/sign/mangrove/standing",
       "y": 180
     },
     "rotation=9": {
-      "model": "block/sign/mangrove/standing",
-      "y": 202.5
+      "model": "block/sign/mangrove/standing_1",
+      "y": 180
     },
     "rotation=10": {
-      "model": "block/sign/mangrove/standing",
-      "y": 225
+      "model": "block/sign/mangrove/standing_2",
+      "y": 180
     },
     "rotation=11": {
-      "model": "block/sign/mangrove/standing",
-      "y": 247.5
+      "model": "block/sign/mangrove/standing_3",
+      "y": 180
     },
     "rotation=12": {
       "model": "block/sign/mangrove/standing",
       "y": 270
     },
     "rotation=13": {
-      "model": "block/sign/mangrove/standing",
-      "y": 292.5
+      "model": "block/sign/mangrove/standing_1",
+      "y": 270
     },
     "rotation=14": {
-      "model": "block/sign/mangrove/standing",
-      "y": 315
+      "model": "block/sign/mangrove/standing_2",
+      "y": 270
     },
     "rotation=15": {
-      "model": "block/sign/mangrove/standing",
-      "y": 337.5
+      "model": "block/sign/mangrove/standing_3",
+      "y": 270
     }
   }
 }

@@ -290,7 +290,7 @@ class FullscreenResolutionOption(key: String) : GameOption<String?>(key, null) {
         return VideoMode(
             int("width") ?: return null, int("height") ?: return null,
             int("red_bits") ?: return null, int("green_bits") ?: return null, int("blue_bits") ?: return null,
-            (json["refresh_rate"] as? Number)?.toFloat() ?: return null,
+            (json["refresh_rate"] as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: return null,
         )
     }
 }

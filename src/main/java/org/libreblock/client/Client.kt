@@ -110,6 +110,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 class Client(
     val profiles: SelectedProfiles = SelectedProfiles(),
@@ -149,6 +151,10 @@ class Client(
         SessionPreload(profiles, version, loadAtlases = { context.earlyAtlases(it, profiles, ::unwanted) }).start()
     }
     private var preloads = false
+
+    /** Nobody used the menu for [PRELOAD_KEPT] */
+    @Volatile
+    private var away = false
     private val shutdownPrepared = CountDownLatch(1)
     private val shutdownFinished = AtomicBoolean()
 
@@ -965,10 +971,23 @@ class Client(
         if (!preloads) return
         PackService.settled {
             tasks.execute {
-                if (!idle || context.window.iconified) return@execute
+                if (!idle || away || context.window.iconified) return@execute
                 preload.prepare(profiles, Versions[VersionLoader.VANILLA] ?: return@execute)
                 if (session != null) preload.clear() // a join that started meanwhile has its own
             }
+        }
+    }
+
+    /** Called at each frame with the time since the last input: a menu nobody uses does not keep what the next join needs; the first input loads it again. */
+    fun followActivity(unused: Duration) {
+        val away = unused >= PRELOAD_KEPT
+        if (away == this.away) return
+        this.away = away
+        if (!away) return prepareJoin()
+        tasks.execute {
+            if (!idle) return@execute
+            preload.clear()
+            System.gc() // nobody sees the frame it costs
         }
     }
 
@@ -1134,6 +1153,10 @@ class Client(
 
     companion object {
         private const val PREPARE_LIMIT_MS = 10_000L
+
+        /** How long an unused menu keeps what the next join needs, about 80 MB */
+        val PRELOAD_KEPT = 5.minutes
+
         /** The reason shown when the server of a hosted world ended while the player was in it. */
         private const val SERVER_LOST = "singleplayer.server_lost"
         private const val SERVER_LOST_NO_LOG = "singleplayer.server_lost.no_log"

@@ -1,3 +1,8 @@
 libreblock:multiplayerWarning.message=Das Beitreten zu Servern anderer geschieht auf eigene Gefahr. Spiele nur auf Servern, denen du vertraust, und behalte persönliche Daten für dich. Diese Server werden nicht von uns betrieben oder überwacht.
 libreblock:improved_transparency.failed.title=Verbesserte Transparenz ist aus
 libreblock:improved_transparency.failed.message=Ein Ressourcenpaket ändert ihre Shader so, dass sie nicht funktionieren. Schalte die Option aus und wieder ein, um es erneut zu versuchen.
+libreblock:singleplayer.saving.end=Server beenden
+libreblock:singleplayer.saving.time=Der Server der Welt speichert seit %1$s Sekunden.
+libreblock:singleplayer.saving.log=Zuletzt schrieb er vor %1$s Sekunden in sein Protokoll.
+libreblock:singleplayer.saving.warning=Vielleicht arbeitet er noch. Wird er jetzt beendet, geht alles noch nicht Gespeicherte verloren.
+libreblock:singleplayer.saving.ending=Server wird beendet...

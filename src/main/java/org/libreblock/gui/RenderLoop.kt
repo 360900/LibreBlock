@@ -65,6 +65,7 @@ import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
 class RenderLoop(
@@ -154,6 +155,7 @@ class RenderLoop(
         context.debugShortcuts?.profilingFrameStart(frameStart)
         context.heavyThrottled = context.window.iconified || (GameOptionsManager.enabled &&
             OptionsSpec.heavyThrottled(GameOptionsManager.options.inactivityFpsLimit.value == GameOptions.AFK, false, context.input.activity.idle()))
+        context.rendering.client?.followActivity(context.input.activity.idle().milliseconds)
         val continuousProfiler = context.profilerPieActive && !context.heavyThrottled
         context.profiler = if (RenderingOptions.profileFrames || continuousProfiler || context.debugShortcuts?.capture != null) StackedProfiler() else null
         context.renderStats.startFrame()

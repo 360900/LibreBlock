@@ -63,7 +63,7 @@ abstract class WorldScreen(guiRenderer: GUIRenderer, background: Backgrounds = B
 }
 
 /** The generic message screen (spec ui/screens statement 11); Escape does nothing. */
-class WorldMessageScreen(guiRenderer: GUIRenderer, val text: ChatComponent) : WorldScreen(guiRenderer), EscapeHandler {
+open class WorldMessageScreen(guiRenderer: GUIRenderer, val text: ChatComponent) : WorldScreen(guiRenderer), EscapeHandler {
     override val narrationTitle get() = text.plain
     override val narrateNavigation get() = false
     val box = add(MessageBox(guiRenderer, text))

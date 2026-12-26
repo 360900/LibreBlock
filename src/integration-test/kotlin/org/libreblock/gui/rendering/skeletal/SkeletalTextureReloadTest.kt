@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.util.collections.MemoryOptions
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
@@ -181,6 +182,17 @@ class SkeletalTextureReloadTest {
             MemoryOptions.free(context.skeletal.buffer.data)
             MemoryOptions.free(context.light.map.buffer.buffer.data)
             assertTrue(buffers.live.isEmpty())
+        }
+    }
+
+    fun `released models keep their buffers until the slices ran`() {
+        Scene().use { scene ->
+            assertTrue(scene.buffers.live.isNotEmpty())
+            val slices = scene.loader.release()
+            assertNull(scene.loader[modelId])
+            assertTrue(scene.buffers.live.isNotEmpty())
+            for (slice in slices) slice()
+            assertTrue(scene.buffers.live.isEmpty())
         }
     }
 

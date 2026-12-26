@@ -44,6 +44,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldStore
+import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -263,6 +264,29 @@ class ClientPreloadTest {
         assertEquals(made.size, 1)
         client.openScreen { window.iconified = false }
         until("a new preload") { made.size == 2 }
+        assertFalse(made[1].dropped)
+    }
+
+    fun `a menu nobody uses gives the memory back until the next input`() = run { client, _ ->
+        val activity = client.context.input.activity
+        var skipped = 0L
+        activity::class.java.getDeclaredField("clock").apply { isAccessible = true }.set(activity, { MonotonicClock.millis + skipped })
+        activity.input()
+        skipped = Client.PRELOAD_KEPT.inWholeMilliseconds / 2
+        frames(client)
+        settle(client)
+        assertFalse(made[0].dropped)
+
+        skipped = Client.PRELOAD_KEPT.inWholeMilliseconds
+        until("nothing idle") { made[0].dropped }
+        client.prepareJoin()
+        settle(client)
+        assertEquals(made.size, 1)
+
+        activity.input()
+        until("a new preload") { made.size == 2 }
+        settle(client)
+        assertEquals(made.size, 2)
         assertFalse(made[1].dropped)
     }
 

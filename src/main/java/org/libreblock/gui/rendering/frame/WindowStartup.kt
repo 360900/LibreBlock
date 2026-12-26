@@ -25,6 +25,7 @@ object WindowStartup {
     const val MIN_WIDTH = 320
     const val MIN_HEIGHT = 240
     const val WINDOWS_BORDERLESS_PADDING = 1
+    private const val MIN_BITS = 8
 
     /** [refreshRate] is in whole hertz, as the window library reports it. */
     data class VideoMode(val width: Int, val height: Int, val red: Int, val green: Int, val blue: Int, val refreshRate: Int) {
@@ -54,11 +55,14 @@ object WindowStartup {
 
     fun chooseVideoMode(modes: List<VideoMode>, preferred: FullscreenResolutionOption.VideoMode?, desktop: VideoMode): VideoMode {
         if (preferred == null) return desktop
-        modes.firstOrNull { it.matches(preferred) && it.red >= 8 && it.green >= 8 && it.blue >= 8 }?.let { return it }
+        usable(modes).firstOrNull { it.matches(preferred) }?.let { return it }
         if (absent.add(preferred)) Log.log(LogMessageType.RENDERING, LogLevels.WARN) {
             val (width, height) = preferred
             "The monitor does not have the selected fullscreen mode ${width}x$height@${preferred.refreshRate}, using ${desktop.width}x${desktop.height}@${desktop.refreshRate}"
         }
         return desktop
     }
+
+    /** The modes exclusive fullscreen can pick. */
+    fun usable(modes: List<VideoMode>) = modes.filter { it.red >= MIN_BITS && it.green >= MIN_BITS && it.blue >= MIN_BITS }
 }

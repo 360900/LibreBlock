@@ -169,20 +169,24 @@ class ModelLoader(
     }
 
     /** The render thread waits here for what a reload just loads or bakes, so that stops first */
-    fun unload() {
+    fun unload() = release().forEach { it() }
+
+    /** [unload], but the buffers of the entity models stay until the returned slices ran */
+    fun release(): List<() -> Unit> {
         loads.incrementAndGet()
-        synchronized(lock) { clear() }
+        return synchronized(lock) { clear() }
     }
 
-    private fun clear() {
+    private fun clear(): List<() -> Unit> {
         // A cancelled or failed attach can skip the final upload step. Cached block models
         // still hold this session's textures, even after their array layers are released.
         if (cleanupPending) cleanup()
-        skeletal.unload()
+        val meshes = skeletal.release()
         synced.unload()
         equipment.clear()
         block.unload()
         item.unload()
+        return meshes
     }
 
     fun updateEnvironment() {

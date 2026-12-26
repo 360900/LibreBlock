@@ -49,6 +49,12 @@ class StartupLifecycleTest {
     }
 
     @Test
+    fun `modes with less than 8 bits are not offered`() {
+        val desktop = WindowStartup.VideoMode(1920, 1080, 8, 8, 8, 60)
+        assertEquals(listOf(desktop), WindowStartup.usable(listOf(desktop, WindowStartup.VideoMode(1024, 768, 5, 6, 5, 60))))
+    }
+
+    @Test
     fun `a stored fractional refresh rate selects the mode the window library reports in whole hertz`() {
         val desktop = WindowStartup.VideoMode(1920, 1080, 8, 8, 8, 60)
         val fast = WindowStartup.VideoMode(1280, 720, 8, 8, 8, 144)

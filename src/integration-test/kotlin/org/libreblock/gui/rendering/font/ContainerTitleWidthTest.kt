@@ -79,6 +79,37 @@ class ContainerTitleWidthTest {
         assertEquals(wide, emptyList<String>())
     }
 
+    /**
+     * Container titles are drawn past their window, but at the smallest window with the largest scale they still have to be on the screen.
+     * Prints those wider than their window with TITLES=1.
+     */
+    fun `every container title stays on the smallest screen in every language`() {
+        val fonts = fonts()
+        val beyondWindow = ArrayList<String>()
+        val beyondScreen = ArrayList<String>()
+        for ((code, texts) in languages()) for ((key, title) in CONTAINERS.flatMap { (title, keys) -> keys.filter { it in texts }.map { it to title } }) {
+            val width = TextLayout.width(texts.getValue(key), fonts)
+            val start = if (title.centred) (title.window - width) / 2 else title.x
+            val line = "$code $key ${width.toInt()}: ${texts.getValue(key)}"
+            if (start < 0 || start + width > title.window) beyondWindow += line
+            val left = (SMALLEST - title.window) / 2
+            if (left + start < 0 || left + start + width > SMALLEST) beyondScreen += line
+        }
+        if (System.getenv("TITLES") != null) println("beyond the window:\n" + beyondWindow.joinToString("\n"))
+        assertEquals(beyondScreen, emptyList<String>())
+    }
+
+    /** Menu titles are one centred line. */
+    fun `every menu title fits the smallest screen in every language`() {
+        val fonts = fonts()
+        val english = languages().getValue("en_us")
+        assertEquals(MENUS.filter { it !in english }, emptyList<String>())
+        val wide = languages().flatMap { (code, texts) -> MENUS.mapNotNull { key -> TextLayout.width(texts.getValue(key), fonts).takeIf { it > SMALLEST }?.let { "$code $key ${it.toInt()}: ${texts.getValue(key)}" } } }
+        assertEquals(wide, emptyList<String>())
+    }
+
+    private class Title(val x: Int = TITLE_X, val window: Int = 176, val centred: Boolean = false)
+
     private fun fonts(): FontManager {
         if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load(null)
         val session = SessionTestUtil.createSession()
@@ -95,6 +126,33 @@ class ContainerTitleWidthTest {
     }
 
     private companion object {
+        /** The width of the GUI at the smallest window, which allows no larger scale than 1 */
+        const val SMALLEST = 320
+
+        private val CONTAINERS = mapOf(
+            Title() to listOf(
+                "container.chest", "container.chestDouble", "container.barrel", "container.enderchest", "container.minecart", "container.shulkerBox", "container.hopper", "container.grindstone_title",
+                "container.loom", "container.stonecutter", "container.cartography_table", "container.enchant", "container.inventory",
+                "entity.minecraft.chest_minecart", "entity.minecraft.hopper_minecart", "entity.minecraft.chest_boat", "entity.minecraft.bamboo_chest_raft",
+            ) + listOf("acacia", "birch", "cherry", "dark_oak", "jungle", "mangrove", "oak", "pale_oak", "poplar", "spruce").map { "entity.minecraft.${it}_chest_boat" } +
+                listOf("horse", "donkey", "mule", "llama", "trader_llama", "camel", "skeleton_horse", "zombie_horse", "nautilus", "zombie_nautilus").map { "entity.minecraft.$it" },
+            Title(centred = true) to listOf("container.dispenser", "container.dropper", "container.crafter", "container.furnace", "container.blast_furnace", "container.smoker", "container.brewing"),
+            Title(x = 29) to listOf("container.crafting"),
+            Title(x = 97) to listOf("container.crafting"),
+            Title(x = 44) to listOf("container.upgrade"),
+            Title(x = 60) to listOf("container.repair"),
+            Title(window = 195) to listOf("buildingBlocks", "coloredBlocks", "natural", "functional", "redstone", "tools", "combat", "foodAndDrink", "ingredients", "spawnEggs", "op", "hotbar", "search").map { "itemGroup.$it" },
+        )
+        private val MENUS = listOf(
+            "accessibility.onboarding.screen.title", "controls.keybinds.title", "controls.title", "createWorld.customize.buffet.title", "createWorld.customize.flat.title", "createWorld.customize.presets.title",
+            "credits_and_attribution.screen.title", "deathScreen.title", "deathScreen.title.hardcore", "difficulty.lock.title", "editGamerule.title", "editGamerule.inGame.discardChanges.title",
+            "gui.advancements", "gui.stats", "gui.waitingForResponse.title", "hanging_sign.edit", "lanServer.title", "menu.game", "menu.paused", "multiplayer.title", "multiplayerWarning.header",
+            "optimizeWorld.title", "options.accessibility.title", "options.chat.title", "options.font.title", "options.language.title", "options.mouse_settings.title", "options.online.title",
+            "options.skinCustomisation.title", "options.sounds.title", "options.title", "options.videoTitle", "options.worldOptions.title", "outOfMemory.title", "pack.incompatible.confirm.title", "recover_world.title",
+            "resourcePack.title", "selectWorld.create", "selectWorld.edit.title", "selectWorld.experimental.details.title", "selectWorld.experimental.title", "selectWorld.experiments", "selectWorld.title",
+            "selectWorld.warning.lowDiskSpace.title", "sign.edit", "telemetry_info.screen.title", "upgradeWorld.title",
+        )
+
         const val TITLE_X = 8
         const val FIELD_X = 82
 

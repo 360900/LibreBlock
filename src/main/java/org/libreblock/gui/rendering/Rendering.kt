@@ -414,8 +414,9 @@ class Rendering(
                 context.session = null
                 context.environment = environment
                 cleanup.step { context.models.updateEnvironment() }
-                cleanup.step { context.renderer[GUIRenderer]?.syncAtlas(atlas) }
                 cleanup.step { session.onDetached() }
+                // like the fonts in the next frame, not all in one
+                context.queue += { menuAtlas(atlas) }
                 context.queue += { fonts.use { ignoreAll { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) } } }
                 queued = true
                 cleanup.finish()
@@ -423,6 +424,12 @@ class Rendering(
         } finally {
             if (!queued) fonts?.close()
         }
+    }
+
+    /** Takes the menus' atlas; a session attached meanwhile brings its own. */
+    private fun menuAtlas(prepared: AtlasManager?) {
+        if (context.session != null || context.preparing != null) return
+        ignoreAll { context.renderer[GUIRenderer]?.syncAtlas(prepared) }
     }
 
     private fun removePlayListeners() {

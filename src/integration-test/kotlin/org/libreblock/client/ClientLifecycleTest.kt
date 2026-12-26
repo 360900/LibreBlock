@@ -129,6 +129,14 @@ import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.test.ITUtil.allocate
+import de.bixilon.kutil.latch.AbstractLatch
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import org.libreblock.assets.AssetsManager
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -1451,6 +1459,61 @@ class ClientLifecycleTest {
             press()
         } finally {
             replacement?.assets?.unload()
+            client.stop()
+        }
+    }
+
+    fun `leaving a world takes the atlas of the menus in a frame of its own`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            client.enterPlay(createPlaySession())
+            awaitFrames(context, 2)
+            val world = gui.atlas
+            val left = CompletableFuture<AtlasManager>()
+            fun follow() {
+                context.afterFrame += { if (context.session == null) left.complete(gui.atlas) else follow() }
+            }
+            context.queue += { follow() }
+            client.leavePlay()
+            assertSame(left.get(30, SECONDS), world)
+            awaitFrames(context, 2)
+            assertNotSame(gui.atlas, world)
+            assertSame(gui.atlas.assets, client.environment.assets)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `the render thread does not read the language of the first screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val profiles = createProfiles()
+        val environment = ClientAssets.createIntegrated(profiles)
+        val reads = ConcurrentHashMap<Thread, MutableSet<String>>()
+        environment.assets += object : AssetsManager {
+            override val loaded get() = true
+            override fun load(latch: AbstractLatch?) = Unit
+            override fun unload() = Unit
+            override fun getAssetsManager(path: ResourceLocation): AssetsManager? = null
+            override fun get(path: ResourceLocation) = throw FileNotFoundException(path.toString())
+            override fun getOrNull(path: ResourceLocation): InputStream? {
+                reads.getOrPut(Thread.currentThread()) { ConcurrentHashMap.newKeySet() } += path.path
+                return null
+            }
+        }
+        ScreenText.invalidate()
+        val client = Client(profiles, environment)
+        try {
+            client.start(audio = false, assets = false)
+            awaitFrames(client.context, 2)
+            assertTrue(reads.values.any { "lang/en_us.json" in it })
+            assertEquals(reads[client.context.thread]?.filter { it.startsWith("lang/") } ?: emptyList<String>(), emptyList<String>())
+        } finally {
             client.stop()
         }
     }

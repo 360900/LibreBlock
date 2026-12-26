@@ -36,6 +36,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostedWorld
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SavingWorldScreen
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.address.ServerAddress
@@ -1455,6 +1457,68 @@ class SingleplayerManagerTest {
             manager.stop()
             client.stop()
             signals.close()
+        }
+    }
+
+    /** Hosts a world on a fake server with [options] and opens its saving screen; [action] gets the thread that saves and stops. */
+    private fun saving(signals: RpcSignals, vararg options: String, action: (SingleplayerManager, ServerHandle, SavingWorldScreen, Thread) -> Unit) {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Slow save"))
+        val runtime = TestRuntime { fake("--management", signals.option, *options) }
+        val manager = manager(store, runtime)
+        LibreBlockSIT.setup()
+        try {
+            manager.start(world, "Player")
+            val server = runtime.server!!
+            val renderer = GuiRenderTestUtil.create()
+            renderer.context.session = createPlaySession()
+            val screen = SavingWorldScreen(renderer, manager, patience = 1.seconds)
+            val thread = Thread { manager.saveAndStop() }.apply { isDaemon = true; start() }
+            action(manager, server, screen, thread)
+            assertEquals(store.get(world.id)?.lastExit?.expected, true)
+        } finally {
+            runCatching { signals.release(FakeServer.SAVING) }
+            manager.stop()
+            signals.close()
+        }
+    }
+
+    @Test(timeOut = 60_000)
+    fun `the player can end a server that hangs while it saves`() {
+        val signals = RpcSignals()
+        saving(signals, "--gate=${FakeServer.SAVING}") { manager, server, screen, thread ->
+            assertTrue(signals.await(FakeServer.SAVING))
+            screen.tick()
+            assertNull(screen.end)
+            assertTrue(screen.status.isEmpty())
+
+            Thread.sleep(1_100)
+            screen.tick()
+            assertEquals(screen.status.size, 3)
+            assertTrue(screen.position(screen.end!!)!!.y >= screen.position(screen.box)!!.y + screen.box.size.y)
+            assertTrue(server.isAlive)
+            assertTrue(thread.isAlive)
+
+            screen.end!!.submit()
+            assertTrue(screen.end!!.disabled)
+            assertTrue(await(20.seconds) { !thread.isAlive })
+            assertFalse(server.isAlive)
+            assertEquals(manager.state, SingleplayerState.STOPPED)
+        }
+    }
+
+    @Test(timeOut = 60_000)
+    fun `a slow save is never cut off without the player`() {
+        val signals = RpcSignals()
+        saving(signals, "--stop-delay=2000") { manager, server, screen, thread ->
+            while (thread.isAlive) {
+                screen.tick()
+                Thread.sleep(50)
+            }
+            assertNotNull(screen.end)
+            assertEquals(server.exitCode, 0)
+            assertEquals(manager.state, SingleplayerState.STOPPED)
+            manager.endSaving()
         }
     }
 

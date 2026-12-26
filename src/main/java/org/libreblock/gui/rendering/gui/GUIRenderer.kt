@@ -25,6 +25,8 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderUtil.handOver
+import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.MouseEnterEvent
@@ -169,9 +171,10 @@ class GUIRenderer(
         gui.init()
         popper.init()
         register(atlas)
-        if (context.session != null) {
-            atlas.load()
-        }
+        if (context.session != null) return atlas.load()
+        // decoded while the render thread goes on; it only uploads
+        latch.inc()
+        context.runAsync(forcePool = true) { handOver({ latch.dec() }) { atlas.prepare() } }
     }
 
     /** The HUD of the session being prepared, and what its elements were laid out with. */

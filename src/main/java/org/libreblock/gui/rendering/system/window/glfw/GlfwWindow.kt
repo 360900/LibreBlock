@@ -350,7 +350,7 @@ class GlfwWindow(
     private fun videoModes(monitor: Long) = glfwGetVideoModes(monitor)?.map { it.toVideoMode() } ?: emptyList()
 
     override val videoModes: List<WindowStartup.VideoMode>
-        get() = currentMonitor().takeIf { it != MemoryUtil.NULL }?.let { videoModes(it) } ?: emptyList()
+        get() = currentMonitor().takeIf { it != MemoryUtil.NULL }?.let { WindowStartup.usable(videoModes(it)) } ?: emptyList()
 
     override val monitor: Long get() = currentMonitor()
 

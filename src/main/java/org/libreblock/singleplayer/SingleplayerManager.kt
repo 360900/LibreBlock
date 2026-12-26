@@ -428,6 +428,20 @@ class SingleplayerManager(
         synchronized(this) { if (server === saving) stop() }
     }
 
+    /** Whether [endSaving] may end the server: it was asked to stop, still runs and does not rewrite the world. */
+    val canEndSaving get() = stopping && server?.let { it.isAlive && !it.rewriting } == true
+
+    /** The last lines the server wrote. */
+    val serverLog get() = server?.logTail ?: emptyList()
+
+    /** The player gives up on a server [saveAndStop] waits for: it is terminated, then killed. Returns once it ended. */
+    fun endSaving() {
+        val server = server ?: return
+        if (!canEndSaving) return
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: the player ended the server before it had saved the world" }
+        ignoreAll { server.stop(graceful = Duration.ZERO) }
+    }
+
     /** Sets the world's difficulty through the management API, or with `/difficulty` on the console. */
     fun difficulty(difficulty: String) {
         require(difficulty in LevelData.DIFFICULTIES) { "Invalid difficulty: $difficulty" }

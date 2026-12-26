@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.gui.screen.statistics.StatisticsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SavingWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
@@ -173,7 +174,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                         Thread({
                             client.suspendPlay {
                                 manager.departGuests()
-                                it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING)))
+                                it.gui.push(SavingWorldScreen(it, manager))
                             }
                             manager.saveAndStop()
                             client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }

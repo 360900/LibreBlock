@@ -112,13 +112,15 @@ class SkeletalLoader(private val loader: ModelLoader) {
         if (previous != null) throw IllegalArgumentException("A model with the name $name was already registered!")
     }
 
-    fun unload() {
-        for ((_, baked) in this.baked) {
-            baked.unload()
-        }
+    fun unload() = release().forEach { it() }
+
+    /** Drops the models; the returned slices free their thousands of buffers, to spread that over frames */
+    fun release(): List<() -> Unit> {
+        val slices = baked.values.chunked(RELEASED) { models -> models.toList().let { { for (model in it) model.unload() } } }
         baked.clear()
         registered.clear()
         loaded = false
+        return slices
     }
 
     private data class RegisteredModel(
@@ -129,6 +131,8 @@ class SkeletalLoader(private val loader: ModelLoader) {
     )
 
     companion object {
+        /** Models freed at once, about a millisecond */
+        private const val RELEASED = 64
 
         fun ResourceLocation.sModel(): ResourceLocation {
             return this.extend(prefix = "models/", suffix = ".smodel")

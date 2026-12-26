@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
@@ -112,6 +113,11 @@ object RenderLoader {
         textures.loadDefaultTextures()
 
         initLatch.inc(); runAsync(initLatch) { font = FontManager.create(this, initLatch) }
+        if (session == null) {
+            // the first frame would wait for it
+            initLatch.inc()
+            runAsync(forcePool = true) { ignoreAll { ScreenText.prepareMenus(environment.assets, environment.profiles.eros.general.language) }; initLatch.dec() }
+        }
         followLanguage()
 
 
@@ -351,7 +357,7 @@ object RenderLoader {
         cleanup.step { shaders.unloadPlay() }
 
         cleanup.step { framebuffer.unloadWorld() }
-        cleanup.step { models.unload() }
+        cleanup.step { free(models.release().iterator()) }
         cleanup.step { skeletalOrNull?.unload() }
         cleanup.step { light.unload() }
         cleanup.step { mapDrawer?.unload() }
@@ -369,6 +375,12 @@ object RenderLoader {
         this::camera.forceSet(unsafeNull())
         this::skeletal.forceSet(unsafeNull())
         cleanup.finish()
+    }
+
+    /** One slice for each frame */
+    private fun RenderContext.free(slices: Iterator<() -> Unit>) {
+        if (!slices.hasNext()) return
+        queue += { ignoreAll { slices.next()() }; free(slices) }
     }
 
     private fun RenderContext.finish(latch: AbstractLatch) {
