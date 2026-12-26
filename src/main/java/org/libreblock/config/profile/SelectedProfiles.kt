@@ -77,6 +77,8 @@ class SelectedProfiles(
     val controls: ControlsProfile by pin(ControlsProfile, controls)
     val other: OtherProfile by pin(OtherProfile, other)
 
+    val all: List<Profile> get() = listOf(eros, account, particle, audio, entity, resources, rendering, block, session, gui, controls, other)
+
     init {
         if (overrides.isNotEmpty()) synchronized(PINNED) { PINNED += this }
     }

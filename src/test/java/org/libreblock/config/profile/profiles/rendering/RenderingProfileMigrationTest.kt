@@ -22,7 +22,7 @@ import kotlin.test.assertNull
 
 class RenderingProfileMigrationTest {
 
-    private fun migrate(distance: Double, layers: Int) = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("version" to 2, "sky" to mapOf("clouds" to mapOf("maxDistance" to distance, "layers" to layers, "movement" to false))))
+    private fun migrate(distance: Double, layers: Int) = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("version" to 2, "sky" to mapOf("clouds" to mapOf("max_distance" to distance, "layers" to layers, "movement" to false))))
         .also { RenderingProfileManager.migrate(it) }["sky"]["clouds"]
 
     @Test
@@ -36,7 +36,7 @@ class RenderingProfileMigrationTest {
     @Test
     fun `version 2 drops the stored old cloud defaults`() {
         val clouds = migrate(60.0, 3)
-        assertNull(clouds["maxDistance"])
+        assertNull(clouds["max_distance"])
         assertNull(clouds["layers"])
         assertEquals(false, clouds["movement"].asBoolean())
     }
@@ -44,7 +44,7 @@ class RenderingProfileMigrationTest {
     @Test
     fun `version 2 keeps changed cloud settings`() {
         val clouds = migrate(90.0, 2)
-        assertEquals(90.0, clouds["maxDistance"].asDouble())
+        assertEquals(90.0, clouds["max_distance"].asDouble())
         assertEquals(2, clouds["layers"].asInt())
     }
 }

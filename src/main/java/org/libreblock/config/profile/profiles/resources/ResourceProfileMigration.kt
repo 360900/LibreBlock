@@ -17,7 +17,14 @@ import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.assets.minecraft.index.IndexAssetsType
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.util.json.Jackson
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
 
 object ResourceProfileMigration {
 
@@ -35,13 +42,36 @@ object ResourceProfileMigration {
         }
     }
 
-    /** Loading used to put the default urls before the stored ones: the last of equal urls is the stored one. */
+    /**
+     * Loading used to put the default urls before the stored ones: the last of equal urls is the stored one.
+     * The packs were files anywhere; those in the folder of the packs are selected by their name now.
+     */
     fun migrate3(data: ObjectNode) {
+        data["assets"].nullCast<ObjectNode>()?.let(::packs)
         val source = data.get("source").nullCast<ObjectNode>() ?: return
         val urls = source.get("pixlyzer").nullCast<ArrayNode>() ?: return
         val distinct = urls.toList().asReversed().distinct().asReversed()
         urls.removeAll()
         urls.addAll(distinct)
+    }
+
+    private fun packs(assets: ObjectNode) {
+        val packs = assets.remove("resource_packs").nullCast<ArrayNode>()?.takeIf { !it.isEmpty } ?: return
+        if (assets["selected_packs"]?.isEmpty == false) return
+        val selected = assets.putArray("selected_packs")
+        for (pack in packs) {
+            val path = pack["path"]?.asText() ?: continue
+            val file = try {
+                Path.of(path).toAbsolutePath().normalize()
+            } catch (_: InvalidPathException) {
+                continue
+            }
+            if (file.parent == PackService.folder.toAbsolutePath().normalize()) {
+                selected.add(PackSources.FOLDER_PREFIX + file.fileName)
+            } else {
+                Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "The resource pack $path is not in ${PackService.folder}, move it there and select it again" }
+            }
+        }
     }
 
     fun migrate2(data: ObjectNode) {

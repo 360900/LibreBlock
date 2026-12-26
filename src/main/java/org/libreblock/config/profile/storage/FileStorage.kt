@@ -13,6 +13,7 @@
 
 package org.libreblock.config.profile.storage
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.config.profile.profiles.Profile
 import java.io.File
 import java.io.IOException
@@ -68,6 +69,10 @@ class FileStorage(
     /** What the last save wrote, without what others changed: a change event that finds it is the program's own. */
     @Volatile
     var written: ByteArray? = null
+
+    /** The [CarriedSettings] of the file; never changed, only replaced. */
+    @Volatile
+    var carried: ObjectNode? = null
 
     /** The damaged or newer file this one replaces, set aside under its own name. */
     var replaced: Path? = null

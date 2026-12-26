@@ -1,0 +1,282 @@
+{
+  "mouse" : {
+    "scroll_sensitivity" : 1.0,
+    "sensitivity" : 0.5580538
+  },
+  "interaction" : {
+    "flattening" : true,
+    "stripping" : true,
+    "tilling" : true
+  },
+  "bindings" : {
+    "libreblock:switch_fun_settings" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "PRESS" : [ "KEY_J" ]
+      }
+    },
+    "libreblock:camera_debug_view" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_V" ]
+      }
+    },
+    "libreblock:camera_third_person" : {
+      "action" : {
+        "PRESS" : [ "KEY_F7" ]
+      }
+    },
+    "libreblock:recalculate_light" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "PRESS" : [ "KEY_A" ]
+      }
+    },
+    "libreblock:fullbright" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_U" ]
+      }
+    },
+    "libreblock:toggle_hitboxes" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "STICKY" : [ "KEY_B" ]
+      }
+    },
+    "libreblock:toggle_chunk_borders" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "STICKY" : [ "KEY_G" ]
+      }
+    },
+    "libreblock:local_inventory" : {
+      "action" : {
+        "PRESS" : [ "KEY_B" ]
+      }
+    },
+    "libreblock:enable_hud" : {
+      "action" : {
+        "STICKY" : [ "KEY_F1" ]
+      }
+    },
+    "libreblock:clear_chunk_cache" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_A" ]
+      }
+    },
+    "libreblock:back" : {
+      "action" : {
+        "RELEASE" : [ "KEY_ESCAPE" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:enable_debug_hud" : {
+      "action" : {
+        "STICKY" : [ "KEY_F3" ]
+      }
+    },
+    "libreblock:enable_tab_list" : {
+      "action" : {
+        "CHANGE" : [ "KEY_TAB" ]
+      }
+    },
+    "libreblock:open_chat" : {
+      "action" : {
+        "PRESS" : [ "KEY_T" ]
+      }
+    },
+    "libreblock:open_command_chat" : {
+      "action" : {
+        "PRESS" : [ "KEY_SLASH" ]
+      }
+    },
+    "libreblock:attack" : {
+      "action" : {
+        "CHANGE" : [ "MOUSE_BUTTON_LEFT" ]
+      }
+    },
+    "libreblock:use_item" : {
+      "action" : {
+        "CHANGE" : [ "MOUSE_BUTTON_RIGHT" ]
+      }
+    },
+    "libreblock:drop_item_stack" : {
+      "action" : {
+        "PRESS" : [ "KEY_Q" ],
+        "MODIFIER" : [ "KEY_LEFT_CONTROL" ]
+      }
+    },
+    "libreblock:drop_item" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_LEFT_CONTROL" ],
+        "PRESS" : [ "KEY_G" ]
+      }
+    },
+    "libreblock:pick_item" : {
+      "action" : {
+        "PRESS" : [ "MOUSE_BUTTON_MIDDLE" ]
+      }
+    },
+    "libreblock:hotbar_slot_1" : {
+      "action" : {
+        "PRESS" : [ "KEY_1" ]
+      }
+    },
+    "libreblock:hotbar_slot_2" : {
+      "action" : {
+        "PRESS" : [ "KEY_2" ]
+      }
+    },
+    "libreblock:hotbar_slot_3" : {
+      "action" : {
+        "PRESS" : [ "KEY_3" ]
+      }
+    },
+    "libreblock:hotbar_slot_4" : {
+      "action" : {
+        "PRESS" : [ "KEY_4" ]
+      }
+    },
+    "libreblock:hotbar_slot_5" : {
+      "action" : {
+        "PRESS" : [ "KEY_5" ]
+      }
+    },
+    "libreblock:hotbar_slot_6" : {
+      "action" : {
+        "PRESS" : [ "KEY_6" ]
+      }
+    },
+    "libreblock:hotbar_slot_7" : {
+      "action" : {
+        "PRESS" : [ "KEY_7" ]
+      }
+    },
+    "libreblock:hotbar_slot_8" : {
+      "action" : {
+        "PRESS" : [ "KEY_8" ]
+      }
+    },
+    "libreblock:hotbar_slot_9" : {
+      "action" : {
+        "PRESS" : [ "KEY_9" ]
+      }
+    },
+    "libreblock:swap_items" : {
+      "action" : {
+        "PRESS" : [ "KEY_F" ]
+      }
+    },
+    "libreblock:stop_spectating" : {
+      "action" : {
+        "PRESS" : [ "KEY_LEFT_SHIFT" ]
+      }
+    },
+    "libreblock:move_sprint" : {
+      "action" : {
+        "CHANGE" : [ "KEY_LEFT_CONTROL" ]
+      }
+    },
+    "libreblock:move_forward" : {
+      "action" : {
+        "CHANGE" : [ "KEY_I" ]
+      }
+    },
+    "libreblock:move_backwards" : {
+      "action" : {
+        "CHANGE" : [ "KEY_S" ]
+      }
+    },
+    "libreblock:move_left" : {
+      "action" : {
+        "CHANGE" : [ "KEY_A" ]
+      }
+    },
+    "libreblock:move_right" : {
+      "action" : {
+        "CHANGE" : [ "KEY_D" ]
+      }
+    },
+    "libreblock:move_fly_up" : {
+      "action" : {
+        "CHANGE" : [ "KEY_SPACE" ]
+      }
+    },
+    "libreblock:move_fly_down" : {
+      "action" : {
+        "CHANGE" : [ "KEY_LEFT_SHIFT" ]
+      }
+    },
+    "libreblock:move_jump" : {
+      "action" : {
+        "CHANGE" : [ "KEY_SPACE" ]
+      }
+    },
+    "libreblock:move_sneak" : {
+      "action" : {
+        "CHANGE" : [ "KEY_LEFT_SHIFT" ]
+      }
+    },
+    "libreblock:move_change_fly" : {
+      "action" : {
+        "DOUBLE_PRESS" : [ "KEY_SPACE" ]
+      }
+    },
+    "libreblock:move_start_elytra_fly" : {
+      "action" : {
+        "PRESS" : [ "KEY_SPACE" ]
+      }
+    },
+    "libreblock:zoom" : {
+      "action" : {
+        "CHANGE" : [ "KEY_C" ]
+      }
+    },
+    "libreblock:take_screenshot" : {
+      "action" : {
+        "PRESS" : [ "KEY_F2" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:toggle_fullscreen" : {
+      "action" : {
+        "PRESS" : [ "KEY_F11" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:network_pause_incoming" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_I" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:network_pause_outgoing" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_O" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:debug_polygon" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_P" ]
+      }
+    },
+    "libreblock:cursor_mode" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "PRESS" : [ "KEY_M" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:open_command" : {
+      "action" : {
+        "PRESS" : [ "KEY_Y" ]
+      }
+    }
+  },
+  "version" : 1
+}

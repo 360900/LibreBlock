@@ -1,0 +1,43 @@
+{
+  "general" : {
+    "language" : "en_gb",
+    "profile_overrides" : { },
+    "render_skin_overlay" : true,
+    "hide_eros_once_connected" : false,
+    "account_profile" : null
+  },
+  "theme" : {
+    "theme" : "default"
+  },
+  "server" : {
+    "modify" : {
+      "show_releases" : true,
+      "show_snapshots" : false
+    },
+    "list" : {
+      "hide_offline" : true,
+      "hide_full" : true,
+      "hide_empty" : true
+    },
+    "entries" : [ {
+      "address" : "127.0.0.1:27801",
+      "name" : "Zeta Home",
+      "query_version" : true,
+      "favicon_hash" : "0f5e05229f6a5771ab1ca865e9dbcb3d16b8e9367e96e5e8844f38cd830de96a"
+    }, {
+      "address" : "127.0.0.1:27899",
+      "name" : "Alpha",
+      "query_version" : true
+    }, {
+      "address" : "localhost:27801",
+      "name" : "Middle",
+      "query_version" : true,
+      "favicon_hash" : "0f5e05229f6a5771ab1ca865e9dbcb3d16b8e9367e96e5e8844f38cd830de96a"
+    } ]
+  },
+  "text" : {
+    "colored" : true,
+    "obfuscated" : true
+  },
+  "version" : 1
+}

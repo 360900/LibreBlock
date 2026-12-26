@@ -1,0 +1,20 @@
+{
+  "entries" : {
+    "TesterOne" : {
+      "username" : "TesterOne",
+      "id" : "TesterOne",
+      "uuid" : "00000000-7882-0f91-0000-000000000000",
+      "type" : "libreblock:offline_account"
+    },
+    "TesterTwo" : {
+      "username" : "TesterTwo",
+      "id" : "TesterTwo",
+      "uuid" : "00000000-7882-2377-0000-000000000000",
+      "type" : "libreblock:offline_account"
+    }
+  },
+  "ignore_not_encrypted_account" : false,
+  "always_fetch_profile" : true,
+  "selected" : "TesterTwo",
+  "version" : 2
+}

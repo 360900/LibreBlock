@@ -1,0 +1,12 @@
+{
+  "types" : {
+    "explosions" : true,
+    "packet" : true
+  },
+  "enabled" : true,
+  "skip_loading" : false,
+  "view_distance" : 10,
+  "max_amount" : 50000,
+  "status" : "ALL",
+  "version" : 1
+}

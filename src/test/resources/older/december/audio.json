@@ -1,0 +1,28 @@
+{
+  "types" : {
+    "packet" : true
+  },
+  "volume" : {
+    "master" : 0.56732893,
+    "music" : 0.7370892,
+    "record" : 1.0,
+    "weather" : 1.0,
+    "block" : 1.0,
+    "hostile" : 1.0,
+    "neutral" : 1.0,
+    "player" : 1.0,
+    "ambient" : 1.0,
+    "voice" : 1.0,
+    "ui" : 0.69014084
+  },
+  "gui" : {
+    "enabled" : true,
+    "button" : true
+  },
+  "enabled" : false,
+  "skip_loading" : false,
+  "directional" : false,
+  "device" : "",
+  "music_frequency" : "FREQUENT",
+  "version" : 1
+}

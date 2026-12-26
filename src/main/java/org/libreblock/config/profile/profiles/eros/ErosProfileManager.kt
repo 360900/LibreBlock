@@ -13,9 +13,23 @@
 
 package org.libreblock.config.profile.profiles.eros
 
+import com.fasterxml.jackson.databind.node.ObjectNode
+import de.bixilon.kutil.cast.CastUtil.nullCast
+import org.libreblock.config.profile.storage.CarriedSettings
 import org.libreblock.config.profile.storage.StorageProfileManager
 
 object ErosProfileManager : StorageProfileManager<ErosProfile>() {
     override val type get() = ErosProfile
     override val latestVersion get() = 1
+
+    /** The old launcher kept the servers here and chose the account profile. */
+    override fun upgrade(data: ObjectNode): Boolean {
+        val general = data["general"]?.nullCast<ObjectNode>()
+        if (general?.get("language")?.asText()?.endsWith('_') == true) general.remove("language") // of a system without a country
+        val servers = data["server"]?.nullCast<ObjectNode>()?.remove("entries")
+        val accounts = general?.remove("account_profile")
+        if (servers != null && servers.isArray && !servers.isEmpty) CarriedSettings.put(data, CarriedSettings.SERVERS, servers)
+        if (accounts?.isTextual == true) CarriedSettings.put(data, CarriedSettings.ACCOUNTS, accounts)
+        return servers != null || accounts != null
+    }
 }

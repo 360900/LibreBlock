@@ -1,0 +1,23 @@
+{
+  "skin" : {
+    "cape" : true,
+    "jacket" : true,
+    "left_sleeve" : true,
+    "right_sleeve" : true,
+    "left_pants" : true,
+    "right_pants" : true,
+    "hat" : true
+  },
+  "signature" : {
+    "ignore_bad_signed_messages" : false,
+    "send_command_as_message" : false,
+    "sign_commands" : true,
+    "disable_keys" : false
+  },
+  "language" : null,
+  "player_listing" : true,
+  "main_arm" : "RIGHT",
+  "auto_respawn" : false,
+  "fake_brand" : false,
+  "version" : 1
+}

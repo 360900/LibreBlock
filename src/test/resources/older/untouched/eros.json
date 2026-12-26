@@ -1,0 +1,29 @@
+{
+  "general" : {
+    "language" : "en_US",
+    "profile_overrides" : { },
+    "render_skin_overlay" : true,
+    "hide_eros_once_connected" : false,
+    "account_profile" : null
+  },
+  "theme" : {
+    "theme" : "default"
+  },
+  "server" : {
+    "modify" : {
+      "show_releases" : true,
+      "show_snapshots" : false
+    },
+    "list" : {
+      "hide_offline" : false,
+      "hide_full" : false,
+      "hide_empty" : false
+    },
+    "entries" : [ ]
+  },
+  "text" : {
+    "colored" : true,
+    "obfuscated" : true
+  },
+  "version" : 1
+}

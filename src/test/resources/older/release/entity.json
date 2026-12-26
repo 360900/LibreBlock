@@ -1,0 +1,29 @@
+{
+  "general" : {
+    "enabled" : true,
+    "render_distance" : -1
+  },
+  "features" : {
+    "hitbox" : {
+      "enabled" : true,
+      "show_invisible" : false,
+      "lazy" : false,
+      "show_through_walls" : false
+    },
+    "name" : {
+      "local" : false,
+      "enabled" : true
+    },
+    "score" : {
+      "local" : false,
+      "enabled" : true
+    },
+    "player" : {
+      "detect_slim" : true
+    }
+  },
+  "animal" : {
+    "random_scale" : true
+  },
+  "version" : 1
+}

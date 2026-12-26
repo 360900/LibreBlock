@@ -47,6 +47,10 @@ class GameOptions(
     internal var fileReadFailed = false
         private set
 
+    /** The last disk load found no file. */
+    internal var absent = false
+        private set
+
     private var fileFromNewerVersion = false
 
     /** The load left out a line or a value, which the next save would lose. */
@@ -347,6 +351,7 @@ class GameOptions(
             return false
         }
         fileReadFailed = false
+        absent = bytes == null
         content = bytes ?: text(lines()).toByteArray(Charsets.UTF_8) // another client may create it before this one saves
         if (lines != null) return load(lines, fromDisk = true).also {
             if (!fullscreenResolution.value.isNullOrBlank() && fullscreenResolution.mode() == null) {
@@ -359,6 +364,34 @@ class GameOptions(
         fileFromNewerVersion = false
         return true
     }
+
+    /**
+     * Takes the values of older settings that are not in the file yet by [pull], in place of the defaults, and then [lines] by key, which may hold a default the player chose.
+     * The preset gives its values to the options it controls that were never changed, and none if one was. Another client that does the same finds no change made here.
+     */
+    @Synchronized
+    internal fun carry(lines: Map<String, String>, pull: () -> Unit) {
+        pull()
+        for (option in ordered) try {
+            option.read(lines[option.key] ?: continue)
+        } catch (error: RuntimeException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not take over the option ${option.key}: ${ParseErrors.describe(error)}" }
+        }
+        val chosen = ordered.filter { it.presetControlled && (it.value != it.initial || it.key in lines) }
+        if (chosen.isNotEmpty()) {
+            val values = chosen.map { it to it.write() }
+            val onChange = onChange
+            this.onChange = {}
+            applyPreset(FANCY, anisotropyQuirk = false)
+            this.onChange = onChange
+            for ((option, value) in values) option.read(value)
+            graphicsPreset.value = CUSTOM
+        }
+        content = text(lines()).toByteArray(Charsets.UTF_8)
+    }
+
+    /** Called once the file has the options, after each save. */
+    internal var onSaved: () -> Unit = {}
 
     /** The file as this client read or saved it last: only the lines that are different by now are changes made here. */
     private var content: ByteArray? = null
@@ -452,6 +485,7 @@ class GameOptions(
     private fun saved(file: Path, error: Throwable?) {
         if (error != null) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $error" }
         SettingsNotices.saved(file, error)
+        if (error == null) onSaved()
     }
 
     /** The text of [file] if a newer version wrote it. */

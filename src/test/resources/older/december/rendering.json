@@ -1,0 +1,97 @@
+{
+  "advanced" : {
+    "swap_interval" : 1,
+    "prefer_quads" : false,
+    "allow_uniform_errors" : false
+  },
+  "animations" : {
+    "sprites" : true
+  },
+  "camera" : {
+    "shaking" : {
+      "walking" : true,
+      "damage_tilt" : 0.7370892
+    },
+    "fov" : 83.0,
+    "fov_effects" : 0.3840508,
+    "screen_effects" : 0.5492958
+  },
+  "chunk_border" : {
+    "enabled" : false
+  },
+  "experimental" : {
+    "fps" : false
+  },
+  "fog" : {
+    "improved" : true,
+    "enabled" : false
+  },
+  "light" : {
+    "gamma" : 0.7370892,
+    "darkness_scale" : 0.54330045,
+    "fullbright" : false,
+    "ambient_occlusion" : true
+  },
+  "movement" : {
+    "packet_sending" : true
+  },
+  "performance" : {
+    "slow_rendering" : true,
+    "limit_chunk_transfer_time" : true
+  },
+  "overlay" : {
+    "fire" : {
+      "creative" : true,
+      "lava" : true,
+      "enabled" : true
+    },
+    "weather" : {
+      "radius" : 10,
+      "rain" : true,
+      "snow" : true
+    },
+    "arm" : {
+      "render" : true
+    },
+    "pumpkin" : true,
+    "powder_snow" : true,
+    "world_border" : true,
+    "vignette" : true
+  },
+  "sky" : {
+    "clouds" : {
+      "flat" : false,
+      "movement" : true,
+      "max_distance" : 60.0,
+      "layers" : 3,
+      "enabled" : false,
+      "range" : 128
+    },
+    "biome_radius" : 3,
+    "hide_lightning_flash" : true
+  },
+  "textures" : {
+    "mipmaps" : 4,
+    "filtering" : "NONE",
+    "anisotropy" : 2,
+    "font_compression" : "COMPRESSED_ALPHA"
+  },
+  "quality" : {
+    "resolution" : {
+      "gui_scale" : 1.0,
+      "world_scale" : 1.0
+    }
+  },
+  "biome" : {
+    "blending" : {
+      "algorithm" : "BOX",
+      "radius" : 4,
+      "enabled" : true
+    }
+  },
+  "glint" : {
+    "speed" : 0.7370892,
+    "strength" : 0.5492958
+  },
+  "version" : 1
+}

@@ -13,9 +13,19 @@
 
 package org.libreblock.config.profile.profiles.entity
 
+import com.fasterxml.jackson.databind.node.ObjectNode
+import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.config.profile.storage.StorageProfileManager
 
 object EntityProfileManager : StorageProfileManager<EntityProfile>() {
     override val type get() = EntityProfile
     override val latestVersion get() = 1
+
+    /** The first release looked for slim skins by default, and no screen of it had that option. The option for full hit boxes is only in older files. */
+    override fun upgrade(data: ObjectNode): Boolean {
+        val features = data["features"]?.nullCast<ObjectNode>() ?: return false
+        if (features["hitbox"]?.nullCast<ObjectNode>()?.remove("lazy") == null) return false
+        features["player"]?.nullCast<ObjectNode>()?.let { if (it["detect_slim"]?.asBoolean() == true) it.remove("detect_slim") }
+        return true
+    }
 }

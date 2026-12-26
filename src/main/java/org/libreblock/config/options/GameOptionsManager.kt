@@ -24,12 +24,16 @@ import de.bixilon.kutil.observer.list.ListObserver
 import de.bixilon.kutil.observer.list.ListObserver.Companion.observeList
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.profiles.Profile
+import org.libreblock.config.profile.profiles.block.BlockProfileManager
 import org.libreblock.config.profile.profiles.controls.ControlsProfile
 import org.libreblock.config.profile.profiles.controls.ControlsProfileManager
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
+import org.libreblock.config.profile.storage.CarriedSettings
+import org.libreblock.config.profile.storage.FileStorage
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -147,9 +151,30 @@ object GameOptionsManager : ObserverOwner {
         this.onSave = onSave
         val next = GameOptions(RunConfiguration.home / FILE)
         next.load()
+        val older = carrying(profiles)
+        if (older.isNotEmpty() && next.absent) carry(profiles, next)
+        next.onSaved = { for (storage in older) CarriedSettings.done(storage, CarriedSettings.OPTIONS) }
         useKeys(profiles.controls, next)
         cleanStartup = next.beginStartup()
         attach(profiles, next)
+    }
+
+    /** The profile files of an older version whose values the options file did not take yet. */
+    private fun carrying(profiles: SelectedProfiles): Set<FileStorage> {
+        val all = ProfileManagers.flatMap { it.profiles.values } + profiles.all
+        return all.mapNotNullTo(LinkedHashSet()) { profile -> (profile.storage as? FileStorage)?.takeIf { CarriedSettings.of(it, CarriedSettings.OPTIONS) != null } }
+    }
+
+    /** The settings of a version without an options file, or whose file was not written before the end of the process: the new file starts with them and not with the defaults. */
+    private fun carry(profiles: SelectedProfiles, options: GameOptions) {
+        for (block in BlockProfileManager.profiles.values.toSet() + profiles.block) {
+            if (block.simulationDistance == BlockProfileManager.OLD_SIMULATION_DISTANCE) block.simulationDistance = options.simulationDistance.initial
+        }
+        val lines = HashMap<String, String>()
+        for (profile in profiles.all) for ((key, line) in CarriedSettings.of(profile.storage, CarriedSettings.OPTIONS)?.properties() ?: continue) lines[key] = line.asText()
+        for ((id, name) in OptionKeys.BINDINGS) lines[options.keys[id]?.key ?: continue] = OptionKeys.name(profiles.controls.bindings[name] ?: continue)
+        options.carry(lines) { attach(profiles, options, pull = true) }
+        Log.log(LogMessageType.GENERAL, LogLevels.INFO) { "The settings of an older version are in ${options.file} now" }
     }
 
     /**
@@ -179,7 +204,7 @@ object GameOptionsManager : ObserverOwner {
         }
     }
 
-    fun attach(profiles: SelectedProfiles, options: GameOptions = this.options) {
+    fun attach(profiles: SelectedProfiles, options: GameOptions = this.options, pull: Boolean = false) {
         val previousOptions = this.options
         for (binding in bindings) binding.detach()
         bindings.clear()
@@ -314,7 +339,7 @@ object GameOptionsManager : ObserverOwner {
             bind(skinParts["hat"]!!, skin::hat)
         }
         // Unreadable options and those behind a bad line keep the profile values: fallback defaults must not reach them.
-        sync(pull = options.fileReadFailed)
+        sync(pull = pull || options.fileReadFailed)
     }
 
     private fun sync(pull: Boolean = false, only: GameOption<*>? = null) {

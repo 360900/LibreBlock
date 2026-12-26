@@ -99,6 +99,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         Broken()
     }
 
+    /** Converts what older versions with the [latestVersion] stored in another way; whether [data] is of such a version. */
+    open fun upgrade(data: ObjectNode) = false
+
     /** A number too large for an int stays too large: it is a newer version and no negative one. */
     private fun version(node: JsonNode?) = if (node == null) -1 else if (node.isIntegralNumber && !node.canConvertToInt()) (if (node.bigIntegerValue().signum() > 0) Int.MAX_VALUE else Int.MIN_VALUE) else node.intValue()
 
@@ -284,15 +287,19 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     fun load(storage: FileStorage, data: ObjectNode): P {
         val profile = type.create(storage)
         storage.profile = profile
-        update(profile, data)
+        update(profile, data, first = true)
         return profile
     }
 
-    /** Puts [data] into [profile]. With [yields] a change that is not saved yet comes first: false then, and nothing is done. */
-    fun update(profile: P, data: ObjectNode, yields: Boolean = false): Boolean {
+    /** Puts [data] into [profile]. With [yields] a change that is not saved yet comes first: false then, and nothing is done. Only the [first] time the file can be one that an older version left. */
+    fun update(profile: P, data: ObjectNode, yields: Boolean = false, first: Boolean = false): Boolean {
         val storage = profile.storage.nullCast<FileStorage>() ?: throw IllegalArgumentException("Storage not set!")
         if (yields && storage.invalid) return false
         val migrated = migrate(data)
+        upgrade(data)
+        if (migrated >= 0) CarriedSettings.mark(data)
+        val carried = data.remove(CarriedSettings.FIELD) as? ObjectNode
+        if (first) storage.carried = carried
         if (migrated >= 0) {
             Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Profile ${storage.name} (type=$identifier) was migrated from version $migrated to $latestVersion" }
             storage.invalidate()
@@ -466,7 +473,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
         val previous = storage.written
         try {
-            val own = write(profile)
+            val own = write(profile, storage.carried)
             storage.written = own
             val like = storage.replaced
             var taken = false
@@ -485,17 +492,38 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         }
     }
 
-    private fun write(profile: P): ByteArray {
+    private fun write(profile: P, carried: ObjectNode? = null) = write(node(profile, carried))
+
+    private fun node(profile: P, carried: ObjectNode?): ObjectNode {
         val node = Jackson.MAPPER.valueToTree<ObjectNode>(profile) // TODO: cache jacksonType
         node.put(VERSION, latestVersion)
-        return write(node)
+        if (carried != null) node.replace(CarriedSettings.FIELD, carried)
+        return node
+    }
+
+    /** [data] as this version writes it: what an older one left is no change of another client. Null if it is damaged or newer. */
+    private fun current(data: ObjectNode): ObjectNode? {
+        val converted = data.deepCopy()
+        try {
+            val migrated = migrate(converted)
+            val upgraded = upgrade(converted)
+            if (migrated < 0 && !upgraded) return data
+            if (migrated >= 0) CarriedSettings.mark(converted)
+            val carried = converted.remove(CarriedSettings.FIELD) as? ObjectNode
+            val profile = type.create(null)
+            sanitize(null, converted)
+            read(profile, converted)
+            return node(profile, carried)
+        } catch (_: Exception) {
+            return null
+        }
     }
 
     private fun write(node: ObjectNode) = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node).encodeNetwork()
 
     /** [own], made from [base], with what [other] changed since. Null if another client deleted the file and this one has nothing new for it or uses another profile. */
     private fun merged(storage: FileStorage, base: ByteArray?, own: ByteArray, other: ByteArray?): ByteArray? {
-        val before = (base ?: storage.created)?.let(::tree)?.takeIf { version(it[VERSION]) == latestVersion }
+        val before = (base ?: storage.created)?.let(::tree)?.let(::current)
         val mine = tree(own)!!
         if (other == null) return if (base == null || before != mine && storage.profile === selected) own else null
         val theirs = tree(other)
@@ -504,8 +532,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             keepDropped(storage)
             return if (storage.locked) null else own
         }
-        if (version < latestVersion) return own
-        val merged = ProfileMerge.merge(before, mine, theirs)
+        val merged = ProfileMerge.merge(before, mine, current(theirs) ?: return own)
         return if (merged == mine) own else write(merged)
     }
 

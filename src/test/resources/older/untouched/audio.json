@@ -1,0 +1,15 @@
+{
+  "types" : {
+    "packet" : true
+  },
+  "volume" : {
+    "master" : 1.0
+  },
+  "gui" : {
+    "enabled" : true,
+    "button" : true
+  },
+  "enabled" : false,
+  "skip_loading" : false,
+  "version" : 1
+}

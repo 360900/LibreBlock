@@ -1,0 +1,426 @@
+{
+  "mouse" : {
+    "sensitivity" : 0.26408451795578003,
+    "scroll_sensitivity" : 0.19498445997580455,
+    "discrete_scroll" : true,
+    "invert_x" : false,
+    "invert_y" : true
+  },
+  "interaction" : {
+    "tilling" : true,
+    "stripping" : true,
+    "flattening" : true,
+    "operator_items_tab" : false
+  },
+  "toggle" : {
+    "sneak" : true,
+    "sprint" : true,
+    "attack" : false,
+    "use" : false
+  },
+  "bindings" : {
+    "libreblock:switch_fun_settings" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "PRESS" : [ "KEY_J" ]
+      }
+    },
+    "libreblock:toggle_spectator_shader_effects" : {
+      "action" : {
+        "RELEASE" : [ "KEY_F4" ]
+      }
+    },
+    "libreblock:back" : {
+      "action" : {
+        "RELEASE" : [ "KEY_ESCAPE" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:social_interactions" : {
+      "action" : {
+        "PRESS" : [ "KEY_P" ]
+      }
+    },
+    "libreblock:narrator" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_LEFT_CONTROL" ],
+        "PRESS" : [ "KEY_B" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:take_screenshot" : {
+      "action" : {
+        "PRESS" : [ "KEY_F2" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:toggle_fullscreen" : {
+      "action" : {
+        "PRESS" : [ "KEY_F11" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:debug_polygon" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_P" ]
+      }
+    },
+    "libreblock:cursor_mode" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "PRESS" : [ "KEY_M" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:camera_debug_view" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_V" ]
+      }
+    },
+    "libreblock:camera_third_person" : {
+      "action" : {
+        "STICKY" : [ "KEY_F5" ]
+      }
+    },
+    "libreblock:recalculate_light" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "PRESS" : [ "KEY_A" ]
+      }
+    },
+    "libreblock:fullbright" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_C" ]
+      }
+    },
+    "libreblock:local_inventory" : {
+      "action" : {
+        "PRESS" : [ "KEY_R" ]
+      }
+    },
+    "libreblock:quick_actions" : {
+      "action" : {
+        "PRESS" : [ "KEY_G" ]
+      }
+    },
+    "libreblock:enable_hud" : {
+      "action" : {
+        "STICKY" : [ "KEY_F1" ]
+      }
+    },
+    "libreblock:toggle_hitboxes" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_B" ]
+      }
+    },
+    "libreblock:toggle_chunk_borders" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_G" ]
+      }
+    },
+    "libreblock:clear_chunk_cache" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_A" ]
+      }
+    },
+    "libreblock:enable_tab_list" : {
+      "action" : {
+        "CHANGE" : [ "KEY_TAB" ]
+      }
+    },
+    "libreblock:debug_chart_profiler" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_1" ]
+      }
+    },
+    "libreblock:debug_chart_fps" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_2" ]
+      }
+    },
+    "libreblock:debug_chart_network" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_3" ]
+      }
+    },
+    "libreblock:debug_lightmap" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_4" ]
+      }
+    },
+    "libreblock:open_chat" : {
+      "action" : {
+        "PRESS" : [ "KEY_T" ]
+      }
+    },
+    "libreblock:open_command_chat" : {
+      "action" : {
+        "PRESS" : [ "KEY_SLASH" ]
+      }
+    },
+    "libreblock:debug_clear_chat" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_D" ]
+      }
+    },
+    "libreblock:toggle_debug_hud" : {
+      "action" : {
+        "RELEASE" : [ "KEY_F3" ]
+      }
+    },
+    "libreblock:debug_copy_location" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_C" ]
+      }
+    },
+    "libreblock:debug_advanced_tooltips" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_H" ]
+      }
+    },
+    "libreblock:debug_inspect" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_I" ]
+      }
+    },
+    "libreblock:debug_profiling" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_L" ]
+      }
+    },
+    "libreblock:debug_spectate" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_N" ]
+      }
+    },
+    "libreblock:debug_focus_pause" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_P" ]
+      }
+    },
+    "libreblock:debug_dump_textures" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_S" ]
+      }
+    },
+    "libreblock:debug_reload_resources" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_T" ]
+      }
+    },
+    "libreblock:debug_version" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_V" ]
+      }
+    },
+    "libreblock:debug_oit" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_X" ]
+      }
+    },
+    "libreblock:debug_gamemode_switcher" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_F4" ]
+      }
+    },
+    "libreblock:debug_options" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_F6" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:debug_environment_attributes" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F3" ],
+        "PRESS" : [ "KEY_5" ]
+      }
+    },
+    "libreblock:attack" : {
+      "action" : {
+        "CHANGE" : [ "MOUSE_BUTTON_LEFT" ]
+      }
+    },
+    "libreblock:use_item" : {
+      "action" : {
+        "CHANGE" : [ "MOUSE_BUTTON_RIGHT" ]
+      }
+    },
+    "libreblock:drop_item" : {
+      "action" : {
+        "PRESS" : [ "KEY_Q" ]
+      }
+    },
+    "libreblock:pick_item" : {
+      "action" : {
+        "PRESS" : [ "MOUSE_BUTTON_MIDDLE" ]
+      }
+    },
+    "libreblock:save_toolbar_activator" : {
+      "action" : {
+        "CHANGE" : [ "KEY_C" ]
+      }
+    },
+    "libreblock:load_toolbar_activator" : {
+      "action" : {
+        "CHANGE" : [ "KEY_X" ]
+      }
+    },
+    "libreblock:hotbar_slot_1" : {
+      "action" : {
+        "PRESS" : [ "KEY_1" ]
+      }
+    },
+    "libreblock:hotbar_slot_2" : {
+      "action" : {
+        "PRESS" : [ "KEY_2" ]
+      }
+    },
+    "libreblock:hotbar_slot_3" : {
+      "action" : {
+        "PRESS" : [ "KEY_3" ]
+      }
+    },
+    "libreblock:hotbar_slot_4" : {
+      "action" : {
+        "PRESS" : [ "KEY_4" ]
+      }
+    },
+    "libreblock:hotbar_slot_5" : {
+      "action" : {
+        "PRESS" : [ "KEY_5" ]
+      }
+    },
+    "libreblock:hotbar_slot_6" : {
+      "action" : {
+        "PRESS" : [ "KEY_6" ]
+      }
+    },
+    "libreblock:hotbar_slot_7" : {
+      "action" : {
+        "PRESS" : [ "KEY_7" ]
+      }
+    },
+    "libreblock:hotbar_slot_8" : {
+      "action" : {
+        "PRESS" : [ "KEY_8" ]
+      }
+    },
+    "libreblock:hotbar_slot_9" : {
+      "action" : {
+        "PRESS" : [ "KEY_9" ]
+      }
+    },
+    "libreblock:swap_items" : {
+      "action" : {
+        "PRESS" : [ "KEY_F" ]
+      }
+    },
+    "libreblock:stop_spectating" : {
+      "action" : {
+        "PRESS" : [ "KEY_LEFT_SHIFT" ]
+      }
+    },
+    "libreblock:move_sprint" : {
+      "action" : {
+        "CHANGE" : [ "KEY_LEFT_CONTROL" ]
+      }
+    },
+    "libreblock:move_forward" : {
+      "action" : {
+        "CHANGE" : [ "KEY_W" ]
+      }
+    },
+    "libreblock:move_backwards" : {
+      "action" : {
+        "CHANGE" : [ "KEY_S" ]
+      }
+    },
+    "libreblock:move_left" : {
+      "action" : {
+        "CHANGE" : [ "KEY_A" ]
+      }
+    },
+    "libreblock:move_right" : {
+      "action" : {
+        "CHANGE" : [ "KEY_D" ]
+      }
+    },
+    "libreblock:move_fly_up" : {
+      "action" : {
+        "CHANGE" : [ "KEY_SPACE" ]
+      }
+    },
+    "libreblock:move_fly_down" : {
+      "action" : {
+        "CHANGE" : [ "KEY_LEFT_SHIFT" ]
+      }
+    },
+    "libreblock:move_jump" : {
+      "action" : {
+        "CHANGE" : [ "KEY_J" ]
+      }
+    },
+    "libreblock:move_sneak" : {
+      "action" : {
+        "CHANGE" : [ "KEY_LEFT_SHIFT" ]
+      }
+    },
+    "libreblock:move_change_fly" : {
+      "action" : {
+        "DOUBLE_PRESS" : [ "KEY_SPACE" ]
+      }
+    },
+    "libreblock:move_start_elytra_fly" : {
+      "action" : {
+        "PRESS" : [ "KEY_SPACE" ]
+      }
+    },
+    "libreblock:zoom" : {
+      "action" : {
+        "CHANGE" : [ "KEY_C" ]
+      }
+    },
+    "libreblock:smooth_camera" : {
+      "action" : { }
+    },
+    "libreblock:network_pause_incoming" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_I" ]
+      },
+      "ignore_consumer" : true
+    },
+    "libreblock:network_pause_outgoing" : {
+      "action" : {
+        "MODIFIER" : [ "KEY_F4" ],
+        "STICKY" : [ "KEY_O" ]
+      },
+      "ignore_consumer" : true
+    }
+  },
+  "pause_on_lost_focus" : true,
+  "version" : 3
+}

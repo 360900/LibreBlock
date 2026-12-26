@@ -1,0 +1,50 @@
+{
+  "chat" : {
+    "internal" : {
+      "hidden" : false,
+      "width" : 320.0,
+      "height" : 180.0
+    },
+    "hidden" : false,
+    "width" : 320.0,
+    "height" : 180.0,
+    "text_filtering" : false,
+    "chat_colors" : true,
+    "chat_mode" : "EVERYTHING"
+  },
+  "hud" : {
+    "crosshair" : {
+      "color" : "#ffffff",
+      "complementary_color" : true
+    },
+    "hotbar" : {
+      "hunger" : {
+        "saturation_bar" : true
+      }
+    },
+    "wawla" : {
+      "block" : {
+        "enabled" : true
+      },
+      "entity" : {
+        "enabled" : true,
+        "health" : true,
+        "hand" : false
+      },
+      "identifier" : false,
+      "enabled" : true,
+      "limit_reach" : true
+    }
+  },
+  "confirmation" : {
+    "copy_to_clipboard" : true,
+    "open_file" : true,
+    "open_url" : true,
+    "send_message" : true
+  },
+  "sign" : {
+    "limit_length" : true
+  },
+  "scale" : 2.0,
+  "version" : 1
+}

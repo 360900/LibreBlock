@@ -17,6 +17,7 @@ import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalWorker
 import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.latch.AbstractLatch
+import org.libreblock.client.server.LauncherImport
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.config.profile.profiles.audio.AudioProfileManager
@@ -74,6 +75,7 @@ object ProfileManagers : DefaultFactory<StorageProfileManager<*>>(
         worker.work(latch)
         first?.let { throw it }
 
+        LauncherImport.run()
         ready()
 
         //   runLater(5000) {

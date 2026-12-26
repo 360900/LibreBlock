@@ -1,0 +1,30 @@
+{
+  "outline" : {
+    "enabled" : true,
+    "outline_color" : "#FF5555",
+    "debug_colors" : false,
+    "collisions" : false,
+    "collision_color" : "#5555FF",
+    "show_through_walls" : false,
+    "high_contrast" : true
+  },
+  "rendering" : {
+    "entities" : {
+      "sign" : {
+        "font_alignment" : "CENTER"
+      }
+    },
+    "anti_moire_pattern" : true,
+    "cutout_leaves" : true,
+    "chunk_fade" : 0.75
+  },
+  "lod" : {
+    "enabled" : true,
+    "minor_visual_impact" : true,
+    "aggressive_culling" : true,
+    "dark_cave_culling" : true
+  },
+  "view_distance" : 7,
+  "simulation_distance" : 8,
+  "version" : 1
+}

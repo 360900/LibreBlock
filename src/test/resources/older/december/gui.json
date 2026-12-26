@@ -1,0 +1,84 @@
+{
+  "chat" : {
+    "internal" : {
+      "hidden" : false,
+      "width" : 320.0,
+      "height" : 180.0
+    },
+    "hidden" : false,
+    "scale" : 1.0,
+    "opacity" : 1.0,
+    "width" : 320.0,
+    "chat_colors" : false,
+    "chat_mode" : "COMMANDS_ONLY",
+    "text_filtering" : false,
+    "height" : 180.0,
+    "delay" : 0.0,
+    "unfocused_height" : 90.0,
+    "text_background_opacity" : 0.5,
+    "background_for_chat_only" : true,
+    "line_spacing" : 0.0,
+    "only_show_secure_chat" : false,
+    "hide_matched_names" : false,
+    "save_drafts" : false,
+    "web_links" : true,
+    "prompt_links" : true,
+    "narrator" : "OFF"
+  },
+  "hud" : {
+    "crosshair" : {
+      "color" : "#FFFFFF",
+      "complementary_color" : true
+    },
+    "hotbar" : {
+      "hunger" : {
+        "saturation_bar" : true
+      }
+    },
+    "wawla" : {
+      "block" : {
+        "enabled" : true
+      },
+      "entity" : {
+        "enabled" : true,
+        "health" : true,
+        "hand" : false
+      },
+      "identifier" : true,
+      "enabled" : true,
+      "limit_reach" : true
+    },
+    "pause_on_lost_focus" : true,
+    "attack_indicator" : "CROSSHAIR",
+    "notification_display_time" : 3.0,
+    "subtitles" : true,
+    "debug_scale" : 0,
+    "reduced_debug_info" : true,
+    "advanced_item_tooltips" : false,
+    "oit" : false,
+    "framerate_limit" : 260,
+    "autosave_indicator" : true
+  },
+  "confirmation" : {
+    "copy_to_clipboard" : true,
+    "open_file" : true,
+    "open_url" : true,
+    "send_message" : true
+  },
+  "sign" : {
+    "limit_length" : true
+  },
+  "accessibility" : {
+    "monochrome_logo" : true,
+    "narrator_hotkey" : true,
+    "joined_first_server" : true,
+    "panorama_speed" : 1.0,
+    "hide_splash_texts" : false
+  },
+  "scale" : 0.0,
+  "allow_cursor_changes" : true,
+  "menu_background_blur" : 5,
+  "force_unicode_font" : false,
+  "japanese_glyph_variants" : false,
+  "version" : 1
+}

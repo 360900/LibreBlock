@@ -1,0 +1,34 @@
+{
+  "log" : {
+    "levels" : {
+      "AUTO_CONNECT" : "INFO",
+      "GENERAL" : "INFO",
+      "MOD_LOADING" : "INFO",
+      "JAVAFX" : "INFO",
+      "LOADING" : "INFO",
+      "ASSETS" : "INFO",
+      "AUTHENTICATION" : "INFO",
+      "NETWORK" : "INFO",
+      "NETWORK_IN" : "WARN",
+      "NETWORK_OUT" : "WARN",
+      "RENDERING" : "INFO",
+      "AUDIO" : "INFO",
+      "CHAT_IN" : "INFO",
+      "CHAT_OUT" : "INFO",
+      "OTHER" : "INFO",
+      "PROFILES" : "INFO",
+      "MODS" : "INFO"
+    },
+    "reduced_protocol_log" : true
+  },
+  "updater" : {
+    "channel" : "auto",
+    "dismiss" : null,
+    "url" : "",
+    "ask" : true,
+    "check" : false
+  },
+  "native_network" : true,
+  "listen_lan" : true,
+  "version" : 3
+}

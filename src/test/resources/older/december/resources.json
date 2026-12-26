@@ -1,0 +1,22 @@
+{
+  "source" : {
+    "pixlyzer" : [ "https://gitlab.bixilon.de/bixilon/pixlyzer-data/-/raw/master/hash/${hashPrefix}/${fullHash}.mbf?inline=false", "https://github.com/Bixilon/pixlyzer-data/raw/master/hash/${hashPrefix}/${fullHash}.mbf", "https://gitlab.com/bixilon/pixlyzer-data/-/raw/master/hash/${hashPrefix}/${fullHash}.mbf?inline=false" ],
+    "libreblock_meta" : [ "https://gitlab.bixilon.de/bixilon/minosoft-meta-bin/-/raw/master/${hashPrefix}/${fullHash}?ref_type=heads", "https://github.com/Bixilon/minosoft-meta-bin/raw/master/hash/${hashPrefix}/${fullHash}.mbf", "https://gitlab.com/Bixilon/minosoft-meta-bin/-/raw/master/${hashPrefix}/${fullHash}?ref_type=heads" ],
+    "minecraft_resources" : "https://resources.download.minecraft.net/${hashPrefix}/${fullHash}",
+    "mojang_packages" : "https://launchermeta.mojang.com/v1/packages/${fullHash}/${filename}",
+    "piston_objects" : "https://piston-data.mojang.com/v1/objects/${fullHash}/${filename}"
+  },
+  "assets" : {
+    "disable_jar_assets" : false,
+    "disable_index_assets" : false,
+    "default_resource_pack" : true,
+    "default_sounds" : true,
+    "index_assets_types" : [ "LANGUAGE", "TEXTURES", "OTHER" ],
+    "selected_packs" : [ "vanilla", "file/Middle", "file/Bottom" ],
+    "high_contrast" : false,
+    "incompatible_packs" : [ ],
+    "pack_format" : -1
+  },
+  "verify" : true,
+  "version" : 3
+}

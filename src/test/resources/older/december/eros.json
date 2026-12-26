@@ -1,0 +1,29 @@
+{
+  "general" : {
+    "language" : "en_nz",
+    "profile_overrides" : { },
+    "render_skin_overlay" : true,
+    "hide_eros_once_connected" : false,
+    "account_profile" : null
+  },
+  "theme" : {
+    "theme" : "default"
+  },
+  "server" : {
+    "modify" : {
+      "show_releases" : true,
+      "show_snapshots" : false
+    },
+    "list" : {
+      "skip_multiplayer_warning" : true,
+      "last_server" : "",
+      "hide_server_address" : false
+    },
+    "entries" : [ ]
+  },
+  "text" : {
+    "colored" : true,
+    "obfuscated" : true
+  },
+  "version" : 1
+}
