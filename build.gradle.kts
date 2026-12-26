@@ -761,23 +761,35 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
 })
 
 
-// Trimmed runtime for self-contained packages: jdeps --print-module-deps, plus providers only loaded at runtime (tls, locales, charsets, zipfs, management) and java.instrument
+// Trimmed runtime for self-contained packages. The hosted server also uses java.compiler through Fabric's mixin loader.
 val JLINK_MODULES = listOf(
-    "java.base", "java.desktop", "java.instrument", "java.management", "java.naming", "java.net.http", "java.scripting", "java.sql", "jdk.httpserver", "jdk.jfr", "jdk.unsupported",
+    "java.base", "java.compiler", "java.desktop", "java.instrument", "java.management", "java.naming", "java.net.http", "java.scripting", "java.sql", "jdk.httpserver", "jdk.jfr", "jdk.unsupported",
     "jdk.crypto.ec", "jdk.localedata", "jdk.charsets", "jdk.zipfs", "jdk.management",
 )
 
+val bundledRuntime = layout.buildDirectory.dir("runtime")
 val jlinkRuntime = tasks.register<Exec>("jlinkRuntime") {
-    val output = layout.buildDirectory.dir("runtime").get().asFile
+    val output = bundledRuntime.get().asFile
+    inputs.property("modules", JLINK_MODULES)
     outputs.dir(output)
     doFirst { output.deleteRecursively() }
     executable = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(JAVA_VERSION) }.get().metadata.installationPath.file("bin/jlink").asFile.path
     args("--add-modules", JLINK_MODULES.joinToString(","), "--strip-debug", "--no-man-pages", "--no-header-files", "--compress", "zip-6", "--output", output.path)
 }
 
+val testBundledRuntime = tasks.register<Exec>("testBundledRuntime") {
+    group = "verification"
+    description = "Verify that the bundled JVM provides the compiler API required by hosted worlds."
+    dependsOn(jlinkRuntime)
+    val javaName = if (PlatformInfo.OS == OSTypes.WINDOWS) "java.exe" else "java"
+    executable = bundledRuntime.get().file("bin/$javaName").asFile.path
+    args("--describe-module", "java.compiler")
+}
+
 // installDist with the runtime in runtime/; packaging/ wraps it into distro packages
 tasks.register<Sync>("runtimeImage") {
     group = "distribution"
+    dependsOn(testBundledRuntime)
     with(distributions.main.get().contents)
     from(jlinkRuntime) { into("runtime") }
     doFirst { destinationDir.walk().forEach { it.setWritable(true) }; destinationDir.deleteRecursively() } // jlink marks legal files read-only; see installDist

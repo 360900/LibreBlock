@@ -266,12 +266,14 @@ class FabricServer(
         const val VERSIONS = "versions"
         const val LISTENING = "Json-RPC Management connection listening on "
 
-        private val CHUNK_FAILURE = Regex("^\\[[^\\]]+\\] \\[[^\\]]+/ERROR\\]: Failed to (load|save) chunk (-?\\d+),(-?\\d+)\\s*$")
+        private const val SERVER_ERROR = """^\[[^\]]+\] \[[^\]]+/ERROR\]: """
+        private val CHUNK_FAILURE = Regex("""${SERVER_ERROR}Failed to (load|save) chunk (-?\d+),(-?\d+)\s*$""")
+        private val CHUNK_STORE_FAILURE = Regex("""${SERVER_ERROR}Failed to (store) chunk \[(-?\d+), (-?\d+)\]\s*$""")
 
         private const val STATUS_POLL_NANOS = 250_000_000L
 
         private fun failure(line: String): ChunkFailure? {
-            val match = CHUNK_FAILURE.find(line) ?: return null
+            val match = CHUNK_FAILURE.matchEntire(line) ?: CHUNK_STORE_FAILURE.matchEntire(line) ?: return null
             val x = match.groupValues[2].toIntOrNull() ?: return null
             val z = match.groupValues[3].toIntOrNull() ?: return null
             return ChunkFailure(match.groupValues[1] == "load", x, z)

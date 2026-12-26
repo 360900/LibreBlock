@@ -118,6 +118,10 @@ class FabricServerTest {
             server.console("emit [19:16:48] [IO-Worker-1/ERROR]: Failed to save chunk 0,12")
             await { notices.any { it == ChunkFailure(false, 0, 12) } }
             assertEquals(notices.toList(), listOf(ChunkFailure(true, 3, -7), ChunkFailure(false, 0, 12)))
+
+            server.console("emit [08:06:25] [IO-Worker-5/ERROR]: Failed to store chunk [2, -6]")
+            await { notices.size == 3 }
+            assertEquals(ChunkFailure(false, 2, -6), notices.last())
         } finally {
             server.stop()
             server.close()

@@ -1,22 +1,6 @@
 [
   {
     "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/cglib/cglib-nodep/2.2/cglib-nodep-2.2.jar",
-    "sha512": "87fef5f24f5e7864c2391a6fd28ae0a32089062aed2ca720125810d54e71af31c82a2ad7084c05a30b2a3584f5da5395e848da2cde273147ed1ee654fc97d8c1",
-    "dest": "offline-repository/cglib/cglib-nodep/2.2",
-    "dest-filename": "cglib-nodep-2.2.jar",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/cglib/cglib-nodep/2.2/cglib-nodep-2.2.pom",
-    "sha512": "91b99568b1a96630456489f494c366b2a19bf18cbbaac67eea18053c9bb6f92e3dbcafd7a1cf8784c608a02d86374bf4c16c32a8af890b1ac83ba45877fbb58a",
-    "dest": "offline-repository/cglib/cglib-nodep/2.2",
-    "dest-filename": "cglib-nodep-2.2.pom",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
     "url": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22.jar",
     "sha512": "63b597ec02b4e31c57266d9b96f05f301f217bc12ffb7ba046a5658d2829728930a559947b98eb6c3cc448413a96b4939427aa669ae1e2dc3597ab5d5d287f9f",
     "dest": "offline-repository/com/fasterxml/jackson/core/jackson-annotations/2.22",
@@ -3489,6 +3473,14 @@
   },
   {
     "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/junit/junit-bom/5.13.4/junit-bom-5.13.4.pom",
+    "sha512": "ec795b2f32982c1af8dccef57553aa9d959c13ee829aebd6459ba22b4ef434aeb4184aa89f63ad2f0d8c45d59cd020a15cd976ddb4bf20f1044b492a406e029e",
+    "dest": "offline-repository/org/junit/junit-bom/5.13.4",
+    "dest-filename": "junit-bom-5.13.4.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
     "url": "https://repo.maven.apache.org/maven2/org/junit/junit-bom/5.14.3/junit-bom-5.14.3.pom",
     "sha512": "f00243baba8e6a7a9526b93be0ce45b44ee2c2005b152d7f655af3d5ff00bd73727a2aa3a60102cd303a23bd489c6c9ce6e0f6fa6634d53b7b50b720b186c053",
     "dest": "offline-repository/org/junit/junit-bom/5.14.3",
@@ -3501,22 +3493,6 @@
     "sha512": "36e117a92c8f5cd9f98b0cedda2fa7d191bf4778d80e299d89952c34a25101bdf402685c4436d5f0e580204ad6187a106799c1b17bcbb31617778bf3583a97ec",
     "dest": "offline-repository/org/junit/junit-bom/5.7.2",
     "dest-filename": "junit-bom-5.7.2.pom",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/kamranzafar/commons/object-cloner/0.1/object-cloner-0.1.jar",
-    "sha512": "8222972cf2be4c97a14d6bf94f1a20a8f49774152885be063892b41881a4a2e12d0419a0135501089ff68a01d01e3e040898a7021f6ff3fe8f05204b53313b19",
-    "dest": "offline-repository/org/kamranzafar/commons/object-cloner/0.1",
-    "dest-filename": "object-cloner-0.1.jar",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/kamranzafar/commons/object-cloner/0.1/object-cloner-0.1.pom",
-    "sha512": "f41b5b21f6cccb21c7969cbe7948cb7b1413484f90f7d5a657f3ba01b9d01b15de70a34e90613c0b80c6ef11955ebdb77e32ffe63f9a6ca90afc289121ad3bf9",
-    "dest": "offline-repository/org/kamranzafar/commons/object-cloner/0.1",
-    "dest-filename": "object-cloner-0.1.pom",
     "only-arches": ["aarch64"]
   },
   {
@@ -4057,26 +4033,26 @@
   },
   {
     "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/objenesis/objenesis-parent/2.1/objenesis-parent-2.1.pom",
-    "sha512": "75955846f7436be4a1263756dcef01b2894d6247a6fbf2463ce71c96b79c610308495eefc399b87825c59f1132daece354dc0f4ab59ad83c152b2b27f35616f0",
-    "dest": "offline-repository/org/objenesis/objenesis-parent/2.1",
-    "dest-filename": "objenesis-parent-2.1.pom",
+    "url": "https://repo.maven.apache.org/maven2/org/objenesis/objenesis-parent/3.5/objenesis-parent-3.5.pom",
+    "sha512": "f8f9242b1144bca20e879215239665b845a11fad47186c1dc3a1aed84f99966baa9ea3df9b0ba357df3259ccc3192b635202b52f760de2a7042d3ce1334b0b95",
+    "dest": "offline-repository/org/objenesis/objenesis-parent/3.5",
+    "dest-filename": "objenesis-parent-3.5.pom",
     "only-arches": ["aarch64"]
   },
   {
     "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/objenesis/objenesis/2.1/objenesis-2.1.jar",
-    "sha512": "1dec9ee30812b8006e536a2749c5781ccdc4b446539efb6fa534f22e70562033876bf2eb22c6946d617695729bd65f0f65b984f15f05ac63db5bed215e74427c",
-    "dest": "offline-repository/org/objenesis/objenesis/2.1",
-    "dest-filename": "objenesis-2.1.jar",
+    "url": "https://repo.maven.apache.org/maven2/org/objenesis/objenesis/3.5/objenesis-3.5.jar",
+    "sha512": "7587fabe1dd4a639e869e4478a097665d34686de8c1ec5794356a5ebc27501fdad42a365e0f000bdf30b0b0f73d6c02523346fc6cfb9109239e5b2f7876e981e",
+    "dest": "offline-repository/org/objenesis/objenesis/3.5",
+    "dest-filename": "objenesis-3.5.jar",
     "only-arches": ["aarch64"]
   },
   {
     "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/objenesis/objenesis/2.1/objenesis-2.1.pom",
-    "sha512": "29ea971e0a3185b686fb12e8c95fc6a73933fc4589e5663dfd993e2fa98214eaadc38b0f507c895cc23c4fa9f2ec0979ed9f7b59be9e90f4abeac6be66f5177d",
-    "dest": "offline-repository/org/objenesis/objenesis/2.1",
-    "dest-filename": "objenesis-2.1.pom",
+    "url": "https://repo.maven.apache.org/maven2/org/objenesis/objenesis/3.5/objenesis-3.5.pom",
+    "sha512": "0b2adff5451fd10d891d19622056156ce5da04d6adda00b726d1a551a15fdb30e2385c69bf4b0fb07e0863c0e771f0d50db179990923e8fc5b3d548a53c6f687",
+    "dest": "offline-repository/org/objenesis/objenesis/3.5",
+    "dest-filename": "objenesis-3.5.pom",
     "only-arches": ["aarch64"]
   },
   {
@@ -4177,14 +4153,6 @@
   },
   {
     "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.21/slf4j-api-1.7.21.pom",
-    "sha512": "c2ac2670e1620f5a135df891ff57191b2759c9a98c86ea1f07743d637753ecc1b2c12e8652fd9dff48d7ebc0e6d5dce4943272f587685686981494542a70e63d",
-    "dest": "offline-repository/org/slf4j/slf4j-api/1.7.21",
-    "dest-filename": "slf4j-api-1.7.21.pom",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
     "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.pom",
     "sha512": "22d22770b09854b13f601c39bdb4e8329c8a47f4399a567ab047c8ecf50e638949cda01913f01896cf6d76bb479fa4d7f8c6046274290ce8b1d014e580338768",
     "dest": "offline-repository/org/slf4j/slf4j-api/1.7.36",
@@ -4213,14 +4181,6 @@
     "sha512": "f93a6f3374bfe09a24f7ad19c1b75a3991ae58d758b6d521066a35b712b6f769847bef6693085494e55114e41bf1c4d1da6cba1b6e10144691094b977db3c94c",
     "dest": "offline-repository/org/slf4j/slf4j-bom/2.0.18",
     "dest-filename": "slf4j-bom-2.0.18.pom",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-parent/1.7.21/slf4j-parent-1.7.21.pom",
-    "sha512": "bd63366607f6171322675c857549b0c70b382b9317c264c9281be4e4aa6b82690fd808fb9349705b7c227563776cd0f7024b45e4aa33aa720fb4ca317cea061d",
-    "dest": "offline-repository/org/slf4j/slf4j-parent/1.7.21",
-    "dest-filename": "slf4j-parent-1.7.21.pom",
     "only-arches": ["aarch64"]
   },
   {
@@ -4261,30 +4221,6 @@
     "sha512": "1c4f18cacd3a9f99a168bd20845d12d94824e66b5caebe57c164b6ac3dc89803508f60e35c4d1da81d3f3866c89ed407826f0d108f1e624c2d8a258e01e1064a",
     "dest": "offline-repository/org/sonatype/oss/oss-parent/9",
     "dest-filename": "oss-parent-9.pom",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/xeustechnologies/jcl-core/2.8/jcl-core-2.8.jar",
-    "sha512": "433c7123e3134b55825224cb640a7a2705ce6715a574361b39de9dc7c2b42b8bcbf28f2fcc63d1514d70c40e5ab66c66f9f0174432486f9b0cb7de572b14a1ca",
-    "dest": "offline-repository/org/xeustechnologies/jcl-core/2.8",
-    "dest-filename": "jcl-core-2.8.jar",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/xeustechnologies/jcl-core/2.8/jcl-core-2.8.pom",
-    "sha512": "a3b31ad9d69aa2d0f09f256e92c347bcaa0ff8a0c4611be8b7c993014f57c9e5d82fc118e1aa89d984b1bc4025e9395b3d011cbdbab55c7bc24813b3260386ad",
-    "dest": "offline-repository/org/xeustechnologies/jcl-core/2.8",
-    "dest-filename": "jcl-core-2.8.pom",
-    "only-arches": ["aarch64"]
-  },
-  {
-    "type": "file",
-    "url": "https://repo.maven.apache.org/maven2/org/xeustechnologies/jcl/2.8/jcl-2.8.pom",
-    "sha512": "d5080fcdc54b096fa1961379164eed134fbe478725934a8a73f4cde8b05b7ec283134c5bd5c219c9750c3f189cad9d54dda3975fe6080479e8aaa581e40245e0",
-    "dest": "offline-repository/org/xeustechnologies/jcl/2.8",
-    "dest-filename": "jcl-2.8.pom",
     "only-arches": ["aarch64"]
   },
   {

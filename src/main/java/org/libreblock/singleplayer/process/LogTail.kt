@@ -13,7 +13,8 @@
 
 package org.libreblock.singleplayer.process
 
-import java.io.BufferedWriter
+import java.io.IOException
+import java.io.OutputStream
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
@@ -21,19 +22,24 @@ import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
 import java.nio.file.StandardOpenOption.WRITE
 
-class LogTail(
+class LogTail internal constructor(
     private val name: String,
     file: Path,
-    private val capacity: Int = 200,
+    private val capacity: Int,
+    open: (Path) -> OutputStream,
 ) : AutoCloseable {
+    constructor(name: String, file: Path, capacity: Int = 200) : this(name, file, capacity, {
+        Files.newOutputStream(it, CREATE, TRUNCATE_EXISTING, WRITE)
+    })
+
     private val lines = ArrayDeque<String>()
-    private val writer: BufferedWriter
+    private val writer: OutputStream
     private var closed = false
 
     init {
         require(capacity > 0) { "Log capacity must be positive" }
         file.parent?.let { parent -> Files.createDirectories(parent) }
-        writer = Files.newBufferedWriter(file, UTF_8, CREATE, TRUNCATE_EXISTING, WRITE)
+        writer = open(file)
     }
 
     @Synchronized
@@ -42,9 +48,11 @@ class LogTail(
         lines.addLast(formatted)
         while (lines.size > capacity) lines.removeFirst()
         if (closed) return
-        writer.write(formatted)
-        writer.newLine()
-        writer.flush()
+        try {
+            writer.write((formatted + System.lineSeparator()).toByteArray(UTF_8))
+        } catch (_: IOException) {
+            // Keep draining server output even when the log cannot be written.
+        }
     }
 
     @Synchronized

@@ -14,7 +14,11 @@
 package org.libreblock.singleplayer.process
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -53,6 +57,28 @@ class LogTailTest {
             assertTrue(Files.readString(file).contains("[launcher] ready"))
         } finally {
             root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a full disk does not stop capturing server output`(@TempDir root: Path) {
+        var full = false
+        val output = object : ByteArrayOutputStream() {
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                if (full) throw IOException("No space left on device")
+                super.write(bytes, offset, length)
+            }
+        }
+        LogTail("server", root.resolve("server.log"), 2) { output }.use { log ->
+            log.append("ready")
+            full = true
+            log.append("chunk failed")
+            assertEquals(listOf("[server] ready", "[server] chunk failed"), log.lines())
+
+            full = false
+            log.append("saved")
+            assertEquals(listOf("[server] chunk failed", "[server] saved"), log.lines())
+            assertEquals(listOf("[server] ready", "[server] saved"), output.toString(Charsets.UTF_8).lineSequence().filter(String::isNotEmpty).toList())
         }
     }
 }
