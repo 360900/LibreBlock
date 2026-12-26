@@ -46,6 +46,12 @@ class WorldBiomes(val world: World) {
         null
     }
 
+    /** [lookup] at any height: [y] is clamped before it is packed into a position, which holds 12 bits of it. */
+    fun lookup(x: Int, y: Int, z: Int): Biome? {
+        val dimension = world.dimension
+        return lookup(BlockPosition(x, y.coerceIn(dimension.minY, dimension.maxY), z))
+    }
+
     fun lookup(chunk: Chunk, position: InChunkPosition): Biome? = try {
         get(chunk, position)
     } catch (error: NullPointerException) {

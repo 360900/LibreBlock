@@ -14,14 +14,19 @@
 package org.libreblock.data.world.environment
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.SoundInstance
+import org.libreblock.data.world.biome.source.BiomeSource
+import org.libreblock.data.world.biome.source.BiomeSourceFlags
+import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -113,6 +118,32 @@ class WorldEnvironmentTest {
         environment.setLayer(attribute, 0, false)
         session.world.clear()
         assertTrue(environment.isLayerEnabled(attribute, 0))
+    }
+
+    fun `a camera far above or below the world samples its top or bottom biome`() {
+        val session = createSession()
+        val fogStart = EnvironmentAttributes.FOG_START
+        fun biome(name: String, value: Float) = Biome(minecraft(name), 0.5f, 0.5f, attributes = mapOf(fogStart to AttributeModifier.Override(value)), hasPrecipitation = value > 0.0f)
+        val top = biome("desert", 10.0f)
+        val bottom = biome("plains", -10.0f)
+        session.registries.biome.clear()
+        session.registries.biome.add(0, bottom)
+        session.registries.biome.add(1, top)
+        val dimension = session.world.dimension
+        session.world.initialize(1) {
+            object : BiomeSource {
+                override val flags get() = IntInlineEnumSet<BiomeSourceFlags>()
+                override fun get(position: InChunkPosition) = if (position.y >= (dimension.minY + dimension.maxY) / 2) top else bottom
+            }
+        }
+        val environment = session.world.environment
+        for ((y, expected) in mapOf(2000.0 to top, 2046.0 to top, 2200.0 to top, 6000.0 to top, -2000.0 to bottom, -2050.0 to bottom, -2300.0 to bottom)) {
+            environment.camera = { Vec3d(8.0, y, 8.0) }
+            environment.reset()
+            environment.tick()
+            assertEquals(environment[fogStart, 1.0f], if (expected === top) 10.0f else -10.0f, "fog at $y")
+            assertEquals(Precipitation.at(session.world, 8, y.toInt(), 8) != null, expected === top, "precipitation at $y")
+        }
     }
 
     fun `the first camera tick of a new level samples attributes afresh`() {

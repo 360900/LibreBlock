@@ -25,6 +25,7 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.environment.Precipitation
 import org.libreblock.data.world.environment.WeatherSheets
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.particle.ParticleLight
@@ -114,7 +115,7 @@ class WeatherRenderer(
             val top = maxOf(cameraY + radius, height)
             if (bottom == top) continue
             val precipitation = Precipitation.at(world, x, cameraY, z) ?: continue
-            val position = BlockPosition(x, maxOf(cameraY, height), z)
+            val position = BlockPosition(x, maxOf(cameraY, height).clampY(), z)
             val light = light(world[position], world.getLight(position))
             val column = Column(dx, dz, bottom, top, light.block, light.sky)
             if (precipitation == BiomePrecipitation.RAIN) rainColumns += column else snowColumns += column

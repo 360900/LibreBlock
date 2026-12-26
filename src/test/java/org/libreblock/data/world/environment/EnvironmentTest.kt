@@ -375,6 +375,36 @@ class EnvironmentTest {
     }
 
     @Test
+    fun `the moon phase and the sky occluder come from the biome at the camera, not from its neighbours`() {
+        val west: AttributeMap = mapOf(A.HAS_SKY_OCCLUDER to Override(false), A.MOON_PHASE to Override(MoonPhases.NEW_MOON))
+        val east: AttributeMap = mapOf(A.HAS_SKY_OCCLUDER to Override(true), A.MOON_PHASE to Override(MoonPhases.FIRST_QUARTER))
+        val input = EnvironmentInput(DimensionEnvironment(), null, true, { x, _, _ -> if (x < 8) west else east }, setOf(A.HAS_SKY_OCCLUDER, A.MOON_PHASE), 0L)
+        fun <T : Any> at(attribute: EnvironmentAttribute<T>, x: Double) = Environment.evaluate(attribute, input, Vec3d(x, 64.0, 8.0))
+        assertEquals(false, at(A.HAS_SKY_OCCLUDER, 7.9))
+        assertEquals(true, at(A.HAS_SKY_OCCLUDER, 8.1))
+        assertEquals(MoonPhases.NEW_MOON, at(A.MOON_PHASE, 7.9))
+        assertEquals(MoonPhases.FIRST_QUARTER, at(A.MOON_PHASE, 8.1))
+    }
+
+    @Test
+    fun `timeline tracks interpolate the parts of a blend`() {
+        fun value(attribute: EnvironmentAttribute<*>, modifier: String, from: Map<String, Float>, to: Map<String, Float>, time: Long): Any {
+            val keyframes = listOf(mapOf("ticks" to 0, "value" to from), mapOf("ticks" to 10, "value" to to))
+            val data = mapOf("clock" to "minecraft:overworld", "period_ticks" to 20, "tracks" to mapOf(attribute.identifier.toString() to mapOf("modifier" to modifier, "keyframes" to keyframes)))
+            val dimension = DimensionEnvironment(attributes = mapOf(A.SKY_COLOR to Override(EnvColor.WHITE)), timelines = listOf(Timelines.decode(minecraft("test"), data)))
+            return Environment.evaluate(attribute, EnvironmentInput(dimension, null, true, { _, _, _ -> null }, emptySet(), time), position)
+        }
+        val height = { time: Long -> value(A.CLOUD_HEIGHT, "alpha_blend", mapOf("value" to 100.0f, "alpha" to 0.0f), mapOf("value" to 300.0f, "alpha" to 1.0f), time) as Float }
+        assertEquals(192.33f, height(0L), 0.001f)
+        assertEquals(196.165f, height(5L), 0.001f) // halfway to 200
+        assertEquals(300.0f, height(10L), 0.001f)
+        val sky = { time: Long -> value(A.SKY_COLOR, "blend_to_gray", mapOf("brightness" to 0.0f, "factor" to 0.0f), mapOf("brightness" to 1.0f, "factor" to 1.0f), time) as EnvColor }
+        assertEquals(1.0f, sky(0L).r, 0.001f)
+        assertEquals(0.75f, sky(5L).r, 0.001f) // halfway to 0.5
+        assertEquals(1.0f, sky(10L).r, 0.001f)
+    }
+
+    @Test
     fun `a color darkened by a rain level that is not a number is drawn black`() {
         val rain = WorldWeather.SUNNY.withRain(Float.NaN).rain(1.0f)
         assertTrue(rain.isNaN())

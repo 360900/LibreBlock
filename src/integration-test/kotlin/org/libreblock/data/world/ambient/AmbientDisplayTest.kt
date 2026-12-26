@@ -47,6 +47,7 @@ import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.biome.source.DummyBiomeSource
+import org.libreblock.data.world.environment.AmbientParticleEntry
 import org.libreblock.data.world.environment.AttributeMap
 import org.libreblock.data.world.environment.AttributeModifier
 import org.libreblock.data.world.environment.DimensionEnvironment
@@ -242,6 +243,23 @@ class AmbientDisplayTest {
         assertEquals(particles.spawns.size, 6)
         assertTrue(particles.spawns.all { it.type == minecraft("portal") })
         assertEquals((session.world.getBlockEntityOrNull(origin) as EndGatewayBlockEntity).age, 0L)
+    }
+
+    fun `ambient particles stay around a player far above the world`() {
+        val (session, particles) = session()
+        val ash: AttributeMap = mapOf(EnvironmentAttributes.AMBIENT_PARTICLES to AttributeModifier.Override(listOf(AmbientParticleEntry(minecraft("white_ash"), 1.0f))))
+        val biome = Biome(minecraft("plains"), 0.5f, 0.5f, attributes = ash)
+        session.registries.biome.clear()
+        session.registries.biome.add(0, biome)
+        session.world.environment.reset()
+        session.world.initialize(2) { DummyBiomeSource(biome) }
+        for (y in doubleArrayOf(300.0, 2040.0, 3000.0, -2300.0)) {
+            particles.spawns.clear()
+            session.player.forceTeleport(Vec3d(0.5, y, 0.5))
+            AmbientDisplay.tick(session)
+            assertTrue(particles.spawns.size > AmbientDisplay.ITERATIONS, "${particles.spawns.size} at $y") // those too far away are left out
+            assertTrue(particles.spawns.all { it.position.y >= y - 31.0 && it.position.y < y + 32.0 }, "at $y")
+        }
     }
 
     fun `leaves drip at single precision 0_2 rain`() {

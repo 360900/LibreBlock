@@ -97,7 +97,7 @@ class WorldEnvironment(private val world: World) {
             dimension = dimension.environment,
             dimensionKey = world.name,
             hasSkyLight = dimension.skyLight,
-            biomes = { x, y, z -> world.biomes.lookup(BlockPosition(x, y.coerceIn(dimension.minY, dimension.maxY), z))?.attributes },
+            biomes = { x, y, z -> world.biomes.lookup(x, y, z)?.attributes },
             supplied = supplied(),
             clock = world.time.clock,
             rain = weather.rain,
@@ -172,6 +172,6 @@ class WorldEnvironment(private val world: World) {
         tickEndFlash()
         tickSplashes()
         sampler.tick()
-        sampledSources = position?.let { pos -> Environment.sampleSources(pos) { x, y, z -> world.biomes.lookup(BlockPosition(x, y, z))?.attributes } }
+        sampledSources = position?.let { pos -> Environment.sampleSources(pos) { x, y, z -> world.biomes.lookup(x, y, z)?.attributes } }
     }
 }

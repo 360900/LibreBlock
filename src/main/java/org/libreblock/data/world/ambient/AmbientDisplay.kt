@@ -13,6 +13,7 @@
 
 package org.libreblock.data.world.ambient
 
+import de.bixilon.kutil.math.simple.DoubleMath.floor
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -41,12 +42,13 @@ object AmbientDisplay {
         val world = session.world
         if (!world.runsNormally) return
         val origin = session.player.physics.positionInfo.position
+        val height = session.player.physics.position.y.floor
         val random = ParticleRandom()
         val particles = AmbientParticles(world.environment.input())
         val marker = marker(session)
         for (i in 0 until ITERATIONS) {
-            visit(session, origin, 16, random, particles, marker)
-            visit(session, origin, 32, random, particles, marker)
+            visit(session, origin, height, 16, random, particles, marker)
+            visit(session, origin, height, 32, random, particles, marker)
         }
     }
 
@@ -57,12 +59,19 @@ object AmbientDisplay {
         return player.equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier?.takeIf { it in MARKER_ITEMS }
     }
 
-    private fun visit(session: PlaySession, origin: BlockPosition, radius: Int, random: Random, particles: AmbientParticles, marker: ResourceLocation?) {
+    private fun visit(session: PlaySession, origin: BlockPosition, height: Int, radius: Int, random: Random, particles: AmbientParticles, marker: ResourceLocation?) {
         val shared = session.world.random
         val x = origin.x + shared.nextInt(radius) - shared.nextInt(radius)
-        val y = origin.y + shared.nextInt(radius) - shared.nextInt(radius)
+        val y = height + shared.nextInt(radius) - shared.nextInt(radius)
         val z = origin.z + shared.nextInt(radius) - shared.nextInt(radius)
+        if (y < BlockPosition.MIN_Y || y > BlockPosition.MAX_Y) return outside(session, x, y, z, random, particles)
         visit(session, BlockPosition(x, y, z), random, particles, marker)
+    }
+
+    /** A visit at a height no position holds: there are no blocks, only the biome's particles. */
+    private fun outside(session: PlaySession, x: Int, y: Int, z: Int, random: Random, particles: AmbientParticles) {
+        val position = BlockPosition(x, y.coerceIn(BlockPosition.MIN_Y, BlockPosition.MAX_Y), z)
+        if (particles[position].isNotEmpty()) ambientParticles(AmbientEmit(session, position, null, random), particles, y.toDouble())
     }
 
     fun visit(session: PlaySession, position: BlockPosition, random: Random, input: EnvironmentInput = session.world.environment.input(), marker: ResourceLocation? = marker(session)) =
@@ -143,10 +152,10 @@ object AmbientDisplay {
 
     fun lerp(t: Double, a: Double, b: Double) = a + t * (b - a)
 
-    private fun ambientParticles(emit: AmbientEmit, particles: AmbientParticles) = with(emit) {
+    private fun ambientParticles(emit: AmbientEmit, particles: AmbientParticles, height: Double = emit.y) = with(emit) {
         for (entry in particles[position]) {
             if (shared.nextFloat() > entry.probability) continue
-            particle(entry.particle, x + shared.nextDouble(), y + shared.nextDouble(), z + shared.nextDouble()) {
+            particle(entry.particle, x + shared.nextDouble(), height + shared.nextDouble(), z + shared.nextDouble()) {
                 ParticleDataFactories.fromOptions(session, it, entry.options)
             }
         }

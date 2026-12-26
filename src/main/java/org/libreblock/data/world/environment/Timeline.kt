@@ -186,6 +186,7 @@ class TimelineTrack<T : Any>(
     val attribute: EnvironmentAttribute<T>,
     val keyframes: List<Keyframe<T>>,
     val easing: Easing = Easing.LINEAR,
+    val lerp: (Float, T, T) -> T = attribute.kind::lerp,
     val modifier: (T) -> AttributeModifier = { AttributeModifier.Override(it) },
 ) {
 
@@ -205,7 +206,7 @@ class TimelineTrack<T : Any>(
         if (sample <= start) return values.first
         if (sample >= end) return values.second
         val fraction = easing.ease((sample - start).toFloat() / (end - start).toFloat())
-        return attribute.kind.lerp(fraction, values.first, values.second)
+        return lerp(fraction, values.first, values.second)
     }
 }
 
@@ -362,6 +363,14 @@ object Timelines {
         }
     }
 
+    /** The two numbers of a float `alpha_blend` or a `blend_to_gray` argument interpolate each on its own. */
+    private fun lerpBlend(t: Float, from: Any, to: Any): Any {
+        fun part(from: Any?, to: Any?) = (from as Float) + t * ((to as Float) - from)
+        from as Pair<*, *>
+        to as Pair<*, *>
+        return part(from.first, to.first) to part(from.second, to.second)
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun decodeTrack(attribute: EnvironmentAttribute<*>, data: Map<*, *>, period: Int?): TimelineTrack<*> {
         val modifierName = (data["modifier"] as? String ?: "override").removePrefix("minecraft:")
@@ -399,6 +408,7 @@ object Timelines {
             "blend_to_gray" -> { value -> val pair = value as Pair<*, *>; AttributeModifier.BlendToGray(pair.first as Float, pair.second as Float) }
             else -> throw IllegalArgumentException("Unknown track modifier $modifierName")
         }
-        return TimelineTrack(attr, frames, easing, modifier)
+        val lerp: (Float, Any, Any) -> Any = if (frames.first().value is Pair<*, *>) ::lerpBlend else attr.kind::lerp
+        return TimelineTrack(attr, frames, easing, lerp, modifier)
     }
 }
