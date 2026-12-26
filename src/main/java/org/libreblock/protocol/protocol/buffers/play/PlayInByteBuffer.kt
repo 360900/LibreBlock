@@ -78,6 +78,12 @@ class PlayInByteBuffer : InByteBuffer {
         return super.readByteArray(readVarInt())
     }
 
+    fun readByteArrayMax(max: Int): ByteArray {
+        val length = readVarInt()
+        check(length in 0..max) { "Byte array length $length outside 0..$max" }
+        return super.readByteArray(length)
+    }
+
 
     fun readBlockPosition(): BlockPosition {
         // ToDo: protocol id 7
@@ -262,7 +268,7 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readChatSession(): RemoteChatSession {
-        return RemoteChatSession(readUUID(), PlayerPublicKey(readInstant(), CryptManager.getPlayerPublicKey(readByteArray()), readByteArray()))
+        return RemoteChatSession(readUUID(), PlayerPublicKey(readInstant(), CryptManager.getPlayerPublicKey(readByteArrayMax(512)), readByteArrayMax(4096)))
     }
 
     inline fun <reified T : Enum<T>> readEnumSet(enum: ValuesEnum<T>): Set<T> {

@@ -37,7 +37,7 @@ import org.libreblock.util.logging.LogMessageType
 object DialogScreens {
 
     private class Stack(private val gui: GUIManager) : DialogNavigation.Stack<Any> {
-        override val screens: List<Any> get() = gui.elementOrder.toList().map { (it as? LayoutedGUIElement<*>)?.layout ?: it }
+        override val screens: List<Any> get() = gui.elementOrderSnapshot().map { (it as? LayoutedGUIElement<*>)?.layout ?: it }
 
         override fun kind(screen: Any) = when {
             screen is DialogScreen -> DialogNavigation.Kind.DIALOG
@@ -68,6 +68,9 @@ object DialogScreens {
     fun open(guiRenderer: GUIRenderer, dialog: Dialog, session: PlaySession? = guiRenderer.context.session) {
         DialogNavigation.open(stack(guiRenderer), DialogScreen(guiRenderer, dialog, session))
     }
+
+    /** Whether there is something to [clear], on any thread */
+    fun isOpen(guiRenderer: GUIRenderer) = stack(guiRenderer).let { stack -> stack.screens.any { stack.kind(it) != DialogNavigation.Kind.OTHER } }
 
     fun clear(guiRenderer: GUIRenderer) {
         DialogNavigation.clear(stack(guiRenderer))

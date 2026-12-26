@@ -132,6 +132,40 @@ class WorldBorderStateTest {
     }
 
     @Test
+    fun `non-finite centers and sizes are kept and never close`() {
+        val box = AABB(-0.3, 0.0, -0.3, 0.3, 1.8, 0.3)
+        val values = doubleArrayOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)
+        for (value in values) {
+            val border = WorldBorder()
+            border.setSize(20.0)
+            border.center = Vec2d(value, 0.0)
+            assertEquals(value, border.center.x)
+            border.center = Vec2d(0.0, value)
+            assertEquals(value, border.center.y)
+            assertFalse(border.isClose(0.0, 0.0, box))
+        }
+
+        val border = WorldBorder()
+        border.setSize(Double.NaN)
+        assertEquals(Double.NaN, border.size)
+        assertFalse(border.isClose(0.0, 0.0, box))
+        assertFalse(border.isInside(0.0, 0.0))
+
+        border.setSize(Double.POSITIVE_INFINITY)
+        assertEquals(29999984.0, border.maxX())
+
+        border.lerpSize(Double.NaN, 100.0, 1L)
+        assertFalse(border.isClose(0.0, 0.0, box))
+        border.shape
+        border.tick()
+        assertEquals(50.0, border.maxX())
+
+        border.lerpSize(100.0, Double.NaN, 1L)
+        border.tick()
+        assertEquals(Double.NaN, border.size)
+    }
+
+    @Test
     fun `edges clamp asymmetrically near absolute limit`() {
         val border = WorldBorder()
         border.center = Vec2d(29999990.0, 0.0)

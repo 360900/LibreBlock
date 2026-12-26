@@ -26,7 +26,7 @@ import org.libreblock.util.logging.LogMessageType
 class ResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     var uuid = buffer.readUUID()
     val url: String = buffer.readString()
-    val hash: String = buffer.readString()
+    val hash: String = buffer.readStringMax(40)
     val forced = buffer.readBoolean()
     var promptText: ChatComponent? = buffer.readOptional { buffer.readNbtChatComponent(512, registryAccess = false) }
         private set

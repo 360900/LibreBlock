@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import org.libreblock.client.Client
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -24,7 +25,9 @@ import org.libreblock.util.logging.LogMessageType
 class ClearDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
-        Client.active?.openScreen { DialogScreens.clear(it) }
+        val client = Client.active ?: return
+        if (client.context.renderer[GUIRenderer]?.let { DialogScreens.isOpen(it) } != true) return // waits for no frame without one
+        client.openScreen { DialogScreens.clear(it) }
     }
 
     override fun log(reducedLog: Boolean) {

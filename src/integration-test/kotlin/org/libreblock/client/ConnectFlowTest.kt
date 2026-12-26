@@ -1831,7 +1831,7 @@ class ConnectFlowTest {
     /** The pack thread may only get to a pack once the connection reconfigures: the server that asks then did not send it. */
     fun `a pack sent before a reconfiguration is not answered after it`() = withClient { _, _ ->
         awaitPacks()
-        val session = createPlaySession().apply { server = ServerData("A", "127.0.0.1").apply { resourcePackPolicy = ServerData.ResourcePackPolicy.ENABLED } }
+        val session = createPlaySession().apply { server = ServerData("A", "127.0.0.1").apply { resourcePackPolicy = ServerData.ResourcePackPolicy.DISABLED } }
         val new = UUID.randomUUID()
         try {
             PackService.run { PackService.bind(session) }
@@ -1844,14 +1844,36 @@ class ConnectFlowTest {
                 check(resume.await(30, SECONDS))
             }
             assertTrue(blocked.await(30, SECONDS))
-            PackService.push(session, UUID.randomUUID(), "invalid://old", "", false, null)
+            PackService.push(session, UUID.randomUUID(), "https://example.invalid/old.zip", "", false, null)
             PackService.dropPrompt(session)
-            PackService.push(session, new, "invalid://new", "", false, null)
+            PackService.push(session, new, "https://example.invalid/new.zip", "", false, null)
             resume.countDown()
             awaitPacks()
-            assertEquals(session.assertPacket(ResourcepackC2SP::class.java).let { it.uuid to it.status }, new to ResourcepackC2SP.ResourcePackStates.INVALID_URL)
+            assertEquals(session.assertPacket(ResourcepackC2SP::class.java).let { it.uuid to it.status }, new to ResourcepackC2SP.ResourcePackStates.DECLINED)
             session.assertNoPacket()
         } finally {
+            PackService.run { PackService.leave(session, false) }
+            awaitPacks()
+        }
+    }
+
+    fun `an invalid pack address is answered while the pack thread is busy`() = withClient { _, _ ->
+        awaitPacks()
+        val session = createPlaySession().apply { server = ServerData("A", "127.0.0.1").apply { resourcePackPolicy = ServerData.ResourcePackPolicy.ENABLED } }
+        val id = UUID.randomUUID()
+        val resume = CountDownLatch(1)
+        try {
+            PackService.run { PackService.bind(session) }
+            awaitPacks()
+            while (session.test().take() != null) Unit
+            PackService.run { check(resume.await(30, SECONDS)) }
+            PackService.push(session, id, "ftp://example.invalid/a.zip", "", false, null)
+            assertEquals(session.assertPacket(ResourcepackC2SP::class.java).let { it.uuid to it.status }, id to ResourcepackC2SP.ResourcePackStates.INVALID_URL)
+            resume.countDown()
+            awaitPacks()
+            session.assertNoPacket()
+        } finally {
+            resume.countDown()
             PackService.run { PackService.leave(session, false) }
             awaitPacks()
         }

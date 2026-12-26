@@ -19,7 +19,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 object InitializeAction : AbstractAction {
 
     override fun read(buffer: PlayInByteBuffer, entry: AdditionalDataUpdate) {
-        entry.name = buffer.readString()
+        entry.name = buffer.readStringMax(16)
         entry.properties = buffer.readPlayerProperties()
     }
 }

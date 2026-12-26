@@ -32,7 +32,9 @@ class GameRuleValuesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     /** Only the open game rules screen takes the first reply; a known rule it lacks is a packet handling error (ui/world-options-remote statement 16). */
     override fun handle(session: PlaySession) {
         val client = Client.active ?: return
-        (client.context.renderer[GUIRenderer]?.gui?.screens?.firstOrNull() as? GameRulesScreen)?.edits?.takeIf { !it.received }?.check(rules)
+        val screen = client.context.renderer[GUIRenderer]?.gui?.screens?.firstOrNull() as? GameRulesScreen ?: return // waits for no frame without it
+        if (screen.edits.received) return
+        screen.edits.check(rules)
         client.openScreen { GameRulesScreen.receive(it, rules) }
     }
 

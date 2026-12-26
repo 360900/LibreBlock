@@ -28,6 +28,7 @@ import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.assets.pack.TerrainPackError
 import org.libreblock.assets.pack.server.DownloadProgress
 import org.libreblock.assets.pack.server.PackPrompt
+import org.libreblock.assets.pack.server.PackResponse
 import org.libreblock.assets.pack.server.ServerPackDownload
 import org.libreblock.assets.pack.server.ServerPackDownloader
 import org.libreblock.assets.pack.server.ServerPackHandler
@@ -301,6 +302,7 @@ object PackService {
     /** Packets of a connection that is no longer bound are dropped (data/resource-packs 52-54) */
     fun push(session: PlaySession, id: UUID, url: String, hash: String, required: Boolean, text: Any?) {
         val phase = manager.currentPhase
+        if (this.session === session && ServerPackDownload.validUrl(url) == null) return manager.reply(phase, id, PackResponse.INVALID_URL) // nothing of it is for the pack thread, which may be busy
         run {
             if (this.session === session) handler.push(id, url, hash, required, text, phase)
         }

@@ -38,7 +38,8 @@ class WorldBorderShape(
     val fillsAll: Boolean
 
     init {
-        require(!x0.isNaN() && !x1.isNaN() && !z0.isNaN() && !z1.isNaN() && x0 <= x1 && z0 <= z1) {
+        // not-a-number edges are valid, the border is then never close
+        require(!(x0 > x1) && !(z0 > z1)) {
             "Invalid world border shape bounds: x=[$x0, $x1], z=[$z0, $z1]"
         }
         fillsAll = x0 == x1 || z0 == z1

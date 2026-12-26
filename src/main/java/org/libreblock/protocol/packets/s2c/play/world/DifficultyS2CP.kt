@@ -30,7 +30,7 @@ class DifficultyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.world.difficulty = WorldDifficulty(difficulty, locked)
-        Client.active?.openScreen { WorldOptionsScreen.difficultyChanged(it) }
+        Client.active?.queueScreen { WorldOptionsScreen.difficultyChanged(it) }
     }
 
     override fun log(reducedLog: Boolean) {

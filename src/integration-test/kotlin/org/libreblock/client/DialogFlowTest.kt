@@ -31,6 +31,7 @@ import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.dialog.DialogNavigation
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.dialog.DialogType
+import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -76,9 +77,12 @@ import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
+import org.libreblock.protocol.packets.s2c.common.ClearDialogS2CP
 import org.libreblock.protocol.packets.s2c.common.ShowDialogS2CP as PlayShowDialogS2CP
 import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ShowDialogS2CP
+import org.libreblock.protocol.packets.s2c.play.world.DifficultyS2CP
+import org.libreblock.protocol.packets.s2c.play.world.GameRuleValuesS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.nbt.ItemNbt
@@ -94,6 +98,9 @@ import org.testng.annotations.Test
 import java.io.File
 import java.lang.reflect.Proxy
 import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -382,6 +389,37 @@ class DialogFlowTest {
         } finally {
             SystemUtil.api = previous
         }
+    }
+
+    fun `packets without a screen to change do not wait for a frame`() = withPlay { context, gui, play ->
+        play.world.loaded = true
+        val client = context.rendering.client!!
+        val resume = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        fun buffer(vararg bytes: Byte) = PlayInByteBuffer(bytes, play)
+        context.queue += { resume.await(30L, TimeUnit.SECONDS) }
+        try {
+            thread(isDaemon = true) {
+                client.asActive {
+                    DifficultyS2CP(buffer(3, 0)).handle(play)
+                    GameRuleValuesS2CP(buffer(0)).handle(play)
+                    ClearDialogS2CP(buffer()).handle(play)
+                }
+                done.countDown()
+            }
+            assertTrue(done.await(5L, TimeUnit.SECONDS))
+            assertEquals(play.world.difficulty!!.difficulty, Difficulties.HARD)
+        } finally {
+            resume.countDown()
+        }
+        awaitFrames(context, 1)
+        assertTrue(gui.gui.screens.isEmpty())
+        client.asActive {
+            PlayShowDialogS2CP(PlayInByteBuffer(PlayOutByteBuffer(play).apply { writeVarInt(0); writeNBT(notice("open")) }.toArray(), play)).handle(play)
+            assertTrue(gui.gui.screens.single() is DialogScreen)
+            ClearDialogS2CP(buffer()).handle(play)
+        }
+        assertTrue(gui.gui.screens.isEmpty())
     }
 
     fun `configuration dialogs act for the session that showed them`() = withPlay { context, gui, play ->
