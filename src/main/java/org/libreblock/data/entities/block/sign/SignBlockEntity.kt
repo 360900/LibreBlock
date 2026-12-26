@@ -108,7 +108,13 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         fun drawn(filtering: Boolean, line: (ChatComponent) -> ChatComponent): List<ChatComponent> {
             val revision = revision
             drawn?.takeIf { it.revision == revision && it.filtering == filtering }?.let { return it.lines }
-            return (if (filtering) filtered else text).map(line).also { drawn = Drawn(revision, filtering, it) }
+            val source = if (filtering) filtered else text
+            val lines = if (source.all { it === EmptyComponent }) EMPTY_LINES else source.map { if (it === EmptyComponent) EmptyComponent else line(it) }
+            return lines.also { drawn = Drawn(revision, filtering, it) }
+        }
+
+        private companion object {
+            val EMPTY_LINES = List(LINES) { EmptyComponent }
         }
 
         private fun parseText(line: Any?, session: PlaySession): ChatComponent {

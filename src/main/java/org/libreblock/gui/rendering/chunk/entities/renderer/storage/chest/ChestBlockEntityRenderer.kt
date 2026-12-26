@@ -31,7 +31,7 @@ import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 class ChestBlockEntityRenderer(
     override val entity: StorageBlockEntity,
     context: RenderContext,
-) : CodeModelRenderer<StorageBlockEntity>(entity, context, entity.position, BlockEntityRenderLogic.chestModel(type(entity)), model(context, entity)) {
+) : CodeModelRenderer<StorageBlockEntity>(entity, context, entity.position, BlockEntityRenderLogic.chestModel(type(entity)), model(context, entity), culled = true) {
 
     override fun buildMatrix(matrix: MMat4f) {
         matrix.translateAssign(cameraPosition() + Vec3f(0.5f, 0.0f, 0.5f))
@@ -41,8 +41,6 @@ class ChestBlockEntityRenderer(
 
     override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.chestSprite(material(entity, context.models.christmas), type(entity)))
 
-    override fun culled() = true
-
     override fun partPoses() = mapOf(
         "lid" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.chestAngle(openness(), true), 0.0f, 0.0f)),
     )
@@ -51,8 +49,11 @@ class ChestBlockEntityRenderer(
         val other = neighbour(entity)
         val light = this.light
         if (other != null) this.light = BlockEntityRenderLogic.combineLight(light, BlockEntityRenderSystem.of(context).light(other.position))
-        super.draw()
-        this.light = light
+        try {
+            super.draw()
+        } finally {
+            this.light = light
+        }
     }
 
     private fun openness(): Float {

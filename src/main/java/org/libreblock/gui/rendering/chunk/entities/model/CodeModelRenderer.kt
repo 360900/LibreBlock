@@ -22,8 +22,11 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BatchedBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.BlockEntitySkeletalBatch
+import org.libreblock.gui.rendering.chunk.entities.PackedInstance
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 
@@ -34,8 +37,12 @@ abstract class CodeModelRenderer<E : BlockEntity>(
     val position: BlockPosition,
     protected val definition: BlockEntityModel,
     model: BakedSkeletalModel,
-) : BlockEntityRenderer {
+    private val culled: Boolean = false,
+    private val solid: Boolean = false,
+) : BatchedBlockEntityRenderer {
     protected val instance: SkeletalInstance = model.createInstance(context)
+    private val material = BlockEntitySkeletalBatch.material(instance, culled = culled, solid = solid)
+    private val packed = PackedInstance()
     protected var light = LightLevel.MAX
     protected val partial get() = BlockEntityRenderSystem.of(context).partial
 
@@ -59,12 +66,15 @@ abstract class CodeModelRenderer<E : BlockEntity>(
         instance.matrix.clearAssign()
         buildMatrix(instance.matrix)
         instance.updateModel(definition, partPoses())
-        instance.draw(light, tint(), blending(), culled = culled(), solid = solid())
+        val tint = tint()
+        if (!context.skeletal.blockEntityBatch.submit(material, instance, packed, light, tint)) {
+            instance.draw(light, tint, culled = culled, solid = solid)
+        }
     }
 
     override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
         val matrix = MMat4f().apply { buildMatrix(this) }
-        return listOf(BlockEntityRenderer.Crumbling(definition, BlockEntityRenderer.Crumbling.blockSpace(matrix, cameraPosition()), partPoses(), texture(), blending = blending()))
+        return listOf(BlockEntityRenderer.Crumbling(definition, BlockEntityRenderer.Crumbling.blockSpace(matrix, cameraPosition()), partPoses(), texture()))
     }
 
     /** The texture file replacing the model's own textures, if the baked model samples another one. */
@@ -75,12 +85,6 @@ abstract class CodeModelRenderer<E : BlockEntity>(
     }
 
     protected open fun tint(): RGBColor = ChatColors.WHITE.rgb()
-
-    protected open fun blending() = false
-
-    protected open fun culled() = false
-
-    protected open fun solid() = false
 
     /** Per-part overrides keyed by part path, relative to the block origin. */
     protected open fun partPoses(): Map<String, PartPose> = emptyMap()

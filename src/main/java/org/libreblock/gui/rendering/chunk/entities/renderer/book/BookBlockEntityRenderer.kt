@@ -23,19 +23,25 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacin
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BatchedBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.BlockEntitySkeletalBatch
+import org.libreblock.gui.rendering.chunk.entities.PackedInstance
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 
 abstract class BookBlockEntityRenderer(
     override val entity: BlockEntity,
     protected val context: RenderContext,
-) : BlockEntityRenderer {
+) : BatchedBlockEntityRenderer {
     private val instance: SkeletalInstance = context.models.skeletal[BlockEntityModelRegistry.book()]!!.createInstance(context)
+    private val packed = PackedInstance()
+    private val material = BlockEntitySkeletalBatch.material(instance, solid = true)
     private var light = LightLevel.MAX
 
     protected abstract fun buildMatrix(matrix: MMat4f)
@@ -59,9 +65,13 @@ abstract class BookBlockEntityRenderer(
         val matrix = MMat4f()
         buildMatrix(matrix)
         instance.matrix.set(matrix.unsafe)
-        instance.updateModel(BlockEntityModels.BOOK, BlockEntityRenderLogic.bookPoses(openness, flip1, flip2))
-        instance.draw(light, ChatColors.WHITE.rgb(), solid = true)
+        instance.updateModel(BlockEntityModels.BOOK, poses())
+        if (!context.skeletal.blockEntityBatch.submit(material, instance, packed, light, ChatColors.WHITE.rgb())) {
+            instance.draw(light, ChatColors.WHITE.rgb(), solid = true)
+        }
     }
+
+    protected open fun poses(): Map<String, CodeModelRenderer.PartPose> = BlockEntityRenderLogic.bookPoses(openness, flip1, flip2)
 
     override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
         if (!visible) return emptyList()
@@ -110,4 +120,9 @@ class LecternBookRenderer(entity: LecternBlockEntity, context: RenderContext) : 
     override val openness get() = 1.5f
     override val flip1 get() = 0.1f
     override val flip2 get() = 0.9f
+    override fun poses() = LECTERN_POSES
+
+    companion object {
+        private val LECTERN_POSES = BlockEntityRenderLogic.bookPoses(1.5f, 0.1f, 0.9f)
+    }
 }

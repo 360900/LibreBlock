@@ -291,13 +291,16 @@ open class ItemFeature(
         private data class Key(val stack: ItemStack, val context: DisplayContext, val identity: List<Any?>, val many: Boolean)
 
         /** The model of [stack] in [state], shared by all entities that show the same one. */
-        fun shared(renderer: EntitiesRenderer, stack: ItemStack, state: ItemRenderState, many: Boolean) = renderer.meshes.get(Key(stack, state.context, state.identity, many)) {
-            val mesh = BlockMeshBuilder(renderer.context, emission = true)
+        fun shared(renderer: EntitiesRenderer, stack: ItemStack, state: ItemRenderState, many: Boolean) =
+            shared(renderer.context, renderer.meshes, stack, state, many)
+
+        fun shared(context: RenderContext, meshes: SharedMeshes, stack: ItemStack, state: ItemRenderState, many: Boolean = false) = meshes.get(Key(stack, state.context, state.identity, many)) {
+            val mesh = BlockMeshBuilder(context, emission = true)
             val bounds = state.bounds()
             val amount = if (many) ItemCluster.amount(stack.count) else 1
-            val seed = if (amount > 1) ItemCluster.seed(renderer.session.registries.item.getId(stack.item), ItemCluster.damage(stack)) else 0L
+            val seed = if (amount > 1) ItemCluster.seed(context.requireSession().registries.item.getId(stack.item), ItemCluster.damage(stack)) else 0L
             for (offset in ItemCluster.offsets(amount, bounds.sizeZ, seed)) {
-                ItemStackDrawer.world(renderer.context, state, stack, offset, mesh, diffuse = true)
+                ItemStackDrawer.world(context, state, stack, offset, mesh, diffuse = true)
             }
             val endCubes = mesh.endCubes.toList()
             val radius = mesh.radius()

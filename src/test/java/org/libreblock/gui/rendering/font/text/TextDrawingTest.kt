@@ -32,7 +32,6 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
@@ -212,13 +211,7 @@ class TextDrawingTest {
     }
 
     @Test
-    fun `outline passes`() {
-        val passes = BlockEntityRenderLogic.signPasses(BlockEntityRenderLogic.SignText(-1, 0xFF000000.toInt(), true))
-        assertEquals(listOf(Vec2f(-1, -1), Vec2f(-1, 0), Vec2f(-1, 1), Vec2f(0, -1), Vec2f(0, 1), Vec2f(1, -1), Vec2f(1, 0), Vec2f(1, 1)), passes.dropLast(1).map { Vec2f(it.dx, it.dy) })
-        assertTrue(passes.dropLast(1).all { it.outline && !it.polygonOffset && it.color == 0xFF000000.toInt() })
-        assertEquals(BlockEntityRenderLogic.SignPass(-1, 0, 0, false), passes.last())
-        assertTrue(passes.last().polygonOffset)
-        assertEquals(listOf(BlockEntityRenderLogic.SignPass(-10092544, 0, 0, false)), BlockEntityRenderLogic.signPasses(BlockEntityRenderLogic.SignText(-10092544, null, false)))
+    fun `outline forces the color and omits text decorations`() {
         val properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, forcedColor = argb(0xFF000000.toInt()), outline = Vec2f(-1, 1))
         val quads = draw(TextComponent("A", color = ChatColors.RED).underline().strikethrough(), properties = properties)
         assertEquals(listOf(Quad(Vec2f(9.0f, 21.0f), Vec2f(17.0f, 29.0f), 0.0f, 0.0f, 0xFF000000.toInt(), true)), quads)

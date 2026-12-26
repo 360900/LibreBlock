@@ -16,11 +16,15 @@ package org.libreblock.gui.rendering.chunk.entities.renderer.conduit
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.block.ConduitBlockEntity
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BatchedBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.BlockEntitySkeletalBatch
+import org.libreblock.gui.rendering.chunk.entities.PackedInstance
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
@@ -33,11 +37,12 @@ import kotlin.math.PI
 class ConduitBlockEntityRenderer(
     override val entity: ConduitBlockEntity,
     private val context: RenderContext,
-) : BlockEntityRenderer {
-    private val shell = pass(BlockEntityModelRegistry.conduitShell(), BlockEntityModels.CONDUIT_SHELL)
+) : BatchedBlockEntityRenderer {
+    private val shell = pass(BlockEntityModelRegistry.conduitShell(), BlockEntityModels.CONDUIT_SHELL, solid = true)
     private val cage = pass(BlockEntityModelRegistry.conduitCage(), BlockEntityModels.CONDUIT_CAGE)
     private val wind = pass(BlockEntityModelRegistry.conduitWind(false), BlockEntityModels.CONDUIT_WIND)
     private val windVertical = pass(BlockEntityModelRegistry.conduitWind(true), BlockEntityModels.CONDUIT_WIND)
+    private val innerWind = PackedInstance()
     private val eyeOpen = pass(BlockEntityModelRegistry.conduitEye(true), BlockEntityModels.CONDUIT_EYE)
     private val eyeClosed = pass(BlockEntityModelRegistry.conduitEye(false), BlockEntityModels.CONDUIT_EYE)
     private var light = LightLevel.MAX
@@ -53,7 +58,7 @@ class ConduitBlockEntityRenderer(
     override fun draw() {
         val cameraPosition = origin()
         val partial = BlockEntityRenderSystem.of(context).partial
-        if (!entity.active) return draw(shell, MMat4f().apply { translateAssign(cameraPosition) } * shellMatrix(partial), solid = true)
+        if (!entity.active) return draw(shell, MMat4f().apply { translateAssign(cameraPosition) } * shellMatrix(partial))
         val height = BlockEntityRenderLogic.conduitBob(entity.ticks.toLong(), partial)
         val phase = BlockEntityRenderLogic.conduitPhase(entity.ticks.toLong())
         draw(cage, MMat4f().apply { translateAssign(cameraPosition) } * cageMatrix(partial))
@@ -61,14 +66,15 @@ class ConduitBlockEntityRenderer(
         windMatrix.translateAssign(cameraPosition + Vec3f(0.5f, 0.5f, 0.5f))
         if (phase == 1) windMatrix.rotateXAssign(Math.toRadians(90.0).toFloat())
         if (phase == 2) windMatrix.rotateZAssign(Math.toRadians(90.0).toFloat())
-        draw(if (phase == 1) windVertical else wind, windMatrix)
+        val wind = if (phase == 1) windVertical else wind
+        draw(wind, windMatrix)
 
         val secondWind = MMat4f()
         secondWind.translateAssign(cameraPosition + Vec3f(0.5f, 0.5f, 0.5f))
         secondWind.scaleAssign(0.875f)
         secondWind.rotateXAssign(PI.toFloat())
         secondWind.rotateZAssign(PI.toFloat())
-        draw(if (phase == 1) windVertical else wind, secondWind)
+        draw(wind, secondWind, innerWind)
 
         val cameraRotation = context.camera.view.view.rotation
         draw(if (entity.hunting) eyeOpen else eyeClosed, eyeMatrix(cameraPosition + Vec3f(0.5f, height, 0.5f), cameraRotation.yaw, cameraRotation.pitch))
@@ -97,18 +103,24 @@ class ConduitBlockEntityRenderer(
         rotateAxisAssign(Vec3f(0.5f, 1.0f, 0.5f), rotation(partial))
     }
 
-    private fun draw(pass: Pass, matrix: MMat4f, solid: Boolean = false) {
+    private fun draw(pass: Pass, matrix: MMat4f, packed: PackedInstance = pass.packed) {
         pass.instance.matrix.set(matrix.unsafe)
         pass.instance.updateModel(pass.definition)
-        pass.instance.draw(light, ChatColors.WHITE.rgb(), solid = solid)
+        val tint = ChatColors.WHITE.rgb()
+        if (!context.skeletal.blockEntityBatch.submit(pass.material, pass.instance, packed, light, tint)) {
+            pass.instance.draw(light, tint, solid = pass.material.solid)
+        }
     }
 
-    private fun pass(name: org.libreblock.data.registries.identified.ResourceLocation, definition: BlockEntityModel): Pass {
+    private fun pass(name: ResourceLocation, definition: BlockEntityModel, solid: Boolean = false): Pass {
         val baked = context.models.skeletal[name] ?: throw IllegalStateException("Missing conduit model $name")
-        return Pass(baked.createInstance(context), definition)
+        return Pass(baked.createInstance(context), definition, solid)
     }
 
-    private data class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel)
+    private class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel, solid: Boolean) {
+        val material = BlockEntitySkeletalBatch.material(instance, solid = solid)
+        val packed = PackedInstance()
+    }
 
     companion object {
 

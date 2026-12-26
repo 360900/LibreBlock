@@ -22,7 +22,9 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 
 /** One mesh for all entities that draw the same item or block; it is freed when the last of them drops it. */
-class SharedMeshes(private val renderer: EntitiesRenderer) {
+class SharedMeshes(private val dispose: (Mesh) -> Unit) {
+    constructor(renderer: EntitiesRenderer) : this({ mesh -> renderer.queue += { mesh.dispose() } })
+
     private val lock = Lock.lock()
     private val entries = HashMap<Any, Entry>()
 
@@ -57,7 +59,7 @@ class SharedMeshes(private val renderer: EntitiesRenderer) {
             if (--entry.users > 0) return
             entries.remove(entry.key, entry)
         }
-        renderer.queue += { entry.mesh.dispose() }
+        dispose(entry.mesh)
     }
 
     private inner class Handle(private val entry: Entry) : Mesh(entry.mesh.buffer) {

@@ -15,27 +15,39 @@ package org.libreblock.gui.rendering.chunk.entities
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.sign.SignTextMeshCache
 import org.libreblock.gui.rendering.chunk.entities.shader.BeamShader
 import org.libreblock.gui.rendering.chunk.entities.shader.EndPortalShader
 import org.libreblock.gui.rendering.chunk.entities.shader.SignTextShader
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.MovingBlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemShader
-import org.libreblock.gui.rendering.models.item.ItemStackDrawer
+import org.libreblock.gui.rendering.entities.feature.mesh.SharedMeshes
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
+import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.ItemModels
+import org.libreblock.gui.rendering.models.item.ItemOwnerView
+import org.libreblock.gui.rendering.models.item.ItemRenderState
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.generic.LineShader
+import org.libreblock.gui.rendering.skeletal.SkeletalBatch
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import java.util.EnumMap
 
 /** Per context and session state shared by block entity renderers: shaders, partial tick and lighting. Dropped when the session leaves the context, as its shaders and fog belong to that session. */
 class BlockEntityRenderSystem private constructor(val context: RenderContext) {
@@ -43,15 +55,34 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     val block = context.system.shader.create(libreblock("entities/features/block"), ::MovingBlockShader)
     val item = ItemShader(context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
     val beam = context.system.shader.create(libreblock("block_entities/beam"), ::BeamShader)
+    internal val beacons = BeamDrawer.BeaconBatch(this)
     val portal = context.system.shader.create(libreblock("block_entities/end_portal"), ::EndPortalShader)
     val text = SignTextShader(context.system.shader)
     val line = context.system.shader.create(libreblock("generic/line"), ::LineShader)
+    val signText = SignTextMeshCache()
+    val itemMeshes = SharedMeshes(Mesh::dispose)
+    private val fixedItems = EnumMap<DisplayContext, HashMap<ItemStack, FixedItem>>(DisplayContext::class.java)
     private var loaded = false
 
     /** The translucent draws of this frame, made after the sky and in every stage of improved transparency: models, then beam glows, then moving blocks. */
     val models = ArrayList<() -> Unit>()
     val glows = ArrayList<() -> Unit>()
     val movingBlocks = ArrayList<() -> Unit>()
+    private var heads: HeadRun? = null
+    private var headFrame = Any()
+
+    private class HeadRun(val material: SkeletalBatch.Material) {
+        val poses = ArrayList<FloatArray>()
+    }
+
+    /** Translucent heads retain submission order; only neighbouring draws of the same skin and mesh join. */
+    internal fun head(material: SkeletalBatch.Material, instance: SkeletalInstance, packed: PackedInstance, light: LightLevel) {
+        val run = heads?.takeIf { it.material == material } ?: HeadRun(material).also { run ->
+            heads = run
+            models += { context.skeletal.batch.drawPacked(run.material, run.poses) }
+        }
+        run.poses += packed.pack(material, instance, light, ChatColors.WHITE.rgb(), headFrame)
+    }
 
     /** The unit cube with all six faces, for end portal and end gateway block-state forms. */
     private val cube = lazy { EndCubeRenderer.cube(context, Directions.VALUES.toSet())!!.apply { load() } }
@@ -64,10 +95,30 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
 
     val gameTime: Long get() = context.session?.world?.time?.age ?: 0L
 
+    fun beginFrame() {
+        clearTranslucent()
+        for (items in fixedItems.values) items.clear()
+    }
+
     fun clearTranslucent() {
         models.clear()
+        if (heads != null) {
+            heads = null
+            headFrame = Any()
+        }
         glows.clear()
+        beacons.clear()
         movingBlocks.clear()
+    }
+
+    /** Identical fixed stacks use one resolution and bounds calculation per frame. */
+    internal fun fixedItem(models: ItemModels, stack: ItemStack, display: DisplayContext, owner: ItemOwnerView?, seed: Int): FixedItem? {
+        if (!models.fixed(stack)) return null
+        return fixedItems.getOrPut(display) { HashMap() }.getOrPut(stack) { FixedItem(models.resolve(stack, display, owner, seed)) }
+    }
+
+    internal class FixedItem(val state: ItemRenderState) {
+        val bounds by lazy(LazyThreadSafetyMode.NONE, state::bounds)
     }
 
     fun load() {
@@ -113,6 +164,10 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     }
 
     private fun unload() {
+        clearTranslucent()
+        fixedItems.clear()
+        signText.dispose()
+        itemMeshes.forget()
         if (cube.isInitialized()) cube.value.unload()
         if (outlineCube.isInitialized()) outlineCube.value.unload()
         for (shader in arrayOf<Shader>(block, item, beam, portal, text, line)) if (loaded) shader.unload() else context.system.shader.forget(shader.native)

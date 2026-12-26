@@ -14,18 +14,24 @@
 package org.libreblock.gui.rendering.chunk.breaking
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.block.ConduitBlockEntity
 import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.entities.block.container.storage.ChestBlockEntity
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
@@ -36,6 +42,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.entities.renderer.banner.BannerBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.conduit.ConduitBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.pot.DecoratedPotBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
@@ -45,8 +52,10 @@ import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
-import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
@@ -58,6 +67,7 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -68,6 +78,7 @@ import org.testng.annotations.Test
 import java.util.concurrent.CompletableFuture
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 
 /** rendering/block-entity-models: the crumbling overlay uses the model, transform and poses the renderer draws this frame. */
 @Suppress("UNCHECKED_CAST")
@@ -132,8 +143,8 @@ class BlockEntityCrumblingTest {
     }
 
     /** Gives [head] a profile whose skin lookup has already finished with no skin. */
-    private fun profile(head: SkullBlockEntity) {
-        val profile = mapOf("id" to intArrayOf(0, 0, 0, 1))
+    private fun profile(head: SkullBlockEntity, index: Int = 1) {
+        val profile = mapOf("id" to intArrayOf(0, 0, 0, index))
         val cache = ProfileSkins::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(ProfileSkins) as ExpiringCache<Any, CompletableFuture<PlayerSkin?>?>
         cache.getOrPut(profile) { CompletableFuture.completedFuture(null) }
         head.profile = profile
@@ -165,10 +176,13 @@ class BlockEntityCrumblingTest {
         assertTrue(renderer.crumbling().single().blending)
     }
 
-    private fun baked(name: ResourceLocation) {
-        val baked = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(context.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
-        val mesh = Mesh(DummyVertexBuffer(context.system as DummyRenderSystem, PositionOnlyMeshStruct)).apply { load() }
-        baked[name] = BakedSkeletalModel(mesh, BakedSkeletalTransform(0, Vec3f.EMPTY, emptyMap()), 1, emptyMap())
+    private fun baked(name: ResourceLocation, target: RenderContext = context, vararg parts: String): DummyVertexBuffer {
+        val baked = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(target.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
+        val buffer = DummyVertexBuffer(target.system as DummyRenderSystem, PositionOnlyMeshStruct)
+        val mesh = Mesh(buffer).apply { load() }
+        val children = parts.withIndex().associate { (index, part) -> part to BakedSkeletalTransform(index + 1, Vec3f.EMPTY, emptyMap()) }
+        baked[name] = BakedSkeletalModel(mesh, BakedSkeletalTransform(0, Vec3f.EMPTY, children), parts.size + 1, emptyMap())
+        return buffer
     }
 
     fun `placed chests cull back faces`() {
@@ -179,25 +193,105 @@ class BlockEntityCrumblingTest {
         assertTrue(context.system.settings.faceCulling)
     }
 
-    fun `a player head with a profile waits for the translucent draws`() {
-        context::thread.forceSet(Thread.currentThread())
-        val head = SkullBlockEntity(session, BlockPosition(1, 2, 3), session.registries.block[minecraft("player_head")]!!.states.default)
-        profile(head)
-        baked(BlockEntityModelRegistry.playerHead(BlockEntityRenderLogic.profileSkinIndex(head.profile)))
-        val renderer = SkullBlockEntityRenderer(head, context)
-        (SkullBlockEntityRenderer::class.java.getDeclaredMethod("instance").apply { isAccessible = true }.invoke(renderer) as SkeletalInstance).load()
-        var draws = 0
-        val system = BlockEntityRenderSystem.of(context)
-        (context.system as DummyRenderSystem).onDraw = { draws++ }
+    fun `profiled heads wait for translucency and only successive equal skins join`() {
+        val target = EntityRendererTestUtil.createContext()
+        val session = target.requireSession()
+        val state = session.registries.block[minecraft("player_head")]!!.states.default
+        val heads = listOf(1, 1, 2, 1).mapIndexed { x, skin ->
+            SkullBlockEntity(session, BlockPosition(x, 2, 3), state).also { profile(it, skin) }
+        }
+        val names = heads.map { BlockEntityModelRegistry.playerHead(BlockEntityRenderLogic.profileSkinIndex(it.profile)) }
+        val buffers = names.distinct().associateWith { baked(it, target) }
+        val draws = ArrayList<Pair<DummyVertexBuffer, Int>>()
+        val system = BlockEntityRenderSystem.of(target)
+        val dummy = target.system as DummyRenderSystem
+        dummy.onDraw = { draws += (it as DummyVertexBuffer) to it.instanced.last() }
         try {
-            renderer.draw()
-            assertEquals(draws, 0)
-            system.models.single()()
-            assertEquals(draws, 1)
-            assertTrue(context.system.settings.blending)
+            target.skeletal.batch.load()
+            for (head in heads) SkullBlockEntityRenderer(head, target).draw()
+            assertTrue(draws.isEmpty())
+            val expected = listOf(buffers.getValue(names[0]) to 2, buffers.getValue(names[2]) to 1, buffers.getValue(names[3]) to 1)
+            repeat(3) { for (draw in system.models) draw() }
+            assertEquals(draws, expected + expected + expected)
+            assertTrue(dummy.settings.blending)
+            system.beginFrame()
+            assertTrue(system.models.isEmpty())
         } finally {
-            (context.system as DummyRenderSystem).onDraw = null
-            system.clearTranslucent()
+            dummy.onDraw = null
+            BlockEntityRenderSystem.unload(target)
+        }
+    }
+
+    fun `batched double chest uses the more open lid and the brighter channel of each half`() {
+        val session = createSession(worldSize = 1, light = true)
+        val target = EntityRendererTestUtil.createContext(session)
+        val block = session.registries.block[minecraft("chest")]!!
+        val left = block.states.withProperties(BlockProperties.FACING to Directions.SOUTH, BlockProperties.CHEST_TYPE to ChestTypes.LEFT)
+        val right = block.states.withProperties(BlockProperties.FACING to Directions.SOUTH, BlockProperties.CHEST_TYPE to ChestTypes.RIGHT)
+        val position = BlockPosition(4, 5, 6)
+        val other = BlockTransformerBehavior.connectedChest(position, left)!!
+        session.world[position] = left
+        session.world[other] = right
+        val chest = session.world.getBlockEntity(position) as ChestBlockEntity
+        val neighbour = session.world.getBlockEntity(other) as ChestBlockEntity
+        neighbour::openness.forceSet(0.5f)
+        neighbour::previousOpenness.forceSet(0.5f)
+        val material = ChestBlockEntityRenderer.material(chest, target.models.christmas)
+        val buffer = baked(BlockEntityModelRegistry.chest(material, ChestTypes.LEFT), target, "lid")
+        val renderer = ChestBlockEntityRenderer(chest, target).apply { load(); update(LightLevel(12, 1)) }
+        val batch = target.skeletal.blockEntityBatch
+        try {
+            assertEquals(BlockEntityRenderSystem.of(target).light(other), LightLevel(0, 15))
+            target.skeletal.batch.load()
+            batch.begin()
+            renderer.draw()
+            assertTrue(batch.pending)
+            batch.end()
+
+            val written = (target.skeletal.batch.shader.skeletalBuffer as FloatUniformBuffer).data
+            val angle = -0.4375 * PI
+            assertEquals(buffer.instanced, listOf(1))
+            assertEquals(written.get(8), LightLevel(12, 15).index.toFloat())
+            assertEquals(written.get(2 * 16 + 5), cos(angle).toFloat(), 1.0e-6f)
+            assertEquals(renderer.crumbling().single().poses.getValue("lid").rotation!!.x, angle.toFloat(), 1.0e-6f)
+        } finally {
+            batch.end()
+            renderer.unload()
+            BlockEntityRenderSystem.unload(target)
+        }
+    }
+
+    fun `an active conduit packs both poses of the same wind mesh`() {
+        val target = EntityRendererTestUtil.createContext()
+        val session = target.requireSession()
+        val entity = ConduitBlockEntity(session, BlockPosition(4, 5, 6), session.registries.block[minecraft("conduit")]!!.states.default)
+        entity.set(ConduitBlockEntity::class.java, "active", true)
+        entity.ticks = 66
+        for (name in listOf(BlockEntityModelRegistry.conduitShell(), BlockEntityModelRegistry.conduitCage(), BlockEntityModelRegistry.conduitWind(false),
+            BlockEntityModelRegistry.conduitEye(false), BlockEntityModelRegistry.conduitEye(true))) baked(name, target)
+        val wind = baked(BlockEntityModelRegistry.conduitWind(true), target)
+        val renderer = ConduitBlockEntityRenderer(entity, target)
+        val batch = target.skeletal.blockEntityBatch
+        val dummy = target.system as DummyRenderSystem
+        dummy.onDraw = {
+            if (it === wind) {
+                val data = (target.skeletal.batch.shader.skeletalBuffer as FloatUniformBuffer).data
+                assertEquals(data.get(16), 1.0f, 1.0e-6f, "the outer shell rotates about X")
+                assertEquals(data.get(3 * 16), -0.875f, 1.0e-6f, "the inner shell retains its smaller flipped pose")
+            }
+        }
+        try {
+            target.skeletal.batch.load()
+            batch.begin()
+            renderer.draw()
+            assertTrue(batch.pending)
+            batch.end()
+            assertEquals(wind.instanced, listOf(2))
+            assertSame(renderer.crumbling().single().model, BlockEntityModels.CONDUIT_CAGE)
+        } finally {
+            dummy.onDraw = null
+            batch.end()
+            BlockEntityRenderSystem.unload(target)
         }
     }
 
@@ -211,6 +305,35 @@ class BlockEntityCrumblingTest {
         fun missing(name: ResourceLocation) = side.invoke(renderer, 0, name).let { pass -> pass.javaClass.getDeclaredField("missing").apply { isAccessible = true }.getBoolean(pass) }
         assertFalse(missing(sides.getValue("back")))
         assertTrue(missing(BlockEntityModelRegistry.potSide("pack:ship", "back")))
+    }
+
+    fun `pot missing side refreshes its texture override when the base sprite changes`() {
+        val fresh = EntityRendererTestUtil.createContext()
+        val static = fresh.textures.static
+        fun baked(name: ResourceLocation) {
+            val map = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(fresh.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
+            val mesh = Mesh(DummyVertexBuffer(fresh.system as DummyRenderSystem, PositionOnlyMeshStruct)).apply { load() }
+            map[name] = BakedSkeletalModel(mesh, BakedSkeletalTransform(0, Vec3f.EMPTY, emptyMap()), 1, emptyMap())
+        }
+        baked(BlockEntityModelRegistry.potBase())
+        for (side in listOf("front", "back", "left", "right")) baked(BlockEntityModelRegistry.potSide(null, side))
+        val debug = Texture(DummyTextureLoader).apply { renderData = DummyTextureRenderData }
+        fresh.textures::debugTexture.forceSet(debug)
+        static.create(BlockEntityModelRegistry.BLANK_POT_SIDE.texture(), mipmaps = false, loader = DummyTextureLoader).apply { renderData = DummyTextureRenderData }
+
+        val pot = DecoratedPotBlockEntity(fresh.requireSession(), BlockPosition(1, 2, 3), fresh.requireSession().registries.block[minecraft("decorated_pot")]!!.states.default)
+        val renderer = DecoratedPotBlockEntityRenderer(pot, fresh)
+        val side = DecoratedPotBlockEntityRenderer::class.java.declaredMethods.single { it.name == "side" }.apply { isAccessible = true }
+        val pass = side.invoke(renderer, 0, BlockEntityModelRegistry.potSide("pack:ship", "back"))!!
+        val material = DecoratedPotBlockEntityRenderer::class.java.declaredMethods.single { it.name == "material" }.apply { isAccessible = true }
+        val first = material.invoke(renderer, pass) as org.libreblock.gui.rendering.skeletal.SkeletalBatch.Material
+        assertEquals(first.scale, Vec2f(1.0f, 1.0f))
+
+        debug.renderData = object : TextureRenderData by DummyTextureRenderData {
+            override fun transformUV(uv: Vec2f) = Vec2f(uv.x * 0.5f, uv.y * 0.25f)
+        }
+        val second = material.invoke(renderer, pass) as org.libreblock.gui.rendering.skeletal.SkeletalBatch.Material
+        assertEquals(second.scale, Vec2f(0.5f, 0.25f), "the cached missing side override follows a texture reload")
     }
 
     fun `banner follows patterns that arrive after the renderer`() {

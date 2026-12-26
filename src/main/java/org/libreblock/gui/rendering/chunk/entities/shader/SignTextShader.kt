@@ -33,9 +33,15 @@ class SignTextShader(shaders: ShaderManagement) : Shader(shaders.create(vertex =
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var cameraPosition: Vec3f by cameraPosition()
     override var fog: FogManager by fog()
+    var origin: Vec3f by uniform("uSignOrigin", Vec3f.EMPTY)
     private val fogged = uniform("uFogged", 1, NativeShader::setUInt)
 
+    init {
+        native.defines[ORIGIN_DEFINE] = ""
+    }
+
     companion object {
+        internal const val ORIGIN_DEFINE = "SIGN_TEXT_ORIGIN"
         val VERTEX = libreblock("chunk.vsh")
         val FRAGMENT = libreblock("entities/features/text.fsh")
     }

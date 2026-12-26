@@ -34,11 +34,13 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.chunk.fade.ChunkFade
+import org.libreblock.gui.rendering.chunk.entities.BatchedBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.GlobalBlockEntities
+import org.libreblock.gui.rendering.chunk.entities.renderer.sign.SignTextRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.spawner.SpawnerDisplayRenderer
+import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkCacheManager
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
@@ -104,6 +106,7 @@ class ChunkRenderer(
     private var loading: ClientLoadTracker? = null
     private var sortCamera: BlockPosition? = null
     private var sortIndex = 0
+    private val signText = ArrayList<SignTextRenderer>()
     private var blockTags = session.tags[MinecraftTagTypes.BLOCK]
     private var fluidTags = session.tags[MinecraftTagTypes.FLUID]
 
@@ -247,7 +250,7 @@ class ChunkRenderer(
     /** Takes over the visible list of this frame's camera, queues its resorts and starts workers, so they can finish before the translucent layer draws. */
     override fun postPrepareDraw() {
         if (sections.changed) collectMeshes()
-        context.blockEntitySystem?.clearTranslucent()
+        context.blockEntitySystem?.beginFrame()
         context.profiler("sorting") { resortTranslucent() }
         sections.work()
     }
@@ -325,11 +328,36 @@ class ChunkRenderer(
     private fun drawVisible(camera: Vec3d, distance: Int, spawners: Boolean) {
         val meshes = meshes
         meshes.lock.locked {
-            for (renderer in meshes.entities) {
-                if ((renderer is SpawnerDisplayRenderer) != spawners || !draws(renderer, camera, distance)) continue
-                renderer.draw()
+            val batch = if (spawners || meshes.entities.size < 2) null else context.skeletalOrNull?.blockEntityBatch
+            batch?.begin()
+            try {
+                try {
+                    for (renderer in meshes.entities) {
+                        if ((renderer is SpawnerDisplayRenderer) != spawners || !draws(renderer, camera, distance)) continue
+                        if (batch != null && renderer !is BatchedBlockEntityRenderer) {
+                            if (renderer is SignTextRenderer) {
+                                signText += renderer
+                                continue
+                            }
+                            batch.flush()
+                            drawSignText()
+                        }
+                        renderer.draw()
+                    }
+                } finally {
+                    batch?.end()
+                }
+                drawSignText()
+            } finally {
+                signText.clear()
             }
         }
+    }
+
+    /** Text blends over the depth-written models, without breaking up the runs of skeletal draws. */
+    private fun drawSignText() {
+        for (sign in signText) sign.draw()
+        signText.clear()
     }
 
     private fun draws(renderer: BlockEntityRenderer, camera: Vec3d, distance: Int) = BlockEntityRenderGate.passes(renderer.entity, camera, distance) && getSectionVisibility(renderer.entity.position) >= ChunkFade.ENTITY_VISIBILITY

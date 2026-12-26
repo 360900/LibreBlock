@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.entities.renderer.banner
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.colors.DyeColors
@@ -139,11 +140,25 @@ class BannerLightingTest {
         banner.patterns += BannerBlockEntity.Layer("pack:absent", DyeColors.RED)
         val shader = context.skeletal.lightmapShader
         val passes = ArrayList<Pair<Int, Int>>()
+        val scales = ArrayList<Vec2f>()
         val system = context.system as DummyRenderSystem
-        system.onDraw = { if (system.settings.blending) passes += (shader.tint.rgb to shader.texture) }
+        system.onDraw = {
+            if (system.settings.blending) {
+                passes += (shader.tint.rgb to shader.texture)
+                scales += shader.textureScale
+            }
+        }
         try {
             renderer.draw()
             assertEquals(passes, listOf((-393218 and 0xFFFFFF) to -1, (-5231066 and 0xFFFFFF) to missing.shaderId))
+            assertEquals(scales, listOf(Vec2f(1.0f, 1.0f), Vec2f(1.0f, 1.0f)))
+
+            missing.renderData = object : TextureRenderData by DummyTextureRenderData {
+                override val shaderTextureId = 7
+                override fun transformUV(uv: Vec2f) = Vec2f(uv.x * 0.5f, uv.y * 0.25f)
+            }
+            renderer.draw()
+            assertEquals(scales.last(), Vec2f(0.5f, 0.25f), "the cached missing pattern override follows a texture reload")
         } finally {
             system.onDraw = null
         }

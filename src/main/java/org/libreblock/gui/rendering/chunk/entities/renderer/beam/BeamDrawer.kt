@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.entities.renderer.beam
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -29,6 +30,7 @@ import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import kotlin.math.sqrt
@@ -55,36 +57,105 @@ object BeamDrawer {
     /** Draws one beam segment: the turning solid layer now, the glow with the translucent draws. */
     fun draw(system: BlockEntityRenderSystem, position: BlockPosition, textureName: ResourceLocation, start: Float, length: Float, scale: Float, solid: Float, glow: Float, color: Int, animationTime: Float) {
         val texture = system.context.textures.static[textureName]?.takeIf { it.state == TextureStates.LOADED } ?: return
-        draw(system, position, texture, SOLID, BlockEntityRenderLogic.beamSolid(start, length, scale, solid, animationTime), color)
+        val matrix = MeshBlockEntityRenderer.translation(system.camera(position))
+        draw(system, matrix, texture, SOLID, BlockEntityRenderLogic.beamSolid(start, length, scale, solid, animationTime), color)
         system.context.system.reset()
         val vertices = BlockEntityRenderLogic.beamGlow(start, length, scale, glow, animationTime)
-        system.glows += { draw(system, position, texture, GLOW, vertices, BlockEntityRenderLogic.glowColor(color)) }
+        system.glows += {
+            draw(system, MeshBlockEntityRenderer.translation(system.camera(position)), texture, GLOW, vertices, BlockEntityRenderLogic.glowColor(color))
+        }
     }
 
-    private fun draw(system: BlockEntityRenderSystem, position: BlockPosition, texture: Texture, settings: RenderSettings, vertices: List<BlockEntityRenderLogic.BeamVertex>, color: Int) {
+    /** A consecutive group of beacons shares one solid mesh and one glow mesh, in their original order. */
+    internal class BeaconBatch(private val system: BlockEntityRenderSystem) {
+        private class Layers(context: RenderContext, val texture: Texture) {
+            val solid = Builder(context, 128)
+            val glow = Builder(context, 128)
+
+            fun drop() {
+                solid.drop()
+                glow.drop()
+            }
+        }
+
+        private val identity = Mat4f()
+        private var pending: Layers? = null
+        private val glowMeshes = ArrayList<Mesh>()
+
+        fun add(position: BlockPosition, start: Float, length: Float, radiusScale: Float, color: Int, animationTime: Float) {
+            val layers = pending ?: run {
+                val texture = system.context.textures.static[BEACON]?.takeIf { it.state == TextureStates.LOADED } ?: return
+                Layers(system.context, texture).also { pending = it }
+            }
+            val origin = system.camera(position)
+            layers.solid.add(BlockEntityRenderLogic.beamSolid(start, length, 1.0f, 0.2f * radiusScale, animationTime), color, origin)
+            layers.glow.add(BlockEntityRenderLogic.beamGlow(start, length, 1.0f, 0.25f * radiusScale, animationTime), BlockEntityRenderLogic.glowColor(color), origin)
+        }
+
+        fun flush() {
+            val layers = pending ?: return
+            pending = null
+            try {
+                system.load()
+                val solid = layers.solid.bake()
+                try {
+                    solid.load()
+                    draw(system, identity, layers.texture, SOLID, solid)
+                } finally {
+                    solid.dispose()
+                }
+                system.context.system.reset()
+
+                val glow = layers.glow.bake()
+                glow.load()
+                glowMeshes += glow
+                val texture = layers.texture
+                system.glows += { draw(system, identity, texture, GLOW, glow) }
+            } finally {
+                layers.drop()
+            }
+        }
+
+        fun clear() {
+            pending?.drop()
+            pending = null
+            for (mesh in glowMeshes) mesh.dispose()
+            glowMeshes.clear()
+        }
+    }
+
+    private fun draw(system: BlockEntityRenderSystem, matrix: Mat4f, texture: Texture, settings: RenderSettings, vertices: List<BlockEntityRenderLogic.BeamVertex>, color: Int) {
+        val mesh = Builder(system.context, vertices.size / 4).apply { add(vertices, color, Vec3f.EMPTY) }.bake()
+        try {
+            mesh.load()
+            draw(system, matrix, texture, settings, mesh)
+        } finally {
+            mesh.dispose()
+        }
+    }
+
+    private fun draw(system: BlockEntityRenderSystem, matrix: Mat4f, texture: Texture, settings: RenderSettings, mesh: Mesh) {
         val context = system.context
         val shader = system.beam
         shader.use()
         context.camera.fog.use(shader)
-        shader.matrix = MeshBlockEntityRenderer.translation(system.camera(position))
+        shader.matrix = matrix
         shader.texture = texture.shaderId
         shader.uvEnd = texture.renderData.transformUV(Vec2f(1.0f, 1.0f))
 
         context.system.set(settings)
-        draw(context, vertices, color)
+        mesh.draw()
     }
 
-    private fun draw(context: RenderContext, vertices: List<BlockEntityRenderLogic.BeamVertex>, argb: Int) {
-        val color = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
-        val builder = object : QuadMeshBuilder(context, BeamMeshStruct, maxOf(1, vertices.size / 4)) {}
-        for ((index, vertex) in vertices.withIndex()) {
-            builder.data.add(vertex.x, vertex.y, vertex.z, color.rgba.buffer(), vertex.u, vertex.v)
-            if (index % 4 == 3) builder.addIndexQuad(front = false, reverse = true)
+    private class Builder(context: RenderContext, estimate: Int) : QuadMeshBuilder(context, BeamMeshStruct, estimate) {
+        fun add(vertices: List<BlockEntityRenderLogic.BeamVertex>, argb: Int, origin: Vec3f) {
+            val color = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF).rgba.buffer()
+            val data = data
+            for ((index, vertex) in vertices.withIndex()) {
+                data.add(vertex.x + origin.x, vertex.y + origin.y, vertex.z + origin.z, color, vertex.u, vertex.v)
+                if (index % 4 == 3) addIndexQuad(front = false, reverse = true)
+            }
         }
-        val mesh = builder.bake()
-        mesh.load()
-        mesh.draw()
-        mesh.unload()
     }
 
     data class BeamMeshStruct(

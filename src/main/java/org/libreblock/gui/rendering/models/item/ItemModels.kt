@@ -274,6 +274,9 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         return ItemModelResolver.resolve(stack, display, owner?.level ?: context.session?.world?.let { ClientItemLevel(it) }, owner, seed, this)
     }
 
+    /** Whether equal stacks have the same model regardless of their owner and seed. */
+    fun fixed(stack: ItemStack) = ItemStackComponents.itemModel(stack)?.let { definitions[it]?.fixed } == true
+
     /** Adds what the GUI drawing of [stack] held by [owner] depends on to [state]. */
     fun drawn(state: DrawnState, stack: ItemStack?, owner: Entity?, seed: Int) {
         state.add(stack)

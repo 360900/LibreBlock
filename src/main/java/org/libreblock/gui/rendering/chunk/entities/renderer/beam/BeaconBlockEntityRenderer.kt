@@ -20,13 +20,23 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRende
 
 class BeaconBlockEntityRenderer(entity: BeaconBlockEntity, context: RenderContext) : MeshBlockEntityRenderer<BeaconBlockEntity>(entity, context) {
 
-    override fun draw(system: BlockEntityRenderSystem) {
+    override fun draw(system: BlockEntityRenderSystem) = draw(system, null)
+
+    internal fun submit(system: BlockEntityRenderSystem) = draw(system, system.beacons)
+
+    private fun draw(system: BlockEntityRenderSystem, batch: BeamDrawer.BeaconBatch?) {
         val sections = entity.beam
         if (sections.isEmpty()) return
         val time = BlockEntityRenderLogic.beaconTime(system.gameTime, system.partial)
         val scale = BeamDrawer.radiusScale(context, entity.position)
         for (section in BlockEntityRenderLogic.beaconSections(sections.map { it.height }, sections.map { it.color.argb })) {
-            BeamDrawer.draw(system, entity.position, BeamDrawer.BEACON, section.start.toFloat(), section.height.toFloat(), 1.0f, 0.2f * scale, 0.25f * scale, section.color, time)
+            val start = section.start.toFloat()
+            val height = section.height.toFloat()
+            if (batch != null) {
+                batch.add(entity.position, start, height, scale, section.color, time)
+            } else {
+                BeamDrawer.draw(system, entity.position, BeamDrawer.BEACON, start, height, 1.0f, 0.2f * scale, 0.25f * scale, section.color, time)
+            }
         }
     }
 }

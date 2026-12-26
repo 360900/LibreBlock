@@ -13,14 +13,8 @@
 
 package org.libreblock.gui.rendering.chunk
 
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.CopyOnWriteArrayList
-import java.lang.reflect.Proxy
-import org.libreblock.gui.rendering.models.block.state.render.BlockRender
-import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
-import org.libreblock.assets.pack.PackMemoryError
-import org.libreblock.gui.rendering.chunk.mesh.TerrainMemoryError
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
@@ -33,6 +27,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.time.TimeUtil.sleep
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
+import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
@@ -43,13 +38,16 @@ import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.block.BeaconBlockEntity
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.container.storage.StorageBlockEntity
+import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataDelegate
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.tab.TabList
@@ -60,23 +58,27 @@ import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.light.LightData
+import org.libreblock.data.world.chunk.light.engine.LongSet
 import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
-import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
-import org.libreblock.data.world.chunk.light.engine.LongSet
+import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderLoader.reloadShaders
 import org.libreblock.gui.rendering.RenderTestUtil.setRenderingCurrent
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.RenderingStates
@@ -89,33 +91,48 @@ import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
+import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
+import org.libreblock.gui.rendering.chunk.entities.renderer.sign.SignTextRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
+import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
+import org.libreblock.gui.rendering.chunk.mesh.TerrainMemoryError
 import org.libreblock.gui.rendering.chunk.mesh.TerrainMeshBuilder
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
-import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.sections.ChunkUpdatePriority
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
-import org.libreblock.gui.rendering.entities.visibility.EntityLayer
-import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
-import org.libreblock.gui.rendering.RenderLoader.reloadShaders
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
+import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
+import org.libreblock.gui.rendering.models.block.state.render.BlockRender
+import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.models.fluid.FluidModel
+import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.shader.ShaderManager
+import org.libreblock.gui.rendering.skeletal.SkeletalManager
+import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
+import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.RenderSystem
@@ -125,13 +142,16 @@ import org.libreblock.gui.rendering.system.base.buffer.frame.WaterMaskTarget
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.shader.DummyShaderManagement
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
@@ -140,6 +160,7 @@ import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
+import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.modding.event.master.EventMaster
@@ -165,11 +186,14 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.util.concurrent.CompletableFuture
+import java.lang.reflect.Proxy
 import java.util.BitSet
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -1256,6 +1280,58 @@ class ChunkRendererTest {
         assertTrue(renderer.global.isEmpty)
     }
 
+    fun `active beacons upload one solid mesh and reuse one glow mesh across transparency passes`() {
+        val renderer = create()
+        val context = renderer.context
+        context::thread.forceSet(Thread.currentThread())
+        LocalPlayerEntity::class.java.getFieldOrNull("using\$delegate")!!.field[renderer.session.player] = DataObserver(null)
+        context.textures.static.create(BeamDrawer.BEACON).apply {
+            this::loader.forceSet(DummyTextureLoader)
+            load(context)
+            renderData = DummyTextureRenderData
+            state = TextureStates.LOADED
+        }
+        renderer.load(0, 0)
+        val state = IT.REGISTRIES.block[minecraft("beacon")]!!.states.default
+        val positions = listOf(BlockPosition(2, 64, 3), BlockPosition(5, 64, 3))
+        for ((index, position) in positions.withIndex()) {
+            renderer.world[position] = state
+            val beacon = renderer.world.getBlockEntity(position) as BeaconBlockEntity
+            beacon.levels = 1
+            beacon.published = listOf(BeaconBlockEntity.Section(RGBAColor(50 * index, 120, 220, 255)))
+            renderer.global.touch(position.sectionPosition)
+        }
+        renderer.global.update()
+
+        val render = context.system as DummyRenderSystem
+        val uploads = ArrayList<DummyVertexBuffer>()
+        val draws = ArrayList<DummyVertexBuffer>()
+        val system = BlockEntityRenderSystem.of(context)
+        render.onUpload = { if (it.struct == BeamDrawer.BeamMeshStruct) uploads += it }
+        render.onDraw = { if (it.struct == BeamDrawer.BeamMeshStruct) draws += it as DummyVertexBuffer }
+        try {
+            renderer.global.draw(Vec3d(0.5, 64.5, 0.5), 10)
+            assertEquals(draws.size, 1, "one opaque draw for both beacons")
+            val stride = BeamDrawer.BeamMeshStruct.floats
+            val solid = draws.single().data.asList().chunked(stride)
+            assertEquals(solid.size, 32)
+            val centers = solid.chunked(16).map { vertices -> vertices.map { it[0] }.average() }.sorted()
+            for ((index, position) in positions.withIndex()) assertEquals(centers[index], system.camera(position).x + 0.5, 0.00001)
+            assertEquals(system.glows.size, 1)
+            repeat(2) { system.glows.single()() }
+            assertEquals(uploads.size, 2)
+            assertEquals(draws.size, 3)
+            assertSame(draws[1], draws[2])
+            assertEquals(draws[1].data.size, draws[0].data.size)
+            assertTrue(draws[1].data.asList().chunked(stride).all { it[3].toRawBits() and 0xFF == 32 })
+            system.beginFrame()
+            assertTrue(system.glows.isEmpty())
+        } finally {
+            renderer.global.close()
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
+
     fun `block change in a section that stays non empty reaches the level wide set`() {
         val renderer = create()
         ChunkRendererChangeListener.register(renderer)
@@ -1783,6 +1859,65 @@ class ChunkRendererTest {
         assertEquals(drawn.draws, 1)
         assertNull(mesh.entities)
         assertSame(renderer.loaded[position.sectionPosition], mesh)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun `a sign between chests does not interrupt their batch and the section fade still gates both`() {
+        val renderer = create()
+        val context = renderer.context
+        context::thread.forceSet(Thread.currentThread())
+        context::shaders.forceSet(ShaderManager(context))
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate())
+        context::renderer.forceSet(RendererManager(context))
+        context::models.forceSet(ModelLoader(context))
+        context::skeletal.forceSet(SkeletalManager(context))
+        context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
+        context.font = GuiRenderTestUtil.font()
+        renderer.load(0, 0)
+        val position = BlockPosition(1, 2, 3)
+        val (section, _) = renderer.blockEntityMesh(position)
+        renderer.loaded += section
+        (context.camera.view.view as FirstPersonView).eyePosition = Vec3d(1.5, 2.5, 0.5)
+        renderer.session.profiles.block.rendering.chunkFade = 1.0f
+
+        val dummy = context.system as DummyRenderSystem
+        val buffer = DummyVertexBuffer(dummy, PositionOnlyMeshStruct)
+        val model = BakedSkeletalModel(Mesh(buffer).apply { load() }, BakedSkeletalTransform(0, Vec3f.EMPTY, emptyMap()), 1, emptyMap())
+        val first = renderer.world.getBlockEntity(position) as StorageBlockEntity
+        val name = BlockEntityModelRegistry.chest(ChestBlockEntityRenderer.material(first, context.models.christmas), ChestBlockEntityRenderer.type(first))
+        val baked = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(context.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
+        baked[name] = model
+
+        val secondPosition = BlockPosition(4, 2, 3)
+        renderer.world[secondPosition] = first.state
+        val second = renderer.world.getBlockEntity(secondPosition) as StorageBlockEntity
+        val signPosition = BlockPosition(2, 2, 3)
+        renderer.world[signPosition] = IT.REGISTRIES.block[minecraft("oak_sign")]!!.states.default
+        val sign = renderer.world.getBlockEntity(signPosition) as SignBlockEntity
+        sign.front.text[0] = TextComponent("Sign")
+        val placed = listOf(ChestBlockEntityRenderer(first, context), SignTextRenderer(sign, context), ChestBlockEntityRenderer(second, context))
+        placed.forEach { it.load() }
+        renderer.meshes.entities.addAll(placed)
+        val draw = renderer.blockEntityLayer()
+        val draws = ArrayList<DummyVertexBuffer>()
+        dummy.onDraw = { draws += it as DummyVertexBuffer }
+        try {
+            context.skeletal.postInit()
+            section.fadeStart = System.currentTimeMillis()
+            draw()
+            assertTrue(draws.isEmpty())
+            section.fadeStart = 0L
+            draw()
+            assertEquals(buffer.instanced, listOf(2))
+            assertEquals(draws.size, 2)
+            assertSame(draws.first(), buffer)
+            assertEquals(draws.last().struct, ChunkMeshBuilder.ChunkMeshStruct)
+        } finally {
+            dummy.onDraw = null
+            placed.forEach { it.unload() }
+            context.skeletal.unload()
+            BlockEntityRenderSystem.unload(context)
+        }
     }
 
     /** rendering/block-breaking-outline: crumbling comes from a block entity drawn this frame, in a section faded in to at least 0.3, within its own view distance. */

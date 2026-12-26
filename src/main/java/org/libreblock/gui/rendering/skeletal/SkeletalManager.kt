@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.skeletal
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntitySkeletalBatch
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.OutlineSkeletalShader
@@ -34,6 +35,7 @@ class SkeletalManager(
     val swirlShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }.also { it.native.defines["OIT_ADDITIVE"] = "" }
 
     val batch = SkeletalBatch(context)
+    val blockEntityBatch = BlockEntitySkeletalBatch(context)
 
     fun postInit() {
         batch.load()

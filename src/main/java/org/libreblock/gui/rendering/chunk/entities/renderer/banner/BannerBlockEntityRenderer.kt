@@ -25,8 +25,11 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BatchedBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.BlockEntitySkeletalBatch
+import org.libreblock.gui.rendering.chunk.entities.PackedInstance
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
@@ -34,13 +37,14 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
+import org.libreblock.gui.rendering.skeletal.SkeletalBatch
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 
 class BannerBlockEntityRenderer(
     override val entity: BannerBlockEntity,
     private val context: RenderContext,
-) : BlockEntityRenderer {
+) : BatchedBlockEntityRenderer {
     private val wall = entity.state.getOrNull(BlockProperties.ROTATION) == null
     private val bodyDefinition = if (wall) BlockEntityModels.BANNER_WALL else BlockEntityModels.BANNER_STANDING
     private val flagDefinition = if (wall) BlockEntityModels.BANNER_FLAG_WALL else BlockEntityModels.BANNER_FLAG_STANDING
@@ -61,22 +65,49 @@ class BannerBlockEntityRenderer(
     override fun drop() = Unit
 
     override fun draw() {
+        val batch = context.skeletal.blockEntityBatch
         val matrix = MMat4f().apply { translateAssign(origin()) } * blockMatrix()
         val poses = poses()
-        draw(body, matrix, emptyMap(), ChatColors.WHITE.rgb())
-        draw(flag, matrix, poses, ChatColors.WHITE.rgb())
-        val baseColor = BlockEntityRenderLogic.bannerColor(entity.state.block.identifier.path) ?: DyeColors.WHITE
-        draw(baseLayer, matrix, poses, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(baseColor)), pattern = true)
-        for (layer in layers()) {
-            val texture = if (layer.pass == null) {
-                val textures = context.textures.static
-                val atlas = TextureAtlasType.BANNER_PATTERNS
-                val base = textures.spriteOrMissing(atlas, BANNER_PATTERN_BASE) ?: continue
-                val sprite = textures.spriteOrMissing(atlas, layer.sprite) ?: continue
-                WornHead.skinOverride(sprite, base)
-            } else null
-            draw(layer.pass ?: baseLayer, matrix, poses, layer.tint, pattern = true, texture = texture)
+        body.instance.matrix.set(matrix.unsafe)
+        body.instance.updateModel(bodyDefinition, emptyMap())
+        if (!batch.submit(solidMaterial(body), body.instance, body.packed, light, ChatColors.WHITE.rgb())) {
+            body.instance.draw(light, ChatColors.WHITE.rgb(), perFace = false, solid = true)
         }
+        flag.instance.matrix.set(matrix.unsafe)
+        flag.instance.updateModel(flagDefinition, poses)
+        if (!batch.submit(solidMaterial(flag), flag.instance, flag.packed, light, ChatColors.WHITE.rgb())) {
+            flag.instance.draw(light, ChatColors.WHITE.rgb(), perFace = false, solid = true)
+        }
+        val baseColor = BlockEntityRenderLogic.bannerColor(entity.state.block.identifier.path) ?: DyeColors.WHITE
+        val baseTint = BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(baseColor))
+        val baseSource = if (batch.active) flagPose(baseLayer, matrix, poses) else null
+        if (baseSource == null || !batch.submit(patternMaterial(baseLayer), baseSource, baseLayer.packed, light, baseTint)) {
+            drawPattern(baseLayer, matrix, poses, baseTint)
+        }
+        for ((index, layer) in layers().withIndex()) {
+            val material = layerMaterial(layer) ?: continue
+            val pass = layer.pass ?: baseLayer
+            val source = if (!batch.active) null else if (pass === baseLayer) baseSource else flagPose(pass, matrix, poses)
+            if (source == null || !batch.submit(material, source, layer.packed, light, layer.tint, order = index + 1)) {
+                val texture = material.texture?.let { SkeletalInstance.TextureOverride(it, material.scale!!, material.offset!!) }
+                drawPattern(pass, matrix, poses, layer.tint, texture)
+            }
+        }
+    }
+
+    private fun flagPose(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>): SkeletalInstance {
+        val model = pass.instance.model
+        val flag = flag.instance.model
+        if (model.transformCount == flag.transformCount && model.transform == flag.transform) return this.flag.instance
+        pass.instance.matrix.set(matrix.unsafe)
+        pass.instance.updateModel(pass.definition, poses)
+        return pass.instance
+    }
+
+    private fun drawPattern(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>, tint: RGBColor, texture: SkeletalInstance.TextureOverride? = null) {
+        pass.instance.matrix.set(matrix.unsafe)
+        pass.instance.updateModel(pass.definition, poses)
+        pass.instance.draw(light, tint, texture = texture, perFace = false, pattern = true)
     }
 
     /** Patterns can arrive in a block entity data update after the renderer was created. */
@@ -115,12 +146,6 @@ class BannerBlockEntityRenderer(
         return mapOf("flag" to CodeModelRenderer.PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(phase), 0.0f, 0.0f)))
     }
 
-    private fun draw(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>, tint: RGBColor, pattern: Boolean = false, texture: SkeletalInstance.TextureOverride? = null) {
-        pass.instance.matrix.set(matrix.unsafe)
-        pass.instance.updateModel(pass.definition, poses)
-        pass.instance.draw(light, tint, texture = texture, perFace = false, pattern = pattern, solid = !pattern)
-    }
-
     private fun pass(name: ResourceLocation, definition: BlockEntityModel): Pass =
         passOrNull(name, definition) ?: throw IllegalStateException("Missing banner model $name")
 
@@ -129,8 +154,35 @@ class BannerBlockEntityRenderer(
         return Pass(baked.createInstance(context), definition)
     }
 
-    private data class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel)
-    private data class TintedPass(val pass: Pass?, val sprite: ResourceLocation, val tint: RGBColor)
+    private fun solidMaterial(pass: Pass): SkeletalBatch.Material =
+        pass.solid ?: BlockEntitySkeletalBatch.material(pass.instance, solid = true).also { pass.solid = it }
+
+    private fun patternMaterial(pass: Pass): SkeletalBatch.Material =
+        pass.pattern ?: BlockEntitySkeletalBatch.material(pass.instance, pattern = true).also { pass.pattern = it }
+
+    private fun layerMaterial(layer: TintedPass): SkeletalBatch.Material? {
+        val pass = layer.pass
+        if (pass != null) return layer.material ?: patternMaterial(pass).also { layer.material = it }
+        val textures = context.textures.static
+        val atlas = TextureAtlasType.BANNER_PATTERNS
+        val base = textures.spriteOrMissing(atlas, BANNER_PATTERN_BASE) ?: return null
+        val sprite = textures.spriteOrMissing(atlas, layer.sprite) ?: return null
+        val texture = WornHead.skinOverride(sprite, base)
+        val cached = layer.material
+        if (cached != null && cached.texture === texture.texture && cached.scale == texture.scale && cached.offset == texture.offset) return cached
+        return BlockEntitySkeletalBatch.material(baseLayer.instance, texture, pattern = true).also { layer.material = it }
+    }
+
+    private class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel) {
+        var solid: SkeletalBatch.Material? = null
+        var pattern: SkeletalBatch.Material? = null
+        val packed = PackedInstance()
+    }
+
+    private class TintedPass(val pass: Pass?, val sprite: ResourceLocation, val tint: RGBColor) {
+        var material: SkeletalBatch.Material? = null
+        val packed = PackedInstance()
+    }
 }
 
 private val BANNER_PATTERN_BASE = minecraft("entity/banner/base")

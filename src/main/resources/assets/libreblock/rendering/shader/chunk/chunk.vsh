@@ -23,6 +23,9 @@ out float finFogSpherical;
 out float finFogCylindrical;
 
 uniform mat4 uViewProjectionMatrix;
+#ifdef SIGN_TEXT_ORIGIN
+uniform vec3 uSignOrigin;
+#endif
 
 uniform vec3 uCameraPosition;
 uniform float uSectionVisibility = 1.0f;
@@ -35,15 +38,19 @@ out float finFade;
 #include "libreblock:animation"
 
 void main() {
-    gl_Position = uViewProjectionMatrix * vec4(vinPosition, 1.0f);
+    vec3 position = vinPosition;
+    #ifdef SIGN_TEXT_ORIGIN
+    position += uSignOrigin;
+    #endif
+    gl_Position = uViewProjectionMatrix * vec4(position, 1.0f);
     uint lightTint = floatBitsToUint(vinLightTint);
     uint ambientUV = floatBitsToUint(vinAmbientUV);
     finTintColor = getRGBColor(lightTint & 0xFFFFFFu) * getLight(float(ambientUV >> 24u), float(lightTint >> 24u));
-    finFragmentPosition = vinPosition;
-    vec3 fogPosition = vinPosition - uCameraPosition;
+    finFragmentPosition = position;
+    vec3 fogPosition = position - uCameraPosition;
     finFogSpherical = length(fogPosition);
     finFogCylindrical = max(length(fogPosition.xz), abs(fogPosition.y));
-    finFade = mix(1.0f, uSectionVisibility, clamp((length(vinPosition - uCameraPosition) - 16.0f) / 16.0f, 0.0f, 1.0f));
+    finFade = mix(1.0f, uSectionVisibility, clamp((finFogSpherical - 16.0f) / 16.0f, 0.0f, 1.0f));
 
     vec2 uv = uv_unpack(ambientUV);
 

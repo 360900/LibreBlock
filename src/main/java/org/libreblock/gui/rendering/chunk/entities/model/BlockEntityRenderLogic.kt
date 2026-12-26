@@ -198,16 +198,6 @@ object BlockEntityRenderLogic {
 
     fun signOutlineVisible(distance2: Double) = distance2 < 256.0
 
-    /** One draw of a sign line: an outline copy moved by ([dx], [dy]) shadow offsets in normal mode, or the fill in polygon offset mode. */
-    data class SignPass(val color: Int, val dx: Int, val dy: Int, val outline: Boolean) {
-        val polygonOffset get() = !outline
-    }
-
-    val SIGN_OUTLINE_OFFSETS = listOf(-1 to -1, -1 to 0, -1 to 1, 0 to -1, 0 to 1, 1 to -1, 1 to 0, 1 to 1)
-
-    /** rendering/text statement 35: the eight outline copies in order, then the fill. */
-    fun signPasses(text: SignText): List<SignPass> = text.outline?.let { color -> SIGN_OUTLINE_OFFSETS.map { SignPass(color, it.first, it.second, true) } }.orEmpty() + SignPass(text.color, 0, 0, false)
-
     /** The start of a line of [width] from the middle of the sign; [max] is the room for text on it. */
     internal fun signLineX(width: Int, alignment: HorizontalAlignments = HorizontalAlignments.CENTER, max: Int = 0) = when (alignment) {
         HorizontalAlignments.LEFT -> -(max / 2)

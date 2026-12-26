@@ -56,9 +56,11 @@ class SkeletalBatch(private val context: RenderContext) {
         val eyes: Boolean,
         val emissive: Boolean,
         val culled: Boolean,
+        val pattern: Boolean = false,
+        val solid: Boolean = false,
     ) {
-        constructor(instance: SkeletalInstance, blending: Boolean, glint: Int, texture: SkeletalInstance.TextureOverride?, decal: Boolean, eyes: Boolean, emissive: Boolean, culled: Boolean) :
-            this(instance.model.mesh, maxOf(instance.model.transformCount, 1), blending, glint, texture?.texture, texture?.scale, texture?.offset, decal, eyes, emissive, culled)
+        constructor(instance: SkeletalInstance, blending: Boolean, glint: Int, texture: SkeletalInstance.TextureOverride?, decal: Boolean, eyes: Boolean, emissive: Boolean, culled: Boolean, pattern: Boolean = false, solid: Boolean = false) :
+            this(instance.model.mesh, maxOf(instance.model.transformCount, 1), blending, glint, texture?.texture, texture?.scale, texture?.offset, decal, eyes, emissive, culled, pattern, solid)
 
         /** The matrices of a posed [instance], written into [previous] if that fits: the values in the columns of the first (tint, overlay, light), its transforms behind it. */
         fun pack(instance: SkeletalInstance, light: LightLevel, tint: RGBColor, alpha: Float, overlay: Int, previous: FloatArray?): FloatArray {
@@ -78,7 +80,18 @@ class SkeletalBatch(private val context: RenderContext) {
     class Instance(val instance: SkeletalInstance, val light: LightLevel, val tint: RGBColor, val alpha: Float, val overlay: Int, val data: FloatArray)
 
     fun draw(material: Material, instances: List<Instance>) {
-        context.system.model(material.blending, material.glint, material.decal, material.eyes, material.emissive, material.culled)
+        val size = prepare(material)
+        draw(material.mesh, size, instances) { instance, start -> buffer.data.put(start * Mat4f.LENGTH, instance.data, 0, size * Mat4f.LENGTH) }
+    }
+
+    /** Draws already packed instances, reused across frames. */
+    fun drawPacked(material: Material, packed: List<FloatArray>) {
+        val size = prepare(material)
+        draw(material.mesh, size, packed) { data, start -> buffer.data.put(start * Mat4f.LENGTH, data, 0, size * Mat4f.LENGTH) }
+    }
+
+    private fun prepare(material: Material): Int {
+        context.system.model(material.blending, material.glint, material.decal, material.eyes, material.emissive, material.culled, pattern = material.pattern, solid = material.solid)
         val shader = shader
         shader.use()
         shader.glint = material.glint
@@ -87,13 +100,14 @@ class SkeletalBatch(private val context: RenderContext) {
             shader.textureScale = material.scale!!
             shader.textureOffset = material.offset!!
         }
-        shader.perFaceLight = !material.culled
+        shader.perFaceLight = !(material.pattern || material.solid) && !material.culled
+        shader.cutout = if (material.pattern || material.solid) 0.0f else AbstractLightmapSkeletalShader.CUTOUT
         shader.swirl(null, material.eyes)
         context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
 
         val size = material.transforms + 1
         shader.instanceSize = size
-        draw(material.mesh, size, instances) { instance, start -> buffer.data.put(start * Mat4f.LENGTH, instance.data, 0, size * Mat4f.LENGTH) }
+        return size
     }
 
     private inline fun <T> draw(mesh: Mesh, size: Int, instances: List<T>, write: (T, Int) -> Unit) {

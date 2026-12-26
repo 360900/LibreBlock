@@ -18,6 +18,7 @@ import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeaconBlockEntityRenderer
 import java.util.concurrent.ConcurrentHashMap
 
 /** The level-wide set of block entities drawn off screen (block/entities, Render gate): they need only their distance test, whatever the camera sees. */
@@ -66,8 +67,17 @@ class GlobalBlockEntities(private val renderer: ChunkRenderer) {
     }
 
     fun draw(camera: Vec3d, renderDistance: Int) {
-        for (renderer in renderers.values) {
-            if (BlockEntityRenderGate.passes(renderer.entity, camera, renderDistance)) renderer.draw()
+        if (renderers.isEmpty()) return
+        val system = BlockEntityRenderSystem.of(renderer.context)
+        for (draw in renderers.values) {
+            if (!BlockEntityRenderGate.passes(draw.entity, camera, renderDistance)) continue
+            if (draw is BeaconBlockEntityRenderer) {
+                draw.submit(system)
+            } else {
+                system.beacons.flush()
+                draw.draw()
+            }
         }
+        system.beacons.flush()
     }
 }

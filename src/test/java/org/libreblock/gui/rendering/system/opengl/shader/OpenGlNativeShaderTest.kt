@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.opengl.shader
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.junit.jupiter.api.Test
@@ -31,21 +32,26 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlTransparencyTargets
 import org.libreblock.gui.rendering.system.opengl.shader.cache.OpenGlProgramCache
 import org.libreblock.gui.rendering.system.opengl.shader.cache.ProgramCompiler
+import org.libreblock.gui.rendering.system.opengl.texture.OffscreenGl
 import org.libreblock.gui.rendering.system.opengl.vendor.OtherOpenGlVendor
 import org.libreblock.gui.rendering.system.window.SharedContext
+import org.lwjgl.opengl.GL20.glGetUniformLocation
+import org.lwjgl.opengl.GL20.glGetUniformfv
+import org.lwjgl.opengl.GL20.glUseProgram
 import java.io.FileNotFoundException
 import java.io.InputStream
 import java.util.Collections
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Without a GL context: the linked programs come from the cache, and any call of the driver fails the test */
+/** Without a GL context, except for the uniforms of variants: the linked programs come from the cache, and any call of the driver fails the test */
 class OpenGlNativeShaderTest {
     private val vertex = libreblock("rendering/shader/test.vsh")
     private val fragment = libreblock("rendering/shader/test.fsh")
@@ -87,6 +93,37 @@ class OpenGlNativeShaderTest {
     }
 
     private fun shader() = OpenGlNativeShader(system, vertex, null, fragment)
+
+    @Test
+    fun `a transparency variant receives the last matrix snapshot even after the caller changes its matrix`() = OffscreenGl.use {
+        files[vertex] = "#version 330 core\nuniform mat4 uMatrix;\nvoid main() { gl_Position = uMatrix * vec4(1.0); }"
+        files[fragment] = "#version 330 core\n// \"libreblock:transparency\"\nout vec4 color;\nvoid main() { color = vec4(1.0); }"
+        system.set(OpenGlRenderSystem::class.java, "shader", OpenGlShaderManagement(system))
+        val root = shader().apply { load() }
+        val variant = OpenGlNativeShader(system, vertex, null, fragment, root).apply { load() }
+        try {
+            assertTrue(root.transparent)
+            val matrix = MMat4f()
+            val uploaded = FloatArray(16)
+            val location = glGetUniformLocation(variant.program, "uMatrix")
+            assertTrue(location >= 0)
+            for (x in listOf(4.0f, -7.0f)) {
+                root.unsafeUse()
+                matrix[0, 3] = x
+                val expected = matrix.unsafe._0.array.copyOf()
+                root.setMat4f("uMatrix", matrix.unsafe)
+                matrix[0, 3] = 0.0f
+                variant.unsafeUse()
+                root.sync(variant)
+                glGetUniformfv(variant.program, location, uploaded)
+                assertContentEquals(expected, uploaded)
+            }
+        } finally {
+            glUseProgram(0)
+            variant.unload()
+            root.unload()
+        }
+    }
 
     @Test
     fun `a reload keeps the program of unchanged code`() {

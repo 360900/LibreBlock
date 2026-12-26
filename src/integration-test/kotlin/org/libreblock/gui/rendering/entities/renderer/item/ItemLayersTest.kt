@@ -57,13 +57,17 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.models.item.BakedItemModel
+import org.libreblock.gui.rendering.models.item.ItemModelNode
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -80,10 +84,15 @@ class ItemLayersTest {
             push(minecraft("items/stick.json"), """{"model":{"type":"minecraft:model","model":"minecraft:item/blank"}}""")
             push(minecraft("items/crossbow.json"), """{"model":{"type":"minecraft:select","property":"minecraft:charge_type","cases":[{"when":"arrow","model":{"type":"minecraft:model","model":"minecraft:item/blank"}}],"fallback":{"type":"minecraft:empty"}}}""")
             push(minecraft("items/bone.json"), """{"model":{"type":"minecraft:composite","models":[{"type":"minecraft:empty"},{"type":"minecraft:model","model":"minecraft:item/blank"}]}}""")
+            push(minecraft("items/diamond.json"), """{"model":{"type":"minecraft:model","model":"minecraft:item/shared"}}""")
+            push(minecraft("models/item/shared.json"), """{"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"north":{"texture":"#side"}}}]}""")
         }
         val context = entities.context
         context.textures.loadDefaultTextures()
-        context.textures.debugTexture.renderData = DummyTextureRenderData
+        context.textures.debugTexture.apply {
+            renderData = DummyTextureRenderData
+            transparency = TextureTransparencies.OPAQUE
+        }
         context.models.item.models.apply { load(assets, entities.session.registries); bake() }
         return entities
     }
@@ -233,6 +242,55 @@ class ItemLayersTest {
     private class Shelf(context: RenderContext, entity: BlockEntity) : MeshBlockEntityRenderer<BlockEntity>(entity, context) {
         override fun draw(system: BlockEntityRenderSystem) = Unit
         fun resolve(stack: ItemStack) = item("item", stack, DisplayPositions.FIXED)
+    }
+
+    fun `identical block entity items upload one mesh`() {
+        val entities = create()
+        val context = entities.context
+        val state = entities.session.registries.block[minecraft("campfire")]!!.states.default
+        val first = Shelf(context, CampfireBlockEntity(entities.session, BlockPosition(1, 0, 0), state))
+        val second = Shelf(context, CampfireBlockEntity(entities.session, BlockPosition(2, 0, 0), state))
+        try {
+            val uploaded = entities.uploads {
+                val one = first.resolve(entities.stack("diamond"))!!
+                val two = second.resolve(entities.stack("diamond"))!!
+                assertSame(two.mesh.buffer, one.mesh.buffer)
+            }
+            assertEquals(uploaded, 1)
+        } finally {
+            first.unload()
+            second.unload()
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
+
+    fun `identical fixed campfire items resolve their model once per frame`() {
+        val entities = create()
+        val context = entities.context
+        val state = entities.session.registries.block[minecraft("campfire")]!!.states.default
+        val first = Shelf(context, CampfireBlockEntity(entities.session, BlockPosition(1, 0, 0), state))
+        val second = Shelf(context, CampfireBlockEntity(entities.session, BlockPosition(2, 0, 0), state))
+        val node = context.models.item.models.definition(minecraft("diamond"))!!.model as ItemModelNode.Model
+        val baked = node.baked!!
+        val geometry = baked.geometry
+        var resolutions = 0
+        node.baked = BakedItemModel(baked.display, baked.guiLight, baked.particle, baked.id) {
+            resolutions++
+            geometry
+        }
+        try {
+            first.resolve(entities.stack("diamond"))
+            second.resolve(entities.stack("diamond"))
+            assertEquals(resolutions, 1)
+
+            BlockEntityRenderSystem.of(context).beginFrame()
+            second.resolve(entities.stack("diamond"))
+            assertEquals(resolutions, 2)
+        } finally {
+            first.unload()
+            second.unload()
+            BlockEntityRenderSystem.unload(context)
+        }
     }
 
     fun `nothing is built for a blank layer`() {

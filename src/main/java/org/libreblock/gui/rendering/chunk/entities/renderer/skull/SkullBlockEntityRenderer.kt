@@ -23,8 +23,11 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraUtil
+import org.libreblock.gui.rendering.chunk.entities.BatchedBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.BlockEntitySkeletalBatch
+import org.libreblock.gui.rendering.chunk.entities.PackedInstance
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
@@ -33,13 +36,14 @@ import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
+import org.libreblock.gui.rendering.skeletal.SkeletalBatch
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 
 class SkullBlockEntityRenderer(
     override val entity: SkullBlockEntity,
     private val context: RenderContext,
-) : BlockEntityRenderer {
+) : BatchedBlockEntityRenderer {
     private val path = entity.state.block.identifier.path
     private val wall = path.contains("_wall_")
     private val kind = when {
@@ -60,6 +64,8 @@ class SkullBlockEntityRenderer(
     private val profiled get() = kind == "player" && entity.profile != null
     private var instanceName: ResourceLocation? = null
     private var instance: SkeletalInstance? = null
+    private var material: SkeletalBatch.Material? = null
+    private val packed = PackedInstance()
     private val skin get() = if (profiled) ProfileSkins.resolve(context, entity.profile) else null
     private var light = LightLevel.MAX
 
@@ -77,6 +83,7 @@ class SkullBlockEntityRenderer(
         val camera = context.camera.offset.offset
         val matrix = MMat4f().apply { translateAssign(Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)) } * blockMatrix()
         val instance = instance()
+        val profiled = profiled
         if (usesZOffset(kind, profiled)) {
             val view = context.camera
             val layer = MMat4f(CameraUtil.layering(1.0f, Vec3f(view.view.view.eyePosition - view.offset.offset)))
@@ -85,9 +92,24 @@ class SkullBlockEntityRenderer(
             instance.matrix.set(matrix.unsafe)
         }
         instance.updateModel(definition, poses())
-        val light = light
         val texture = skinOverride()
-        if (profiled) BlockEntityRenderSystem.of(context).models += { instance.draw(light, ChatColors.WHITE.rgb(), blending = true, texture = texture) } else instance.draw(light, ChatColors.WHITE.rgb(), texture = texture)
+        val material = material(instance, profiled, texture)
+        if (profiled) {
+            BlockEntityRenderSystem.of(context).head(material, instance, packed, light)
+        } else if (!context.skeletal.blockEntityBatch.submit(material, instance, packed, light, ChatColors.WHITE.rgb())) {
+            instance.draw(light, ChatColors.WHITE.rgb())
+        }
+    }
+
+    private fun material(instance: SkeletalInstance, profiled: Boolean, texture: SkeletalInstance.TextureOverride?): SkeletalBatch.Material {
+        val previous = material
+        if (previous != null && previous.mesh === instance.model.mesh && previous.blending == profiled &&
+            previous.texture === texture?.texture && previous.scale == texture?.scale && previous.offset == texture?.offset) return previous
+        val material = if (profiled) {
+            SkeletalBatch.Material(instance, blending = true, glint = 0, texture = texture, decal = false, eyes = false, emissive = false, culled = false)
+        } else BlockEntitySkeletalBatch.material(instance)
+        this.material = material
+        return material
     }
 
     /** The loaded skin of a player head with a profile, drawn by the same model, shading and pose as the default skin it replaces; null until it loads. */
@@ -104,6 +126,7 @@ class SkullBlockEntityRenderer(
         val name = if (kind == "player") BlockEntityModelRegistry.playerHead(if (profiled) BlockEntityRenderLogic.profileSkinIndex(entity.profile) else BlockEntityRenderLogic.DEFAULT_SKIN) else BlockEntityModelRegistry.skull(kind)
         instance?.takeIf { name == instanceName }?.let { return it }
         instanceName = name
+        material = null
         return context.models.skeletal[name]!!.createInstance(context).also { instance = it }
     }
 

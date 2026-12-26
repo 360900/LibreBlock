@@ -66,7 +66,7 @@ class OpenGlNativeShader(
     private val values = HashMap<String, Value>()
     private val versions = Object2IntOpenHashMap<String>()
 
-    private class Value(var version: Int, var apply: (OpenGlNativeShader) -> Unit)
+    private class Value(var version: Int, var apply: (OpenGlNativeShader) -> Unit, var matrix: FloatArray? = null)
 
     private fun stage(file: ResourceLocation, type: ShaderType, code: String?): ProgramSource.Stage {
         val code = GLSLShaderCode(context.environment.assets, code ?: context.environment.assets[file].readAsString(), file)
@@ -235,13 +235,18 @@ class OpenGlNativeShader(
 
     /** Sets [apply] on the bound program of this shader (one of its variants in the improved transparency pass) and later on the others */
     private fun record(uniform: String, apply: (OpenGlNativeShader) -> Unit) {
+        val value = values.getOrPut(uniform) { Value(0, apply) }
+        value.apply = apply
+        value.matrix = null
+        record(uniform, value)
+    }
+
+    private fun record(uniform: String, value: Value) {
         val bound = system.shader.bound
         val target = if (bound != null && bound.parent === this) bound else this
-        val value = values.getOrPut(uniform) { Value(0, apply) }
         value.version++
-        value.apply = apply
         target.versions.put(uniform, value.version)
-        apply(target)
+        value.apply(target)
     }
 
     /** Sets the uniforms of the improved transparency pass on this variant, which is bound (transparency.glsl) */
@@ -285,11 +290,20 @@ class OpenGlNativeShader(
     }
 
     override fun setMat4f(uniform: String, mat4: Mat4f) {
-        if (transparent) {
-            val array = mat4._0.array.copyOf()
-            return record(uniform) { gl { glUniformMatrix4fv(it.getUniformLocation(uniform), false, array) } }
+        val source = mat4._0.array
+        if (!transparent) return uploadMatrix(uniform, source)
+        val previous = values[uniform]
+        val value = if (previous?.matrix != null) previous else {
+            val snapshot = FloatArray(Mat4f.LENGTH)
+            Value(previous?.version ?: 0, { it.uploadMatrix(uniform, snapshot) }, snapshot).also { values[uniform] = it }
         }
-        gl { glUniformMatrix4fv(getUniformLocation(uniform), false, mat4._0.array) }
+        // Variants may use the value after the caller has changed its matrix.
+        source.copyInto(value.matrix!!)
+        record(uniform, value)
+    }
+
+    private fun uploadMatrix(uniform: String, value: FloatArray) {
+        gl { glUniformMatrix4fv(getUniformLocation(uniform), false, value) }
     }
 
     override fun setVec2f(uniform: String, vec2: Vec2f) {

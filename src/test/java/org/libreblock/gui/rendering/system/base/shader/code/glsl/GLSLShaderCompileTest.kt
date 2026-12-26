@@ -445,8 +445,14 @@ class GLSLShaderCompileTest {
     @Test
     fun `sign text uses plain fog even where the terrain blends towards clouds`() {
         val vertex = SignTextShader.VERTEX.shader()
-        val main = preprocess(vertex, assets[vertex].readAsString()).substringAfter("void main")
-        assertTrue("getLight(" in main && "finFragmentPosition = vinPosition" in main, main)
+        val source = assets[vertex].readAsString()
+        val sign = mapOf(SignTextShader.ORIGIN_DEFINE to "")
+        assertNull(compile(vertex, source, sign))
+        val main = preprocess(vertex, source, sign).substringAfter("void main")
+        assertTrue("getLight(" in main && "finFragmentPosition = position" in main, main)
+        assertTrue(main.indexOf("position += uSignOrigin") in 0 until main.indexOf("gl_Position"), main)
+        assertTrue("fogPosition = position - uCameraPosition" in main, main)
+        assertFalse("uSignOrigin" in preprocess(vertex, source))
 
         val (calls, code) = fogCalls(SignTextShader.FRAGMENT.shader().path)
         assertEquals(1, calls.size)

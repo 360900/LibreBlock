@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.feature.mesh.SharedMeshes
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
@@ -97,7 +98,12 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
 
     protected fun item(slot: Any, stack: ItemStack, display: DisplayPositions, owner: ItemOwnerView? = null, seed: Int = 0): ItemMesh? {
         val models = context.models.item.models
-        if (models.loaded) return resolved(slot, stack, models.resolve(stack, DisplayContext.fromPosition(display), owner, seed))
+        if (models.loaded) {
+            val displayContext = DisplayContext.fromPosition(display)
+            val fixed = system.fixedItem(models, stack, displayContext, owner, seed)
+            val state = fixed?.state ?: models.resolve(stack, displayContext, owner, seed)
+            return resolved(slot, stack, state, fixed)
+        }
         var item: ItemMesh? = null
         val key = ItemKey(stack.item, stack.count, stack.components, display)
         val cached = items[slot]
@@ -116,18 +122,18 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         return item
     }
 
-    private fun resolved(slot: Any, stack: ItemStack, state: ItemRenderState): ItemMesh? {
+    private fun resolved(slot: Any, stack: ItemStack, state: ItemRenderState, fixed: BlockEntityRenderSystem.FixedItem?): ItemMesh? {
         var item: ItemMesh? = null
-        val key = Pair(state.context, state.identity)
+        val shared = system.itemMeshes
+        val key = ResolvedItemKey(shared, stack, state.context, state.identity)
         val cached = items[slot]
         if (cached != null && cached.first == key) return cached.second
         mesh(slot, key) {
             if (state.empty) return@mesh null
-            val builder = BlockMeshBuilder(context, emission = true)
-            ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true)
-            val bounds = state.bounds()
-            val mesh = builder.bakeOrNull() ?: return@mesh null
-            item = ItemMesh(mesh, Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, blended = ItemFeature.blended(state), culled = ItemFeature.culled(state), zOffset = ItemFeature.zOffset(state), endCubes = builder.endCubes.toList())
+            val model = ItemFeature.shared(context, shared, stack, state)
+            val mesh = model.mesh ?: return@mesh null
+            val bounds = fixed?.bounds ?: state.bounds()
+            item = ItemMesh(mesh, Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, blended = ItemFeature.blended(state), culled = ItemFeature.culled(state), zOffset = ItemFeature.zOffset(state), endCubes = model.endCubes)
             item.mesh
         }
         items[slot] = Pair(key, item)
@@ -154,6 +160,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         movingMeshes.getOrPut(slot) { MovingBlockMesh(context) }.get(state, lookup, biome)
 
     private data class ItemKey(val item: Any, val count: Int, val components: Any, val display: DisplayPositions)
+    private data class ResolvedItemKey(val meshes: SharedMeshes, val stack: ItemStack, val display: DisplayContext, val identity: List<Any?>)
 
     /** An item mesh; [diffuse] meshes leave their shade to the item shader, legacy meshes bake it and stay blended. */
     class ItemMesh(val mesh: Mesh, val placement: Mat4f, val min: Vec3f, val max: Vec3f, val diffuse: Boolean = false, val blended: Boolean = true, val endCubes: List<EndCubePass> = emptyList(), val culled: Boolean = false, val zOffset: Boolean = false) {
