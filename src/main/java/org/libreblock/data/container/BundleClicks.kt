@@ -17,6 +17,7 @@ package org.libreblock.data.container
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityEffects.entitySound
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.util.concurrent.ThreadLocalRandom
@@ -109,10 +110,11 @@ object BundleClicks {
 
     private fun selected(selection: Int, size: Int) = if (selection in 0 until size) selection else 0
 
+    /** A sound of the player itself, at its feet. */
     fun sound(container: Container, sound: ResourceLocation) {
-        val audio = container.session.world.audio ?: return
+        val player = container.session.player
         if (sound == INSERT_FAIL) {
-            if (!container.session.player.isSilent) audio.play2D(sound, 1.0f)
-        } else audio.play2D(sound, 0.8f, 0.8f + ThreadLocalRandom.current().nextFloat() * 0.4f)
+            if (!player.isSilent) player.entitySound(sound, 1.0f, 1.0f)
+        } else player.entitySound(sound, 0.8f, 0.8f + ThreadLocalRandom.current().nextFloat() * 0.4f)
     }
 }

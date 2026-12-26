@@ -46,9 +46,11 @@ import org.testng.annotations.Test
 class ResultTakeTest {
     private class Sounds : AbstractAudioPlayer {
         val played = ArrayList<ResourceLocation>()
+        val places = ArrayList<Pair<SoundCategories, Vec3d?>>()
 
         override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) {
             played += sound
+            places += category to position
         }
 
         override fun stopAll() = Unit
@@ -144,6 +146,7 @@ class ResultTakeTest {
         assertEquals(s.contents(fits.floating), listOf("oak_planks 4", "cobblestone 60"))
         fits.assertCrafted()
         assertEquals(sounds.played, listOf(BundleClicks.INSERT))
+        assertEquals(sounds.places, listOf(SoundCategories.PLAYER to s.player.physics.position))
 
         sounds.played.clear()
         val full = s.crafting(s.bundle(s.item("cobblestone", 61)))

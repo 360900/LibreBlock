@@ -25,9 +25,13 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -45,6 +49,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.input.interaction.InteractionSpecUtil.create
 import org.libreblock.input.interaction.InteractionSpecUtil.entity
 import org.libreblock.input.interaction.InteractionSpecUtil.item
@@ -59,6 +64,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -66,6 +72,7 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Random
+import kotlin.math.abs
 
 /** Regression tests for the client item behavior and use-gap audit findings. */
 @Test(groups = ["interaction"])
@@ -299,6 +306,31 @@ class ItemUseFixesIT {
         assertEquals(particles.spawns.size, 10)
     }
 
+    fun `another player's brush makes dust by its head yaw and no sound`() {
+        val session = modern().session
+        val (particles, _) = LevelEventTestUtil.setup(session)
+        val sounds = Sounds().also { session.world.audio = it }
+        session.world[BlockPosition(3, 63, 4)] = stone(session)
+        val other = RemotePlayerEntity(session, IT.REGISTRIES.entityType[PlayerEntity]!!, EntityData(session), Vec3d(4.5, 64.0, 4.5), EntityRotation(0.0f, 60.0f), PlayerAdditional("Dummy")).apply { init() }
+        session.world.entities.add(77, null, other)
+        other.setHeadRotation(90.0f)
+        other.oldHeadYaw = 90.0f
+        other.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(item(session, "brush"))
+        other.data[LivingEntity.LIVING_FLAGS_DATA] = 0x01
+        repeat(4) { other.tick() }
+        assertTrue(particles.spawns.isEmpty())
+        other.tick()
+        assertTrue(particles.spawns.size in 7..11)
+        assertTrue(particles.spawns.all { abs(it.velocity.x) < 1.0E-4 })
+        assertTrue(particles.spawns.any { it.velocity.z > 0.0 })
+        repeat(10) { other.tick() }
+        assertTrue(particles.spawns.size in 14..22)
+        assertTrue(sounds.played.isEmpty())
+        session.world[BlockPosition(3, 63, 4)] = null
+        other.tick()
+        assertNull(other.usingHand)
+    }
+
     fun `ender eye only succeeds on an empty portal frame`() {
         val player = modern()
         val session = player.session
@@ -309,6 +341,7 @@ class ItemUseFixesIT {
         session.world[position] = session.state("end_portal_frame", "eye" to "true")
         assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.PASS)
     }
+
     fun `use remainder is not inserted while used stack is non-empty`() {
         val player = modern()
         val session = player.session

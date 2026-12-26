@@ -44,7 +44,6 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
-import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.FluidStates.fluidKind
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -52,6 +51,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
 import org.libreblock.data.registries.item.behavior.BoneMealBehavior
+import org.libreblock.data.registries.item.behavior.BrushStroke
 import org.libreblock.data.registries.item.behavior.BucketBehavior
 import org.libreblock.data.registries.item.behavior.ConsumeParticle
 import org.libreblock.data.registries.item.behavior.CushionPlacement
@@ -70,7 +70,6 @@ import org.libreblock.data.registries.item.items.block.PlaceableItem
 import org.libreblock.data.registries.item.items.map.MapItem
 import org.libreblock.data.registries.item.items.tool.InteractingToolItem
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
-import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -551,24 +550,15 @@ class ItemUsePredictions(private val use: UseHandler) {
     }
 
     /** The block a brush aims at: a fresh ray within the block interaction range. */
-    private fun brushTarget() = player.attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE].let { range ->
-        val rotation = player.physics.rotation
-        targets.defaultRay(player, targets.eye(player), InteractionMath.view(rotation.pitch, rotation.yaw), range, range)
-    }
+    private fun brushTarget() = player.physics.rotation.let { BrushStroke.target(player, it.pitch, it.yaw) }
 
     private fun tickBrush(remaining: Int) {
         val target = brushTarget()
-        if (remaining < 0 || target !is BlockTarget) return ItemUseLifecycle.localRelease(callbacks)
+        if (remaining < 0 || target == null) return ItemUseLifecycle.localRelease(callbacks)
         if (!PerItemPredictions.isBrushStrokeTick(remaining)) return
         val state = target.state
-        if (!state.isAir() && state.block.identifier !in LevelEventHandler.NO_TERRAIN && state.block.identifier !in LevelEventHandler.INVISIBLE_RENDER) {
-            val old = player.physics.oldRotation
-            val particles = PerItemPredictions.brushDustParticles(target.position, target.direction, this.state.hand, player.mainArm, old.pitch, old.yaw, session.world.random)
-            session.registries.particleType[BLOCK_PARTICLE]?.let { type ->
-                val data = BlockParticleData(state, type)
-                for (particle in particles) LevelEventHandler.insert(session, type, particle.position, MVec3d(particle.velocity.x, particle.velocity.y, particle.velocity.z), data)
-            }
-        }
+        val old = player.physics.oldRotation
+        BrushStroke.dust(player, target, this.state.hand, old.pitch, old.yaw)
         session.world.audio?.play(PerItemPredictions.brushSoundForBlock(state.block.identifier.path), target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK, seed = session.world.soundSeeds.nextLong())
     }
 
@@ -754,7 +744,6 @@ class ItemUsePredictions(private val use: UseHandler) {
 
     private companion object {
         val ITEM_PARTICLE = minecraft("item")
-        val BLOCK_PARTICLE = minecraft("block")
         val END_PORTAL_FRAME = minecraft("end_portal_frame")
         val LODESTONE = minecraft("lodestone")
         val OVERWORLD = minecraft("overworld")

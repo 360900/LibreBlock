@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.Poses
@@ -32,7 +33,9 @@ import org.libreblock.data.entities.interpolation.SteppedInterpolator
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.BrushStroke
 import org.libreblock.data.registries.item.behavior.ItemUseLifecycle
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.item.items.dye.DyeableItem
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.scoreboard.team.Team
@@ -191,6 +194,13 @@ abstract class PlayerEntity(
         return true
     }
 
+    override fun remoteUseTick(callbacks: RemoteUseCallbacks, stack: ItemStack, remaining: Int) {
+        if (stack.item.identifier != BRUSH) return super.remoteUseTick(callbacks, stack, remaining)
+        val target = BrushStroke.target(this, physics.rotation.pitch, physics.headYaw)
+        if (remaining < 0 || target == null) return ItemUseLifecycle.localRelease(callbacks)
+        if (PerItemPredictions.isBrushStrokeTick(remaining)) BrushStroke.dust(this, target, remoteUse.hand, physics.oldRotation.pitch, oldHeadYaw)
+    }
+
     override val maxBodyDifference: Float get() = if (isBlocking) 15.0f else super.maxBodyDifference
 
     override val team: Team? get() = session.scoreboard.getTeam(profile.name)
@@ -204,6 +214,7 @@ abstract class PlayerEntity(
     companion object : Identified {
         override val identifier = minecraft("player")
 
+        private val BRUSH = minecraft("brush")
         private val ABSORPTION_HEARTS_DATA = EntityDataField("PLAYER_ABSORPTION_HEARTS")
         private val SCORE_DATA = EntityDataField("PLAYER_SCORE")
         private val LEFT_SHOULDER_DATA_DATA = EntityDataField("PLAYER_LEFT_SHOULDER_DATA")
