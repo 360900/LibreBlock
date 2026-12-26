@@ -92,6 +92,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     open val sizeScale: Float
         get() {
+            scaleBeforePacket?.let { return it }
             val scale = attributes[MinecraftAttributes.SCALE].toFloat()
             return when (type.identifier) {
                 SHULKER -> min(scale, 3.0f)
@@ -276,6 +277,18 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         }
 
     private var appliedScale = 1.0f
+    private var scaleBeforePacket: Float? = null
+
+    /** The attribute changes on receipt; the box and the eyes follow at the end of the tick, or with another change of the size. */
+    internal fun deferScaleRefresh() {
+        scaleBeforePacket = sizeScale
+    }
+
+    override fun refreshDimensions() {
+        scaleBeforePacket = null
+        super.refreshDimensions()
+        appliedScale = sizeScale
+    }
 
     var bodyYaw = 0.0f
     var oldBodyYaw = 0.0f
@@ -454,11 +467,8 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         if (bedPosition != null) physics.setRotation(physics.rotation.yaw, 0.0f)
         elytra.tick(this)
         tickAfterBody()
-        val scale = sizeScale
-        if (scale != appliedScale) {
-            appliedScale = scale
-            refreshDimensions()
-        }
+        scaleBeforePacket = null
+        if (sizeScale != appliedScale) refreshDimensions()
     }
 
     /** Spec rendering/camera rules 48 and 49. */

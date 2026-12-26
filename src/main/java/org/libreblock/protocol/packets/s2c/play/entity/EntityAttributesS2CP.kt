@@ -41,6 +41,7 @@ class EntityAttributesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         for (attribute in attributes) {
             val type = session.registries.attribute.getOrNull(attribute.id)?.let { MinecraftAttributes[it] } ?: continue
             if (type !in entity.attributes) continue
+            if (type == MinecraftAttributes.SCALE) entity.deferScaleRefresh()
             val container = entity.attributes.getOrCreate(type)
             container.base = attribute.value
             container.clear()

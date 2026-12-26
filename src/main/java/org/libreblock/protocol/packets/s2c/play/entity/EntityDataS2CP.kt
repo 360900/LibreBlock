@@ -12,8 +12,10 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity
 
-import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.data.EntityDataLayout
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.EntityDataEntry
@@ -40,7 +42,10 @@ class EntityDataS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             }
             if (entity is LocalPlayerEntity) entity.applyEntityData(entry.index, entry.value) else entity.data[entry.index] = entry.value
         }
-        if (entity !is LocalPlayerEntity) entity.refreshDimensions()
+        if (entity is LocalPlayerEntity) return
+        // the other fields that change the size of a living entity are observed by its class
+        val poseIndex = session.registries.getEntityDataIndex(Entity.POSE_DATA)
+        if (entity !is LivingEntity || poseIndex == null || entries.any { it.index == poseIndex }) entity.refreshDimensions()
     }
 
 

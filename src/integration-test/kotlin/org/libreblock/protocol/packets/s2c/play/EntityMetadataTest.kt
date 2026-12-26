@@ -16,6 +16,7 @@ package org.libreblock.protocol.packets.s2c.play
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import de.bixilon.kutil.latch.SimpleLatch
 import java.util.Random
 import java.util.UUID
 import org.libreblock.data.colors.DyeColors
@@ -62,6 +63,7 @@ import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.entities.entities.item.PrimedTNT
 import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.Vex
 import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.entities.entities.monster.ZombieVillager
 import org.libreblock.data.entities.entities.monster.raid.Witch
@@ -75,6 +77,7 @@ import org.libreblock.data.entities.entities.vehicle.FurnaceMinecart
 import org.libreblock.data.entities.entities.vehicle.HopperMinecart
 import org.libreblock.data.registries.Motif
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.CatVariant
@@ -85,6 +88,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
+import org.libreblock.data.registries.registries.VanillaRegistries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -92,8 +96,10 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.buffer
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.bytes
+import org.libreblock.protocol.packets.s2c.play.entity.EntityAttributesS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.EntityDataS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -113,6 +119,7 @@ class EntityMetadataTest {
             "QUATERNIONF", "RESOLVABLE_PROFILE", "MAIN_ARM", "DYE_COLOR",
         ))
         EntityDataLayout.load(session.registries)
+        session.registries.attribute.addItem(MinecraftAttributes.SCALE.identifier, 30)
         session.registries.particleType.add(40, ParticleType(minecraft("current_down")))
         session.registries.particleType.add(41, ParticleType(minecraft("bubble_column_up")))
         session.registries.particleType.add(42, ParticleType(minecraft("item")))
@@ -689,5 +696,52 @@ class EntityMetadataTest {
         send(73, "08 0C 01")
         assertEquals(frame.physics.aabb!!.size().y, 0.0625)
         assertEquals(frame.physics.position, Vec3d(3.5, 64.03125, -1.5))
+    }
+
+    fun `renaming a vex does not apply its pending scale before a tick`() {
+        val type = VanillaRegistries.load(Versions["26.4"]!!, SimpleLatch(0)).entityType[Vex.identifier]!!
+        val vex = Vex.build(session, type, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY)
+        vex.init()
+        session.world.entities.add(74, UUID.randomUUID(), vex)
+        val oldBox = vex.physics.aabb
+
+        EntityAttributesS2CP(buffer(session, "4A 01 1E 4000000000000000 00")).handle(session)
+        assertEquals(vex.attributes[MinecraftAttributes.SCALE], 2.0)
+        assertEquals(vex.physics.aabb, oldBox)
+
+        EntityDataS2CP(buffer(session, "4A 02 06 01 08 00 0A 53697A652070726F6265 03 08 01 FF")).handle(session)
+        assertEquals(vex.customName?.message, "Size probe")
+        assertEquals(vex.physics.aabb, oldBox)
+        assertEquals(vex.dimensions.y, 0.8f)
+        assertEquals(vex.eyeHeight, 0.51875f)
+
+        vex.forceTick()
+        val box = vex.physics.aabb!!
+        assertEquals(box.max.y - box.min.y, 1.6f.toDouble())
+        assertEquals(vex.eyeHeight, 1.0375f)
+    }
+
+    fun `baby metadata refreshes dimensions with the current scale`() {
+        val type = VanillaRegistries.load(Versions["26.4"]!!, SimpleLatch(0)).entityType[Cow.identifier]!!
+        val cow = Cow.build(session, type, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY)
+        cow.init()
+        session.world.entities.add(75, UUID.randomUUID(), cow)
+        val adultBox = cow.physics.aabb
+
+        EntityAttributesS2CP(buffer(session, "4B 01 1E 4000000000000000 00")).handle(session)
+        assertEquals(cow.physics.aabb, adultBox)
+        assertEquals(cow.eyeHeight, 1.3f)
+
+        EntityDataS2CP(buffer(session, "4B 10 08 01 FF")).handle(session)
+        assertTrue(cow.isBaby)
+        assertEquals(cow.physics.aabb, adultBox)
+        assertEquals(cow.eyeHeight, 1.38f)
+
+        EntityAttributesS2CP(buffer(session, "4B 01 1E 3FF0000000000000 00")).handle(session)
+        assertEquals(cow.physics.aabb, adultBox)
+        cow.forceTick()
+        val babyBox = cow.physics.aabb!!
+        assertEquals(babyBox.max.y - babyBox.min.y, 0.7f.toDouble())
+        assertEquals(cow.eyeHeight, 0.69f)
     }
 }
