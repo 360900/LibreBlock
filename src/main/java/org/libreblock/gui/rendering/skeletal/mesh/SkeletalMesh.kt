@@ -82,11 +82,11 @@ class SkeletalMesh(context: RenderContext, estimate: Int = 12) : AbstractSkeleta
 
 private fun RenderContext.createBuffer(primitive: PrimitiveTypes, data: FloatArray, index: IntArray?) = system.createVertexBuffer(SkeletalMesh.SkeletalMeshStruct, FloatBuffer.wrap(data), primitive, index?.let { IntBuffer.wrap(it) }, false)
 
-/** Keeps the vertices to rewrite the texture ids when a resource reload moves a texture or changes its sampler. */
+/** Keeps the vertices to rewrite the texture ids and coordinates when a resource reload moves a texture, changes its sampler or the part of its layer that it fills. */
 private class TextureTrackingMesh(
     private val context: RenderContext,
     private val primitive: PrimitiveTypes,
-    private var data: FloatArray,
+    private val data: FloatArray,
     private val index: IntArray?,
     quadTextures: List<ShaderTexture>,
 ) : Mesh(context.createBuffer(primitive, data, index)) {
@@ -96,6 +96,9 @@ private class TextureTrackingMesh(
         textures.indexOfFirst { it === texture }.takeIf { it >= 0 } ?: textures.size.also { textures += texture }
     }
     private var ids = IntArray(textures.size)
+    /** How much of their layers the textures fill, width and height: as baked into [data] and as drawn */
+    private val baked = ends()
+    private var ends = baked
 
     init {
         for (quad in slots.indices) ids[slots[quad]] = data[textureOffset(quad * 4)].toRawBits()
@@ -112,16 +115,30 @@ private class TextureTrackingMesh(
     }
 
     private fun changed(): Boolean {
-        for (slot in textures.indices) if (textures[slot].shaderId != ids[slot]) return true
+        for (slot in textures.indices) {
+            val texture = textures[slot]
+            if (texture.shaderId != ids[slot] || texture.transformU(1.0f) != ends[slot * 2] || texture.transformV(1.0f) != ends[slot * 2 + 1]) return true
+        }
         return false
     }
 
+    private fun ends() = FloatArray(textures.size * 2) { textures[it / 2].let { texture -> if (it % 2 == 0) texture.transformU(1.0f) else texture.transformV(1.0f) } }
+
     private fun refresh() {
         val ids = IntArray(textures.size) { textures[it].shaderId }
+        val ends = ends()
         val data = data.copyOf()
         for (quad in slots.indices) {
-            val id = ids[slots[quad]].buffer()
-            for (vertex in quad * 4 until quad * 4 + 4) data[textureOffset(vertex)] = id
+            val slot = slots[quad]
+            val id = ids[slot].buffer()
+            val u = ends[slot * 2] / baked[slot * 2]
+            val v = ends[slot * 2 + 1] / baked[slot * 2 + 1]
+            for (vertex in quad * 4 until quad * 4 + 4) {
+                val offset = vertex * SkeletalMesh.SkeletalMeshStruct.floats + UV
+                data[offset] *= u
+                data[offset + 1] *= v
+                data[textureOffset(vertex)] = id
+            }
         }
         val replacement = context.createBuffer(primitive, data, index)
         try {
@@ -132,10 +149,15 @@ private class TextureTrackingMesh(
         }
         val previous = buffer
         buffer = replacement
-        this.data = data
         this.ids = ids
+        this.ends = ends
         previous.unload()
     }
 
     private fun textureOffset(vertex: Int) = (vertex + 1) * SkeletalMesh.SkeletalMeshStruct.floats - 1
+
+    private companion object {
+        /** The coordinates follow the position */
+        const val UV = Vec3f.LENGTH
+    }
 }

@@ -90,11 +90,9 @@ class WaylandClipboard private constructor(private val connection: WaylandConnec
         @Volatile
         var current: WaylandClipboard? = null
 
-        /** Null without a seat or a clipboard that can be let go of. */
-        fun open(connection: WaylandConnection): WaylandClipboard? {
+        /** Null without a clipboard that can be let go of. */
+        fun open(connection: WaylandConnection, seat: Long): WaylandClipboard? {
             if (connection.version("wl_data_device_manager") < DEVICE_VERSION) return null
-            val seat = connection.bind("wl_seat", 1)
-            if (seat == 0L) return null
             return WaylandClipboard(connection, seat, connection.bind("wl_data_device_manager", DEVICE_VERSION))
         }
 

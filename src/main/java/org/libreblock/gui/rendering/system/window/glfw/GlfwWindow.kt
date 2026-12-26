@@ -115,8 +115,7 @@ class GlfwWindow(
             }
             val released = field == CursorModes.DISABLED
             GlfwUtil.changeCursorMode(field, value, ::centerCursor) {
-                glfwSetInputMode(window, GLFW_CURSOR, value.glfw)
-                if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, (value == CursorModes.DISABLED).glfw)
+                cursor.mode = value
             }
             field = value
             skipMouse = true
@@ -127,6 +126,10 @@ class GlfwWindow(
                 releasedPointer.capture()
             }
         }
+    private val cursor = PointerCursor({
+        glfwSetInputMode(window, GLFW_CURSOR, it.glfw)
+        if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, (it == CursorModes.DISABLED).glfw)
+    }) { glfwSetCursor(window, it) }
     private val releasedPointer = ReleasedPointer {
         val x = DoubleArray(1)
         val y = DoubleArray(1)
@@ -150,7 +153,7 @@ class GlfwWindow(
                 return
             }
             val handle = standardCursors.standardCursor(value, { log { "No $it cursor on this platform, using the arrow" } }, ::glfwCreateStandardCursor)
-            glfwSetCursor(window, handle)
+            cursor.shape = handle
             field = value
         }
 
@@ -257,7 +260,7 @@ class GlfwWindow(
 
     private fun centerCursor() {
         // without a pointer in the window, moving it ends the connection to the Wayland compositor
-        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND && glfwGetWindowAttrib(window, GLFW_HOVERED) != GLFW_TRUE) return
+        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND && (!cursor.present || glfwGetWindowAttrib(window, GLFW_HOVERED) != GLFW_TRUE)) return
         glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0)
     }
 
@@ -505,7 +508,7 @@ class GlfwWindow(
     /** Without it (an old library) a hidden window stops the game and pasting falls back to GLFW, which waits for the owner. */
     private fun openWayland() {
         try {
-            wayland = WaylandClient(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window))
+            wayland = WaylandClient(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window), cursor::pointer)
         } catch (error: Throwable) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not use Wayland directly: $error" }
         }
@@ -637,8 +640,7 @@ class GlfwWindow(
 
     override fun pollEvents() {
         applyTextInput()
-        glfwPollEvents()
-        wayland?.dispatch()
+        wayland?.poll(::glfwPollEvents) ?: glfwPollEvents()
         releasedPointer.polled()
         composingKeys?.polled()
         events.flush()

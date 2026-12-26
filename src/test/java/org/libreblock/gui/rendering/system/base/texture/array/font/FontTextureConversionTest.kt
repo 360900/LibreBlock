@@ -38,6 +38,15 @@ class FontTextureConversionTest {
     }
 
     @Test
+    fun `white glyphs keep their color`() {
+        val random = Random(4L)
+        val size = Vec2i(37, 19)
+        val alpha = A8Buffer(size, true).apply { for (y in 0 until size.y) for (x in 0 until size.x) setA(x, y, random.nextInt(256)) }
+        val expected = RGBA8Buffer(size).apply { for (y in 0 until size.y) for (x in 0 until size.x) setRGBA(x, y, 0xFF, 0xFF, 0xFF, alpha.getA(x, y)) }
+        assertArrayEquals(bytes(expected), bytes(FontTextureArray.rgba(alpha)))
+    }
+
+    @Test
     fun `rgba glyphs stay as they are`() {
         val buffer = RGBA8Buffer(Vec2i(4, 4))
         assertEquals(buffer, FontTextureArray.rgba(buffer))

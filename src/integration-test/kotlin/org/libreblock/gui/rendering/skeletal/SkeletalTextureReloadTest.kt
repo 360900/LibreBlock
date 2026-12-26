@@ -196,6 +196,31 @@ class SkeletalTextureReloadTest {
         }
     }
 
+    fun `a texture of another size keeps filling its faces`() {
+        Scene().use { scene ->
+            val instance = scene.instance()
+            val before = scene.draw { instance.draw(ChatColors.WHITE.rgb()) }.data.copyOf()
+            val stride = SkeletalMeshStruct.floats
+            // the same layer, another layer, another layer that it fills
+            for ((layer, end) in listOf(38 to Vec2f(0.5f, 0.25f), 3 to Vec2f(0.25f, 0.875f), 9 to null)) {
+                scene.second.renderData = OpenGlTextureData(5, layer, end, scene.second.sampler.flags(12, 12, 16))
+                val data = scene.draw { instance.draw(ChatColors.WHITE.rgb()) }.data
+                for (vertex in 0 until 8) for (float in 0 until stride - 1) {
+                    val scale = if (vertex < 4) 1.0f else when (float) {
+                        3 -> (end?.x ?: 1.0f) / 0.75f
+                        4 -> (end?.y ?: 1.0f) / 0.75f
+                        else -> 1.0f
+                    }
+                    if (scale == 1.0f) assertEquals(data[vertex * stride + float].toRawBits(), before[vertex * stride + float].toRawBits(), "vertex $vertex, float $float") else
+                        assertEquals(data[vertex * stride + float], before[vertex * stride + float] * scale, 0.00001f, "vertex $vertex, float $float")
+                }
+            }
+            scene.second.renderData = OpenGlTextureData(5, 38, Vec2f(0.75f, 0.75f), scene.second.sampler.flags(12, 12, 16))
+            assertEquals(scene.draw { instance.draw(ChatColors.WHITE.rgb()) }.data, before)
+            instance.unload()
+        }
+    }
+
     fun `metadata off on off refreshes one shared mesh for outline and normal draws`() {
         Scene().use { scene ->
             val a = scene.instance()

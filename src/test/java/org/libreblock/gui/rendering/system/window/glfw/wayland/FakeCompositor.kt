@@ -30,6 +30,9 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
     private val globals = globals.toMutableList()
     private var registry = 0
 
+    @Volatile
+    private var seat = 0
+
     /** The `wl_display` of the program. */
     val display: Pointer = wayland.getFunction("wl_display_connect_to_fd").invokePointer(arrayOf(sockets[0]))
 
@@ -73,7 +76,9 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
             registry = arguments.getInt()
             globals.indices.forEach(::announce)
         } else if (target == registry) {
-            bound += globals[arguments.getInt() - 1]
+            val global = globals[arguments.getInt() - 1]
+            if (global == "wl_seat") seat = arguments.getInt(arguments.limit() - 4)
+            bound += global
         }
     }
 
@@ -90,6 +95,10 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
         globals += global
         announce(globals.lastIndex)
     }
+
+    /** Bit 0 is a pointer, bit 1 a keyboard. */
+    @Synchronized
+    fun capabilities(capabilities: Int) = send(seat, 0) { putInt(capabilities) }
 
     private fun send(target: Int, opcode: Int, arguments: ByteBuffer.() -> Unit) {
         val buffer = ByteBuffer.allocate(256).order(ByteOrder.nativeOrder())

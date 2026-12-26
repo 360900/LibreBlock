@@ -303,6 +303,20 @@ class OldPackResourcesTest {
     }
 
     @Test
+    fun `palettes of an old pack are found where it keeps them`() {
+        val own = join(ProtocolDefinition.PROTOCOL_VERSION to emptyMap(), 770 to mapOf(
+            "assets/own/textures/pal/old.png" to "old",
+            "assets/own/textures/pal/both.png" to "old", "assets/own/textures/palettes/pal/both.png" to "today",
+            "assets/minecraft/textures/trims/gold.png" to "trim",
+        ))
+        fun read(namespace: String, path: String) = own.getOrNull(ResourceLocation(namespace, "textures/palettes/$path.png"))?.use { it.readBytes().decodeToString() }
+        assertEquals(listOf("old", "today", "trim", null), listOf(read("own", "pal/old"), read("own", "pal/both"), read("minecraft", "trims/gold"), read("own", "pal/none")))
+        own.unload()
+        val today = join(ProtocolDefinition.PROTOCOL_VERSION to mapOf("assets/own/textures/pal/old.png" to "old"))
+        assertNull(today.getOrNull(ResourceLocation("own", "textures/palettes/pal/old.png")))
+    }
+
+    @Test
     fun `directories and filters of an atlas know the old names`() {
         val directory = """{"type":"directory","source":"item","prefix":"other/"}"""
         assertEquals(setOf("other/chain", "other/iron_chain", "other/apple"), sprites(directory).keys)

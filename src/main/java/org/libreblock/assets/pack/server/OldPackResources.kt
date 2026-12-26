@@ -89,11 +89,13 @@ class OldPackResources(private val pack: PackResources, private val renamed: Ren
         }
     }
 
-    /** The name of [path] in the pack; metadata belongs to the image that is used. */
-    private fun stored(namespace: String, path: String): String? {
+    /** The name of [path] in the pack; metadata belongs to the image that is used. Palettes of atlases had no directory of their own. */
+    private fun stored(namespace: String, path: String) = named(namespace, path) ?: if (renamed.isEmpty || !path.startsWith(PALETTES)) null else named(namespace, TEXTURES + path.removePrefix(PALETTES))
+
+    private fun named(namespace: String, path: String): String? {
         if (renamed.isEmpty || namespace != Namespaces.MINECRAFT) return path.takeIf { pack.has(namespace, it) }
         if (path.endsWith(PackResource.METADATA)) {
-            stored(namespace, path.removeSuffix(PackResource.METADATA))?.let { image -> return (image + PackResource.METADATA).takeIf { pack.has(namespace, it) } }
+            named(namespace, path.removeSuffix(PackResource.METADATA))?.let { image -> return (image + PackResource.METADATA).takeIf { pack.has(namespace, it) } }
         }
         return renamed.old(path).firstOrNull { pack.has(namespace, it) }
     }
@@ -209,6 +211,7 @@ class OldPackResources(private val pack: PackResources, private val renamed: Ren
         private const val ITEM_MODELS = "models/item/"
         private const val ITEMS = "items/"
         private const val TEXTURES = "textures/"
+        private const val PALETTES = "textures/palettes/"
         private const val ATLAS = "atlases/items.json"
 
         /** The files that name models or textures. */

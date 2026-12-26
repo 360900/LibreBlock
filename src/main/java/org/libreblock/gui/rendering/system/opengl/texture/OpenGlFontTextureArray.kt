@@ -358,7 +358,7 @@ class OpenGlFontTextureArray(
     private fun mib(layers: Int) = layers.toLong() * resolution * resolution * 4 / (1024 * 1024)
 
     private companion object {
-        const val CONVERTING = 4
+        const val CONVERTING = 16
         const val GROW = 4
         /** Arrays of fewer layers are not split further */
         const val MIN_SPLIT = 16

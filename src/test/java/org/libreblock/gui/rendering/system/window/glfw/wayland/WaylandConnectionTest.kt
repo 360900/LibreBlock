@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.window.glfw.wayland
 
+import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -70,12 +71,12 @@ class WaylandConnectionTest {
             assertNull(WaylandClipboard.current)
             it.offer("wl_seat")
             it.poll()
-            client.dispatch()
+            client.poll {}
             val clipboard = assertNotNull(WaylandClipboard.current)
             assertNull(clipboard.request().join())
             it.offer("wl_seat")
             it.poll()
-            client.dispatch()
+            client.poll {}
             assertEquals(clipboard, WaylandClipboard.current)
             it.poll()
             assertEquals(listOf("wl_seat", "wl_data_device_manager"), it.bound)
@@ -95,6 +96,48 @@ class WaylandConnectionTest {
             assertFalse(connection.await(1000))
             assertTrue(connection.lost)
             connection.close()
+        }
+    }
+
+    @Test
+    fun `the library gets to its timers although a frame read its events`() {
+        FakeCompositor().use {
+            val client = WaylandClient(it.address, it.address)
+            val wayland = NativeLibrary.getInstance("libwayland-client.so.0")
+            var timers = 0
+            LibWayland.create(it.address, 0, LibWayland.coreInterface("callback"), 1, 0) // an object of the library: its event waits in the default queue
+            wayland.getFunction("wl_display_roundtrip_queue").invokeInt(arrayOf(it.display, wayland.getFunction("wl_display_create_queue").invokePointer(arrayOf(it.display))))
+            client.poll {
+                if (wayland.getFunction("wl_display_prepare_read").invokeInt(arrayOf(it.display)) != 0) {
+                    wayland.getFunction("wl_display_dispatch_pending").invokeInt(arrayOf(it.display))
+                } else {
+                    wayland.getFunction("wl_display_cancel_read").invokeVoid(arrayOf(it.display))
+                    timers++
+                }
+            }
+            assertEquals(1, timers)
+            client.close()
+        }
+    }
+
+    @Test
+    fun `a pointer that goes is reported before the library hears of it`() {
+        FakeCompositor("wl_seat").use {
+            val events = ArrayList<String>()
+            val client = WaylandClient(it.address, it.address) { present -> events += "pointer $present" }
+            it.poll()
+            it.capabilities(3)
+            client.poll { events += "poll" }
+            assertEquals(emptySet(), events.toSet() - "poll")
+            events.clear()
+            it.capabilities(2)
+            client.poll { events += "poll" }
+            assertEquals("pointer false", events.first())
+            events.clear()
+            it.capabilities(3)
+            client.poll { events += "poll" }
+            assertEquals(listOf("poll", "poll", "pointer true"), events)
+            client.close()
         }
     }
 }

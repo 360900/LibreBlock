@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.nio.ByteOrder
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -194,13 +195,14 @@ abstract class FontTextureArray(
             if (buffer is A8Buffer) {
                 val pixels = buffer.size.x * buffer.size.y
                 val coverage = ByteArray(pixels).also { buffer.data.get(0, it) }
-                val rgba = ByteArray(pixels * 4)
-                for (index in 0 until pixels) {
-                    val value = coverage[index]
-                    val color = if (buffer.white) -1 else value
-                    rgba[index * 4] = color; rgba[index * 4 + 1] = color; rgba[index * 4 + 2] = color; rgba[index * 4 + 3] = value
+                // whole pixels at once: a pack with hundreds of pages converts them all within the frame that uploads them
+                val rgba = IntArray(pixels)
+                if (buffer.white) {
+                    for (index in 0 until pixels) rgba[index] = (coverage[index].toInt() shl 24) or 0xFFFFFF
+                } else {
+                    for (index in 0 until pixels) rgba[index] = (coverage[index].toInt() and 0xFF) * 0x01010101
                 }
-                output.data.put(0, rgba)
+                output.data.duplicate().order(ByteOrder.LITTLE_ENDIAN).clear().asIntBuffer().put(rgba)
                 return output
             }
             for (y in 0 until buffer.size.y) {
