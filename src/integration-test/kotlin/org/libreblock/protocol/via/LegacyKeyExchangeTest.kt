@@ -120,6 +120,7 @@ class LegacyKeyExchangeTest {
                         assertEquals(reply.readVarInt(), 9)
                     }
                 }
+                channel.eventLoop().submit {}.sync() // the answer can arrive before the task that sent it ends
                 assertEquals(threads.toList(), listOf(true), "encryption is set up on the event loop")
                 val pipeline = channel.pipeline()
                 assertNotNull(pipeline[PacketEncryptor.NAME])
