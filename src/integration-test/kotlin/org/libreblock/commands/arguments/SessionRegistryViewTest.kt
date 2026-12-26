@@ -27,6 +27,8 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -54,6 +56,15 @@ class SessionRegistryViewTest {
         val suggestions = block.listSuggestions(context, SuggestionCollector("oak_stairs[half=", 0)) as SuggestionResult.Local
         assertEquals(suggestions.items.map { it.text }.toSet(), setOf("top", "bottom"))
         assertEquals(expectThrows(CommandSyntaxError::class.java) { parse("oak_stairs[half=upper]") }.key, "argument.block.property.invalid")
+    }
+
+    fun `tags whose elements are only known by id are looked up`() {
+        val session = createSession()
+        val pattern = minecraft("banner_pattern")
+        session.tags = TagManager(mapOf(pattern to TagList()), mapOf(pattern to mapOf(minecraft("pattern_item/globe") to intArrayOf(0))))
+        val registries = SessionCommandContexts.create(session).registries
+        assertEquals(registries.tagIds(pattern).toList(), listOf(minecraft("pattern_item/globe")))
+        assertEquals(registries.tagIds(minecraft("item")).toList(), emptyList<ResourceLocation>())
     }
 
     fun `predicate types are looked up`() {

@@ -112,6 +112,7 @@ object EntityAttachments {
         put(Baby(point(0.5625f)), "panda", "sheep")
         put(Baby(point(0.625f)), "polar_bear")
         put(Baby(point(1.35f), scale = 0.7f), "skeleton_horse", "zombie_horse")
+        put(Baby(PASSENGER[minecraft("sniffer")], scale = 0.5f), "sniffer")
         put(Baby(point(0.65625f)), "strider")
         put(Baby(point(0.4f, -0.25f), scale = 0.3f), "turtle")
         put(Baby(point(0.4375f)), "wolf")

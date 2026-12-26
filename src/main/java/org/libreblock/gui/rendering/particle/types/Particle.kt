@@ -207,24 +207,40 @@ abstract class Particle(
 
     protected open fun collide(x: Double, y: Double, z: Double): DoubleArray {
         val box = aabb
-        val shape = CollisionShape(session.world, ParticleCollisionContext(this, box), box, Vec3d(x, y, z), null)
-        try {
-            val offset = MVec3d()
-            val result = DoubleArray(3)
-            result[1] = if (y == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, y, Axes.Y)
-            offset.y = result[1]
-            if (abs(x) < abs(z)) {
-                result[2] = if (z == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, z, Axes.Z)
-                offset.z = result[2]
-                result[0] = if (x == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, x, Axes.X)
-            } else {
-                result[0] = if (x == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, x, Axes.X)
-                offset.x = result[0]
-                result[2] = if (z == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, z, Axes.Z)
+        val movement = Vec3d(x, y, z)
+        val context = ParticleCollisionContext(this, box)
+        // the box around a long movement has very many blocks, those along each axis are few
+        val shape = if (movement.length2() < LONG_MOVEMENT) CollisionShape(session.world, context, box, movement, null) else null
+        val offset = MVec3d()
+
+        fun distance(axis: Axes, distance: Double): Double {
+            if (distance == 0.0) return 0.0
+            if (shape != null) return shape.calculateMaxDistance(box, offset.unsafe, distance, axis)
+            val way = when (axis) {
+                Axes.X -> Vec3d(distance, 0.0, 0.0)
+                Axes.Y -> Vec3d(0.0, distance, 0.0)
+                Axes.Z -> Vec3d(0.0, 0.0, distance)
             }
-            return result
+            val along = CollisionShape(session.world, context, box, movement, null, path = (box + Vec3d(offset.x, offset.y, offset.z)).extend(way))
+            try {
+                return along.calculateMaxDistance(box, offset.unsafe, distance, axis)
+            } finally {
+                along.free()
+            }
+        }
+
+        try {
+            offset.y = distance(Axes.Y, y)
+            if (abs(x) < abs(z)) {
+                offset.z = distance(Axes.Z, z)
+                offset.x = distance(Axes.X, x)
+            } else {
+                offset.x = distance(Axes.X, x)
+                offset.z = distance(Axes.Z, z)
+            }
+            return doubleArrayOf(offset.x, offset.y, offset.z)
         } finally {
-            shape.free()
+            shape?.free()
         }
     }
 
@@ -241,6 +257,7 @@ abstract class Particle(
         const val JITTER = 0.4f
         const val SINGLE_0_1 = 0.1f
         const val MAX_COLLISION_SPEED = 10000.0
+        const val LONG_MOVEMENT = 16.0
         const val STOP_THRESHOLD = 1.0E-5
     }
 }

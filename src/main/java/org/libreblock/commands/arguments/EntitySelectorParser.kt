@@ -166,9 +166,9 @@ class EntitySelectorParser(
     }
 
     private fun parseOptions() {
+        reader.skipWhitespace()
         val afterOpenPos = reader.cursor
         suggestionsProvider = { b, _ -> suggestOptionNames(b.createOffset(afterOpenPos)) }
-        reader.skipWhitespace()
         while (reader.canRead() && reader.peek() != ']') {
             reader.skipWhitespace()
             val keyStart = reader.cursor

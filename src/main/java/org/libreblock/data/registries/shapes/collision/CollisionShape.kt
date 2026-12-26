@@ -48,6 +48,7 @@ import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.physics.parts.EntityPushPhysics
 
+/** The collision boxes in the area [aabb] sweeps by [movement]; with a [path] only those that box can touch. */
 class CollisionShape(
     val world: World,
     context: CollisionContext,
@@ -56,6 +57,7 @@ class CollisionShape(
     chunk: Chunk?,
     predicate: CollisionPredicate? = null,
     borderQueryBox: AABB? = null,
+    path: AABB? = null,
 ) : Shape {
     @PublishedApi internal var count: Int
     @PublishedApi internal val positions: LongArray
@@ -102,8 +104,9 @@ class CollisionShape(
 
     init {
         val aabbs = iterator(aabb, movement)
-        val positions = POSITIONS.allocate(aabbs.size)
-        val shapes: Array<Shape?> = SHAPES.allocate(aabbs.size)
+        val looked = if (path == null) aabbs else cells(path, Vec3d.EMPTY)
+        val positions = POSITIONS.allocate(looked.size)
+        val shapes: Array<Shape?> = SHAPES.allocate(looked.size)
 
         var index = 0
 
@@ -133,7 +136,7 @@ class CollisionShape(
 
         val fluidWalker = entityContext?.entity is FluidWalker
 
-        for ((position, state, chunk) in WorldIterator(aabbs, world, chunk)) {
+        for ((position, state, chunk) in WorldIterator(looked, world, chunk)) {
             val block = state.block
             val faces = aabbs.faces(position)
             if (faces == 3 || faces == 2 && block.identifier != MinecraftBlocks.MOVING_PISTON) continue

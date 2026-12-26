@@ -35,15 +35,13 @@ class ComponentReferences(private val registries: CommandRegistryView) {
 
     private fun holders(registry: ResourceLocation, value: Any?) {
         when (value) {
-            is String -> if (!value.startsWith("#")) element(registry, value)
+            is String -> if (value.startsWith("#")) tag(registry, value.substring(1)) else element(registry, value)
             is List<*> -> value.forEach { element(registry, it) }
         }
     }
 
-    /** The holder set [value] of a partial predicate, whose tags must exist as well. */
-    private fun predicateHolders(registry: ResourceLocation, value: Any?) {
-        holders(registry, value)
-        val tag = (value as? String)?.takeIf { it.startsWith("#") }?.let { id(it.substring(1)) } ?: return
+    private fun tag(registry: ResourceLocation, value: String) {
+        val tag = id(value) ?: return
         if (!registries.hasTagInParseGetters(registry, tag)) throw Invalid("Unknown tag in $registry: $tag")
     }
 
@@ -63,6 +61,40 @@ class ComponentReferences(private val registries: CommandRegistryView) {
             if (name.startsWith("!")) continue
             component(id(name) ?: continue, entry ?: continue)
         }
+    }
+
+    /** The dialogs and components the text [value] names, at any depth. */
+    fun text(value: Any?) {
+        if (value is List<*>) return value.forEach(::text)
+        val map = value.map() ?: return
+        style(map)
+        map["extra"].list().forEach(::text)
+        map["with"].list().forEach(::text)
+        if ("selector" in map || "nbt" in map) text(map["separator"])
+        if ("object" in map || "sprite" in map || "player" in map) text(map["fallback"])
+    }
+
+    fun style(map: Map<*, *>) {
+        map["click_event"].map()?.let { if (it["action"] == "show_dialog") element(DIALOG, it["dialog"]) }
+        val hover = map["hover_event"].map() ?: return
+        when (hover["action"]) {
+            "show_text" -> text(hover["value"])
+            "show_item" -> patch(hover["components"])
+            "show_entity" -> text(hover["name"])
+        }
+    }
+
+    /** A registry entry given by id or inline, with a description. */
+    private fun described(registry: ResourceLocation, value: Any?) {
+        element(registry, value)
+        text(value.map()?.get("description"))
+    }
+
+    private fun page(value: Any?) {
+        val map = value.map()
+        if (map == null || "raw" !in map) return text(value)
+        text(map["raw"])
+        text(map["filtered"])
     }
 
     private fun effect(value: Any?) = element(MOB_EFFECT, value.map()?.get("id"))
@@ -117,11 +149,41 @@ class ComponentReferences(private val registries: CommandRegistryView) {
             "minecraft:debug_stick_state" -> value.map()?.keys?.forEach { element(BLOCK, it) }
             "minecraft:entity_data" -> element(ENTITY_TYPE, value.map()?.get("id"))
             "minecraft:bees" -> value.list().forEach { element(ENTITY_TYPE, it.map()?.get("entity_data").map()?.get("id")) }
+            "minecraft:block_entity_data" -> element(BLOCK_ENTITY_TYPE, value.map()?.get("id"))
+            "minecraft:custom_name", "minecraft:item_name", "minecraft:lore" -> text(value)
+            "minecraft:written_book_content" -> value.map()?.get("pages").list().forEach(::page)
+            "minecraft:sign_text_front", "minecraft:sign_text_back" -> text(value.map()?.get("messages"))
+            "minecraft:damage_type" -> element(DAMAGE_TYPE, value)
+            "minecraft:damage_resistant" -> holders(DAMAGE_TYPE, value.map()?.get("types"))
+            "minecraft:blocks_attacks" -> value.map()?.let { map ->
+                holders(DAMAGE_TYPE, map["bypassed_by"])
+                map["damage_reductions"].list().forEach { holders(DAMAGE_TYPE, it.map()?.get("type")) }
+            }
+            "minecraft:attribute_modifiers" -> value.list().forEach { modifier ->
+                element(ATTRIBUTE, modifier.map()?.get("type"))
+                text(modifier.map()?.get("display").map()?.get("value"))
+            }
+            "minecraft:trim" -> value.map()?.let {
+                described(TRIM_MATERIAL, it["material"])
+                described(TRIM_PATTERN, it["pattern"])
+            }
+            "minecraft:provides_trim_material" -> described(TRIM_MATERIAL, value)
+            "minecraft:instrument" -> described(INSTRUMENT, value)
+            "minecraft:jukebox_playable" -> element(JUKEBOX_SONG, value)
+            "minecraft:banner_patterns" -> value.list().forEach { element(BANNER_PATTERN, it.map()?.get("pattern")) }
+            "minecraft:provides_banner_patterns" -> holders(BANNER_PATTERN, value)
+            "minecraft:map_decorations" -> value.map()?.values?.forEach { element(MAP_DECORATION_TYPE, it.map()?.get("type")) }
+            "minecraft:block_transformer" -> element(BLOCK_TRANSFORMER, value)
+            "minecraft:dispense_behavior" -> {
+                element(DISPENSE_BEHAVIOR, value)
+                value.list().forEach { element(BLOCK_TRANSFORMER, it.map()?.get("transformer")) }
+            }
             "minecraft:lock" -> itemPredicate(value)
             "minecraft:use_remainder", "minecraft:sulfur_cube_content" -> template(value)
             "minecraft:charged_projectiles", "minecraft:bundle_contents" -> value.list().forEach(::template)
             "minecraft:pot_decorations" -> value.map()?.values?.forEach(::template)
             "minecraft:container" -> value.list().forEach { template(it.map()?.get("item")) }
+            else -> VARIANTS[id]?.let { element(it, value) }
         }
     }
 
@@ -129,17 +191,17 @@ class ComponentReferences(private val registries: CommandRegistryView) {
     fun predicate(id: ResourceLocation, value: Any) {
         when (id.toString()) {
             "minecraft:potion_contents" -> value.map()?.let { map ->
-                predicateHolders(POTION, map["potions"])
+                holders(POTION, map["potions"])
                 collection(map["effects"]) { effects -> effects.map()?.keys?.forEach { element(MOB_EFFECT, it) } }
             }
-            "minecraft:enchantments", "minecraft:stored_enchantments" -> value.list().forEach { predicateHolders(ENCHANTMENT, it.map()?.get("enchantments")) }
-            "minecraft:attribute_modifiers" -> collection(value.map()?.get("modifiers")) { predicateHolders(ATTRIBUTE, it.map()?.get("attribute")) }
+            "minecraft:enchantments", "minecraft:stored_enchantments" -> value.list().forEach { holders(ENCHANTMENT, it.map()?.get("enchantments")) }
+            "minecraft:attribute_modifiers" -> collection(value.map()?.get("modifiers")) { holders(ATTRIBUTE, it.map()?.get("attribute")) }
             "minecraft:trim" -> value.map()?.let {
-                predicateHolders(TRIM_MATERIAL, it["material"])
-                predicateHolders(TRIM_PATTERN, it["pattern"])
+                holders(TRIM_MATERIAL, it["material"])
+                holders(TRIM_PATTERN, it["pattern"])
             }
-            "minecraft:jukebox_playable" -> predicateHolders(JUKEBOX_SONG, value.map()?.get("song"))
-            "minecraft:villager/variant" -> predicateHolders(VILLAGER_TYPE, value)
+            "minecraft:jukebox_playable" -> holders(JUKEBOX_SONG, value.map()?.get("song"))
+            "minecraft:villager/variant" -> holders(VILLAGER_TYPE, value)
             "minecraft:container", "minecraft:bundle_contents" -> collection(value.map()?.get("items"), ::itemPredicate)
         }
     }
@@ -156,22 +218,38 @@ class ComponentReferences(private val registries: CommandRegistryView) {
         private val TRIM_PATTERN = minecraft("trim_pattern")
         private val JUKEBOX_SONG = minecraft("jukebox_song")
         private val VILLAGER_TYPE = minecraft("villager_type")
+        private val BLOCK_ENTITY_TYPE = minecraft("block_entity_type")
+        private val DAMAGE_TYPE = minecraft("damage_type")
+        private val INSTRUMENT = minecraft("instrument")
+        private val BANNER_PATTERN = minecraft("banner_pattern")
+        private val MAP_DECORATION_TYPE = minecraft("map_decoration_type")
+        private val BLOCK_TRANSFORMER = minecraft("block_transformer")
+        private val DISPENSE_BEHAVIOR = minecraft("dispense_behavior")
+        private val DIALOG = minecraft("dialog")
+        private val VARIANTS = mapOf(
+            minecraft("villager/variant") to VILLAGER_TYPE,
+            minecraft("painting/variant") to minecraft("painting_variant"),
+            minecraft("provides_pottery_pattern") to minecraft("decorated_pot_pattern"),
+            minecraft("frog/variant") to minecraft("frog_variant"),
+            minecraft("zombie_nautilus/variant") to minecraft("zombie_nautilus_variant"),
+        ) + listOf("wolf", "pig", "cow", "chicken", "cat").flatMap { listOf(minecraft("$it/variant") to minecraft("${it}_variant"), minecraft("$it/sound_variant") to minecraft("${it}_sound_variant")) }
         private val APPLY_EFFECTS = minecraft("apply_effects")
         private val REMOVE_EFFECTS = minecraft("remove_effects")
 
-        /** The error text of the references of component [id], null when they all resolve. */
-        fun component(registries: CommandRegistryView, id: ResourceLocation, value: Any): String? = try {
-            ComponentReferences(registries).component(id, value)
+        private inline fun check(registries: CommandRegistryView, test: ComponentReferences.() -> Unit): String? = try {
+            ComponentReferences(registries).test()
             null
         } catch (error: Invalid) {
             error.message
         }
 
-        fun predicate(registries: CommandRegistryView, id: ResourceLocation, value: Any): String? = try {
-            ComponentReferences(registries).predicate(id, value)
-            null
-        } catch (error: Invalid) {
-            error.message
-        }
+        /** The error text of the references of component [id], null when they all resolve. */
+        fun component(registries: CommandRegistryView, id: ResourceLocation, value: Any) = check(registries) { component(id, value) }
+
+        fun predicate(registries: CommandRegistryView, id: ResourceLocation, value: Any) = check(registries) { predicate(id, value) }
+
+        fun text(registries: CommandRegistryView, value: Any) = check(registries) { text(value) }
+
+        fun style(registries: CommandRegistryView, value: Map<*, *>) = check(registries) { style(value) }
     }
 }

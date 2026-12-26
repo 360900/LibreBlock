@@ -182,6 +182,14 @@ class ChatComponentRendererTest {
         )
     }
 
+    fun `draw nothing but new lines`() {
+        for (text in listOf("\n", "\n\n")) {
+            for (alignment in HorizontalAlignments.entries) {
+                render(TextComponent(text), consumer = DummyGuiVertexConsumer(), properties = TextRenderProperties(alignment = alignment)).assert(lineIndex = text.length)
+            }
+        }
+    }
+
     fun `basic new line 1`() {
         val info = render(TextComponent("b\nb"))
         info.assert(

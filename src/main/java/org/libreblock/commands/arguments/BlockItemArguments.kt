@@ -127,7 +127,7 @@ class BlockArgumentType(
                 reader.skip()
                 reader.skipWhitespace()
                 val valStart = reader.cursor
-                suggester = { it.createOffset(valStart).suggestAll(allowedValues).build() }
+                suggester = { it.createOffset(valStart).suggestValues(allowedValues).build() }
                 val value = reader.readString()
                 if (value !in allowedValues) {
                     CommandSyntaxError.resetAndThrow(reader, valStart, "argument.block.property.invalid", blockId.toString(), value, key)
@@ -285,7 +285,7 @@ class BlockArgumentType(
                 props[key]?.let { values.addAll(it) }
                 if (props.keys.any { it != key && it !in parsedProps }) hasUnused = true
             }
-            builder.suggestAll(values)
+            builder.suggestValues(values)
             if (hasUnused) builder.suggest(",")
             builder.suggest("]")
             return builder.build()
@@ -590,6 +590,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         val reader = state.reader
         return state.choice(
             {
+                reader.skipWhitespace()
                 val idStart = reader.cursor
                 val id = try {
                     IdentifierReader.readNonEmpty(reader)
@@ -607,6 +608,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
             {
                 state.terminalChar('#') ?: return@choice null
                 state.cut()
+                reader.skipWhitespace()
                 val tagStart = reader.cursor
                 val id = try {
                     IdentifierReader.readNonEmpty(reader)

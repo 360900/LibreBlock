@@ -67,7 +67,8 @@ class TextOffset(
 
         this.offset.y += height
         if (consuming) {
-            align(properties.alignment, info.lines[info.lineIndex].width, info.size.unsafe)
+            // a text of nothing but new lines measures one line less than it has
+            align(properties.alignment, info.lines.getOrNull(info.lineIndex)?.width ?: 0.0f, info.size.unsafe)
         } else {
             info.lines += LineRenderInfo()
             this.offset.x = this.initial.x

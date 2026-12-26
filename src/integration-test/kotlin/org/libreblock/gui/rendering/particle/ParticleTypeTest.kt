@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.particle
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.Axes
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.event.events.TotemParticleEvent
@@ -30,6 +31,8 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.shapes.collision.context.ParticleCollisionContext
+import org.libreblock.data.registries.shapes.collision.CollisionShape
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.libreblock.gui.rendering.particle.ParticleTestUtil.Scripted
 import org.libreblock.gui.rendering.particle.ParticleTestUtil.create
@@ -42,7 +45,9 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.Random
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
@@ -437,6 +442,55 @@ class ParticleTypeTest {
         particle.ticks(1)
         assertPosition(particle, 0.1, 64.03, 0.0)
         assertEquals(particle.velocityX, 0.098, 1.0E-6); assertEquals(particle.velocityY, 0.0294, 1.0E-6); assertEquals(particle.velocityZ, 0.0)
+    }
+
+    private fun wholeBox(session: PlaySession, particle: Particle, x: Double, y: Double, z: Double): Vec3d {
+        val box = particle.aabb
+        val shape = CollisionShape(session.world, ParticleCollisionContext(particle, box), box, Vec3d(x, y, z), null)
+        val dy = shape.calculateMaxDistance(box, Vec3d(0.0, 0.0, 0.0), y, Axes.Y)
+        val zFirst = abs(x) < abs(z)
+        val dx: Double
+        val dz: Double
+        if (zFirst) {
+            dz = shape.calculateMaxDistance(box, Vec3d(0.0, dy, 0.0), z, Axes.Z)
+            dx = shape.calculateMaxDistance(box, Vec3d(0.0, dy, dz), x, Axes.X)
+        } else {
+            dx = shape.calculateMaxDistance(box, Vec3d(0.0, dy, 0.0), x, Axes.X)
+            dz = shape.calculateMaxDistance(box, Vec3d(dx, dy, 0.0), z, Axes.Z)
+        }
+        shape.free()
+        return Vec3d(dx, dy, dz)
+    }
+
+    fun `long moves stop where the whole box stops them`() {
+        val (session, _) = session()
+        val random = Random(6L)
+        val states = listOf("stone", "oak_fence", "oak_slab", "snow", "oak_stairs").map { session.registries.block[minecraft(it)]!!.states.default }
+        for (i in 0 until 1500) session.world[BlockPosition(random.nextInt(48) - 16, random.nextInt(40) + 50, random.nextInt(48) - 16)] = states[random.nextInt(states.size)]
+        var blocked = 0
+        for (i in 0 until 400) {
+            val x = random.nextDouble() * 40 - 12; val y = random.nextDouble() * 34 + 53; val z = random.nextDouble() * 40 - 12
+            val particle = create(session, "smoke", x, y, z)!!
+            val move = Vec3d(random.nextGaussian() * 12, random.nextGaussian() * 12, random.nextGaussian() * 12)
+            val expected = wholeBox(session, particle, move.x, move.y, move.z)
+            val from = Vec3d(particle.x, particle.y, particle.z)
+            particle.move(move.x, move.y, move.z)
+            assertPosition(particle, from.x + expected.x, from.y + expected.y, from.z + expected.z, 1.0E-9)
+            if (expected != move) blocked++
+        }
+        assertTrue(blocked in 100..399, "$blocked")
+    }
+
+    fun `long moves only look at the blocks on their way`() {
+        val (session, _) = session()
+        val particle = create(session, "smoke", 0.0, 64.0, 0.0)!!
+        val start = System.nanoTime()
+        for (i in 0 until 1000) {
+            particle.move(57.0, 57.0, 57.0)
+            particle.move(-57.0, -57.0, -57.0)
+        }
+        val spent = (System.nanoTime() - start) / 1000000
+        assertTrue(spent < 1000, "$spent ms")
     }
 
     fun smoke() {

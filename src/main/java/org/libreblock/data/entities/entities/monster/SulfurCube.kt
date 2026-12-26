@@ -20,6 +20,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Ageable
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -54,6 +55,9 @@ class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData,
     override var dandelionCooldown = 0
 
     override val landParticle: ResourceLocation get() = GOO
+
+    /** A baby keeps its size, but not its seat. */
+    override val attachmentScale: Float get() = if (isBaby) sizeScale * EntityAttachments.ageScale(type) else sizeScale
 
     /** The local fuse; primed while not below 0 (entity/interaction-results 34.2). */
     var fuse = -1

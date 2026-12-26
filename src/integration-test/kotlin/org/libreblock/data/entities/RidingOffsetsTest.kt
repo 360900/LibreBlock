@@ -242,6 +242,17 @@ class RidingOffsetsTest {
         assertPoint(ghast.vehicleAttachment(ghast), 0.0, -0.11875, 0.0, 1.0E-6)
     }
 
+    fun `babies that are scaled adults scale the adult seat`() {
+        val session = session()
+        val sniffer = session.spawn<LivingEntity>("sniffer")
+        sniffer.baby()
+        assertPoint(sniffer.passengerPoint(0), 0.0, 1.046875, 0.0)
+        val cube = session.spawn<LivingEntity>("sulfur_cube")
+        assertPoint(cube.passengerPoint(0), 0.0, 0.474375, 0.0, 1.0E-6)
+        cube.baby()
+        assertPoint(cube.passengerPoint(0), 0.0, 0.4821875, 0.0, 1.0E-6)
+    }
+
     fun `dimensions follow scale and age changes`() {
         val pig = session().spawn<LivingEntity>("pig")
         val width = pig.type.width

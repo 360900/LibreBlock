@@ -53,7 +53,7 @@ class CommandSuggestionParityTest {
         "/tp ", "/tp @s ", "/tp @s ~", "/tp @s ~ ~ ~ ", "/tp @s ~ ~ ~ facing entity ", "/teleport @s ", "/data get entity ", "/fill ~ ~ ~ ", "/particle ", "/particle flame ",
         "/tellraw @s {", "/tellraw @s t", "/data merge entity @s ", "/data merge entity @s {", "/data merge entity @s {a:", "/data merge entity @s {a:1",
         "/summon pig ~ ~ ~ {", "/give @s stone[damage=1,!", "/give @s stone[!damage,", "/give @s stone[!damage", "/give @s stone[damage=1b", "/clear @s stone[",
-        "/clear @s stone[damage", "/clear @s ", "/clear @s #", "/execute if block ~ ~ ~ ", "/execute if block ~ ~ ~ #minecraft:stairs[", "/data modify entity @s x set value t",
+        "/clear @s stone[damage", "/clear @s ", "/clear @s #", "/clear @s  ", "/clear @s # ", "/clear @s # lo", "/clear @s # logs", "/kill @e[ ", "/kill @e[ l", "/execute if block ~ ~ ~ ", "/execute if block ~ ~ ~ #minecraft:stairs[", "/data modify entity @s x set value t",
         "/data modify entity @s x set value tr", "/data modify entity @s x set value 1", "/data modify entity @s x set value 1b", "/data modify entity @s x set value 1.5", "/data modify entity @s x set value {", "/data modify entity @s x set value {a",
         "/data modify entity @s x set value {a:1", "/data modify entity @s x set value {a:1}", "/data modify entity @s x set value {a:1,", "/data modify entity @s x set value {a:t", "/data modify entity @s x set value [1", "/data modify entity @s x set value [1b",
         "/data modify entity @s x set value [B;", "/data modify entity @s x set value [B;1b", "/data modify entity @s x set value bool(1", "/data modify entity @s x set value \"a\"", "/data modify entity @s x set value \"a",

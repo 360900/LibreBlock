@@ -528,6 +528,7 @@ object ComponentArgumentType : CommandArgumentType<Any> {
         } catch (e: Exception) {
             CommandSyntaxError.resetAndThrow(reader, start, "argument.component.invalid", decodeMessage(e, value))
         }
+        ComponentReferences.text(context.registries, value)?.let { CommandSyntaxError.resetAndThrow(reader, start, "argument.component.invalid", it) }
         return value
     }
 
@@ -547,6 +548,7 @@ object StyleArgumentType : CommandArgumentType<Map<String, Any>> {
         } catch (e: IllegalArgumentException) {
             CommandSyntaxError.resetAndThrow(reader, start, "argument.style.invalid", decodeMessage(e, value))
         }
+        ComponentReferences.style(context.registries, value)?.let { CommandSyntaxError.resetAndThrow(reader, start, "argument.style.invalid", it) }
         @Suppress("UNCHECKED_CAST")
         return value as Map<String, Any>
     }

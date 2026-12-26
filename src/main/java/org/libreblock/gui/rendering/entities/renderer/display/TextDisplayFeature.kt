@@ -74,6 +74,10 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
 
     private var radius = 0.0f
     private var hidden = false
+    private var empty = false
+
+    /** Whether nothing is there to draw meanwhile. */
+    private val missing get() = unload || mesh == null && !empty
 
     /** The camera-relative text pose; nothing is drawn while null. */
     var transform: MMat4f? = null
@@ -110,8 +114,8 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
     override fun update(delta: Duration) {
         super.update(delta)
         val key = this.key ?: return
-        if (unload || outdated || this.mesh == null || key.obfuscated || fonts != renderer.renderer.context.fontRevision || waiting.any { !it.pending }) {
-            renderer.renderer.buildText(renderer, urgent = unload || outdated || this.mesh == null) {
+        if (missing || outdated || key.obfuscated || fonts != renderer.renderer.context.fontRevision || waiting.any { !it.pending }) {
+            renderer.renderer.buildText(renderer, urgent = missing || outdated) {
                 createMesh(key)
                 updateMatrix()
                 compute()
@@ -151,7 +155,8 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
         }
         ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, Alpha(mesh, key.alpha), null, text)
         radius = mesh.radius()
-        this.mesh = mesh.bake()
+        empty = mesh.data.isEmpty
+        this.mesh = if (empty) mesh.drop().let { null } else mesh.bake()
     }
 
     override fun compute() {

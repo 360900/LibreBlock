@@ -79,8 +79,9 @@ class SessionRegistryView(
     }
 
     override fun tagIds(registry: ResourceLocation): Collection<ResourceLocation> {
-        val list = session.tags[registry] ?: session.legacyTags[registry] ?: return session.tags.ids[registry]?.keys ?: emptyList()
-        return list.identifiers
+        val list = session.tags[registry] ?: session.legacyTags[registry]
+        // a list holds only the tags of registries with objects
+        return (list?.identifiers ?: emptySet()) + (session.tags.ids[registry]?.keys ?: emptySet())
     }
 
     override fun blockProperties(blockId: ResourceLocation): Map<String, List<String>>? {

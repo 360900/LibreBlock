@@ -207,6 +207,10 @@ class CommandSuggestionVectorsTest {
     fun `item predicates`() {
         items("", 0, "minecraft:stone", "minecraft:chest", "#", "*")
         items("#", 1, "minecraft:logs", "minecraft:mixed")
+        items(" ", 1, "minecraft:stone", "minecraft:chest", "#", "*")
+        items("# ", 2, "minecraft:logs", "minecraft:mixed")
+        items("# lo", 2, "minecraft:logs")
+        items("# logs", 6, "[")
         items("*", 1, "[")
         items("stone", 5, "[")
         items("#logs", 5, "[")
@@ -220,6 +224,36 @@ class CommandSuggestionVectorsTest {
         items("stone[damage=1|", 15, "!", *names)
         items("stone[map_post_processing", 25, "~")
         items("stone[damage=1]", 15)
+    }
+
+    @Test
+    fun `selector options after a space`() {
+        val type = EntityArgumentType(single = false, playersOnly = false)
+        fun options(text: String) = (type.listSuggestions(context, SuggestionCollector(text, 0)) as SuggestionResult.Local).let { it.start to it.items.map { item -> item.text } }
+        val (start, names) = options("@e[")
+        assertEquals(3, start)
+        assertEquals(4 to names, options("@e[ "))
+        assertEquals(4 to listOf("limit=", "level=").sorted(), options("@e[ l").let { it.first to it.second.sorted() })
+    }
+
+    @Test
+    fun `number values keep the order of the property`() {
+        val ages = (0..11).map { it.toString() }
+        val registries = object : CommandRegistryView {
+            override fun hasLookupRegistry(registry: ResourceLocation) = true
+            override fun elementIds(registry: ResourceLocation) = listOf(minecraft("vine"))
+            override fun tagIds(registry: ResourceLocation) = listOf(minecraft("vines"))
+            override fun blockTagBlocks(tagId: ResourceLocation) = listOf(minecraft("vine"))
+            override fun blockProperties(blockId: ResourceLocation) = mapOf("age" to ages)
+        }
+        val context = CommandParseContext.normal(playerPermissionLevel = { 2 }, registries = registries)
+        val root = CommandNode26.Root()
+        root.addChild(CommandNode26.Argument("block", BlockArgumentType(allowTags = true), executable = true))
+        val dispatcher = CommandDispatcher(root)
+        for (text in listOf("vine[age=", "#vines[age=")) {
+            val items = dispatcher.getCompletionSuggestions(dispatcher.parse(text, context), text.length, context).local.items.map { it.text }
+            assertEquals(ages, items.filter { it in ages }, text)
+        }
     }
 
     private companion object {

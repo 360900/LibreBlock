@@ -38,6 +38,8 @@ data class SuggestionItem(
     val end: Int,
     val text: String,
     val tooltip: ChatComponent? = null,
+    /** The value of a number, which is listed by value and not by its text. */
+    val number: Int? = null,
 )
 
 sealed interface SuggestionResult {
@@ -65,6 +67,14 @@ class SuggestionCollector(
 
     fun suggestAll(texts: Iterable<String>): SuggestionCollector {
         for (text in texts) suggest(text)
+        return this
+    }
+
+    /** Suggests the values of a block property. */
+    fun suggestValues(values: Iterable<String>): SuggestionCollector {
+        for (value in values) {
+            if (value != remaining) items.putIfAbsent(value, SuggestionItem(start, input.length, value, number = value.toIntOrNull()))
+        }
         return this
     }
 

@@ -429,7 +429,8 @@ class CommandDispatcher(
     }
 
     companion object {
-        private val ORDER = compareBy<SuggestionItem> { it.text.lowercase() } // stable: "b" stays before "B"
+        /** Stable: "b" stays before "B" */
+        private val ORDER = Comparator<SuggestionItem> { a, b -> if (a.number != null && b.number != null) a.number.compareTo(b.number) else a.text.lowercase().compareTo(b.text.lowercase()) }
 
         fun mergeSuggestions(command: String, results: List<SuggestionResult.Local>): SuggestionResult.Local {
             if (results.isEmpty()) return SuggestionResult.EMPTY
@@ -454,7 +455,7 @@ class CommandDispatcher(
             if (start < item.start) out.append(command, start, item.start)
             out.append(item.text)
             if (item.end < end) out.append(command, item.end, end)
-            return SuggestionItem(start, end, out.toString(), item.tooltip)
+            return SuggestionItem(start, end, out.toString(), item.tooltip, item.number)
         }
     }
 }

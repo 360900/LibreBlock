@@ -34,6 +34,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -91,6 +92,23 @@ class TextDisplayFeatureTest {
         val plain = mesh(text)
         text.update(0.0.seconds)
         assertSame(mesh(text), plain)
+    }
+
+    fun `text with nothing to draw has no mesh`() {
+        val text = renderer().text
+        text.renderer.renderer.context.font.missingGlyph.unsafeCast<TextureGlyph>().texture.renderData = DummyTextureRenderData
+        text.set(TextComponent("\n"), 200, 0, 0, 0xFF)
+        text.update(0.0.seconds)
+        assertNull(mesh(text))
+        text.set(TextComponent("sign"), 200, 0, 0, 0xFF)
+        text.update(0.0.seconds)
+        assertNotNull(mesh(text))
+        text.set(TextComponent(""), 200, 0, 0, 0xFF)
+        text.update(0.0.seconds)
+        assertNull(mesh(text))
+        text.set(TextComponent("sign"), 200, 0, 0, 0xFF)
+        text.update(0.0.seconds)
+        assertNotNull(mesh(text))
     }
 
     /** An omitted text reads as the empty text, so the background and name still show. */
