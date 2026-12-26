@@ -16,6 +16,7 @@ import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import de.bixilon.kutil.collections.primitive.ints.HeapIntList
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.gui.GUIShader
 import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend.*
@@ -27,6 +28,11 @@ import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes.QUAD
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes.TRIANGLE
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.collections.floats.BufferFloatList
@@ -43,7 +49,7 @@ class GuiMeshBuilderTest {
     private class Recorder(private val delegate: RenderSystem, primitive: PrimitiveTypes) : RenderSystem by delegate {
         override val primitives = setOf(primitive)
         var blend = NORMAL
-        val draws = ArrayList<Run>()
+        val draws = ArrayList<Triple<GuiBlend, Int, Int>>()
         lateinit var vertices: FloatBuffer
         var indices: IntBuffer? = null
 
@@ -58,7 +64,7 @@ class GuiMeshBuilderTest {
             return object : VertexBuffer by delegate.createVertexBuffer(struct, data, primitive, index, reused) {
                 override fun draw() = draw(0, index?.limit() ?: data.limit() / struct.floats)
                 override fun draw(first: Int, count: Int) {
-                    draws += Run(blend, first, count)
+                    draws += Triple(blend, first, count)
                 }
             }
         }
@@ -83,14 +89,15 @@ class GuiMeshBuilderTest {
             builder.fixIndex()
             val size = index.size
             index.toUnsafeNativeBuffer()?.let { assertEquals(it.limit(), size) }
-            val mesh = builder.bake()
+            val mesh = builder.bake() as GuiMesh
             assertEquals(data.size, quads * 4 * builder.struct.floats, "the list keeps its content")
             try {
                 mesh.load()
                 mesh.draw()
                 val count = quads * corners.size
-                assertEquals(mesh is GuiMesh, runs.isNotEmpty())
-                assertEquals(system.draws, if (runs.isEmpty()) listOf(Run(NORMAL, 0, count)) else runs.toList())
+                val expected = if (runs.isEmpty() && quads > 0) listOf(Run(NORMAL, -1, 0, count)) else runs.toList()
+                assertEquals(mesh.runs, expected)
+                assertEquals(system.draws, expected.map { Triple(it.blend, it.first, it.count) })
                 assertEquals(system.blend, NORMAL)
                 assertEquals(size, count)
                 assertEquals(system.vertices.position(), 0)
@@ -126,7 +133,46 @@ class GuiMeshBuilderTest {
 
     fun `one inverted rectangle draws a six index range in a six index buffer`() {
         Fixture(TRIANGLE, true).use {
-            it.draw(1, Run(INVERT, 0, 6)) { addQuad(Vec2f.EMPTY, Vec2f(10, 10), INVERT.texture(white), Vec2f.EMPTY, Vec2f(1, 1), ChatColors.WHITE, null) }
+            it.draw(1, Run(INVERT, -1, 0, 6)) { addQuad(Vec2f.EMPTY, Vec2f(10, 10), INVERT.texture(white), Vec2f.EMPTY, Vec2f(1, 1), ChatColors.WHITE, null) }
+        }
+    }
+
+    fun `each software run binds its array on the plain or effects program`() {
+        val gui = GuiRenderTestUtil.create()
+        gui.context::thread.forceSet(Thread.currentThread())
+        val system = gui.context.system as DummyRenderSystem
+        val effects = GUIShader(DummyNativeShader(gui.context)).apply { useSingleArray() }
+        val plain = GUIShader(DummyNativeShader(gui.context), basic = true)
+        gui::shader.forceSet(effects)
+        gui::basicShader.forceSet(plain)
+        val buffer = DummyVertexBuffer(system, GuiMeshBuilder.GUIMeshStruct)
+        val runs = listOf(Run(NORMAL, 3, 0, 6), Run(NORMAL, 7, 6, 6, special = true), Run(NORMAL, 1, 12, 6))
+        val recorded = ArrayList<Pair<GUIShader, Int?>>()
+        system.onDraw = {
+            val selected = system.shader.shader as GUIShader
+            recorded += selected to (selected.native as DummyNativeShader).samplers["uImage"]
+        }
+
+        val mesh = GuiMesh(buffer, system, runs, gui).apply { load() }
+        try {
+            effects.use()
+            mesh.draw()
+            assertEquals(recorded, listOf(plain to 3, effects to 7, plain to 1))
+        } finally {
+            mesh.unload()
+        }
+    }
+
+    fun `hardware draws consecutive quads from different arrays in one run`() {
+        Fixture(TRIANGLE, true).use { fixture ->
+            fixture.draw(3) {
+                for (unit in listOf(0, 7, 0)) {
+                    val texture = object : ShaderTexture by white {
+                        override val shaderId = ShaderTextureIds.of(unit, 0)
+                    }
+                    addQuad(Vec2f.EMPTY, Vec2f(10, 10), texture, Vec2f.EMPTY, Vec2f.ONE, ChatColors.WHITE, null)
+                }
+            }
         }
     }
 
@@ -139,7 +185,7 @@ class GuiMeshBuilderTest {
                 }
                 plain(0)
                 plain(8)
-                fixture.draw(5, Run(NORMAL, 0, 2 * n), Run(INVERT, 2 * n, n), Run(ADD, 3 * n, n), Run(NORMAL, 4 * n, n)) {
+                fixture.draw(5, Run(NORMAL, -1, 0, 2 * n), Run(INVERT, -1, 2 * n, n), Run(ADD, -1, 3 * n, n), Run(NORMAL, -1, 4 * n, n)) {
                     val canvas = HudCanvas(fixture.gui, Vec2f.EMPTY, this, null)
                     canvas.fill(0, 0, 10, 10, HudCanvas.WHITE)
                     canvas.triangle(0f, 0f, 2f, 0f, 2f, 2f, HudCanvas.WHITE)

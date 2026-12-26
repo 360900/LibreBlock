@@ -59,31 +59,41 @@ float fog_calculate_alpha() {
 }
 
 #ifdef FOG_TERRAIN
-// units of uTextures holding the sky target, the cloud target's premultiplied colour and its depth (layer 0), or none
+// The sky target, premultiplied cloud colour and cloud depth at layer zero.
 uniform uint uFogSky = 0xFFFFFFFFu;
 uniform uint uFogClouds = 0xFFFFFFFFu;
 uniform uint uFogCloudDepth = 0xFFFFFFFFu;
-
-// the cloud target laid over the sky pixel where the stored cloud depth is at or behind the fragment
-vec3 fog_clouds(vec3 sky) {
-    if (uFogClouds >= uint(TEXTURE_UNITS)) return sky;
-    ivec3 pixel = ivec3(ivec2(gl_FragCoord.xy), 0);
-    if (texture_fetch(uFogCloudDepth, pixel).r > gl_FragCoord.z) return sky;
-    vec4 cloud = texture_fetch(uFogClouds, pixel);
-    return sky + cloud.a * (cloud.rgb / ((cloud.a == 0.0f) ? 1.0f : cloud.a) - sky);
-}
+#ifdef SINGLE_TEXTURE
+uniform sampler2DArray uFogSkyImage;
+uniform sampler2DArray uFogCloudImage;
+uniform sampler2DArray uFogCloudDepthImage;
+#endif
 
 // the background behind a terrain fragment with improved fog: the sky target's pixel, and the clouds with improved transparency
 vec3 fog_terrain_background() {
-    if (uFogSky >= uint(TEXTURE_UNITS)) return fog_clouds(uFogColor.rgb);
-    return fog_clouds(texture_fetch(uFogSky, ivec3(ivec2(gl_FragCoord.xy), 0)).rgb);
+    ivec3 pixel = ivec3(ivec2(gl_FragCoord.xy), 0);
+    vec3 background = uFogColor.rgb;
+    #ifdef SINGLE_TEXTURE
+    if (uFogSky < uint(TEXTURE_UNITS)) background = texelFetch(uFogSkyImage, pixel, 0).rgb;
+    if (uFogCloudDepth < uint(TEXTURE_UNITS) && texelFetch(uFogCloudDepthImage, pixel, 0).r > gl_FragCoord.z) return background;
+    if (uFogClouds < uint(TEXTURE_UNITS)) {
+        vec4 color = texelFetch(uFogCloudImage, pixel, 0);
+        background += color.a * (color.rgb / (color.a == 0.0f ? 1.0f : color.a) - background);
+    }
+    #else
+    // Sky, cloud depth, cloud color; share the fetch rather than dispatching through all samplers three times.
+    for (int tap = 0; tap < 3; tap++) {
+        uint unit = tap == 0 ? uFogSky : (tap == 1 ? uFogCloudDepth : uFogClouds);
+        if (unit >= uint(TEXTURE_UNITS)) continue;
+        vec4 value = texture_fetch(unit, pixel);
+        if (tap == 0) background = value.rgb;
+        else if (tap == 1 && value.r > gl_FragCoord.z) break;
+        else if (tap == 2) background += value.a * (value.rgb / (value.a == 0.0f ? 1.0f : value.a) - background);
+    }
+    #endif
+    return background;
 }
 
-// what a fading terrain fragment blends towards: the background with improved fog, else the fog color
-vec3 fog_fade_background() {
-    if ((uFogFlags & FOG_IMPROVED) == 0u) return uFogColor.rgb;
-    return fog_terrain_background();
-}
 #endif
 
 // mix(foutColor.rgb, target, factor) as x × (1 − a) + y × a in compound assignments: Mesa warns about an output a function reads before any assignment to it
@@ -99,17 +109,28 @@ void fog_set(float distance) {
     fog_mix(uFogColor.rgb, amount * uFogColor.a);
 }
 
+#ifdef FOG_TERRAIN
+void fog_terrain(float fade) {
+    bool fog = (uFogFlags & FOG_ENABLE) != 0u;
+    if (!fog && fade >= 1.0f) return;
+    bool improved = (uFogFlags & FOG_IMPROVED) != 0u;
+    vec3 background = improved ? fog_terrain_background() : uFogColor.rgb;
+    if (fog) {
+        float environmental = fog_environmental();
+        float render = fog_render();
+        float amount = max(environmental, render);
+        float blend = max(smoothstep(0.9f, 1.0f, environmental), render);
+        vec3 target = improved ? mix(uFogColor.rgb, background, blend) : uFogColor.rgb;
+        fog_mix(target, amount * uFogColor.a);
+    }
+    if (fade < 1.0f) foutColor.rgb = mix(background, foutColor.rgb, fade);
+}
+#else
 void fog_set() {
     if ((uFogFlags & FOG_ENABLE) == 0u) return;
     float environmental = fog_environmental();
     float render = fog_render();
     float amount = max(environmental, render);
-    vec3 target = uFogColor.rgb;
-    #ifdef FOG_TERRAIN
-    if ((uFogFlags & FOG_IMPROVED) != 0u) {
-        float background = max(smoothstep(0.9f, 1.0f, environmental), render);
-        target = mix(uFogColor.rgb, fog_terrain_background(), background);
-    }
-    #endif
-    fog_mix(target, amount * uFogColor.a);
+    fog_mix(uFogColor.rgb, amount * uFogColor.a);
 }
+#endif

@@ -14,12 +14,10 @@
 package org.libreblock.gui.rendering.shader.generic
 
 import org.libreblock.gui.rendering.shader.Shader
-import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
-import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 class Generic2dTextureShader(
     native: NativeShader,
-) : Shader(native), TextureShader {
-    override var textures: TextureManager by textureManager()
+) : Shader(native) {
+    var textureUnit by uniform("uImage", 0, NativeShader::setTexture)
 }

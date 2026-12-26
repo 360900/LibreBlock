@@ -37,7 +37,7 @@ vec4 texel(vec2 position, int level) {
     vec2 size = levelSize(level);
     vec2 wrapped = (uTexture & TEXTURE_CLAMP) != 0u ? clamp(position, vec2(0.0f), size - 1.0f) : mod(position, size);
     vec2 uv = (wrapped + 0.5f) / size * uUVEnd;
-    return getTexture(uTexture >> 27u, vec3(uv, texture_layer(uTexture)), level);
+    return texture_lod(uTexture >> 27u, vec3(uv, texture_layer(uTexture)), float(level));
 }
 
 vec4 bilinear(vec2 uv, int level) {

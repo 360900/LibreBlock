@@ -25,10 +25,10 @@ float normalizeDepth(float depth) {
     float nearest = -bounds.r;
     float range = max(bounds.g - nearest, 0.0001);
     float distance = clamp(deviceToLinearDepth(depth) - nearest, 0.0, range);
-    float precise = float(OIT_NUMBER_OF_DEPTH_BINS - OIT_LOW_PRECISION_DEPTH_BINS) / float(OIT_NUMBER_OF_DEPTH_BINS);
-    if (precise * range <= OIT_HIGH_PRECISION_DEPTH_THRESHOLD) return distance / range;
-    if (distance <= OIT_HIGH_PRECISION_DEPTH_THRESHOLD) return distance / OIT_HIGH_PRECISION_DEPTH_THRESHOLD * precise;
-    return precise + (distance - OIT_HIGH_PRECISION_DEPTH_THRESHOLD) / (range - OIT_HIGH_PRECISION_DEPTH_THRESHOLD) * (1.0 - precise);
+    float preciseFraction = float(OIT_NUMBER_OF_DEPTH_BINS - OIT_LOW_PRECISION_DEPTH_BINS) / float(OIT_NUMBER_OF_DEPTH_BINS);
+    if (preciseFraction * range <= OIT_HIGH_PRECISION_DEPTH_THRESHOLD) return distance / range;
+    if (distance <= OIT_HIGH_PRECISION_DEPTH_THRESHOLD) return distance / OIT_HIGH_PRECISION_DEPTH_THRESHOLD * preciseFraction;
+    return preciseFraction + (distance - OIT_HIGH_PRECISION_DEPTH_THRESHOLD) / (range - OIT_HIGH_PRECISION_DEPTH_THRESHOLD) * (1.0 - preciseFraction);
 }
 
 #endif

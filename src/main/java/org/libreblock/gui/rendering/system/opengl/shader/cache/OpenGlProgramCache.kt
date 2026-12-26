@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlFramebuffer
+import org.libreblock.gui.rendering.system.opengl.vendor.NvidiaOpenGlVendor
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -37,7 +38,7 @@ import java.nio.file.Path
 
 /**
  * Linked programs by the hash of their final sources.
- * The programs the last join used are linked again while no world is attached and drawn once per render state to an offscreen target, so the driver has compiled them and their variants before the next join takes them.
+ * Programs used by the last join are linked ahead of the next one. Drivers that benefit from warm-up also draw them offscreen.
  * Driver binaries (GL_ARB_get_program_binary) are kept between runs in a [ProgramStore].
  * Software rasterizers link on demand, without this warm-up or stored binaries: they compile for the exact textures and render states of a draw, which the offscreen draws here do not have, so these would only cost time.
  */
@@ -49,6 +50,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     private var software = false
     @Volatile
     private var compiler: ProgramCompiler? = null
+    private var nativeParallel = false
 
     @Volatile
     private var loaded: List<Entry>? = null
@@ -56,7 +58,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     private val queue = ArrayDeque<Entry>()
     private val compiling = ArrayList<Pending>()
 
-    /** Whether [busy] spent the budget of this frame */
+    /** Whether [busy] already collected programs before [frame]. */
     private var collected = false
     private val warmed = HashMap<String, ArrayDeque<Int>>() // more than one renderer can use the same code
     private val drawn = HashSet<Int>()
@@ -72,9 +74,12 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     fun init(root: Path?) {
         val capabilities = GL.getCapabilities()
         parallel = capabilities.GL_KHR_parallel_shader_compile || capabilities.GL_ARB_parallel_shader_compile
-        if (capabilities.GL_KHR_parallel_shader_compile) gl { KHRParallelShaderCompile.glMaxShaderCompilerThreadsKHR(-1) } else if (capabilities.GL_ARB_parallel_shader_compile) gl { ARBParallelShaderCompile.glMaxShaderCompilerThreadsARB(-1) }
+        nativeParallel = parallel && system.vendor == NvidiaOpenGlVendor
+        val threads = if (nativeParallel) NVIDIA_COMPILER_THREADS else -1
+        if (capabilities.GL_KHR_parallel_shader_compile) gl { KHRParallelShaderCompile.glMaxShaderCompilerThreadsKHR(threads) }
+        else if (capabilities.GL_ARB_parallel_shader_compile) gl { ARBParallelShaderCompile.glMaxShaderCompilerThreadsARB(threads) }
         blockBinding = gl { glGetInteger(GL_MAX_UNIFORM_BUFFER_BINDINGS) } - 1
-        software = software(system.gpuType)
+        software = system.softwareRasterizer
         if (!software && blocksLink(system.version)) compiler = createCompiler()
         if (root == null || software) return
         if (capabilities.OpenGL41 || capabilities.GL_ARB_get_program_binary) formats = gl { glGetInteger(GL_NUM_PROGRAM_BINARY_FORMATS) }
@@ -121,7 +126,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         return pending.program
     }
 
-    /** Starts [source] for a later [link], drawn once unless its targets are others than those of the warm-up ([draw]), when the driver or the [compiler] works on other threads; a driver of the first kind loads a stored binary fast enough without */
+    /** Starts [source] for a later [link] when compilation can run in parallel. */
     fun compile(source: ProgramSource, draw: Boolean = true) {
         if (software || (!parallel && compiler == null)) return
         val key = source.key
@@ -131,6 +136,11 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
             compiling += begin(source).also { it.draw = draw }
         }
         requested.merge(key, 1, Int::plus)
+    }
+
+    /** Starts a program that can be shared, keeping any existing request for its source. */
+    internal fun preload(source: ProgramSource) {
+        if (source.key !in requested) compile(source)
     }
 
     private fun started(key: String) = (warmed[key]?.size ?: 0) + compiling.count { it.source.key == key }
@@ -211,14 +221,19 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     }
 
     /** Warms the programs the driver finished, as many as fit into [FRAME_BUDGET] */
-    private fun collect() = collect(compiling, System::nanoTime, { it.finished != null || ready(it) }) { pending ->
-        val program = pending.finished
-        if (program == null) {
-            pending.finished = finish(pending)
-            pending.finished == null
-        } else {
-            warm(pending.source, program, pending.draw)
-            true
+    private fun collect() {
+        collect(compiling, System::nanoTime, { it.finished != null || ready(it) }) { pending ->
+            val program = pending.finished
+            if (nativeParallel) {
+                finish(pending)?.let { warm(pending.source, it, false) }
+                true
+            } else if (program == null) {
+                pending.finished = finish(pending)
+                pending.finished == null
+            } else {
+                warm(pending.source, program, pending.draw)
+                true
+            }
         }
     }
 
@@ -242,8 +257,9 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         try {
             return MemoryStack.stackPush().use { stack ->
                 val format = stack.mallocInt(1)
-                gl { glGetProgramBinary(program, null, format, data) }
-                ProgramStore.Binary(format[0], ByteArray(length).also { data.get(0, it) })
+                val written = stack.mallocInt(1)
+                gl { glGetProgramBinary(program, written, format, data) }
+                if (written[0] > 0) ProgramStore.Binary(format[0], ByteArray(written[0]).also { data.get(0, it) }) else null
             }
         } finally {
             MemoryUtil.memFree(data)
@@ -342,7 +358,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
 
     /** One tiny draw per render state of [STATES] to a 1 by 1 target in the world framebuffer's formats, with every sampler on its own unit and every uniform block on a zeroed buffer; the program's own uniforms and bindings are restored */
     private fun draw(program: Int, source: ProgramSource) {
-        if (software || !drawn.add(program)) return
+        if (software || nativeParallel || !drawn.add(program)) return
         val target = target ?: system.createFramebuffer(Vec2i(1, 1), 1.0f, TextureModes.NEAREST, DepthModes.DEPTH32F).apply { init() }.also { target = it }
         val framebuffer = system.framebuffer
         val settings = system.settings
@@ -418,6 +434,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     companion object {
         private const val MAX_COMPILING = 8
         private const val MAX_CONTEXTS = 4
+        private const val NVIDIA_COMPILER_THREADS = 2
         private const val FRAME_BUDGET = 8_000_000L
         private val SOFTWARE = listOf("llvmpipe", "softpipe", "swiftshader", "software rasterizer")
         private const val COMPLETION_STATUS = KHRParallelShaderCompile.GL_COMPLETION_STATUS_KHR
@@ -435,7 +452,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
 
         /**
          * Takes the [ready] ones out of [items] once [step] returned true for them, for as long as [FRAME_BUDGET] is not used up.
-         * NVIDIA needs tens of milliseconds for the first question about a large program and again for its first draw: as two steps they are not in one frame.
+         * A slow link consumes the budget before the next step can draw the program.
          */
         internal fun <T> collect(items: MutableList<T>, clock: () -> Long, ready: (T) -> Boolean, step: (T) -> Boolean) {
             val start = clock()
@@ -451,7 +468,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
             return query(GEOMETRY_INPUT_TYPE_CORE)
         }
 
-        /** Mesa offers parallel compiling but links, and loads binaries, on the calling thread, up to a second per program */
+        /** Mesa links and loads binaries on the calling thread even with the extension. */
         internal fun blocksLink(version: String) = "Mesa" in version
 
         internal fun software(renderer: String) = renderer.lowercase().let { name -> SOFTWARE.any { it in name } }

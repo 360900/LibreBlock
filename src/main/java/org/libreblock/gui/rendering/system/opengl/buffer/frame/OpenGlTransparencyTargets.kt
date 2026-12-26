@@ -76,6 +76,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
 
     init {
         cloudShader.native.optionalUniforms = true
+        cloudShader.native.defines["SINGLE_TEXTURE"] = ""
     }
 
     private class FullScreenShader(native: NativeShader) : Shader(native) {
@@ -237,10 +238,8 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
 
     override fun drawClouds() {
         drawFullScreen(cloudShader) {
-            setUInt("uCloudColor", cloudUnit)
-            setUInt("uCloudDepth", cloudDepthUnit)
-            setTexture("uTextures[$cloudUnit]", cloudUnit)
-            setTexture("uTextures[$cloudDepthUnit]", cloudDepthUnit)
+            setTexture("uCloudColor", cloudUnit)
+            setTexture("uCloudDepth", cloudDepthUnit)
         }
     }
 

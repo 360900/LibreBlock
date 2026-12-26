@@ -102,9 +102,11 @@ class OpenGlRenderSystem(
         private set
 
     val llvmpipe: Boolean get() = isLlvmpipe(gpuType)
+    override var softwareRasterizer = false
+        private set
 
-    /** Fragment shaders index uTextures directly instead of through a switch over every unit, see [indexesSamplers] */
-    var indexedSamplers = false
+    /** Lets fragment shaders index uTextures directly instead of expanding a switch at each sample. */
+    var samplerIndexingExtension: String? = null
         private set
 
     /** The improved transparency pass in one of its geometry stages: blending, the depth function and mask and the depth bias stay as the pass set them (rendering/shaders-core 9) */
@@ -172,9 +174,10 @@ class OpenGlRenderSystem(
         textureUnits.limit = gl { glGetInteger(GL_MAX_TEXTURE_IMAGE_UNITS) }
         uniformBufferAlignment = gl { glGetInteger(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT) }.coerceAtLeast(1)
         this.gpuType = gl { glGetString(GL_RENDERER) } ?: "UNKNOWN"
+        softwareRasterizer = OpenGlProgramCache.software(gpuType)
         this.extensions = gl { (0 until glGetInteger(GL_NUM_EXTENSIONS)).mapNotNull { glGetStringi(GL_EXTENSIONS, it) } }
         val extensions = this.extensions.toSet()
-        indexedSamplers = indexesSamplers(gpuType, extensions)
+        samplerIndexingExtension = samplerIndexingExtension(gpuType, extensions)
         features = GpuDeviceFeatures(
             wireframeFillMode = true,
             shaderDrawParameters = "GL_ARB_shader_draw_parameters" in extensions,
@@ -198,9 +201,10 @@ class OpenGlRenderSystem(
 
         if (OpenGlOptions.DEBUG_OUTPUT || GlDebugMessages.enabled(if (GameOptionsManager.enabled) GameOptionsManager.options.glDebugVerbosity.value else 0, capabilities.OpenGL43 || capabilities.GL_KHR_debug)) {
             gl { glEnable(GL_DEBUG_OUTPUT) }
-            val log = DriverDebugLog()
-            debugMessages = GlDebugMessages(gl { glGetInteger(GL_MAX_DEBUG_LOGGED_MESSAGES) }.coerceAtLeast(1)) { add ->
-                log.next { source, type, id, severity, message ->
+            val capacity = gl { glGetInteger(GL_MAX_DEBUG_LOGGED_MESSAGES) }.coerceAtLeast(1)
+            val log = DriverDebugLog(capacity)
+            debugMessages = GlDebugMessages(capacity) { add ->
+                log.poll { source, type, id, severity, message ->
                     add(source, type, id, severity, message)
                     Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "OpenGL error: source=$source, type=$type, id=$id, severity=$severity, message=$message" }
                 }
@@ -616,12 +620,17 @@ class OpenGlRenderSystem(
         fun isLlvmpipe(renderer: String) = "llvmpipe" in renderer.lowercase()
 
         const val GPU_SHADER5 = "GL_ARB_gpu_shader5"
+        private const val NV_GPU_SHADER5 = "GL_NV_gpu_shader5"
 
         /**
-         * llvmpipe shades the fragments of one triangle at a time and picks the sampler once per batch, so an index from a uniform or a flat input reads the right one; every fragment shader here only uses such indices.
-         * A switch over all units compiles each texture call once per unit there, which took seconds per shader.
+         * NV_gpu_shader5 permits divergent indices. llvmpipe picks samplers per primitive
+         * for our uniform or flat indices; other drivers need the switch.
          */
-        fun indexesSamplers(renderer: String, extensions: Set<String>) = isLlvmpipe(renderer) && GPU_SHADER5 in extensions
+        fun samplerIndexingExtension(renderer: String, extensions: Set<String>): String? = when {
+            NV_GPU_SHADER5 in extensions -> NV_GPU_SHADER5
+            isLlvmpipe(renderer) && GPU_SHADER5 in extensions -> GPU_SHADER5
+            else -> null
+        }
 
         private val INITIALIZE = GL::class.java.getDeclaredMethod("initialize").apply { setUnsafeAccessible() }
 

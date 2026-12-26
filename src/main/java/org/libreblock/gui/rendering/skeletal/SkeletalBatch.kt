@@ -24,11 +24,13 @@ import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance.Companion.model
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance.Companion.swirl
+import org.libreblock.gui.rendering.skeletal.mesh.TextureTrackingMesh
 import org.libreblock.gui.rendering.skeletal.shader.AbstractLightmapSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.InstancedSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.WaterMaskShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.lwjgl.system.MemoryUtil.memAllocFloat
 
@@ -36,10 +38,12 @@ import org.lwjgl.system.MemoryUtil.memAllocFloat
 class SkeletalBatch(private val context: RenderContext) {
     private val buffer = context.system.createFloatUniformBuffer(memAllocFloat(MATRICES * Mat4f.LENGTH)).apply { init() }
     val shader = context.system.shader.create(libreblock("skeletal/lightmap")) { InstancedSkeletalShader(it, buffer) }
+    private val single = if (context.system.softwareRasterizer) context.system.shader.create(libreblock("skeletal/lightmap")) { InstancedSkeletalShader(it, buffer, single = true) } else null
     private val waterMaskShader = context.system.shader.create(libreblock("skeletal/normal")) { WaterMaskShader(it, buffer) }
 
     fun load() {
         shader.load()
+        single?.load()
         waterMaskShader.load()
     }
 
@@ -92,10 +96,13 @@ class SkeletalBatch(private val context: RenderContext) {
 
     private fun prepare(material: Material): Int {
         context.system.model(material.blending, material.glint, material.decal, material.eyes, material.emissive, material.culled, pattern = material.pattern, solid = material.solid)
-        val shader = shader
+        val texture = material.texture?.shaderId
+        val unit = if (single == null || material.glint != 0) -1 else texture?.let(ShaderTextureIds::array) ?: (material.mesh as? TextureTrackingMesh)?.textureUnit() ?: -1
+        val shader = if (unit < 0) shader else single!!
         shader.use()
+        if (unit >= 0) shader.native.setTexture("uImage", unit)
         shader.glint = material.glint
-        shader.texture = material.texture?.shaderId ?: AbstractLightmapSkeletalShader.NO_TEXTURE
+        shader.texture = texture ?: AbstractLightmapSkeletalShader.NO_TEXTURE
         if (material.texture != null) {
             shader.textureScale = material.scale!!
             shader.textureOffset = material.offset!!

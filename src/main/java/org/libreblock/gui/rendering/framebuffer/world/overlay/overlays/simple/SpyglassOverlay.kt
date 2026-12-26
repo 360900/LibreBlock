@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -39,6 +40,7 @@ class SpyglassOverlay(private val context: RenderContext) : Overlay {
     private var scale = HudSpec.SPYGLASS_IDLE
     private var frame = TimeSource.Monotonic.markNow()
     private var mesh: Mesh? = null
+    private var border: Mesh? = null
     override var render = false
         private set
 
@@ -55,38 +57,46 @@ class SpyglassOverlay(private val context: RenderContext) : Overlay {
         if (!texture.uploaded) return
         val width = size.x.toInt()
         val height = size.y.toInt()
+        if (width <= 0 || height <= 0) return
         val square = HudSpec.spyglassSquare(width, height, scale)
         fun x(value: Int) = value * 2.0f / width - 1.0f
         fun y(value: Int) = 1.0f - value * 2.0f / height
-        val builder = SimpleTextureMeshBuilder(context)
-        val white = context.textures.whiteTexture
-        fun quad(x0: Int, y0: Int, x1: Int, y1: Int, texture: Texture, start: Vec2f, end: Vec2f, black: Boolean) {
+        fun SimpleTextureMeshBuilder.quad(x0: Int, y0: Int, x1: Int, y1: Int, texture: Texture, start: Vec2f, end: Vec2f, black: Boolean) {
             if (x1 <= x0 || y1 <= y0) return
             val color = if (black) ChatColors.BLACK else ChatColors.WHITE
-            builder.addVertex(x(x0), y(y1), OVERLAY_Z, texture, texture.transformUV(Vec2f(start.x, end.y)), color)
-            builder.addVertex(x(x0), y(y0), OVERLAY_Z, texture, texture.transformUV(start), color)
-            builder.addVertex(x(x1), y(y0), OVERLAY_Z, texture, texture.transformUV(Vec2f(end.x, start.y)), color)
-            builder.addVertex(x(x1), y(y1), OVERLAY_Z, texture, texture.transformUV(end), color)
-            builder.addIndexQuad()
+            addVertex(x(x0), y(y1), OVERLAY_Z, texture, texture.transformUV(Vec2f(start.x, end.y)), color)
+            addVertex(x(x0), y(y0), OVERLAY_Z, texture, texture.transformUV(start), color)
+            addVertex(x(x1), y(y0), OVERLAY_Z, texture, texture.transformUV(Vec2f(end.x, start.y)), color)
+            addVertex(x(x1), y(y1), OVERLAY_Z, texture, texture.transformUV(end), color)
+            addIndexQuad()
         }
-        quad(square.left, square.top, square.right, square.bottom, texture, Vec2f.EMPTY, Vec2f.ONE, false)
-        for ((x0, y0, x1, y1) in listOf(
-            intArrayOf(0, 0, width, square.top),
-            intArrayOf(0, square.bottom, width, height),
-            intArrayOf(0, square.top, square.left, square.bottom),
-            intArrayOf(square.right, square.top, width, square.bottom),
-        )) quad(x0, y0, x1, y1, white.texture, white.uvStart, white.uvEnd, true)
-
-        mesh?.unload()
-        val mesh = builder.bake().apply { load() }
-        this.mesh = mesh
+        unload()
+        val scope = SimpleTextureMeshBuilder(context)
+        scope.quad(square.left, square.top, square.right, square.bottom, texture, Vec2f.EMPTY, Vec2f.ONE, false)
+        mesh = scope.bake().apply { load() }
+        val white = context.textures.whiteTexture
+        if (square.top > 0 || square.bottom < height || square.left > 0 || square.right < width) {
+            val frame = SimpleTextureMeshBuilder(context)
+            frame.quad(0, 0, width, square.top, white.texture, white.uvStart, white.uvEnd, true)
+            frame.quad(0, square.bottom, width, height, white.texture, white.uvStart, white.uvEnd, true)
+            frame.quad(0, square.top, square.left, square.bottom, white.texture, white.uvStart, white.uvEnd, true)
+            frame.quad(square.right, square.top, width, square.bottom, white.texture, white.uvStart, white.uvEnd, true)
+            border = frame.bake().apply { load() }
+        }
         shader.use()
-        mesh.draw()
+        shader.textureUnit = ShaderTextureIds.array(texture.shaderId)
+        mesh?.draw()
+        border?.let {
+            shader.textureUnit = ShaderTextureIds.array(white.texture.shaderId)
+            it.draw()
+        }
     }
 
     override fun unload() {
         mesh?.unload()
         mesh = null
+        border?.unload()
+        border = null
     }
 
     companion object : OverlayFactory<SpyglassOverlay> {

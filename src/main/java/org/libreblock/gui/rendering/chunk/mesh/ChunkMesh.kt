@@ -26,6 +26,8 @@ class ChunkMesh(
     val faces: Int,
     private val records: IntArray? = null,
     val centres: FloatArray? = null,
+    /** Texture array shared by every face, or -1 for a mesh using several. */
+    val textureUnit: Int = -1,
 ) {
     var state = MeshStates.PREPARING
         private set

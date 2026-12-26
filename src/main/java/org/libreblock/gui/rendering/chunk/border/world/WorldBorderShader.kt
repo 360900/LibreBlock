@@ -18,23 +18,28 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.gui.rendering.shader.Shader
-import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
-import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 
 class WorldBorderShader(
     native: NativeShader,
-) : Shader(native), TextureShader, ViewProjectionShader {
-    override var textures: TextureManager by textureManager()
+) : Shader(native), ViewProjectionShader {
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
 
     var tint by uniform("uTintColor", Vec4f(0.0f, 0.0f, 0.0f, 0.0f))
     var offset by uniform("uOffset", Vec3f(0.0f, 0.0f, 0.0f))
 
-    var texture by uniform("uTexture", 0, NativeShader::setUInt)
+    var texture by uniform("uTexture", 0) { shader, name, id ->
+        shader.setUInt(name, id)
+        shader.setTexture("uImage", ShaderTextureIds.array(id))
+    }
     var textureOffset by uniform("uTextureOffset", 0.0f)
     var uvEnd by uniform("uUVEnd", Vec2f(1.0f, 1.0f))
     var textureSize by uniform("uTextureSize", Vec2f(1.0f, 1.0f))
     var maxLevel by uniform("uMaxLevel", 0, NativeShader::setInt)
+
+    init {
+        native.defines["SINGLE_TEXTURE"] = ""
+    }
 }

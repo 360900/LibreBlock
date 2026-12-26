@@ -39,10 +39,6 @@ abstract class AbstractLightmapSkeletalShader(native: NativeShader, buffer: Floa
     var textureScale by uniform("uTextureScale", Vec2f(1.0f, 1.0f))
     var textureOffset by uniform("uTextureOffset", Vec2f(0.0f, 0.0f))
 
-    /** The shader id of the dissolve mask texture, or [NO_TEXTURE]; [dissolveScale] maps the mesh's uv into it (rendering/shaders-core rule 27). */
-    var dissolve by uniform("uDissolve", NO_TEXTURE, NativeShader::setUInt)
-    var dissolveScale by uniform("uDissolveScale", Vec2f(1.0f, 1.0f))
-
     /** The texture matrix of rendering/shaders-core rule 19 in the coordinates of the mesh's layer, and whether the draw has cardinal lighting (rule 27). */
     var textureMatrix by uniform("uTextureMatrix", Mat4f())
     var cardinalLight by uniform("uCardinalLight", true)
@@ -62,6 +58,8 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
     var alpha by uniform("uTintAlpha", 1.0f)
     var overlay by uniform("uOverlay", OverlayTexture.color())
+    var dissolve by uniform("uDissolve", NO_TEXTURE, NativeShader::setUInt)
+    var dissolveScale by uniform("uDissolveScale", Vec2f(1.0f, 1.0f))
 
     companion object {
         const val NO_TEXTURE = AbstractLightmapSkeletalShader.NO_TEXTURE
@@ -70,10 +68,14 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
 }
 
 /** Draws many instances of a model, each with its light, tint, overlay and transforms in the buffer ([SkeletalBatch]). */
-class InstancedSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : AbstractLightmapSkeletalShader(native, buffer) {
+class InstancedSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer, single: Boolean = false) : AbstractLightmapSkeletalShader(native, buffer) {
     var instanceSize by uniform("uInstanceSize", 1, NativeShader::setInt)
-
     init {
+        if (single) {
+            native.defines["SINGLE_TEXTURE"] = ""
+            native.defines["NO_GLINT"] = ""
+            native.optionalUniforms = true
+        }
         native.defines["INSTANCED"] = ""
         native.defines["TRANSFORMS"] = SkeletalBatch.MATRICES
     }

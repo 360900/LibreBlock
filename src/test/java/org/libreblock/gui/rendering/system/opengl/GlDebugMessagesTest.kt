@@ -16,14 +16,22 @@ package org.libreblock.gui.rendering.system.opengl
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.system.opengl.texture.OffscreenGl
+import org.lwjgl.opengl.GL
+import org.lwjgl.opengl.GL11.glEnable
+import org.lwjgl.opengl.GL11.glGetInteger
+import org.lwjgl.opengl.GL43.*
 
 class GlDebugMessagesTest {
     private var asked = 0
     private val waiting = ArrayDeque<String>()
     private val messages = GlDebugMessages(4) { add ->
         asked++
-        waiting.removeFirstOrNull()?.let { add(0x8246, 0x824C, 1, 0x9146, it) } != null
+        val count = waiting.size
+        while (waiting.isNotEmpty()) add(0x8246, 0x824C, 1, 0x9146, waiting.removeFirst())
+        count
     }
 
     private fun frames(from: Long, count: Int): Int {
@@ -55,6 +63,28 @@ class GlDebugMessagesTest {
         messages.frame(FRAME)
         assertEquals(1, waiting.size)
         assertTrue("error of the draw" in messages.text())
+    }
+
+    @Test
+    fun `a batch preserves the order and text of driver messages`() = OffscreenGl.use {
+        val capabilities = GL.getCapabilities()
+        assumeTrue(capabilities.OpenGL43 || capabilities.GL_KHR_debug)
+        glEnable(GL_DEBUG_OUTPUT)
+        val capacity = glGetInteger(GL_MAX_DEBUG_LOGGED_MESSAGES)
+        assumeTrue(capacity >= 3)
+        val messages = GlDebugMessages(capacity, DriverDebugLog(capacity))
+        messages.poll()
+        for ((id, message) in listOf(10 to "first", 11 to "second longer", 11 to "second longer")) {
+            glDebugMessageInsert(GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_OTHER, id, GL_DEBUG_SEVERITY_MEDIUM, message)
+        }
+        assertEquals(3, messages.poll())
+        assertEquals(
+            listOf(
+                "id=10, source=APPLICATION, type=OTHER, severity=MEDIUM, message='first' x 1",
+                "id=11, source=APPLICATION, type=OTHER, severity=MEDIUM, message='second longer' x 2",
+            ),
+            messages.text().lines(),
+        )
     }
 
     private companion object {

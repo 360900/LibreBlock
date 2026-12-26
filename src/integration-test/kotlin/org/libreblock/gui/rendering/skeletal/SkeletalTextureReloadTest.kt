@@ -11,6 +11,7 @@
 
 package org.libreblock.gui.rendering.skeletal
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -27,8 +28,11 @@ import org.libreblock.gui.rendering.chunk.entities.model.ModelCube
 import org.libreblock.gui.rendering.chunk.entities.model.ModelPart
 import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.mesh.SkeletalMesh.SkeletalMeshStruct
+import org.libreblock.gui.rendering.skeletal.shader.InstancedSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
@@ -40,6 +44,7 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds.
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureData
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
@@ -76,6 +81,7 @@ class SkeletalTextureReloadTest {
 
     /** Tracks the uploads and releases the dummy ignores. */
     private class Buffers(private val system: DummyRenderSystem) : RenderSystem by system {
+        override var softwareRasterizer = false
         val live = HashSet<VertexBuffer>()
         var created = 0
         var dropped = 0
@@ -279,6 +285,39 @@ class SkeletalTextureReloadTest {
             scene.reload(LINEAR, layer = 73)
             scene.draw { instance.draw(LightLevel.MAX) }
             instance.unload()
+        }
+    }
+
+    fun `instanced draws specialize one array on software except for glint`() {
+        for (software in listOf(false, true)) Scene().use { scene ->
+            scene.buffers.softwareRasterizer = software
+            val batch = SkeletalBatch(scene.context).apply { load() }
+            val instance = scene.instance()
+            val tint = ChatColors.WHITE.rgb()
+            val material = SkeletalBatch.Material(instance, false, 0, null, false, false, false, true)
+            val data = FloatArray((material.transforms + 1) * Mat4f.LENGTH)
+            val draw = SkeletalBatch.Instance(instance, LightLevel.MAX, tint, 1.0f, OverlayTexture.NO_OVERLAY, data)
+
+            fun check(material: SkeletalBatch.Material, unit: Int?) {
+                val buffer = scene.draw { batch.draw(material, listOf(draw)) }
+                assertEquals(buffer.instanced.last(), 1)
+                val native = (scene.system.shader.shader as InstancedSkeletalShader).native as DummyNativeShader
+                assertEquals("NO_GLINT" in native.defines, unit != null)
+                assertEquals(native.samplers["uImage"], unit)
+                assertEquals(native.uints["uGlint"] ?: 0, material.glint)
+            }
+
+            try {
+                check(material, if (software) 5 else null)
+                check(material.copy(glint = ItemGlint.STANDARD), null)
+                scene.second.renderData = OpenGlTextureData(7, 38, Vec2f(0.75f, 0.75f), LINEAR or WRAP)
+                check(material, null)
+                val override = material.copy(texture = scene.second, scale = Vec2f.ONE, offset = Vec2f.EMPTY)
+                check(override, if (software) 7 else null)
+            } finally {
+                instance.unload()
+                batch.unload()
+            }
         }
     }
 

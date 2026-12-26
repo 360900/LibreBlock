@@ -83,6 +83,15 @@ class PostEffectManager(private val context: RenderContext) {
         val effects = effects ?: return
         update()
         effects.start()
+        gl?.startIntegration()
+    }
+
+    /** Compiles the menu blur while the base renderer prepares textures and fonts. */
+    fun startMenuBlur() {
+        val effects = effects ?: return
+        if (context.environment.profiles.gui.menuBackgroundBlur < 1) return
+        update()
+        effects.startBlur()
     }
 
     /** Loads what the first menu, outline or effect in the world needs and draws it once, on targets as in play: software renderers compile for the exact textures and states of a draw */

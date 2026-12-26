@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.util.collections.MemoryOptions
@@ -40,6 +41,7 @@ class TerrainMeshBuilder(
     private val entry = IntArray(TerrainPacking.QUAD_INTS)
     private val brightness = IntArray(4)
     private val light = IntArray(4)
+    private var textureUnit = -1
 
     var size = 0
         private set
@@ -56,6 +58,8 @@ class TerrainMeshBuilder(
 
     /** Adds a quad; [positions], [uv], [light] and [brightness] are in emission order (see [BakedFace]), [light] packed as in rendering/terrain rule 57 */
     fun add(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: Int, light: IntArray, tint: Int, brightness: IntArray) {
+        val unit = ShaderTextureIds.array(texture)
+        if (size == 0) textureUnit = unit else if (textureUnit != unit) textureUnit = -1
         val x = position(offset.x)
         val y = position(offset.y)
         val z = position(offset.z)
@@ -139,7 +143,7 @@ class TerrainMeshBuilder(
                 data.put(faces, 0, size * TerrainPacking.FACE_INTS)
             }
             data.put(quads, 0, unique * TerrainPacking.QUAD_INTS).flip()
-            return ChunkMesh(context.system.createTexelBuffer(data, shared = true), section, size, records, centres).also { drop() }
+            return ChunkMesh(context.system.createTexelBuffer(data, shared = true), section, size, records, centres, textureUnit).also { drop() }
         } catch (error: Throwable) {
             MemoryOptions.free(data)
             throw error

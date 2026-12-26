@@ -136,8 +136,9 @@ class ImprovedTransparency(private val context: RenderContext) {
         shader.setUInt("uFogClouds", color)
         shader.setUInt("uFogCloudDepth", depth)
         if (clouds == null) return
-        shader.setTexture("uTextures[$color]", color)
-        shader.setTexture("uTextures[$depth]", depth)
+        val single = "SINGLE_TEXTURE" in shader.defines
+        shader.setTexture(if (single) "uFogCloudImage" else "uTextures[$color]", color)
+        shader.setTexture(if (single) "uFogCloudDepthImage" else "uTextures[$depth]", depth)
     }
 
     /** Draws the cloud target as a layer of the current stage (rule 101) */

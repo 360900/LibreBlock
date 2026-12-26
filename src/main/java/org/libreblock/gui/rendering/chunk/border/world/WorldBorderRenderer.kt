@@ -57,7 +57,6 @@ class WorldBorderRenderer(
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
-        context.textures.static.use(shader)
     }
 
     private fun rebuild(camera: Vec3d, range: Double, partial: Float): Array<Mesh> {

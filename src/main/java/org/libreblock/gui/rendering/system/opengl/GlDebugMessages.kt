@@ -19,11 +19,10 @@ import java.util.ArrayDeque
 import java.util.Locale
 
 /** The 10 most recent OpenGL debug messages for crash reports (spec other/gaps-9 statement 6.3, `GL debug messages`). */
-class GlDebugMessages(private val capacity: Int = MAX_POLL, private val log: Log = Log { false }) {
-    /** Where the messages wait until [poll] takes them; a callback instead would attach driver threads to the JVM, which then never finishes exiting. */
+class GlDebugMessages(private val capacity: Int = Int.MAX_VALUE, private val log: Log = Log { 0 }) {
+    /** Drains the driver log without attaching driver threads to the JVM. */
     fun interface Log {
-        /** Gives the oldest message to [add]; false when there is none. */
-        fun next(add: (source: Int, type: Int, id: Int, severity: Int, text: String) -> Unit): Boolean
+        fun poll(add: (source: Int, type: Int, id: Int, severity: Int, text: String) -> Unit): Int
     }
 
     private class Message(val id: Int, val source: Int, val type: Int, val severity: Int, val text: String) {
@@ -41,11 +40,7 @@ class GlDebugMessages(private val capacity: Int = MAX_POLL, private val log: Log
     private var last = 0L
 
     /** Takes what the driver has kept and returns how many; only on the thread of the context. */
-    fun poll(): Int {
-        if (Thread.currentThread() !== thread) return 0
-        for (index in 0 until MAX_POLL) if (!log.next(::add)) return index
-        return MAX_POLL
-    }
+    fun poll(): Int = if (Thread.currentThread() === thread) log.poll(::add) else 0
 
     /** Polls after a frame. A threaded driver works off its whole queue to answer, so it is asked once per [INTERVAL], and again in the next frame only if its log of [capacity] messages was full. */
     fun frame(nanos: Long) {
@@ -73,7 +68,6 @@ class GlDebugMessages(private val capacity: Int = MAX_POLL, private val log: Log
 
     companion object {
         const val LIMIT = 10
-        private const val MAX_POLL = 1000
         const val INTERVAL = 1_000_000_000L
         @Volatile var active: GlDebugMessages? = null
 

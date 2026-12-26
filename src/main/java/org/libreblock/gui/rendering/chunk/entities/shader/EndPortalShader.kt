@@ -20,21 +20,25 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.CameraPositionShader
 import org.libreblock.gui.rendering.shader.types.FogShader
-import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
-import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 
 /** End portal and end gateway surfaces: unlit, sampled in screen space from the sky and portal textures. */
-class EndPortalShader(native: NativeShader) : Shader(native), TextureShader, ViewProjectionShader, FogShader, CameraPositionShader, EndLayerShader {
-    override var textures: TextureManager by textureManager()
+class EndPortalShader(native: NativeShader) : Shader(native), ViewProjectionShader, FogShader, CameraPositionShader, EndLayerShader {
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var cameraPosition: Vec3f by cameraPosition()
     override var fog: FogManager by fog()
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
-    override var sky by uniform("uSkyTexture", 0, NativeShader::setUInt)
+    override var sky by uniform("uSkyTexture", 0) { shader, name, id ->
+        shader.setUInt(name, id)
+        shader.setTexture("uPortalSkySampler", ShaderTextureIds.array(id))
+    }
     override var skyUVEnd by uniform("uSkyUVEnd", Vec2f(1.0f, 1.0f))
-    override var portal by uniform("uPortalTexture", 0, NativeShader::setUInt)
+    override var portal by uniform("uPortalTexture", 0) { shader, name, id ->
+        shader.setUInt(name, id)
+        shader.setTexture("uPortalSampler", ShaderTextureIds.array(id))
+    }
     override var portalUVEnd by uniform("uPortalUVEnd", Vec2f(1.0f, 1.0f))
     override var time by uniform("uTime", 0.0f)
     var layers by uniform("uLayers", EndCubeRenderer.PORTAL_LAYERS, NativeShader::setInt)

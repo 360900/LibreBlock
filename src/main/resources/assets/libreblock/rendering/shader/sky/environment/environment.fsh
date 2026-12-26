@@ -25,6 +25,7 @@ uniform uint uFlags;
 
 #define FLAG_FOG 0x01u
 #define FLAG_DISCARD_CLEAR 0x02u
+#define SINGLE_TEXTURE
 
 #include "libreblock:texture"
 #include "libreblock:animation"

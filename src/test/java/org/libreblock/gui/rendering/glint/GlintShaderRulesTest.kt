@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 class GlintShaderRulesTest {
     private val glsl = javaClass.getResourceAsStream("/assets/libreblock/rendering/shader/includes/glint.glsl")!!.reader().readText()
 
-    private fun body(name: String) = Regex("""\b$name\(\) \{(.*?)\n\}""", RegexOption.DOT_MATCHES_ALL).find(glsl)!!.groupValues[1]
+    private fun body(name: String) = Regex("""\b$name\([^)]*\) \{(.*?)\n\}""", RegexOption.DOT_MATCHES_ALL).find(glsl)!!.groupValues[1]
 
     private fun shader(path: String) = javaClass.getResourceAsStream("/assets/libreblock/rendering/shader/$path")!!.reader().readText()
 
@@ -56,10 +56,11 @@ class GlintShaderRulesTest {
     @Test
     fun `separate glint pass uses its own pipeline`() {
         val block = shader("entities/features/block/block.fsh")
-        assertTrue("GLINT_OVERLAY" in block && "glint_pass()" in block)
+        assertTrue("GLINT_OVERLAY" in block && "glint_pass(glintColor)" in block)
         assertTrue("finTintColor" in body("glint_overlay"))
         assertFalse("finTintColor" in body("glint_pass"))
-        assertTrue("glint_texel(glint_uv()) * uColorModulator" in body("glint_pass"))
+        assertTrue("sampleColor * uColorModulator" in body("glint_pass"))
+        assertEquals(1, Regex("""glint_texel\(glint_uv\(\)\)""").findAll(block).count())
     }
 
     @Test

@@ -19,6 +19,7 @@ uniform int uLayers;
 
 in vec4 finScreen;
 
+#define SINGLE_TEXTURE
 #include "libreblock:end_portal"
 #include "libreblock:fog"
 

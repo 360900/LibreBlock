@@ -197,6 +197,7 @@ class GLSLShaderCompileTest {
             for (match in call.findAll(code)) {
                 val name = match.groupValues[1]
                 if (name in setOf("uint", "handle", "array", "texture", "tex")) continue // declarations and the parameters of the include functions
+                if (name == "unit" && "uint unit = tap == 0 ? uFogSky : (tap == 1 ? uFogCloudDepth : uFogClouds);" in code) continue
                 calls++
                 assertTrue(Regex("""\b(?:uniform|flat\s+in)\s+u(?:int|vec2)\s+$name\b""") in code, "$file samples with $name")
             }
@@ -240,6 +241,67 @@ class GLSLShaderCompileTest {
         val defines = ChunkRenderer.layerDefines(ChunkMeshTypes.CUTOUT)
         fun count(defines: Map<String, Any>) = samplerSwitches(preprocess(file, assets[file].readAsString(), defines))
         assertEquals(5, count(defines) - count(defines + ("LLVMPIPE" to "")))
+    }
+
+    @Test
+    fun `terrain fog samples the background once`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
+        val code = preprocess(file, assets[file].readAsString(), ChunkRenderer.layerDefines(ChunkMeshTypes.OPAQUE))
+        val fog = code.substringAfter("void fog_terrain(").substringBefore("void main")
+        assertEquals(1, Regex("""\bfog_terrain_background\(""").findAll(fog).count(), fog)
+    }
+
+    @Test
+    fun `sky shaders with one input do not dispatch through every texture unit`() {
+        for (path in listOf("sky/environment/environment.fsh", "sky/blit/blit.fsh")) {
+            val file = ResourceLocation("libreblock", "rendering/shader/$path")
+            val source = assets[file].readAsString()
+            assertNull(compile(file, source))
+            assertEquals(0, samplerSwitches(preprocess(file, source)), path)
+        }
+    }
+
+    @Test
+    fun `single array draws keep separate fog samplers and omit unused glint`() {
+        val terrain = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
+        val opaque = ChunkRenderer.layerDefines(ChunkMeshTypes.OPAQUE) + ("SINGLE_TEXTURE" to "")
+        val terrainSource = assets[terrain].readAsString()
+        assertNull(compile(terrain, terrainSource, opaque))
+        val fog = preprocess(terrain, terrainSource, opaque)
+        assertEquals(setOf("uImage", "uFogSkyImage", "uFogCloudImage", "uFogCloudDepthImage"), samplers(fog))
+        assertEquals(0, samplerSwitches(fog))
+
+        val skeletal = ResourceLocation("libreblock", "rendering/shader/skeletal/lightmap/lightmap.fsh")
+        val noGlint = mapOf("INSTANCED" to "", "SINGLE_TEXTURE" to "", "NO_GLINT" to "")
+        val skeletalSource = assets[skeletal].readAsString()
+        assertNull(compile(skeletal, skeletalSource, noGlint))
+        val lightmap = preprocess(skeletal, skeletalSource, noGlint)
+        assertEquals(setOf("uImage"), samplers(lightmap))
+        assertEquals(0, samplerSwitches(lightmap))
+        val skeletalVertex = ResourceLocation("libreblock", "rendering/shader/skeletal/lightmap/lightmap.vsh")
+        assertNull(compile(skeletalVertex, assets[skeletalVertex].readAsString(), noGlint))
+    }
+
+    @Test
+    fun `plain gui stages do not depend on glint or portal samplers`() {
+        val defines = mapOf("GUI_BASIC" to "", "SINGLE_TEXTURE" to "")
+        val vertex = ResourceLocation("libreblock", "rendering/shader/gui/gui.vsh")
+        val fragment = ResourceLocation("libreblock", "rendering/shader/gui/gui.fsh")
+        val source = assets[fragment].readAsString()
+        assertNull(compile(vertex, assets[vertex].readAsString(), defines))
+        assertNull(compile(fragment, source, defines))
+        assertEquals(setOf("uImage"), samplers(preprocess(fragment, source, defines)))
+    }
+
+    @Test
+    fun `hardware gui uses the same array of samplers for textures and effects`() {
+        val fragment = ResourceLocation("libreblock", "rendering/shader/gui/gui.fsh")
+        val source = assets[fragment].readAsString()
+        val code = preprocess(fragment, source)
+        assertNull(compile(fragment, source))
+        assertEquals(setOf("uTextures"), samplers(code))
+        assertTrue("glint_overlay();" in code.substringAfter("void main"))
+        assertTrue("end_portal(finScreen" in code.substringAfter("void main"))
     }
 
     /** The world item shader: the held item vertex stage with the block fragment stage and the item defines, in every transparency stage. */
@@ -288,7 +350,9 @@ class GLSLShaderCompileTest {
                         val write = main.indexOf("transparency_write(foutColor, gl_FragCoord.z)")
                         assertTrue(main.indexOf("foutColor = ") in 0 until write, main)
                     }
-                    assertEquals(emptySet(), samplers(code) - samplers(preprocess(file, assets[file].readAsString())) - "uTextures", "a variant may sample the pass' targets only through uTextures, drivers allow no sampler beyond its units")
+                    val base = samplers(preprocess(file, assets[file].readAsString()))
+                    val pass = if ("uTextures" in base) setOf("uTextures") else setOf("uTextures", "uOitBounds", "uOitBins")
+                    assertEquals(emptySet(), samplers(code) - base - pass)
                 }
             }
         }
@@ -318,19 +382,25 @@ class GLSLShaderCompileTest {
         fun checkInputs(code: String, output: String) {
             val main = code.substringAfter("void main")
             val pixel = main.indexOf("ivec3 pixel = ivec3(ivec2(gl_FragCoord.xy), 0)")
-            val sample = main.indexOf("texture_fetch(uCloudColor, pixel)")
+            val sample = main.indexOf("texelFetch(uCloudColor, pixel, 0)")
             val discard = main.indexOf("if (color.a <= 0.0f) discard;")
-            val depth = main.indexOf("gl_FragDepth = texture_fetch(uCloudDepth, pixel).r")
+            val depth = main.indexOf("gl_FragDepth = texelFetch(uCloudDepth, pixel, 0).r")
             val color = main.indexOf("foutColor = vec4(color.rgb / color.a, color.a)")
             val write = main.indexOf(output)
             assertTrue(pixel in 0 until sample && sample < discard && discard < color && color < write, main)
             assertTrue(depth in pixel until write, main)
         }
+        val cloudSamplers = setOf("uCloudColor", "uCloudDepth")
+        assertEquals(cloudSamplers, samplers(preprocess(file, source)))
         checkInputs(source, "transparency_output")
         for (stage in 0 until ImprovedTransparency.STAGES) {
-            val code = preprocess(file, source, ImprovedTransparency.defines(stage, BOUNDS_UNIT, BINS_UNIT))
-            assertEquals(setOf("uTextures"), samplers(code))
-            checkInputs(code, "transparency_write")
+            val defines = ImprovedTransparency.defines(stage, BOUNDS_UNIT, BINS_UNIT)
+            val indexed = preprocess(file, source, defines)
+            val direct = preprocess(file, source, defines + ("SINGLE_TEXTURE" to ""))
+            assertEquals(cloudSamplers + "uTextures", samplers(indexed))
+            assertEquals(cloudSamplers + setOf("uOitBounds", "uOitBins"), samplers(direct))
+            checkInputs(indexed, "transparency_write(foutColor, gl_FragDepth)")
+            checkInputs(direct, "transparency_write(foutColor, gl_FragDepth)")
         }
     }
 
@@ -404,27 +474,31 @@ class GLSLShaderCompileTest {
     fun `terrain fog and section fade both use the sky and cloud targets`() {
         val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
         val code = preprocess(file, assets[file].readAsString(), ChunkRenderer.layerDefines(ChunkMeshTypes.OPAQUE))
-        assertTrue("texture_fetch(uFogCloudDepth, pixel).r > gl_FragCoord.z" in code)
         val background = code.substringAfter("vec3 fog_terrain_background()").substringBefore("\n}")
-        assertTrue("fog_clouds(texture_fetch(uFogSky, ivec3(ivec2(gl_FragCoord.xy), 0)).rgb)" in background, background)
-        assertTrue("fog_clouds(uFogColor.rgb)" in background, background)
+        assertTrue("ivec3(ivec2(gl_FragCoord.xy), 0)" in background, background)
+        assertTrue("vec3 background = uFogColor.rgb" in background, background)
+        assertTrue("tap == 0 ? uFogSky : (tap == 1 ? uFogCloudDepth : uFogClouds)" in background, background)
+        assertTrue("tap == 1 && value.r > gl_FragCoord.z) break" in background, background)
+        assertEquals(1, Regex("""\btexture_fetch\(""").findAll(background).count(), background)
         assertFalse("direction" in background || "uFogSkyColor" in code, background)
-        assertTrue("return fog_terrain_background()" in code.substringAfter("vec3 fog_fade_background()"))
-        assertTrue("target = mix(uFogColor.rgb, fog_terrain_background(), background)" in code)
+        val fog = code.substringAfter("void fog_terrain(float fade)")
+        assertTrue("improved ? fog_terrain_background() : uFogColor.rgb" in fog)
+        assertTrue("improved ? mix(uFogColor.rgb, background, blend) : uFogColor.rgb" in fog)
+        assertTrue("if (fade < 1.0f) foutColor.rgb = mix(background, foutColor.rgb, fade)" in fog)
         val main = code.substringAfter("void main")
-        assertTrue("if (finFade < 1.0f) foutColor.rgb = mix(fog_fade_background(), foutColor.rgb, finFade)" in main, main)
+        assertTrue("fog_terrain(finFade)" in main, main)
         assertTrue("foutColor.a = 1.0f" in main, main)
     }
 
-    /** The sky blit reads the sky target itself through uTextures, at the fragment's pixel of layer 0, as terrain fog does */
+    /** The sky blit reads the sky target itself at the fragment's pixel of layer 0. */
     @Test
-    fun `sky blit reads the sky target through uTextures`() {
+    fun `sky blit reads the sky target through its sampler`() {
         val file = ResourceLocation("libreblock", "rendering/shader/sky/blit/blit.fsh")
         val source = assets[file].readAsString()
         assertNull(compile(file, source))
         val main = preprocess(file, source).substringAfter("void main")
-        assertTrue("foutColor = texture_fetch(uSky, ivec3(ivec2(gl_FragCoord.xy), 0));" in main, main)
-        assertFalse("sampler2D " in preprocess(file, source), source)
+        assertTrue("foutColor = texelFetch(uSky, ivec3(ivec2(gl_FragCoord.xy), 0), 0);" in main, main)
+        assertTrue("uniform sampler2DArray uSky;" in source, source)
     }
 
     /** Terrain fog ramps read distances computed per vertex and interpolated across the face */
@@ -457,7 +531,7 @@ class GLSLShaderCompileTest {
         val (calls, code) = fogCalls(SignTextShader.FRAGMENT.shader().path)
         assertEquals(1, calls.size)
         val fog = code.substringAfter("void fog_set()").substringBefore("}")
-        assertTrue("max(environmental, render)" in fog && "target = uFogColor.rgb" in fog && "fog_mix(target," in fog, fog)
+        assertTrue("max(environmental, render)" in fog && "fog_mix(uFogColor.rgb, amount * uFogColor.a)" in fog, fog)
         assertTrue("uFogCloud" !in code && "fog_terrain_background" !in fog && "fog_fade_background" !in code.substringAfter("void main"))
         assertTrue("if (foutColor.a < 0.1f) discard;" in code.substringAfter("void main"))
     }
@@ -596,8 +670,12 @@ class GLSLShaderCompileTest {
             assertTrue("uColorModulator" in code && "* (1.0f - amount)" in code, code)
         }
         val glint = ResourceLocation("libreblock", "rendering/shader/skeletal/lightmap/lightmap.fsh")
-        val pass = preprocess(glint, assets[glint].readAsString()).substringAfter("void glint_pass()").substringBefore("}")
-        assertTrue("glint_texel(glint_uv()) * uColorModulator" in pass, pass)
+        val code = preprocess(glint, assets[glint].readAsString())
+        val pass = code.substringAfter("void glint_pass(vec4 sampleColor)", "").substringBefore("}")
+        assertTrue("vec4 texel = sampleColor * uColorModulator;" in pass, pass)
+        val main = code.substringAfter("void main")
+        val sample = main.indexOf("glintColor = finGlint != 0u ? glint_texel(glint_uv())")
+        assertTrue(sample in 0 until main.indexOf("glint_pass(glintColor);"), main)
     }
 
     /** Fullscreen and GUI clip-space triangles map to window depth 0.0 in both depth ranges. */

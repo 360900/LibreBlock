@@ -13,10 +13,14 @@
 
 package org.libreblock.gui.rendering.chunk.mesh
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
@@ -62,5 +66,30 @@ class ChunkMeshTest {
         assertEquals(system.drawnQuads, 2L)
         assertEquals(buffer.unit, system.textureUnits.texelBuffer)
         assertEquals(mesh.quads, 4)
+    }
+
+    fun `only a layer with all faces in the same array gets a texture unit`() {
+        val context = RenderContext::class.java.allocate()
+        context::system.forceSet(DummyRenderSystem(context))
+        for (sorted in listOf(false, true)) {
+            fun bake(vararg units: Int): ChunkMesh? {
+                val builder = TerrainMeshBuilder(context, SectionPosition(0, 0, 0), sorted)
+                for ((layer, unit) in units.withIndex()) {
+                    val flags = if (layer == 0) 0 else ShaderTextureIds.CLAMP
+                    val texture = ShaderTextureIds.of(unit, layer, flags)
+                    builder.add(Vec3f.EMPTY, FloatArray(12), PackedUVArray(), texture, IntArray(4), -1, IntArray(4))
+                }
+                return builder.bake()
+            }
+            assertEquals(bake()?.textureUnit, null)
+            for ((units, expected) in listOf(intArrayOf(0, 0) to 0, intArrayOf(5, 5) to 5, intArrayOf(5, 7, 5) to -1)) {
+                val mesh = bake(*units)!!
+                try {
+                    assertEquals(mesh.textureUnit, expected)
+                } finally {
+                    mesh.drop()
+                }
+            }
+        }
     }
 }

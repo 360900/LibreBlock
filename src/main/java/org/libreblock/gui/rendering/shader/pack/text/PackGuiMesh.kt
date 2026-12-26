@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.shader.pack.text
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.GuiMesh
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
@@ -27,7 +28,8 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** A GUI mesh whose text the shader of a resource pack draws, in order with the other quads; the client's own shader draws it once there is none any more. */
-class PackGuiMesh(buffer: VertexBuffer, private val context: RenderContext, runs: List<Run>, val texts: List<Text?>, val vertices: IntArray, private val size: Vec2f) : GuiMesh(buffer, context.system, runs) {
+class PackGuiMesh(buffer: VertexBuffer, private val context: RenderContext, runs: List<Run>, val texts: List<Text?>, val vertices: IntArray, private val size: Vec2f) :
+    GuiMesh(buffer, context.system, runs, if (context.system.softwareRasterizer) context.renderer[GUIRenderer] else null) {
 
     /** [quads] quads on [page] from the vertex [first] on, cut to the [scissor] in framebuffer pixels */
     data class Text(val page: Int, val first: Int, val quads: Int, val scissor: PackScissor?)
@@ -55,11 +57,14 @@ class PackGuiMesh(buffer: VertexBuffer, private val context: RenderContext, runs
 
         /** Null when no quad of [data] is text. [write] replaces a float of it: the GUI shader does not know the marks. */
         fun build(data: FloatArray, write: (index: Int, value: Float) -> Unit): ((VertexBuffer) -> PackGuiMesh)? {
+            val splitArrays = context.system.softwareRasterizer
             for (quad in 0 until data.size / QUAD) {
                 val start = quad * QUAD
                 val id = data[start + TEXTURE].toRawBits()
                 if (id and TEXT != TEXT) {
-                    add(GuiMesh.Run(GuiBlend.of(id), quad * indicesPerQuad, indicesPerQuad), null)
+                    val unit = if (splitArrays) ShaderTextureIds.array(id) else -1
+                    val special = splitArrays && GuiMesh.special(id)
+                    add(GuiMesh.Run(GuiBlend.of(id), unit, quad * indicesPerQuad, indicesPerQuad, special), null)
                     continue
                 }
                 if (id == SCISSOR) {
@@ -77,7 +82,8 @@ class PackGuiMesh(buffer: VertexBuffer, private val context: RenderContext, runs
                 }
                 val clip = scissor
                 scissor = null
-                add(GuiMesh.Run(GuiBlend.NORMAL, quad * indicesPerQuad, indicesPerQuad), Text(page, first * 4, 1, clip?.let { pixels(it, framebuffer.x / (2.0f * halfSize.x), framebuffer) }))
+                val unit = if (splitArrays) ShaderTextureIds.array(page) else -1
+                add(GuiMesh.Run(GuiBlend.NORMAL, unit, quad * indicesPerQuad, indicesPerQuad), Text(page, first * 4, 1, clip?.let { pixels(it, framebuffer.x / (2.0f * halfSize.x), framebuffer) }))
             }
             if (vertices.quads == 0) return null
             return { PackGuiMesh(it, context, runs, texts, vertices.data.copyOf(vertices.quads * 4 * PackTextVertices.INTS), halfSize * 2.0f) }
@@ -88,7 +94,7 @@ class PackGuiMesh(buffer: VertexBuffer, private val context: RenderContext, runs
             if (last >= 0) {
                 val previous = texts[last]
                 val same = if (text == null || previous == null) text === previous else text.page == previous.page && text.scissor == previous.scissor
-                if (same && runs[last].blend == run.blend) {
+                if (same && runs[last].blend == run.blend && runs[last].unit == run.unit && runs[last].special == run.special) {
                     runs[last] = runs[last].copy(count = run.first + run.count - runs[last].first) // only scissors are between them
                     if (previous != null) texts[last] = previous.copy(quads = previous.quads + 1)
                     return

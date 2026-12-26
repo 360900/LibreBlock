@@ -23,20 +23,25 @@ uniform vec2 uPortalUVEnd;
 uniform float uTime;
 uniform vec3 uColors[16];
 
-vec4 end_portal_sample(uint texture, vec2 uvEnd, vec2 uv) {
-    return getTexture(texture >> 27u, vec3(fract(uv) * uvEnd, texture_layer(texture)), 0u);
-}
+#ifdef SINGLE_TEXTURE
+uniform sampler2DArray uPortalSkySampler;
+uniform sampler2DArray uPortalSampler;
+#define PORTAL_SAMPLE(image, id, uv) texture_layer_lod(image, id, uv)
+#else
+#define PORTAL_SAMPLE(image, id, uv) texture_lod((id) >> 27u, vec3(uv, texture_layer(id)), 0.0f)
+#endif
 
 vec3 end_portal(vec2 screen, int layers) {
-    vec3 color = end_portal_sample(uSkyTexture, uSkyUVEnd, screen).rgb * uColors[0];
+    vec3 color = PORTAL_SAMPLE(uPortalSkySampler, uSkyTexture, fract(screen) * uSkyUVEnd).rgb * uColors[0];
     for (int layer = 1; layer <= layers; layer++) {
         float angle = radians(float((layer * layer * 4321 + layer * 9) * 2 % 360));
         float scale = (4.5f - float(layer) / 4.0f) * 2.0f;
         vec2 uv = scale * vec2(screen.x * cos(angle) - screen.y * sin(angle), screen.x * sin(angle) + screen.y * cos(angle));
         uv += vec2(17.0f / float(layer), (2.0f + float(layer) / 1.5f) * (uTime * 1.5f));
-        color += end_portal_sample(uPortalTexture, uPortalUVEnd, 0.5f * uv + 0.25f).rgb * uColors[layer - 1];
+        color += PORTAL_SAMPLE(uPortalSampler, uPortalTexture, fract(0.5f * uv + 0.25f) * uPortalUVEnd).rgb * uColors[layer - 1];
     }
     return color;
 }
 
+#undef PORTAL_SAMPLE
 #endif

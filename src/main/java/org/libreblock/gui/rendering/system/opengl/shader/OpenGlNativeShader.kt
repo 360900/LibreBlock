@@ -82,9 +82,11 @@ class OpenGlNativeShader(
             code.defines[hack.name] = ""
         }
         if (type == ShaderType.FRAGMENT && "TERRAIN_SAMPLING" in defines && system.llvmpipe) code.defines["LLVMPIPE"] = ""
-        if (type == ShaderType.FRAGMENT && system.indexedSamplers) {
-            code.extensions += OpenGlRenderSystem.GPU_SHADER5
-            code.defines[DriverHacks.UNIFORM_ARRAY_AS_ARRAY.name] = ""
+        if (type == ShaderType.FRAGMENT) {
+            system.samplerIndexingExtension?.let {
+                code.extensions += it
+                code.defines[DriverHacks.UNIFORM_ARRAY_AS_ARRAY.name] = ""
+            }
         }
         return ProgramSource.Stage(type.native, code.code)
     }
@@ -252,8 +254,9 @@ class OpenGlNativeShader(
     /** Sets the uniforms of the improved transparency pass on this variant, which is bound (transparency.glsl) */
     fun transparency(depth: FloatArray, bounds: Int, bins: Int) {
         gl { glUniform3f(getUniformLocation(DEPTH), depth[0], depth[1], depth[2]) }
-        gl { glUniform1i(getUniformLocation("uTextures[$bounds]"), bounds) }
-        gl { glUniform1i(getUniformLocation("uTextures[$bins]"), bins) }
+        val single = "SINGLE_TEXTURE" in defines
+        gl { glUniform1i(getUniformLocation(if (single) "uOitBounds" else "uTextures[$bounds]"), bounds) }
+        gl { glUniform1i(getUniformLocation(if (single) "uOitBins" else "uTextures[$bins]"), bins) }
     }
 
     private fun getUniformLocation(uniform: String): Int {

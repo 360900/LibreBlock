@@ -34,7 +34,6 @@ import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Text selection blending (ui/widgets statement 57 step 10 and statement 66) */
@@ -94,17 +93,31 @@ class GuiBlendTest {
     }
 
     @Test
-    fun `quads are drawn in runs of one blend mode`() {
+    fun `quads are drawn in order by blend and texture array`() {
         val modes = listOf(GuiBlend.NORMAL, GuiBlend.NORMAL, GuiBlend.INVERT, GuiBlend.ADD, GuiBlend.NORMAL)
-        val runs = GuiMesh.runs(modes.size, 6) { GuiBlend.entries.indexOf(modes[it]) shl ShaderTextureIds.BLEND_SHIFT }
-        assertEquals(listOf(GuiMesh.Run(GuiBlend.NORMAL, 0, 12), GuiMesh.Run(GuiBlend.INVERT, 12, 6), GuiMesh.Run(GuiBlend.ADD, 18, 6), GuiMesh.Run(GuiBlend.NORMAL, 24, 6)), runs)
-        assertEquals(listOf(GuiMesh.Run(GuiBlend.INVERT, 0, 8)), GuiMesh.runs(2, 4) { GuiBlend.INVERT.ordinal shl ShaderTextureIds.BLEND_SHIFT })
+        val units = listOf(1, 2, 2, 2, 1)
+        val runs = GuiMesh.runs(modes.size, 6, splitArrays = true) { (units[it] shl ShaderTextureIds.ARRAY_SHIFT) or (modes[it].ordinal shl ShaderTextureIds.BLEND_SHIFT) }
+        assertEquals(listOf(
+            GuiMesh.Run(GuiBlend.NORMAL, 1, 0, 6), GuiMesh.Run(GuiBlend.NORMAL, 2, 6, 6), GuiMesh.Run(GuiBlend.INVERT, 2, 12, 6),
+            GuiMesh.Run(GuiBlend.ADD, 2, 18, 6), GuiMesh.Run(GuiBlend.NORMAL, 1, 24, 6),
+        ), runs)
+        assertEquals(listOf(GuiMesh.Run(GuiBlend.INVERT, -1, 0, 8)), GuiMesh.runs(2, 4, splitArrays = false) { GuiBlend.INVERT.ordinal shl ShaderTextureIds.BLEND_SHIFT })
     }
 
     @Test
     fun `plain meshes draw in one call`() {
-        assertNull(GuiMesh.runs(3, 6) { id })
-        assertNull(GuiMesh.runs(0, 6) { error("no quads") })
+        assertEquals(listOf(GuiMesh.Run(GuiBlend.NORMAL, 5, 0, 18)), GuiMesh.runs(3, 6, splitArrays = true) { id })
+        assertTrue(GuiMesh.runs(0, 6, splitArrays = false) { error("no quads") }.isEmpty())
+    }
+
+    @Test
+    fun `software runs retain the order of plain and effect quads`() {
+        val ids = listOf(id, id or ShaderTextureIds.GLINT_MASK, id or ShaderTextureIds.END_PORTAL, id)
+        assertEquals(listOf(
+            GuiMesh.Run(GuiBlend.NORMAL, 5, 0, 6),
+            GuiMesh.Run(GuiBlend.NORMAL, 5, 6, 12, special = true),
+            GuiMesh.Run(GuiBlend.NORMAL, 5, 18, 6),
+        ), GuiMesh.runs(ids.size, 6, splitArrays = true, splitSpecial = true, ids::get))
     }
 
     private class Recorder : GuiVertexConsumer {

@@ -1305,6 +1305,7 @@ class WorldRendererPipelineTest {
     private fun skyScene(context: RenderContext, session: PlaySession): SkyScene {
         session::profiles.forceSet(createProfiles())
         context.environment = RenderEnvironment.from(session)
+        context.profile = session.profiles.rendering
         context::thread.forceSet(Thread.currentThread())
         // glyphs rendered on their first draw queue their page writes for the render thread
         context::queue.forceSet(Queue())
@@ -1318,7 +1319,9 @@ class WorldRendererPipelineTest {
         })
         val manager = RendererManager(context)
         context::renderer.forceSet(manager)
-        val sky = manager.register(SkyRenderer)!!
+        val sky = manager.register(SkyRenderer)!!.apply { init(SimpleLatch(0)) }
+        context.textures.static.load(null)
+        context.textures.static.upload(null)
         val body = Mesh(DummyVertexBuffer(dummy, PositionOnlyMeshStruct)).apply { load() }
         for (name in listOf("dome", "fan", "sunMesh", "stars")) SkyRenderer::class.java.getFieldOrNull(name)!!.set(sky, body)
         SkyRenderer::class.java.getFieldOrNull("moonMeshes")!!.set(sky, List(8) { body })

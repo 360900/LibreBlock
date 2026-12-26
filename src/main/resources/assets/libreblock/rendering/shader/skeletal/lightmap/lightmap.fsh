@@ -23,7 +23,9 @@
 #include "libreblock:alpha"
 #include "libreblock:fog"
 #include "libreblock:animation"
+#ifndef NO_GLINT
 #include "libreblock:glint"
+#endif
 
 flat in vec4 finLight;
 #ifdef INSTANCED
@@ -34,20 +36,26 @@ uniform vec4 uOverlay;
 #endif
 uniform float uAlphaCutout;
 
+#ifndef INSTANCED
 flat in uint finDissolveArray;
 flat in float finDissolveLayer;
 in vec2 finDissolveUV;
+#endif
 
 // rendering/shaders-core rule 27: texture times lit colour, then the overlay mix of rule 23, then the lightmap, then the inline glint; rule 30 for the separate glint pass
 void main() {
     applyDefaults();
-    if ((finGlint & GLINT_OVERLAY) != 0u) {
-        #ifdef OIT_STAGE
-        discard;
-        #endif
-        glint_pass();
+    #ifndef NO_GLINT
+    bool separateGlint = (finGlint & GLINT_OVERLAY) != 0u;
+    #ifdef OIT_STAGE
+    if (separateGlint) discard;
+    #endif
+    vec4 glintColor = finGlint != 0u ? glint_texel(glint_uv()) : vec4(0.0f);
+    if (separateGlint) {
+        glint_pass(glintColor);
         return;
     }
+    #endif
     vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
     #ifdef OIT_STAGE
     #ifdef OIT_ADDITIVE
@@ -55,17 +63,24 @@ void main() {
     #endif
     #endif
     if (texel.a < uAlphaCutout) discard;
+    #ifndef INSTANCED
     if (finDissolveArray != 0xFFFFFFFFu) {
         if (finFaceTintColor.a < getTexture(finDissolveArray, vec3(finDissolveUV, finDissolveLayer)).a) discard;
         foutColor *= vec4(finFaceTintColor.rgb, 1.0f);
-    } else {
+    } else
+    #endif
+    {
         applyTint();
     }
     foutColor *= texel;
+    #ifndef NO_GLINT
     glint_alpha();
+    #endif
     foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
     foutColor *= finLight;
-    glint_apply();
+    #ifndef NO_GLINT
+    glint_apply(glintColor);
+    #endif
     fog_set();
     transparency_output();
 }

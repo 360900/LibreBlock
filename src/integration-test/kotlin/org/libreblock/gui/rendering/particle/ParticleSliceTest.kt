@@ -29,6 +29,8 @@ import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
+import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
@@ -82,12 +84,6 @@ class ParticleSliceTest {
 
     private data class Built(val vertices: FloatArray, val indices: IntArray)
 
-    private fun ParticleRenderer.buffer(translucent: Boolean) = meshes[if (translucent) ParticleMeshLayer.PARTICLES_TRANSLUCENT else ParticleMeshLayer.PARTICLES_OPAQUE]?.buffer as DummyVertexBuffer?
-
-    private fun ParticleRenderer.vertices(translucent: Boolean) = buffer(translucent)?.data ?: FloatArray(0)
-
-    private fun ParticleRenderer.indices(translucent: Boolean) = buffer(translucent)?.indices ?: IntArray(0)
-
     private fun ParticleRenderer.sequential(): Pair<Built, Built> {
         val opaque = FloatListUtil.direct(1024, false)
         val translucent = FloatListUtil.direct(1024, false)
@@ -113,12 +109,26 @@ class ParticleSliceTest {
         assertEquals(renderer.size, count)
 
         renderer.prepareDrawAsync()
+        renderer.postPrepareDraw()
         val (opaque, translucent) = renderer.sequential()
         assertTrue(opaque.vertices.isNotEmpty() && translucent.vertices.isNotEmpty())
-        assertEquals(renderer.vertices(false), opaque.vertices)
-        assertEquals(renderer.vertices(true), translucent.vertices)
-        assertEquals(renderer.indices(false).toList(), opaque.indices.toList())
-        assertEquals(renderer.indices(true).toList(), translucent.indices.toList())
+        renderer.registerLayers()
+        val system = renderer.context.system as DummyRenderSystem
+        val draws = ArrayList<DummyVertexBuffer>()
+        system.onDraw = { draws += it as DummyVertexBuffer }
+        fun checkLayer(layer: RenderLayer, expected: Built) {
+            draws.clear()
+            renderer.layers.elements.single { it.layer === layer && !it.skipped() }.renderer()
+            val draw = draws.single()
+            assertEquals(draw.data, expected.vertices)
+            assertEquals(draw.indices.toList(), expected.indices.toList())
+        }
+        try {
+            checkLayer(OpaqueLayer, opaque)
+            checkLayer(ParticleRenderer.PARTICLE_TRANSLUCENT, translucent)
+        } finally {
+            renderer.unload()
+        }
     }
 
     fun `billboards are emitted as four corner quads`() {

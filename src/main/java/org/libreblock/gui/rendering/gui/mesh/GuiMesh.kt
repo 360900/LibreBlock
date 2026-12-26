@@ -13,15 +13,19 @@
 
 package org.libreblock.gui.rendering.gui.mesh
 
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.GUIShader
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
-/** A GUI mesh with quads of several [GuiBlend] modes, drawn run by run in order. */
+/** Consecutive GUI quads drawn in order, split by blend mode and by texture array on software. */
 open class GuiMesh(
     buffer: VertexBuffer,
     private val system: RenderSystem,
     val runs: List<Run>,
+    private val gui: GUIRenderer? = null,
 ) : Mesh(buffer) {
 
     override fun draw() {
@@ -29,31 +33,46 @@ open class GuiMesh(
     }
 
     protected fun draw(run: Run) {
+        val current = if (run.unit >= 0) system.shader.shader as? GUIShader else null
+        if (current != null) {
+            val shader = if (gui == null) current else if (run.special) gui.shader else gui.basicShader ?: gui.shader
+            if (shader !== current) shader.use()
+            if (shader.basic && gui != null) shader.fontArrays = gui.context.textures.font.units
+            shader.textureUnit = run.unit
+        }
         if (run.blend != GuiBlend.NORMAL) run.blend.apply(system)
         buffer.draw(run.first, run.count)
         if (run.blend != GuiBlend.NORMAL) GuiBlend.NORMAL.apply(system)
     }
 
-    /** [count] indices from [first] on */
-    data class Run(val blend: GuiBlend, val first: Int, val count: Int)
+    /** [count] indices from [first] on; [unit] is -1 for a mixed-array draw, [special] indicates glint or the End portal effect. */
+    data class Run(val blend: GuiBlend, val unit: Int, val first: Int, val count: Int, val special: Boolean = false)
 
     companion object {
 
-        /** Runs of consecutive quads sharing a blend mode, read from the texture id of each quad's first vertex, or null when every quad blends normally. */
-        inline fun runs(quads: Int, indicesPerQuad: Int, textureId: (quad: Int) -> Int): List<Run>? {
-            var runs: MutableList<Run>? = null
+        internal fun special(id: Int) = id and (ShaderTextureIds.END_PORTAL or ShaderTextureIds.END_GATEWAY or ShaderTextureIds.GLINT_MASK) != 0
+
+        internal inline fun runs(quads: Int, indicesPerQuad: Int, splitArrays: Boolean, splitSpecial: Boolean = false, textureId: (quad: Int) -> Int): List<Run> {
+            if (quads == 0) return emptyList()
+            val runs = ArrayList<Run>()
             var start = 0
-            var current = GuiBlend.NORMAL
-            for (quad in 0..quads) {
-                val blend = if (quad == quads) null else GuiBlend.of(textureId(quad))
-                if (blend == current) continue
-                if (blend != null && runs == null) {
-                    runs = ArrayList()
-                }
-                if (quad > start) runs?.add(Run(current, start * indicesPerQuad, (quad - start) * indicesPerQuad))
-                if (blend != null) current = blend
+            val first = textureId(0)
+            var blend = GuiBlend.of(first)
+            var unit = if (splitArrays) ShaderTextureIds.array(first) else -1
+            var special = splitSpecial && special(first)
+            for (quad in 1 until quads) {
+                val id = textureId(quad)
+                val nextBlend = GuiBlend.of(id)
+                val nextUnit = if (splitArrays) ShaderTextureIds.array(id) else -1
+                val nextSpecial = splitSpecial && special(id)
+                if (blend == nextBlend && unit == nextUnit && special == nextSpecial) continue
+                runs += Run(blend, unit, start * indicesPerQuad, (quad - start) * indicesPerQuad, special)
+                blend = nextBlend
+                unit = nextUnit
+                special = nextSpecial
                 start = quad
             }
+            runs += Run(blend, unit, start * indicesPerQuad, (quads - start) * indicesPerQuad, special)
             return runs
         }
     }

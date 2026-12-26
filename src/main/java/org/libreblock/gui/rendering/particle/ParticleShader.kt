@@ -27,10 +27,16 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 class ParticleShader(
     native: NativeShader,
+    single: Boolean = false,
 ) : Shader(native), TextureShader, LightShader, ViewProjectionShader, FogShader {
-    override var textures: TextureManager by textureManager()
+    override var textures: TextureManager by uniform("uTextures", native.context.textures) { _, name, textures ->
+        if (!single) textures.use(this, name)
+    }
     override val lightmap: LightmapBuffer by lightmap()
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var fog: FogManager by fog()
     override var cameraPosition: Vec3f by cameraPosition()
+    init {
+        if (single) native.defines["SINGLE_TEXTURE"] = ""
+    }
 }

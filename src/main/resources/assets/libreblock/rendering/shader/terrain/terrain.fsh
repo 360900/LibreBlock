@@ -47,6 +47,6 @@ void main() {
     #ifdef OPAQUE_LAYER
     foutColor.a = 1.0f;
     #endif
-    if (finFade < 1.0f) foutColor.rgb = mix(fog_fade_background(), foutColor.rgb, finFade);
+    fog_terrain(finFade);
     transparency_output();
 }

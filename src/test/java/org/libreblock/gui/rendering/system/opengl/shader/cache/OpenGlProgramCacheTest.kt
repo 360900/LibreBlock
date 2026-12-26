@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OpenGlProgramCacheTest {
@@ -46,11 +47,14 @@ class OpenGlProgramCacheTest {
     }
 
     @Test
-    fun `only llvmpipe with the extension indexes the samplers`() {
+    fun `sampler indexing requires an extension that supports the driver path`() {
         val extensions = setOf("GL_ARB_gpu_shader5")
-        assertTrue(OpenGlRenderSystem.indexesSamplers("llvmpipe (LLVM 23.1.7, 256 bits)", extensions))
-        assertFalse(OpenGlRenderSystem.indexesSamplers("llvmpipe (LLVM 23.1.7, 256 bits)", emptySet()))
-        assertFalse(OpenGlRenderSystem.indexesSamplers("Mesa Intel(R) Iris(R) Xe Graphics (RPL-P)", extensions))
+        assertEquals(OpenGlRenderSystem.GPU_SHADER5, OpenGlRenderSystem.samplerIndexingExtension("llvmpipe (LLVM 23.1.7, 256 bits)", extensions))
+        assertNull(OpenGlRenderSystem.samplerIndexingExtension("llvmpipe (LLVM 23.1.7, 256 bits)", emptySet()))
+        assertNull(OpenGlRenderSystem.samplerIndexingExtension("Mesa Intel(R) Iris(R) Xe Graphics (RPL-P)", extensions))
+        val nv = "GL_NV_gpu_shader5"
+        assertEquals(nv, OpenGlRenderSystem.samplerIndexingExtension("NVIDIA", extensions + nv))
+        assertNull(OpenGlRenderSystem.samplerIndexingExtension("NVIDIA", extensions))
     }
 
     @Test
@@ -72,9 +76,10 @@ class OpenGlProgramCacheTest {
     }
 
     @Test
-    fun `only Mesa needs threads of its own to link`() {
+    fun `Mesa needs threads of its own to link`() {
         assertTrue(OpenGlProgramCache.blocksLink("4.6 (Core Profile) Mesa 26.3.3-arch1.1"))
         assertFalse(OpenGlProgramCache.blocksLink("4.6.0 NVIDIA 620.85.02"))
+        assertFalse(OpenGlProgramCache.blocksLink("4.1 ATI-4.12.1"))
     }
 
     @Test
@@ -149,6 +154,33 @@ class OpenGlProgramCacheTest {
             while (programs.get() < 2 && System.nanoTime() < end) Thread.sleep(1)
             assertEquals(setOf(1, 2), setOf(cache.link(source, listOf("a"), "a"), cache.link(source, listOf("b"), "b")))
         } finally {
+            cache.destroy()
+        }
+    }
+
+    @Test
+    fun `preloading a shared program twice before linking submits one job`() {
+        val context = object : SharedContext {
+            override fun bind() = Unit
+            override fun unbind() = Unit
+            override fun destroy() = Unit
+        }
+        val go = CountDownLatch(1)
+        val cache = OpenGlProgramCache(UnsafeUtil.UNSAFE.allocateInstance(OpenGlRenderSystem::class.java) as OpenGlRenderSystem)
+        val compiler = ProgramCompiler(listOf(context), {}, { go.await(); 1 }, {})
+        OpenGlProgramCache::class.java.getDeclaredField("compiler").apply { isAccessible = true }.set(cache, compiler)
+        val compiling = OpenGlProgramCache::class.java.getDeclaredField("compiling").apply { isAccessible = true }.get(cache) as List<*>
+        try {
+            val source = ProgramSource(listOf(ProgramSource.Stage(GL_VERTEX_SHADER, "shared")))
+            cache.preload(source)
+            assertTrue(cache.busy)
+            cache.preload(source)
+            assertEquals(1, compiling.size)
+            cache.cancel()
+            cache.preload(source)
+            assertEquals(1, compiling.size, "the next join takes the surviving pending program")
+        } finally {
+            go.countDown()
             cache.destroy()
         }
     }

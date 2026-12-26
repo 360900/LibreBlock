@@ -67,7 +67,7 @@ discard_if_0(texel.a);
 
 foutColor *= texel;
 
-    #ifdef FOG
+    #if defined(FOG) && !defined(FOG_TERRAIN)
     fog_set();
     #endif
 }

@@ -386,9 +386,12 @@ class CrashReportTest {
     fun `gl debug messages are read from the driver's log on the render thread only`() {
         val log = ArrayDeque((0 until 25).toList())
         val messages = GlDebugMessages { add ->
-            val id = log.removeFirstOrNull() ?: return@GlDebugMessages false
-            add(0x8246, 0x824C, id, 0x9146, "m$id")
-            true
+            val count = log.size
+            while (log.isNotEmpty()) {
+                val id = log.removeFirst()
+                add(0x8246, 0x824C, id, 0x9146, "m$id")
+            }
+            count
         }
         val other = Thread { messages.poll() }
         other.start()

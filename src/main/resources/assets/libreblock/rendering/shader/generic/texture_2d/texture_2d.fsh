@@ -13,6 +13,7 @@
 
 #version 330 core
 
+#define SINGLE_TEXTURE
 
 out lowp vec4 foutColor;
 

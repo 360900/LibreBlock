@@ -35,8 +35,9 @@ flat in uint finDiffuse;
 
 void main() {
     applyDefaults();
+    vec4 glintColor = finGlint != 0u ? glint_texel(glint_uv()) : vec4(0.0f);
     if ((finGlint & GLINT_OVERLAY) != 0u) {
-        glint_pass();
+        glint_pass(glintColor);
         return;
     }
     applyTint();
@@ -54,7 +55,7 @@ void main() {
     if (finDiffuse != 0u) foutColor.rgb *= diffuse();
     #endif
     glint_alpha();
-    glint_apply();
+    glint_apply(glintColor);
     fog_set();
     transparency_output();
 }

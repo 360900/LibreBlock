@@ -81,10 +81,12 @@ class ChunkRenderer(
     override val layers = LayerSettings()
     private val profile = context.environment.profiles.block
     private val shader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
-    private val solidShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
-    private val cutoutShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
-    private val translucentShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
-    private val textShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it, false) }
+    private val solidShader = context.system.shader.create(libreblock("terrain")) { TerrainShader.Multi(it) }
+    private val cutoutShader = context.system.shader.create(libreblock("terrain")) { TerrainShader.Multi(it) }
+    private val translucentShader = context.system.shader.create(libreblock("terrain")) { TerrainShader.Multi(it) }
+    private val textShader = context.system.shader.create(libreblock("terrain")) { TerrainShader.Multi(it, false) }
+    private val solidSingle = singleTexture(ChunkMeshTypes.OPAQUE)
+    private val cutoutSingle = singleTexture(ChunkMeshTypes.CUTOUT)
     private val uniforms = TerrainUniforms(context.system)
     val world = session.world
 
@@ -110,13 +112,18 @@ class ChunkRenderer(
     private var blockTags = session.tags[MinecraftTagTypes.BLOCK]
     private var fluidTags = session.tags[MinecraftTagTypes.FLUID]
 
-    private fun registerMeshLayer(layer: RenderLayer, shader: TerrainShader, type: ChunkMeshTypes) {
+    private fun singleTexture(type: ChunkMeshTypes): TerrainShader.Single? {
+        if (!context.system.softwareRasterizer) return null
+        return context.system.shader.create(libreblock("terrain")) { TerrainShader.Single(it) }.apply { native.defines += layerDefines(type) }
+    }
+
+    private fun registerMeshLayer(layer: RenderLayer, shader: TerrainShader.Multi, type: ChunkMeshTypes, single: TerrainShader.Single? = null) {
         shader.native.defines += layerDefines(type)
-        layers.register(layer, shader, { drawMeshes(shader, type) }, skip = { meshes.meshes[type.ordinal].isEmpty() })
+        layers.register(layer, shader.takeIf { single == null }, { drawMeshes(shader, type, single) }, skip = { meshes.meshes[type.ordinal].isEmpty() })
     }
 
     /** Draws the meshes of [type]; translucent terrain draws once per stage of the improved transparency pass while it is active (rendering/terrain rules 85 and 86) */
-    private fun drawMeshes(shader: TerrainShader, type: ChunkMeshTypes) {
+    private fun drawMeshes(shader: TerrainShader, type: ChunkMeshTypes, single: TerrainShader.Single?) {
         val meshes = meshes
         val time = System.currentTimeMillis()
         val fade = profile.rendering.chunkFade
@@ -125,12 +132,27 @@ class ChunkRenderer(
         if (shader.sampling) context.system.terrainSampler(units, anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy))
         if (type == ChunkMeshTypes.TRANSLUCENT) sections.uploadSorted()
         meshes.lock.locked {
-            uniforms.sections(type, meshes.meshes[type.ordinal], context.camera.offset.offset, time, fade)
-            if (shader.sampling) shader.rgss = textures.filtering == TextureFiltering.RGSS
-            context.transparency.fog(shader.native)
-            if (type == ChunkMeshTypes.TRANSLUCENT) context.transparency.waterMask.apply(shader.native)
-            uniforms.terrain(shader, context.camera.matrix.viewProjectionMatrix)
-            uniforms.draw(type, meshes.meshes[type.ordinal]) { shader.sectionBase = it }
+            val visible = meshes.meshes[type.ordinal]
+            uniforms.sections(type, visible, context.camera.offset.offset, time, fade)
+            fun bind(program: TerrainShader) {
+                program.use()
+                if (program.sampling) program.rgss = textures.filtering == TextureFiltering.RGSS
+                context.transparency.fog(program.native)
+                if (type == ChunkMeshTypes.TRANSLUCENT) context.transparency.waterMask.apply(program.native)
+                uniforms.terrain(program, context.camera.matrix.viewProjectionMatrix)
+            }
+            if (single == null) {
+                bind(shader)
+                uniforms.draw(type, visible) { shader.sectionBase = it }
+            } else {
+                var active: TerrainShader? = null
+                uniforms.draw(type, visible, textureUnit = { unit ->
+                    val next = if (unit < 0) shader else single
+                    if (next !== active) bind(next)
+                    active = next
+                    if (next === single) single.textureUnit = unit
+                }) { active!!.sectionBase = it }
+            }
         }
         if (shader.sampling) context.system.terrainSampler(units, null)
     }
@@ -153,8 +175,8 @@ class ChunkRenderer(
     }
 
     override fun registerLayers() {
-        registerMeshLayer(OpaqueLayer, solidShader, ChunkMeshTypes.OPAQUE)
-        registerMeshLayer(CutoutLayer, cutoutShader, ChunkMeshTypes.CUTOUT)
+        registerMeshLayer(OpaqueLayer, solidShader, ChunkMeshTypes.OPAQUE, solidSingle)
+        registerMeshLayer(CutoutLayer, cutoutShader, ChunkMeshTypes.CUTOUT, cutoutSingle)
         registerMeshLayer(TranslucentLayer, translucentShader, ChunkMeshTypes.TRANSLUCENT)
         registerMeshLayer(TextLayer, textShader, ChunkMeshTypes.TEXT)
         layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities, skip = { meshes.entities.isEmpty() && global.isEmpty })
@@ -166,6 +188,8 @@ class ChunkRenderer(
     override fun postInit(latch: AbstractLatch) {
         shader.load()
         for (shader in arrayOf(solidShader, cutoutShader, translucentShader, textShader)) shader.load()
+        solidSingle?.load()
+        cutoutSingle?.load()
 
         ChunkRendererChangeListener.register(this)
         context.renderer[EntitiesRenderer]?.let { it.lateSubmitters += this::submitSpawnerEntities }

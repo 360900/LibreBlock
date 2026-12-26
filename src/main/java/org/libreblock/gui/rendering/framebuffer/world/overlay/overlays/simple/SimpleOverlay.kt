@@ -19,6 +19,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.SimpleTextureMeshBuilder
@@ -76,6 +77,7 @@ abstract class SimpleOverlay(
         val mesh = this.mesh ?: return
 
         shader.use()
+        shader.textureUnit = ShaderTextureIds.array(texture.shaderId)
         mesh.draw()
     }
 

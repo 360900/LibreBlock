@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
@@ -83,7 +84,7 @@ class SkeletalMesh(context: RenderContext, estimate: Int = 12) : AbstractSkeleta
 private fun RenderContext.createBuffer(primitive: PrimitiveTypes, data: FloatArray, index: IntArray?) = system.createVertexBuffer(SkeletalMesh.SkeletalMeshStruct, FloatBuffer.wrap(data), primitive, index?.let { IntBuffer.wrap(it) }, false)
 
 /** Keeps the vertices to rewrite the texture ids and coordinates when a resource reload moves a texture, changes its sampler or the part of its layer that it fills. */
-private class TextureTrackingMesh(
+internal class TextureTrackingMesh(
     private val context: RenderContext,
     private val primitive: PrimitiveTypes,
     private val data: FloatArray,
@@ -99,6 +100,11 @@ private class TextureTrackingMesh(
     /** How much of their layers the textures fill, width and height: as baked into [data] and as drawn */
     private val baked = ends()
     private var ends = baked
+
+    fun textureUnit(): Int {
+        val unit = ShaderTextureIds.array(textures.firstOrNull()?.shaderId ?: return -1)
+        return if (textures.all { ShaderTextureIds.array(it.shaderId) == unit }) unit else -1
+    }
 
     init {
         for (quad in slots.indices) ids[slots[quad]] = data[textureOffset(quad * 4)].toRawBits()

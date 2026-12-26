@@ -15,11 +15,8 @@
 
 out lowp vec4 foutColor;
 
-// the unit of uTextures holding the sky target (layer 0), the size of the world framebuffer
-uniform uint uSky;
-
-#include "libreblock:texture"
+uniform sampler2DArray uSky;
 
 void main() {
-    foutColor = texture_fetch(uSky, ivec3(ivec2(gl_FragCoord.xy), 0));
+    foutColor = texelFetch(uSky, ivec3(ivec2(gl_FragCoord.xy), 0), 0);
 }

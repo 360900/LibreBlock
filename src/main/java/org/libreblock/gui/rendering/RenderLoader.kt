@@ -122,7 +122,7 @@ object RenderLoader {
 
 
         framebuffer.init()
-
+        ignoreAll { framebuffer.post.startMenuBlur() }
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Initializing renderer (after ${stopwatch.lab().format()})..." }
         renderer.init(initLatch)
@@ -146,8 +146,8 @@ object RenderLoader {
     internal fun RenderContext.earlyAtlases(assets: AssetsManager, profiles: SelectedProfiles, dropped: () -> Boolean) = EarlyAtlases.build(atlasSettings(profiles.rendering.textures), assets, TextureMemory(dropped = dropped))
 
     /** Atlases the selected packs can not build fail like a reload: the packs are dropped by the recovery, which starts once the join released the fence. Running out of memory ends the join, unless the packs are known to need too much. */
-    private fun RenderContext.joinAtlases(session: PlaySession, failed: (Throwable) -> Unit): TextureAtlasRegistry = try {
-        session.takeAtlases()?.takeIf { it.fits(atlasSettings(), environment.assets) }?.registry ?: buildAtlases()
+    private fun RenderContext.joinAtlases(early: EarlyAtlases?, failed: (Throwable) -> Unit): TextureAtlasRegistry = try {
+        early?.registry ?: buildAtlases()
     } catch (error: InterruptedException) {
         throw error
     } catch (error: Throwable) {
@@ -193,10 +193,11 @@ object RenderLoader {
         ModelLoader.loadClasses()
         var recovering = false // one recovery drops the packs
         val failed = { error: Throwable -> if (!recovering) reloadFailed(error); recovering = true }
-        joinStep(timings, "atlases") { textures.atlases = joinAtlases(session, failed) }
+        val early = joinStep(timings, "atlases") { session.takeAtlases()?.takeIf { it.fits(atlasSettings(), environment.assets) } }
+        joinStep(timings, "atlases") { textures.atlases = joinAtlases(early, failed) }
         joinStep(timings, "particle sprites") {
             try {
-                val read = ParticleDefinitions.read(session.assets)
+                val read = early?.particles ?: ParticleDefinitions.read(session.assets)
                 particles.apply(read)
                 textures.atlases?.takeIf { !recovering }?.get(TextureAtlasType.PARTICLES)?.let { ParticleDefinitions.warnMissing(read, it.sprites.keys) }
             } catch (error: InterruptedException) {
@@ -231,6 +232,7 @@ object RenderLoader {
             { light.init() },
         )
         spread(setup.map { "camera, tints, skins, maps" to it }, timings, gl)
+        val earlyShaders = startShaders(timings, gl)
         joinStep(timings, "registry models") {
             try {
                 models.loadRegistry(latch)
@@ -242,7 +244,7 @@ object RenderLoader {
             }
         }
         spread(renderer.playSteps(latch).map { "renderers init" to it }, timings, gl)
-        compileShaders(timings, gl)
+        compileShaders(earlyShaders, timings, gl)
         joinStep(timings, "dynamic models") { models.loadDynamic(latch) }
         joinStep(timings, "texture load") { textures.static.load(latch) }
         joinStep(timings, "texture memory") { textures.static.reserve(ReloadFrames(gl)) }
@@ -252,24 +254,27 @@ object RenderLoader {
         runAsync({ atlas.complete(null) }) { atlas.complete(gui?.prepareAtlas(session.assets)) }
         joinStep(timings, "model bake") { models.bake(latch) }
         val guiAtlas = joinStep(timings, "GUI atlas") { atlas.join() }
-        awaitShaders(timings, gl)
         val steps = ArrayList<Pair<String, () -> Unit>>()
         for (upload in textures.static.uploads()) steps += "texture upload" to upload
         for (model in models.skeletal.uploads()) steps += "model upload" to model
-        steps += "model upload" to { models.cleanup() }
+        spread(steps.asSequence(), timings, gl)
+        models.cleanup()
+        if (gui != null) gl { joinStep(timings, "GUI atlas") { gui.syncAtlas(guiAtlas) } }
+        joinStep(timings, "HUD") { gui?.preparePlay() }
+        startShaders(timings, gl)
+        awaitShaders(timings, gl)
+        steps.clear()
         steps += "renderers post init" to { skeletal.postInit() }
         steps += "renderers post init" to { mapDrawer?.postInit() }
         for (pending in renderer.pendingPostInit()) steps += "renderers post init" to { renderer.postInit(pending, latch) }
         steps += "framebuffer post init" to { framebuffer.postInitWorld() }
         for (step in framebuffer.post.steps()) steps += "post effects" to { ignoreAll { step() } } // the first use reports the error
         steps += "block entities" to { ignoreAll { BlockEntityRenderSystem.of(this).load() } }
-        if (gui != null) steps += "GUI atlas" to { gui.syncAtlas(guiAtlas) }
         spread(steps.asSequence(), timings, gl)
         joinStep(timings, "transparency") {
             var ready = false
             while (!ready) gl { ready = transparency.prepare() }
         }
-        joinStep(timings, "HUD") { gui?.preparePlay() }
         joinStep(timings, "wait") {
             latch.dec()
             latch.await()
@@ -304,17 +309,26 @@ object RenderLoader {
     }
 
     /** Hands the shaders of the created renderers to the driver, which compiles them on its own threads while the join goes on; without such threads they compile when they are loaded */
-    private fun RenderContext.compileShaders(timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
+    private fun RenderContext.startShaders(timings: JoinTimings?, gl: (() -> Unit) -> Unit): List<NativeShader> {
         var shaders: List<NativeShader> = emptyList()
+        gl { shaders = system.shader.takeUnloaded() }
+        if (shaders.isEmpty()) return shaders
+        joinStep(timings, "shader code") { for (shader in shaders) ignoreAll { shader.prepare() } } // loading reports the error
+        spread(shaders.asSequence().map { "shader start" to { system.shader.compile(it) } }, timings, gl)
+        return shaders
+    }
+
+    private fun RenderContext.compileShaders(earlyShaders: List<NativeShader>, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
         gl {
             joinStep(timings, "block entities") { ignoreAll { BlockEntityRenderSystem.of(this) } }
             this.shaders.preparePlay()
-            shaders = system.shader.takeUnloaded()
         }
-        joinStep(timings, "shader code") { for (shader in shaders) ignoreAll { shader.prepare() } } // loading reports the error
-        spread(shaders.asSequence().map { "shader start" to { system.shader.compile(it) } } + ("shader start" to { ignoreAll { framebuffer.post.start() } }), timings, gl)
         var targets: TransparencyTargets? = null
-        gl { targets = transparency.allocate() }
+        val shaders = earlyShaders + startShaders(timings, gl)
+        gl {
+            joinStep(timings, "shader start") { ignoreAll { framebuffer.post.start() } }
+            targets = transparency.allocate()
+        }
         val stages = joinStep(timings, "shader code") { targets?.let { system.shader.startStages(shaders, it) } } ?: return
         spread(stages.asSequence().map { "shader start" to it }, timings, gl)
     }

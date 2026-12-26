@@ -18,16 +18,15 @@
 
 #define OIT_FRAGMENT_DEPTH gl_FragDepth
 #include "libreblock:transparency"
-#include "libreblock:texture"
 
-uniform uint uCloudColor;
-uniform uint uCloudDepth;
+uniform sampler2DArray uCloudColor;
+uniform sampler2DArray uCloudDepth;
 
 void main() {
     ivec3 pixel = ivec3(ivec2(gl_FragCoord.xy), 0);
-    vec4 color = texture_fetch(uCloudColor, pixel);
+    vec4 color = texelFetch(uCloudColor, pixel, 0);
     if (color.a <= 0.0f) discard;
-    gl_FragDepth = texture_fetch(uCloudDepth, pixel).r;
+    gl_FragDepth = texelFetch(uCloudDepth, pixel, 0).r;
     foutColor = vec4(color.rgb / color.a, color.a);
     transparency_output();
 }

@@ -30,7 +30,9 @@ abstract class BaseSkeletalShader(
     native: NativeShader,
     buffer: FloatUniformBuffer,
 ) : Shader(native), TextureShader, ViewProjectionShader, FogShader {
-    override var textures: TextureManager by textureManager()
+    override var textures: TextureManager by uniform("uTextures", native.context.textures) { shader, name, textures ->
+        if ("SINGLE_TEXTURE" !in shader.defines) textures.use(this, name)
+    }
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var cameraPosition: Vec3f by cameraPosition()
     override var fog: FogManager by fog()

@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.entities.renderer.living.monster.GuardianRenderer
 import org.libreblock.gui.rendering.particle.mesh.ParticleConsumer
+import org.libreblock.gui.rendering.particle.mesh.ParticleMesh
 import org.libreblock.gui.rendering.particle.mesh.ParticleMeshBuilder
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.particle.types.ElderGuardianParticle
@@ -52,7 +53,6 @@ import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
-import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import org.libreblock.util.collections.floats.FloatListUtil
@@ -71,13 +71,16 @@ class ParticleRenderer(
     override val layers = LayerSettings()
     private val profile = context.environment.profiles.particle
     private val shader = ParticleShader(context.system.shader.create(vertex = libreblock("particle.vsh"), fragment = libreblock("particle.fsh")))
+    private val single = if (context.system.softwareRasterizer) {
+        ParticleShader(context.system.shader.create(vertex = libreblock("particle.vsh"), fragment = libreblock("particle.fsh")), single = true)
+    } else null
 
     private val data = ParticleMeshLayer.entries.associateWith {
         FloatListUtil.direct((if (it in TRANSLUCENT_LAYERS) 512 else 1024) * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
     }
     private val indices = allocateIndices()
     private val slices = ArrayList<Slice>()
-    var meshes: Map<ParticleMeshLayer, Mesh?> = emptyMap()
+    private var meshes: Map<ParticleMeshLayer, ParticleMesh> = emptyMap()
 
     val engine = ParticleEngine(random)
     override val definitions = context.particles
@@ -99,9 +102,20 @@ class ParticleRenderer(
     val partial: Float get() = session.world.environment.partial
 
     override fun registerLayers() {
-        for (layer in OPAQUE_LAYERS) layers.register(OpaqueLayer, shader, renderer = { meshes[layer]?.draw() }, skip = { meshes[layer] == null })
-        for (layer in TRANSLUCENT_LAYERS) layers.register(PARTICLE_TRANSLUCENT, shader, renderer = { meshes[layer]?.draw() }, skip = { meshes[layer] == null })
+        for (layer in OPAQUE_LAYERS) layers.register(OpaqueLayer, null, renderer = { draw(layer) }, skip = { meshes[layer] == null })
+        for (layer in TRANSLUCENT_LAYERS) layers.register(PARTICLE_TRANSLUCENT, null, renderer = { draw(layer) }, skip = { meshes[layer] == null })
         layers.register(GUARDIANS, null, renderer = ::drawGuardians, skip = { guardians.isEmpty() })
+    }
+
+    private fun draw(layer: ParticleMeshLayer) {
+        val mesh = meshes[layer] ?: return
+        if (single != null && mesh.textureUnit >= 0) {
+            single.use()
+            single.native.setTexture("uImage", mesh.textureUnit)
+        } else {
+            shader.use()
+        }
+        mesh.draw()
     }
 
     /** The elder guardian group of rule 126: drawn after the billboards, without frustum culling, as the elder guardian model in camera space. */
@@ -132,6 +146,7 @@ class ParticleRenderer(
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
+        single?.load()
         session.ticker += { tick() }
         val pending = session.world.particle as? PendingParticles
         session.world.particle = this
@@ -153,7 +168,7 @@ class ParticleRenderer(
     override fun release(particle: Particle) = engine.release(particle)
 
     override fun prePrepareDraw() {
-        for (mesh in meshes.values) mesh?.unload()
+        for (mesh in meshes.values) mesh.unload()
         meshes = emptyMap()
     }
 
@@ -238,7 +253,7 @@ class ParticleRenderer(
     }
 
     override fun postPrepareDraw() {
-        for (mesh in meshes.values) mesh?.load()
+        for (mesh in meshes.values) mesh.load()
     }
 
     override fun removeAll() = engine.clear()
@@ -246,7 +261,7 @@ class ParticleRenderer(
     override fun unload() {
         for (instance in guardianInstances) if (instance.state == SkeletalModelStates.LOADED) instance.unload()
         guardianInstances.clear()
-        for (mesh in meshes.values) mesh?.unload()
+        for (mesh in meshes.values) mesh.unload()
         meshes = emptyMap()
         for (list in data.values) list.free()
         for (list in indices.values) list.free()

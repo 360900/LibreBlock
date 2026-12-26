@@ -19,6 +19,7 @@ import de.bixilon.kutil.collections.primitive.ints.IntList
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.shader.pack.text.PackGuiMesh
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
@@ -65,12 +66,14 @@ class GuiMeshBuilder(
             }
         }
         val array = if (native == null) data.toArray() else null
-        val runs = GuiMesh.runs(quadCount, indicesPerQuad) {
+        val splitArrays = context.system.softwareRasterizer
+        val gui = if (splitArrays) context.renderer[GUIRenderer] else null
+        val runs = GuiMesh.runs(quadCount, indicesPerQuad, splitArrays, splitSpecial = gui?.basicShader != null) {
             val index = it * floatsPerQuad + TEXTURE_OFFSET
             (native?.get(index) ?: array!![index]).toRawBits()
         }
         val buffer = createVertexBuffer()
-        return if (runs == null) Mesh(buffer) else GuiMesh(buffer, context.system, runs)
+        return GuiMesh(buffer, context.system, runs, gui)
     }
 
     fun fixIndex() {

@@ -28,7 +28,9 @@
 #define TEXTURE_UNCUT 67108864u
 #define TEXTURE_OPAQUE (TEXTURE_CUTOUT | TEXTURE_UNCUT)
 
-#ifndef DECLARED_TEXTURES
+#ifdef SINGLE_TEXTURE
+uniform sampler2DArray uImage;
+#elif !defined(DECLARED_TEXTURES)
 #define DECLARED_TEXTURES
 uniform sampler2DArray uTextures[TEXTURE_UNITS];
 #endif
@@ -37,7 +39,14 @@ float texture_layer(uint id) {
     return float((id >> 12u) & 0x7FFu);
 }
 
-#ifdef UNIFORM_ARRAY_AS_ARRAY
+// Dedicated level-zero inputs with their own sampler, still using the layer from the texture id.
+vec4 texture_layer_lod(sampler2DArray image, uint id, vec2 uv) {
+    return textureLod(image, vec3(uv, texture_layer(id)), 0.0f);
+}
+
+#ifdef SINGLE_TEXTURE
+#define TEXTURE_SELECT(index, op) return op(uImage);
+#elif defined(UNIFORM_ARRAY_AS_ARRAY)
 #define TEXTURE_SELECT(index, op) return op(uTextures[index]);
 #else
 #define TEXTURE_SELECT(index, op) TEXTURE_SWITCH(index, op)

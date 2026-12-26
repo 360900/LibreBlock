@@ -19,13 +19,30 @@ import de.bixilon.kutil.collections.primitive.ints.IntList
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
+import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 
 class ParticleMeshBuilder(context: RenderContext, data: FloatList, index: IntList? = null) : QuadMeshBuilder(context, ParticleMeshStruct, 32, data = data, index = index) {
     override val reused get() = true
+
+    override fun bake(): ParticleMesh {
+        val stride = ParticleMeshStruct.floats * 4
+        val unit = if (context.system.softwareRasterizer && !data.isEmpty) textureUnit(stride) else -1
+        return ParticleMesh(createVertexBuffer(), unit)
+    }
+
+    private fun textureUnit(stride: Int): Int {
+        val first = ShaderTextureIds.array(data[TEXTURE].toRawBits())
+        for (vertex in TEXTURE + stride until data.size step stride) {
+            if (ShaderTextureIds.array(data[vertex].toRawBits()) != first) return -1
+        }
+        return first
+    }
 
     fun addVertex(x: Float, y: Float, z: Float, uv: PackedUV, texture: ShaderTexture, color: Int, light: Int) {
         data.add(x, y, z, uv.raw)
@@ -41,4 +58,10 @@ class ParticleMeshBuilder(context: RenderContext, data: FloatList, index: IntLis
     ) {
         companion object : MeshStruct(ParticleMeshStruct::class)
     }
+
+    private companion object {
+        const val TEXTURE = 4
+    }
 }
+
+class ParticleMesh(buffer: VertexBuffer, val textureUnit: Int) : Mesh(buffer)

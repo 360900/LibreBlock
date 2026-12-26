@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.textures
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -28,6 +29,8 @@ import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.FireOverlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SimpleOverlay
+import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SpyglassOverlay
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.post.PostEffectManager
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.WorldRendererPipeline
@@ -108,6 +111,13 @@ class RetainedTextureDrawTest {
         }
     }
 
+    private class Draw(buffer: VertexBuffer, system: DummyRenderSystem) {
+        val buffer = buffer as DummyVertexBuffer
+        val shader = system.shader.shader
+        val framebuffer = system.framebuffer
+        val samplers = (shader?.native as? DummyNativeShader)?.samplers.orEmpty().toMap()
+    }
+
     /** Texture [a] starts in a 32x32 array and the unrelated [b] in a 64x64 one. */
     private abstract class Scene(skybox: SkyBox, path: String, zeroToOneDepth: Boolean) {
         val session = SessionTestUtil.createSession(dimension = DimensionProperties(environment = DimensionEnvironment(skybox = skybox)))
@@ -146,17 +156,15 @@ class RetainedTextureDrawTest {
             static.rebuild(0)
         }
 
-        /** Every vertex of [buffer] samples [a] at its current layer, through a bound sampler, up to [u], [v]. */
-        fun checkDraw(buffer: DummyVertexBuffer, shader: Shader?, stride: Int, u: Float, v: Float) {
-            val data = buffer.data
+        /** Every vertex samples [a] at its current layer, through a bound sampler, up to [u], [v]. */
+        fun checkDraw(draw: Draw, stride: Int, u: Float, v: Float) {
+            val data = draw.buffer.data
             val vertices = data.indices step stride
-            val samplers = (shader!!.native as DummyNativeShader).samplers
             for (offset in vertices) {
                 val id = data[offset + 5].toRawBits()
                 assertNotEquals(id, b.shaderId, "vertex ${offset / stride} samples the unrelated texture")
                 assertEquals(id, a.shaderId)
-                val unit = ShaderTextureIds.array(id)
-                assertEquals(samplers["uTextures[$unit]"], unit)
+                assertEquals(draw.samplers["uImage"], ShaderTextureIds.array(id))
             }
             assertEquals(vertices.map { data[it + 3] }.toSet(), setOf(0.0f, a.transformU(u)))
             assertEquals(vertices.map { data[it + 4] }.toSet(), setOf(0.0f, a.transformV(v)))
@@ -164,25 +172,23 @@ class RetainedTextureDrawTest {
     }
 
     private class OverlayScene(path: String) : Scene(SkyBox.END, path, false) {
-        val draws = mutableListOf<DummyVertexBuffer>()
+        val draws = mutableListOf<Draw>()
 
         init {
             context.shaders.genericTexture2dShader.load()
-            dummy.onDraw = { draws += it as DummyVertexBuffer }
+            dummy.onDraw = { draws += Draw(it, dummy) }
         }
 
         fun frame(draw: () -> Unit): DummyVertexBuffer {
             draws.clear()
             draw()
-            val buffer = draws.single()
-            checkDraw(buffer, dummy.shader.shader, 7, 1.0f, 1.0f)
-            return buffer
+            val drawn = draws.single()
+            checkDraw(drawn, 7, 1.0f, 1.0f)
+            return drawn.buffer
         }
     }
 
     private class SkyScene(skybox: SkyBox, path: String, zeroToOneDepth: Boolean = false) : Scene(skybox, path, zeroToOneDepth) {
-        data class Draw(val buffer: DummyVertexBuffer, val shader: Shader?, val framebuffer: Framebuffer?)
-
         val world = TrackedFramebuffer(DummyFramebuffer(Vec2i(32)), null)
         val draws = mutableListOf<Draw>()
         val sessionCamera = session.world.environment.camera
@@ -203,7 +209,7 @@ class RetainedTextureDrawTest {
             system.viewport = Vec2i(32, 18)
             system.framebuffer = world
             context.textures.loadDefaultTextures()
-            dummy.onDraw = { draws += Draw(it as DummyVertexBuffer, dummy.shader.shader, dummy.framebuffer) }
+            dummy.onDraw = { draws += Draw(it, dummy) }
             sky.init(SimpleLatch(0))
             static.load(null)
             static.upload(null)
@@ -275,6 +281,39 @@ class RetainedTextureDrawTest {
         fire.unload()
     }
 
+    fun `the spyglass only uploads a border where its scope leaves space`() = with(OverlayScene("textures/misc/spyglass_scope.png")) {
+        context::window.forceSet(DummyWindow().apply { size = Vec2i(960, 540) })
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate().apply {
+            this::world.forceSet(WorldFramebuffer::class.java.allocate())
+        })
+        context.textures.loadDefaultTextures()
+        static.load(null)
+        static.upload(null)
+        val renderers = RendererManager(context)
+        context::renderer.forceSet(renderers)
+        val gui = renderers.register(GUIRenderer)!!
+        val scope = SpyglassOverlay(context)
+        SpyglassOverlay::class.java.getDeclaredField("scale").apply { isAccessible = true }.setFloat(scope, 1.125f)
+        try {
+            val first = system.buffers.size
+            scope.draw()
+            assertEquals(draws.map { it.buffer.indices.size }, listOf(4, 8), "scope and two side quads")
+            checkDraw(draws.first(), 7, 1.0f, 1.0f)
+            assertEquals(draws.last().samplers["uImage"], ShaderTextureIds.array(context.textures.whiteTexture.texture.shaderId))
+            assertEquals(system.buffers.size - first, 2)
+
+            gui.scaledSize = Vec2f(960, 900)
+            repeat(2) {
+                val before = system.buffers.size
+                frame(scope::draw)
+                assertEquals(system.buffers.size - before, 1, "only the scope buffer is created")
+            }
+            assertEquals(system.buffers[first + 1].unloads, 1, "the old border was released")
+        } finally {
+            scope.unload()
+        }
+    }
+
     /** rendering/sky 7, rendering/shaders-core 8: both fog routes draw the rebuilt sky meshes once per reload. */
     fun `the sky draws the current layer and uv extent on either fog route`() {
         for (skybox in listOf(SkyBox.END, SkyBox.OVERWORLD)) for (improved in listOf(false, true)) {
@@ -289,13 +328,14 @@ class RetainedTextureDrawTest {
                     assertEquals(draws.map { it.buffer.data.size }, if (improved) expected + 9 else expected)
                     if (improved) {
                         assertTrue(draws.last().shader is SkyRenderer.BlitShader)
+                        assertEquals(draws.last().samplers["uSky"], sky.fogUnit)
                         assertSame(draws.last().framebuffer, world)
                         for (draw in draws.dropLast(1)) assertNotSame(draw.framebuffer, world)
                     } else {
                         for (draw in draws) assertSame(draw.framebuffer, world)
                     }
                     val textured = draws.single { draw -> draw.buffer.data.size == vertices * 10 && (0 until vertices).all { draw.buffer.data[it * 10 + 5].toRawBits() == a.shaderId } }
-                    checkDraw(textured.buffer, textured.shader, 10, extent, extent)
+                    checkDraw(textured, 10, extent, extent)
                     return textured.buffer
                 }
 

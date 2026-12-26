@@ -18,21 +18,26 @@ import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11.glGetInteger
 import org.lwjgl.opengl.GL43.GL_MAX_DEBUG_MESSAGE_LENGTH
 import org.lwjgl.opengl.GL43.glGetDebugMessageLog
+import org.lwjgl.system.MemoryUtil.memAddress
 import org.lwjgl.system.MemoryUtil.memUTF8
 
-/** The messages the driver keeps while no callback is set. */
-class DriverDebugLog : GlDebugMessages.Log {
-    private val source = BufferUtils.createIntBuffer(1)
-    private val type = BufferUtils.createIntBuffer(1)
-    private val id = BufferUtils.createIntBuffer(1)
-    private val severity = BufferUtils.createIntBuffer(1)
-    private val length = BufferUtils.createIntBuffer(1)
-    private val text = BufferUtils.createByteBuffer(gl { glGetInteger(GL_MAX_DEBUG_MESSAGE_LENGTH) }.coerceAtLeast(1))
+/** One query drains the driver log. */
+class DriverDebugLog(private val capacity: Int) : GlDebugMessages.Log {
+    private val source = BufferUtils.createIntBuffer(capacity)
+    private val type = BufferUtils.createIntBuffer(capacity)
+    private val id = BufferUtils.createIntBuffer(capacity)
+    private val severity = BufferUtils.createIntBuffer(capacity)
+    private val length = BufferUtils.createIntBuffer(capacity)
+    private val text = BufferUtils.createByteBuffer(Math.multiplyExact(capacity, gl { glGetInteger(GL_MAX_DEBUG_MESSAGE_LENGTH) }.coerceAtLeast(1)))
 
-    override fun next(add: (source: Int, type: Int, id: Int, severity: Int, text: String) -> Unit): Boolean {
-        if (gl { glGetDebugMessageLog(1, source, type, id, severity, length, text) } == 0) return false
-        // The length counts the terminator.
-        add(source[0], type[0], id[0], severity[0], memUTF8(text, (length[0] - 1).coerceAtLeast(0)))
-        return true
+    override fun poll(add: (source: Int, type: Int, id: Int, severity: Int, text: String) -> Unit): Int {
+        val count = gl { glGetDebugMessageLog(capacity, source, type, id, severity, length, text) }
+        var address = memAddress(text)
+        for (index in 0 until count) {
+            val bytes = length[index]
+            add(source[index], type[index], id[index], severity[index], memUTF8(address, (bytes - 1).coerceAtLeast(0)))
+            address += bytes
+        }
+        return count
     }
 }

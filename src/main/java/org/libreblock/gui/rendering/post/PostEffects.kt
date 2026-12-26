@@ -162,6 +162,10 @@ class PostEffects(
         backend.start(listOf(BLUR, ENTITY_OUTLINE).flatMap { definition(it)?.passes ?: emptyList() } + COMPOSITE)
     }
 
+    fun startBlur() {
+        definition(BLUR)?.let { backend.start(it.passes) }
+    }
+
     fun retryFailed() {
         failed.clear()
     }

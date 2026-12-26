@@ -24,9 +24,8 @@ import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 /** The terrain shader (rendering/shaders-core statement 25), which decodes the vertices of [TerrainUniforms] draws from their texel buffers; [sampling] layers sample through the terrain sampler (rendering/terrain rule 28). */
-class TerrainShader(native: NativeShader, val sampling: Boolean = true) : Shader(native), TextureShader, LightShader, FogShader {
+sealed class TerrainShader(native: NativeShader, val sampling: Boolean) : Shader(native), LightShader, FogShader {
     override val terrainFog get() = true
-    override var textures: TextureManager by textureManager()
     override val lightmap: LightmapBuffer by lightmap()
     override var cameraPosition: Vec3f by cameraPosition()
     override var fog: FogManager by fog()
@@ -40,6 +39,18 @@ class TerrainShader(native: NativeShader, val sampling: Boolean = true) : Shader
         set(value) {
             filtering?.setValue(this, ::rgss, value)
         }
+
+    class Multi(native: NativeShader, sampling: Boolean = true) : TerrainShader(native, sampling), TextureShader {
+        override var textures: TextureManager by textureManager()
+    }
+
+    class Single(native: NativeShader) : TerrainShader(native, true) {
+        var textureUnit by uniform("uImage", 0, NativeShader::setTexture)
+
+        init {
+            native.defines["SINGLE_TEXTURE"] = ""
+        }
+    }
 
     companion object {
         const val BUFFER = "uTerrainBuffer"

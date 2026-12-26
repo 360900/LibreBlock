@@ -25,7 +25,9 @@ flat out vec4 finLight;
 #include "libreblock:animation"
 #include "libreblock:light"
 #include "libreblock:skeletal/vertex"
+#ifndef NO_GLINT
 #include "libreblock:glint"
+#endif
 
 #define NO_TEXTURE_OVERRIDE 0xFFFFFFFFu
 
@@ -36,19 +38,23 @@ uniform uint uLight;
 uniform vec4 uTintColor;
 uniform float uTintAlpha;
 #endif
+#ifndef NO_GLINT
 uniform uint uGlint;
+#endif
 uniform uint uTextureOverride;// a texture drawn in place of the mesh's own (armor trims)
 uniform vec2 uTextureScale;
 uniform vec2 uTextureOffset;
-uniform uint uDissolve;// the dissolve mask, sampled at the same texture coordinate (rendering/shaders-core rule 27)
-uniform vec2 uDissolveScale;
 uniform mat4 uTextureMatrix;// rendering/shaders-core rule 19, applied to the texture coordinate of the render types that scroll it (rule 27)
 uniform bool uCardinalLight;// false for the render types without cardinal lighting
 uniform bool uPerFaceLight;// false for the default-lit render types, whose back faces are lit by the normal
 
+#ifndef INSTANCED
+uniform uint uDissolve;
+uniform vec2 uDissolveScale;
 flat out uint finDissolveArray;
 flat out float finDissolveLayer;
 out vec2 finDissolveUV;
+#endif
 
 
 void main() {
@@ -64,10 +70,14 @@ void main() {
     } else {
         setTexture(uv * uTextureScale + uTextureOffset, uTextureOverride);
     }
+    #ifndef NO_GLINT
     glint_set(uGlint, texture, vinUV, vec2(0.0f));
+    #endif
+    #ifndef INSTANCED
     finDissolveArray = uDissolve == NO_TEXTURE_OVERRIDE ? NO_TEXTURE_OVERRIDE : animation_extractArray(uDissolve);
     finDissolveLayer = float(animation_extractLayer(uDissolve));
     finDissolveUV = vinUV * uDissolveScale;
+    #endif
 
     #ifdef INSTANCED
     mat4 instance = SKELETAL_INSTANCE;

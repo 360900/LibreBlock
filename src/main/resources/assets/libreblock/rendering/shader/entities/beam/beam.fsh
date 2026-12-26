@@ -24,12 +24,13 @@ in vec2 finBeamUV;
 in lowp vec4 finFront;
 in lowp vec4 finBack;
 
+#define SINGLE_TEXTURE
 #include "libreblock:texture"
 #include "libreblock:fog"
 
 // rendering/shaders-core rule 27: a repeating texture, cutout 0.1, times the lit vertex colour and the lightmap colour
 void main() {
-    vec4 texel = getTexture(uTexture >> 27u, vec3(fract(finBeamUV) * uUVEnd, texture_layer(uTexture)), 0u);
+    vec4 texel = texture_layer_lod(uImage, uTexture, fract(finBeamUV) * uUVEnd);
     if (texel.a < 0.1f) discard;
     foutColor = texel * (uPerFace != 0u && !gl_FrontFacing ? finBack : finFront) * uLightColor;
     fog_set();

@@ -53,15 +53,25 @@ uniform vec2 uGlintArmorSize;
 uniform float uGlintStrength;
 uniform uint uGlintTable;
 uniform vec4 uColorModulator;
+#ifdef SINGLE_TEXTURE
+uniform sampler2DArray uGlintItemSampler;
+uniform sampler2DArray uGlintArmorSampler;
+uniform sampler2DArray uGlintTableSampler;
+#endif
 
 flat in uint finGlint;
 flat in uvec2 finGlintTexture;
 in vec2 finGlintUV;
 in vec2 finGlintSpecialUV;
 
-vec4 glint_fetch(vec2 texel, uint tex, vec2 uvEnd, vec2 size) {
+vec4 glint_fetch(vec2 texel, bool armor, uint tex, vec2 uvEnd, vec2 size) {
     vec2 uv = (mod(texel, size) + 0.5f) / size * uvEnd;
+    #ifdef SINGLE_TEXTURE
+    if (armor) return texture_layer_lod(uGlintArmorSampler, tex, uv);
+    return texture_layer_lod(uGlintItemSampler, tex, uv);
+    #else
     return texture_lod(tex >> 27u, vec3(uv, texture_layer(tex)), 0.0f);
+    #endif
 }
 
 // linear filtering with repeat wrapping
@@ -74,15 +84,21 @@ vec4 glint_texel(vec2 uv) {
     vec2 base = floor(position);
     vec2 f = position - base;
     vec4 texels[4];
-    for (int i = 0; i < 4; i++) texels[i] = glint_fetch(base + vec2(float(i & 1), float(i >> 1)), tex, uvEnd, size);
+    for (int i = 0; i < 4; i++) texels[i] = glint_fetch(base + vec2(float(i & 1), float(i >> 1)), armor, tex, uvEnd, size);
     return mix(mix(texels[0], texels[1], f.x), mix(texels[2], texels[3], f.x), f.y);
 }
 
 // the glint source uv of the drawn texture: its atlas uv for an atlas sprite, else its own uv (table of GlintManager, static textures only)
 vec2 glint_source() {
     if (uGlintTable >= uint(TEXTURE_UNITS)) return finGlintUV;
-    if (any(greaterThanEqual(ivec2(finGlintTexture.yx), texture_size(uGlintTable)))) return finGlintUV;
-    vec4 rect = texture_fetch(uGlintTable, ivec3(int(finGlintTexture.y), int(finGlintTexture.x), 0));
+    ivec2 index = ivec2(finGlintTexture.yx);
+    #ifdef SINGLE_TEXTURE
+    if (any(greaterThanEqual(index, textureSize(uGlintTableSampler, 0).xy))) return finGlintUV;
+    vec4 rect = texelFetch(uGlintTableSampler, ivec3(index, 0), 0);
+    #else
+    if (any(greaterThanEqual(index, texture_size(uGlintTable)))) return finGlintUV;
+    vec4 rect = texture_fetch(uGlintTable, ivec3(index, 0));
+    #endif
     return rect.xy + finGlintUV * rect.zw;
 }
 
@@ -98,10 +114,14 @@ void glint_alpha() {
     foutColor.a = max(foutColor.a, uGlintStrength);
 }
 
+void glint_apply(vec4 texel) {
+    vec3 g = uGlintStrength * texel.rgb;
+    foutColor.rgb += g * g;
+}
+
 void glint_apply() {
     if (finGlint == 0u || (finGlint & GLINT_OVERLAY) != 0u) return;
-    vec3 g = uGlintStrength * glint_texel(glint_uv()).rgb;
-    foutColor.rgb += g * g;
+    glint_apply(glint_texel(glint_uv()));
 }
 
 // what fog leaves of the glint
@@ -124,11 +144,12 @@ void glint_overlay() {
 }
 
 // the separate glint pass, drawn with the glint blending: source colour times source plus destination
-void glint_pass() {
-    vec4 texel = glint_texel(glint_uv()) * uColorModulator;
+void glint_pass(vec4 sampleColor) {
+    vec4 texel = sampleColor * uColorModulator;
     if (texel.a < 0.1f) discard;
     foutColor = vec4(glint_fade() * texel.rgb, texel.a);
 }
+
 #endif
 
 #endif

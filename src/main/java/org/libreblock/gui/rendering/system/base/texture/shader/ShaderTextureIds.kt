@@ -28,6 +28,7 @@ object ShaderTextureIds {
     /** Layers per array; keeps the float exponent of an id clear of infinity and NaN when it travels as a vertex attribute */
     const val MAX_LAYERS = 1 shl 11
 
+    const val GLINT_MASK = (1 shl 5) - 1
     const val LINEAR = 1 shl 5
     const val CLAMP = 1 shl 6
     const val SAMPLER_MASK = LINEAR or CLAMP

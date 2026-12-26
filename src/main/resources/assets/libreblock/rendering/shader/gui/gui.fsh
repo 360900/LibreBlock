@@ -14,7 +14,6 @@
 #version 330 core
 
 #define DISABLE_MIPMAPS
-#define GLINT_GUI
 
 out lowp vec4 foutColor;
 
@@ -28,20 +27,28 @@ uniform uint uFontArrays;
 #include "libreblock:texture"
 #include "libreblock:alpha"
 #include "libreblock:animation"
+#ifndef GUI_BASIC
 #include "libreblock:glint"
 #include "libreblock:end_portal"
+#endif
 
 void main() {
+    #ifndef GUI_BASIC
     if (finEndCube != 0u) {
         foutColor = vec4(end_portal(finScreen, finEndCube == 2u ? 16 : 15), 1.0f) * finTintColor;
         return;
     }
+    #endif
     applyDefaults();
     applyTint();
     applyTexel();
     if (((1u << (finTextureArray & TEXTURE_ARRAY_MASK)) & uFontArrays) != 0u && foutColor.a < 0.1f) discard;
+    #ifdef GUI_BASIC
+    if (finFlat != 0u) foutColor.rgb = finTintColor.rgb;
+    #else
     if (finFlat != 0u) foutColor.rgb = (finGlint & GLINT_OVERLAY) != 0u ? vec3(0.0f) : finTintColor.rgb;// a flat quad with the overlay glint is a separate glint pass
     glint_alpha();
     if ((finGlint & GLINT_SPECIAL) == 0u) glint_apply();// special glint is added by its overlay quad, which carries the uv
     glint_overlay();
+    #endif
 }

@@ -31,22 +31,27 @@ out vec2 finScreen;
 #include "libreblock:tint"
 #include "libreblock:color"
 #include "libreblock:animation"
+#ifndef GUI_BASIC
 #include "libreblock:glint"
+#endif
 
 void main() {
     gl_Position = vec4(vinPosition.xy, CLIP_Z, 1.0f);
     uint texture = floatBitsToUint(vinTexture);
     uint rawTint = floatBitsToUint(vinTintColor);
-    finTintColor = (texture & GLINT_OVERLAY) != 0u ? vec4(1.0f) : getRGBAColor(rawTint);
+    finTintColor = getRGBAColor(rawTint);
+    setTexture(vinUV, vinTexture);
+    finFlat = texture & 512u;
+    #ifndef GUI_BASIC
+    if ((texture & GLINT_OVERLAY) != 0u) finTintColor = vec4(1.0f);
     int specialU = int(rawTint & 0xFFFFu);
     int specialV = int((rawTint >> 16u) & 0xFFFFu);
     if (specialU >= 32768) specialU -= 65536;
     if (specialV >= 32768) specialV -= 65536;
     vec2 specialUV = (texture & GLINT_SPECIAL) != 0u ? vec2(float(specialU), float(specialV)) / 65536.0f : vec2(0.0f);
 
-    setTexture(vinUV, vinTexture);
-    finFlat = texture & 512u;
     finEndCube = (texture >> 24u) & 3u;
     finScreen = 0.5f * vinPosition + 0.5f;
     glint_set(texture, vinUV, specialUV);
+    #endif
 }

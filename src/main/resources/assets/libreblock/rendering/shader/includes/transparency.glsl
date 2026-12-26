@@ -27,9 +27,18 @@ lowp vec4 foutColor;
 // (P[3][2], P[2][2], 1 for depth range -1..1 else 0)
 uniform vec3 uOitDepth;
 // OIT_BOUNDS and OIT_BINS: the units of uTextures holding the culled depth bounds (layer 0) and the eight transmittance bins (layers 0 and 1), indexed by constants so no further sampler is used
+#ifdef SINGLE_TEXTURE
+uniform sampler2DArray uOitBounds;
+uniform sampler2DArray uOitBins;
+#define OIT_BOUNDS_IMAGE uOitBounds
+#define OIT_BINS_IMAGE uOitBins
+#else
 #ifndef DECLARED_TEXTURES
 #define DECLARED_TEXTURES
 uniform sampler2DArray uTextures[TEXTURE_UNITS];
+#endif
+#define OIT_BOUNDS_IMAGE uTextures[OIT_BOUNDS]
+#define OIT_BINS_IMAGE uTextures[OIT_BINS]
 #endif
 
 #if OIT_STAGE == 2
@@ -46,7 +55,7 @@ float transparency_linear(float depth) {
 
 #if OIT_STAGE > 1
 float transparency_normalized(float z) {
-    vec4 bounds = texelFetch(uTextures[OIT_BOUNDS], ivec3(ivec2(gl_FragCoord.xy), 0), 0);
+    vec4 bounds = texelFetch(OIT_BOUNDS_IMAGE, ivec3(ivec2(gl_FragCoord.xy), 0), 0);
     float nearest = -bounds.r;
     float range = max(bounds.g - nearest, 0.0001f);
     float w = clamp(z - nearest, 0.0f, range);
@@ -66,7 +75,7 @@ float transparency_absorbance(float alpha) {
 
 #if OIT_STAGE == 3
 float transparency_bin(int index) {
-    vec4 bins = texelFetch(uTextures[OIT_BINS], ivec3(ivec2(gl_FragCoord.xy), index >> 2), 0);
+    vec4 bins = texelFetch(OIT_BINS_IMAGE, ivec3(ivec2(gl_FragCoord.xy), index >> 2), 0);
     return bins[index & 3];
 }
 #endif

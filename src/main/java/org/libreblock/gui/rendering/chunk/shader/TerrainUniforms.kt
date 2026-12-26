@@ -85,12 +85,18 @@ class TerrainUniforms(private val system: RenderSystem) {
     }
 
     /** Draws [meshes] with the values of the last [sections] of [type]; [base] sets the shader's index of the first section value of the next draws */
-    fun draw(type: ChunkMeshTypes, meshes: List<ChunkMesh>, base: (Int) -> Unit) {
+    fun draw(type: ChunkMeshTypes, meshes: List<ChunkMesh>, textureUnit: ((Int) -> Unit)? = null, base: (Int) -> Unit) {
         sections[type.ordinal]?.bind(system.textureUnits.sectionBuffer) ?: return
         val unit = system.textureUnits.texelBuffer
         var texture: Any? = null
+        var image = -2
         this.base = 0
         for (mesh in meshes) {
+            if (textureUnit != null && mesh.textureUnit != image) {
+                flush(base)
+                image = mesh.textureUnit
+                textureUnit(image)
+            }
             if (mesh.buffer.texture !== texture) {
                 flush(base)
                 mesh.buffer.bind(unit)

@@ -137,17 +137,22 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
     }
 
     override fun start(passes: List<PostPass>) {
-        for (pass in passes) start(pass.vertex, pass.fragment)
-        if (integrate < 0) start(SCREEN, INTEGRATE)
+        val seen = HashSet<Interface>()
+        for (pass in passes) {
+            val source = preloadSource(pass.vertex, pass.fragment) ?: continue
+            val key = bindings(source, pass)
+            if (seen.add(key) && key !in programs) system.programs.preload(source)
+        }
     }
 
-    private fun start(vertex: ResourceLocation, fragment: ResourceLocation) {
-        val source = try {
-            source(vertex, fragment)
-        } catch (_: PostShaderException) {
-            return // compiling reports it
-        }
-        system.programs.compile(source)
+    fun startIntegration() {
+        if (integrate < 0) preloadSource(SCREEN, INTEGRATE)?.let { system.programs.preload(it) }
+    }
+
+    private fun preloadSource(vertex: ResourceLocation, fragment: ResourceLocation) = try {
+        source(vertex, fragment)
+    } catch (_: PostShaderException) {
+        null // compiling reports it
     }
 
     private fun source(vertex: ResourceLocation, fragment: ResourceLocation) = ProgramSource(listOf(
@@ -155,8 +160,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         ProgramSource.Stage(GL_FRAGMENT_SHADER, PostShaderSource.load(assets, fragment, "fsh")),
     ))
 
-    private fun link(vertex: ResourceLocation, fragment: ResourceLocation): Int {
-        val source = source(vertex, fragment)
+    private fun link(source: ProgramSource, vertex: ResourceLocation, fragment: ResourceLocation): Int {
         try {
             return system.programs.link(source, listOf(vertex, fragment), "$vertex with $fragment")
         } catch (error: ShaderLoadingException) {
@@ -171,18 +175,29 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         gl { glDeleteProgram(program) }
     }
 
+    private val programs = HashMap<Interface, Program>()
+
+    private fun bindings(source: ProgramSource, pass: PostPass) = Interface(source.key, pass.uniforms.keys.toList(), pass.inputs.map { it.sampler })
+
     override fun compile(pass: PostPass): PostProgram {
         init()
-        val program = link(pass.vertex, pass.fragment)
+        val source = source(pass.vertex, pass.fragment)
+        // Passes such as the horizontal and vertical blur bind the same inputs and upload their own values.
+        val key = bindings(source, pass)
+        programs[key]?.let {
+            it.references++
+            return it
+        }
+        val program = link(source, pass.vertex, pass.fragment)
         try {
-            return reflect(program, pass)
+            return reflect(program, pass, key).also { programs[key] = it }
         } catch (error: Throwable) {
             delete(program)
             throw error
         }
     }
 
-    private fun reflect(handle: Int, pass: PostPass): Program {
+    private fun reflect(handle: Int, pass: PostPass, key: Interface): Program {
         val blocksAllowed = listOf(PostChain.GLOBALS, PostChain.SAMPLER_INFO) + pass.uniforms.keys
         val samplersAllowed = pass.inputs.map { it.sampler + "Sampler" }
         val attributes = gl { glGetProgrami(handle, GL_ACTIVE_ATTRIBUTES) }
@@ -204,22 +219,25 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
         val samplers = IntArray(pass.inputs.size) { -1 }
         val uniformCount = gl { glGetProgrami(handle, GL_ACTIVE_UNIFORMS) }
+        system.shader.shader = null
         gl { glUseProgram(handle) }
-        for (index in 0 until uniformCount) {
+        try {
             val block = IntArray(1)
-            gl { glGetActiveUniformsiv(handle, intArrayOf(index), GL_UNIFORM_BLOCK_INDEX, block) }
-            if (block[0] >= 0) continue
             val size = BufferUtils.createIntBuffer(1)
             val type = BufferUtils.createIntBuffer(1)
-            val name = gl { glGetActiveUniform(handle, index, size, type) }
-            val sampler = samplersAllowed.indexOf(name)
-            if (sampler < 0 || type[0] != GL_SAMPLER_2D) throw PostShaderException("Uniform $name is not part of the pass interface")
-            gl { glUniform1i(glGetUniformLocation(handle, name), unit(sampler)) }
-            samplers[sampler] = unit(sampler)
+            for (index in 0 until uniformCount) {
+                gl { glGetActiveUniformsiv(handle, intArrayOf(index), GL_UNIFORM_BLOCK_INDEX, block) }
+                if (block[0] >= 0) continue
+                val name = gl { glGetActiveUniform(handle, index, size, type) }
+                val sampler = samplersAllowed.indexOf(name)
+                if (sampler < 0 || type[0] != GL_SAMPLER_2D) throw PostShaderException("Uniform $name is not part of the pass interface")
+                samplers[sampler] = unit(sampler)
+                gl { glUniform1i(glGetUniformLocation(handle, name), samplers[sampler]) }
+            }
+        } finally {
+            gl { glUseProgram(0) }
         }
-        gl { glUseProgram(0) }
-        system.shader.shader = null
-        return Program(handle, blocks, samplers)
+        return Program(handle, blocks, samplers, key)
     }
 
     override fun draw(program: PostProgram, output: PostRenderTarget, samplers: List<PostSampler>, blocks: Map<String, ByteBuffer>, blend: PostBlend) {
@@ -260,7 +278,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
     private fun integrateProgram(): Int {
         if (integrate >= 0) return integrate
-        val program = link(SCREEN, INTEGRATE)
+        val program = link(source(SCREEN, INTEGRATE), SCREEN, INTEGRATE)
         system.shader.shader = null
         gl { glUseProgram(program) }
         gl { glUniform1i(glGetUniformLocation(program, "InSampler"), 0) }
@@ -365,8 +383,16 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         override fun bindOutput() = framebuffer.bindColorOnly()
     }
 
-    private inner class Program(val handle: Int, val blocks: Map<String, Int>, val samplers: IntArray) : PostProgram {
-        override fun delete() = delete(handle)
+    private data class Interface(val source: String, val blocks: List<String>, val samplers: List<String>)
+
+    private inner class Program(val handle: Int, val blocks: Map<String, Int>, val samplers: IntArray, private val key: Interface) : PostProgram {
+        var references = 1
+
+        override fun delete() {
+            if (--references != 0) return
+            programs.remove(key)
+            delete(handle)
+        }
     }
 
     private companion object {

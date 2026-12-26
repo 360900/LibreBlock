@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
@@ -85,6 +86,7 @@ class FireOverlay(
         }
         context.system.set(OverlayManager.SETTINGS)
         shader.use()
+        shader.textureUnit = ShaderTextureIds.array(texture.shaderId)
         mesh?.draw()
     }
 

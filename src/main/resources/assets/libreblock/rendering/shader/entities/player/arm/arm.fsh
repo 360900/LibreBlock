@@ -17,6 +17,7 @@
 #define FOG_HAND
 #define DISABLE_ALPHA_DISCARD
 #define PER_FACE_TINT
+#define SINGLE_TEXTURE
 
 out lowp vec4 foutColor;
 

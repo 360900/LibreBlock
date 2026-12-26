@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.glint
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIShader
 import org.libreblock.gui.rendering.system.base.shader.ShaderUniforms
 import org.libreblock.gui.rendering.system.base.texture.FloatTable
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
@@ -75,25 +76,32 @@ class GlintManager(val context: RenderContext) {
         val armor = ItemGlint.matrix(time, speed, ItemGlint.ARMOR_SCALE)
         val itemTexture = ready(context.textures.static[ITEM_TEXTURE])
         val armorTexture = ready(context.textures.static[ARMOR_TEXTURE]) ?: itemTexture
+        val itemId = itemTexture?.shaderId ?: 0
+        val armorId = armorTexture?.shaderId ?: 0
         val strength = if (itemTexture == null) 0.0f else profile.strength
         val table = table()
 
         for (shader in context.system.shader) {
             if (shader !is GlintShader) continue
+            if ((shader is GUIShader && shader.basic) || "NO_GLINT" in shader.native.defines) continue
             shader.use()
             val native = shader.native
             native["uGlintItemMatrix"] = item
             native["uGlintEntityMatrix"] = entity
             native["uGlintArmorMatrix"] = armor
-            native.setUInt("uGlintTexture", itemTexture?.shaderId ?: 0)
+            native.setUInt("uGlintTexture", itemId)
             native["uGlintUVEnd"] = itemTexture?.renderData?.transformUV(Vec2f(1.0f, 1.0f)) ?: Vec2f(1.0f, 1.0f)
             native["uGlintSize"] = itemTexture?.size?.let { Vec2f(it.x.toFloat(), it.y.toFloat()) } ?: Vec2f(1.0f, 1.0f)
-            native.setUInt("uGlintArmorTexture", armorTexture?.shaderId ?: 0)
+            native.setUInt("uGlintArmorTexture", armorId)
             native["uGlintArmorUVEnd"] = armorTexture?.renderData?.transformUV(Vec2f(1.0f, 1.0f)) ?: Vec2f(1.0f, 1.0f)
             native["uGlintArmorSize"] = armorTexture?.size?.let { Vec2f(it.x.toFloat(), it.y.toFloat()) } ?: Vec2f(1.0f, 1.0f)
             native["uGlintStrength"] = strength
             native.setUInt("uGlintTable", table?.unit ?: NO_TABLE)
-            if (table != null) native.setTexture("${ShaderUniforms.TEXTURES}[${table.unit}]", table.unit)
+            if (shader is GUIShader && shader.singleArray) {
+                native.setTexture("uGlintItemSampler", ShaderTextureIds.array(itemId))
+                native.setTexture("uGlintArmorSampler", ShaderTextureIds.array(armorId))
+                native.setTexture("uGlintTableSampler", table?.unit ?: 0)
+            } else if (table != null) native.setTexture("${ShaderUniforms.TEXTURES}[${table.unit}]", table.unit)
         }
     }
 

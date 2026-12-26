@@ -26,10 +26,9 @@ import org.libreblock.gui.rendering.entities.model.code.EntityModels
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
-import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
-import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
 /** The textured entity beams (rendering/entity-models behaviors 85, 103 and 105) and the dragon's death rays (behavior 103, rendering/shaders-core rule 35). */
@@ -46,12 +45,14 @@ class BeamRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
         rays.load()
     }
 
-    class BeamShader(native: NativeShader) : Shader(native), TextureShader, ViewProjectionShader, FogShader {
-        override var textures: TextureManager by textureManager()
+    class BeamShader(native: NativeShader) : Shader(native), ViewProjectionShader, FogShader {
         override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
         override var cameraPosition: Vec3f by cameraPosition()
         override var fog: FogManager by fog()
-        var texture by uniform("uTexture", 0, NativeShader::setUInt)
+        var texture by uniform("uTexture", 0) { shader, name, id ->
+            shader.setUInt(name, id)
+            shader.setTexture("uImage", ShaderTextureIds.array(id))
+        }
         var uvEnd by uniform("uUVEnd", Vec2f(1.0f, 1.0f))
         var light by uniform("uLightColor", ChatColors.WHITE.rgb())
         var perFace by uniform("uPerFace", 0, NativeShader::setUInt)

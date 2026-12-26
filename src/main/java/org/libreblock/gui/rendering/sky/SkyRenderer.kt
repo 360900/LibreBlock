@@ -37,7 +37,6 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.shader.AbstractShader
 import org.libreblock.gui.rendering.shader.Shader
-import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
@@ -50,8 +49,8 @@ import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
-import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
@@ -74,8 +73,7 @@ class SkyRenderer(
     private val occluderShader = context.system.shader.create(libreblock("sky/occluder")) { OccluderShader(it) }
     private val blitShader = BlitShader(context.system.shader.create(vertex = libreblock("sky/blit.vsh"), fragment = libreblock("sky/blit.fsh")))
     private var target: Framebuffer? = null
-    /** The shaders aimed at the sky target's unit, with their uniform of its index */
-    private val samplers: MutableMap<AbstractShader, String> = HashMap()
+    private val fogShaders = HashSet<AbstractShader>()
     private var blitSky = false
     private var solidTextPrepared = false
     var matrix = Mat4f()
@@ -156,7 +154,6 @@ class SkyRenderer(
         shader.load()
         occluderShader.load()
         blitShader.load()
-        context.textures.static.use(shader)
         buildMeshes()
 
         context.events.listen<CameraMatrixChangeEvent> {
@@ -193,12 +190,19 @@ class SkyRenderer(
     private fun overlay() = blend(BlendingFunctions.SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ONE, BlendingFunctions.ZERO)
     private fun translucent() = blend(BlendingFunctions.SOURCE_ALPHA, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
 
-    private fun draw(mesh: Mesh, model: Mat4f = IDENTITY, tint: EnvColor = EnvColor.WHITE, flags: Int = 0) {
+    private fun draw(mesh: Mesh, model: Mat4f = IDENTITY, tint: EnvColor = EnvColor.WHITE, flags: Int = 0, texture: ShaderTexture = white) {
+        val id = texture.shaderId
         shader.use()
+        shader.texture = ShaderTextureIds.array(id)
         shader.matrix = matrix
         shader.model = model
         shader.tint = Vec4f(tint.r, tint.g, tint.b, tint.a)
         shader.flags = flags
+        if (flags and FLAG_FOG != 0) {
+            val fog = context.camera.fog.state
+            shader.fogColor = fog.uniformColor
+            shader.skyEnd = fog.uniformSkyEnd
+        }
         mesh.draw()
     }
 
@@ -265,25 +269,24 @@ class SkyRenderer(
         previous?.delete()
         if (size != null && context.system.textureUnits.available) target = context.system.createFramebuffer(size, 1.0f, texture = TextureModes.ARRAY).also { it.init() }
         if (unit < 0 || unit == fogUnit) return
-        val shaders = samplers.toMap()
-        samplers.clear()
-        for ((shader, name) in shaders) {
+        val shaders = fogShaders.toList()
+        fogShaders.clear()
+        for (shader in shaders) {
             if (shader !in context.system.shader) continue
             shader.use()
-            shader.native.setTexture("uTextures[$unit]", 0)
-            shader.sky(name)
+            if ("SINGLE_TEXTURE" !in shader.native.defines) shader.native.setTexture("uTextures[$unit]", 0)
+            fog(shader)
         }
     }
 
     /** Points the in-use [shader]'s uFogSky and its sampler at the sky target, which improved terrain fog reads */
-    fun fog(shader: AbstractShader) = shader.sky("uFogSky")
-
-    private fun AbstractShader.sky(name: String) {
+    fun fog(shader: AbstractShader) {
         val unit = fogUnit
-        native.setUInt(name, unit)
+        shader.native.setUInt("uFogSky", unit)
         if (unit < 0) return
-        native.setTexture("uTextures[$unit]", unit)
-        samplers[this] = name
+        val sampler = if ("SINGLE_TEXTURE" in shader.native.defines) "uFogSkyImage" else "uTextures[$unit]"
+        shader.native.setTexture(sampler, unit)
+        fogShaders += shader
     }
 
     /** Blits the sky without depth once per frame, so solid text blends its glyph edges over the sky rather than the fog clear colour. */
@@ -300,7 +303,7 @@ class SkyRenderer(
         context.system.polygonMode = PolygonModes.FILL
         val target = target!!
         target.bindTexture()
-        blitShader.sky("uSky")
+        blitShader.texture = target.textureUnit
         screen.draw()
         context.system.polygonMode = context.framebuffer.world.polygonMode
     }
@@ -313,19 +316,16 @@ class SkyRenderer(
 
         if (skybox == SkyBox.END) {
             translucent()
-            draw(endMesh, tint = END_SKY)
+            draw(endMesh, tint = END_SKY, texture = endSky)
             val intensity = environment.endFlash.intensity(partial)
             if (intensity > 0.00001f) {
                 overlay()
-                draw(flashMesh, SkyGeometry.endFlashModel(environment.endFlash.xAngle, environment.endFlash.yAngle), EnvColor(intensity, intensity, intensity, intensity))
+                draw(flashMesh, SkyGeometry.endFlashModel(environment.endFlash.xAngle, environment.endFlash.yAngle), EnvColor(intensity, intensity, intensity, intensity), texture = endFlash)
             }
             return
         }
 
         context.system.disable(RenderingCapabilities.BLENDING)
-        shader.use()
-        shader.fogColor = fog.uniformColor
-        shader.skyEnd = fog.uniformSkyEnd
         draw(dome, tint = environment[EnvironmentAttributes.SKY_COLOR, partial].copy(a = 1.0f), flags = FLAG_FOG)
 
         val sunAngle = environment[EnvironmentAttributes.SUN_ANGLE, partial]
@@ -337,9 +337,9 @@ class SkyRenderer(
 
         overlay()
         val bodies = SkyGeometry.celestialColor(session.world.weather.rain)
-        draw(sunMesh, SkyGeometry.celestialModel(sunAngle), bodies)
+        draw(sunMesh, SkyGeometry.celestialModel(sunAngle), bodies, texture = sun)
         val phase = environment[EnvironmentAttributes.MOON_PHASE, partial]
-        draw(moonMeshes[phase.ordinal], SkyGeometry.celestialModel(environment[EnvironmentAttributes.MOON_ANGLE, partial]), bodies)
+        draw(moonMeshes[phase.ordinal], SkyGeometry.celestialModel(environment[EnvironmentAttributes.MOON_ANGLE, partial]), bodies, texture = moon[phase.ordinal].first)
         val brightness = environment[EnvironmentAttributes.STAR_BRIGHTNESS, partial]
         if (brightness > 0.0f) draw(stars, SkyGeometry.celestialModel(environment[EnvironmentAttributes.STAR_ANGLE, partial]), EnvColor(brightness, brightness, brightness, brightness))
 
@@ -361,8 +361,8 @@ class SkyRenderer(
         override val priority get() = 1450
     }
 
-    private class SkyShader(native: NativeShader) : Shader(native), TextureShader {
-        override var textures: TextureManager by textureManager()
+    private class SkyShader(native: NativeShader) : Shader(native) {
+        var texture by uniform("uImage", 0, NativeShader::setTexture)
         var matrix by uniform("uMatrix", Mat4f())
         var model by uniform("uModel", Mat4f())
         var tint by uniform("uTint", Vec4f(1.0f))
@@ -371,8 +371,9 @@ class SkyRenderer(
         var flags by uniform("uFlags", 0, NativeShader::setUInt)
     }
 
-    /** Copies the sky target's pixel at the fragment, read through uTextures */
-    class BlitShader(native: NativeShader) : Shader(native)
+    class BlitShader(native: NativeShader) : Shader(native) {
+        var texture by uniform("uSky", 0, NativeShader::setTexture)
+    }
 
     private class OccluderShader(native: NativeShader) : Shader(native) {
         var matrix by uniform("uMatrix", Mat4f())

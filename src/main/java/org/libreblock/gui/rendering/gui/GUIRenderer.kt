@@ -115,6 +115,8 @@ class GUIRenderer(
     var resolutionUpdate = true
     override val framebuffer: IntegratedFramebuffer get() = context.framebuffer.gui
     val shader = context.system.shader.create(libreblock("gui")) { GUIShader(it) }
+    internal var basicShader: GUIShader? = null
+        private set
     var atlas = AtlasManager(context)
     /** Assets [atlas] was built from. */
     @Volatile
@@ -164,6 +166,10 @@ class GUIRenderer(
     }
 
     override fun init(latch: AbstractLatch) {
+        if (context.system.softwareRasterizer) {
+            shader.useSingleArray()
+            basicShader = context.system.shader.create(libreblock("gui")) { GUIShader(it, basic = true) }
+        }
         context.events.listen<FileDropEvent> { onFileDrop(it.paths, it.rejected) }
         context.events.listen<MouseEnterEvent> { widgetInput.onMouseEnter() }
         context.events.listen<PreeditInputEvent> { event -> context.input.pendingPaste.input(release = true) { preedit.route(event.composition) } }
@@ -300,6 +306,7 @@ class GUIRenderer(
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
+        basicShader?.load()
         shader.fontArrays = context.textures.font.units
 
         context.window::size.observeRendering(this, true) { // TODO: updateResolution changes the state of the mesh (crosshair). Don't do that, call it async
