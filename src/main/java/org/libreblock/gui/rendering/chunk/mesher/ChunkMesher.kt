@@ -80,11 +80,10 @@ class ChunkMesher(
         try {
             solid.mesh(section, cache, neighbours, sectionNeighbours, mesh, snapshot)
             cache.cleanup()
+            return mesh.build(position, cache.references)
         } catch (error: Throwable) {
             mesh.drop()
             throw error
         }
-
-        return mesh.build(position, cache.references)
     }
 }

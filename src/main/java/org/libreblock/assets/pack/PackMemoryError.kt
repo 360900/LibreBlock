@@ -14,4 +14,12 @@
 package org.libreblock.assets.pack
 
 /** The selected packs need more memory than the client may use; noticed while the rest of it still has some, so dropping them recovers from it. */
-class PackMemoryError(message: String) : OutOfMemoryError(message)
+open class PackMemoryError(message: String) : OutOfMemoryError(message)
+
+/** The terrain of [packs] does not fit, which shows once they are loaded; [revision] is the state of them that failed. */
+class TerrainPackError(private val packs: PackStackAssetsManager?, private val revision: Any?) : PackMemoryError("The terrain of the selected packs does not fit into the memory") {
+    val ids = packs?.packs?.map { it.id }
+
+    /** Whether these packs are still the loaded ones. */
+    val current get() = packs == null || packs.revision === revision
+}

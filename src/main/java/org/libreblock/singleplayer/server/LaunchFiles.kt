@@ -44,9 +44,12 @@ class LaunchFiles private constructor(private val directory: Path, private val c
         /** Larger configuration files are left alone. */
         const val LIMIT = 4L shl 20
 
-        fun keep(directory: Path) = LaunchFiles(directory, files(directory)?.associateWith { file ->
-            ignoreAll { if (Files.size(file) > LIMIT) null else Files.readAllBytes(file) }
-        })
+        fun keep(directory: Path): LaunchFiles {
+            ignoreAll { ServerFiles.finished(directory.resolve(ServerFiles.PROPERTIES)) }
+            return LaunchFiles(directory, files(directory)?.associateWith { file ->
+                ignoreAll { if (Files.size(file) > LIMIT) null else Files.readAllBytes(file) }
+            })
+        }
 
         /** Null if the folder can not be read. */
         private fun files(directory: Path): List<Path>? {

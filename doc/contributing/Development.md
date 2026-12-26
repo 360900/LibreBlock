@@ -28,7 +28,7 @@ Generally I'd say TBA, but some basic rules are here. Feel free to contact me fi
 - No connections to other servers than mojang or resources (aka this or another git repo).
 - No ads, no data collection, nothing in this direction.
 - No copyright protected content.
-- Server specific support (Consider writing a [mod](/doc/Modding.md)).
+- Server specific support (Consider writing a [mod](/doc/Modding2.md)).
 
 ## How to start
 

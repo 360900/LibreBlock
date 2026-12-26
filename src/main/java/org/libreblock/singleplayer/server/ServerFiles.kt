@@ -48,7 +48,7 @@ object ServerFiles {
     fun properties(directory: Path, values: Map<String, String>) {
         val file = directory.resolve(PROPERTIES)
         val remaining = LinkedHashMap(values)
-        val lines = readable(file)
+        val lines = readable(finished(file))
         val merged = lines.mapNotNull { line ->
             val key = key(line) ?: return@mapNotNull line
             val value = remaining.remove(key)
@@ -58,7 +58,7 @@ object ServerFiles {
                 else -> null
             }
         } + remaining.map { (key, value) -> "$key=${escape(value)}" }
-        write(file, merged.joinToString("\n", postfix = "\n"))
+        write(file, merged.joinToString("\n", postfix = "\n").toByteArray(UTF_8), private(file))
     }
 
     /** Reads `server.properties` as the server does: UTF-8, ISO-8859-1 when not valid UTF-8 (statement 1). */
@@ -77,7 +77,7 @@ object ServerFiles {
         val entries = entries(readText(file).reader().readLines())
         val valid = entries.filter(::valid)
         if (valid.size == entries.size) return entries
-        val kept = KeptFiles.copy(file, ".corrupt")
+        val kept = KeptFiles.copy(file, ".corrupt", private(file))
         Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read all of $file. It was kept as $kept" }
         SettingsNotices += SettingsNotices.Notice(SettingsNotices.DROPPED, "${file.parent.fileName}/${kept.fileName}")
         return valid
@@ -90,6 +90,9 @@ object ServerFiles {
     } catch (_: IllegalArgumentException) {
         false
     }
+
+    /** Where to read the `server.properties` [file] from, whose last save may have been cut off. */
+    internal fun finished(file: Path) = KeptFiles.readable(file, private(file))
 
     private fun readText(file: Path): String {
         val bytes = Files.readAllBytes(file)
@@ -223,11 +226,14 @@ object ServerFiles {
 
     private fun write(file: Path, content: String) = write(file, content.toByteArray(UTF_8))
 
-    internal fun write(file: Path, content: ByteArray) {
+    /** The management secret is for the owner only, unless the world is shared with other users, who start it, too. */
+    private fun private(file: Path) = file.fileName.toString() == PROPERTIES && !KeptFiles.shared(file.parent)
+
+    internal fun write(file: Path, content: ByteArray, private: Boolean = private(file)) {
         Files.createDirectories(file.parent)
         val part = KeptFiles.temporary(file)
         try {
-            KeptFiles.write(part, content, file)
+            KeptFiles.write(part, content, file, private = private)
             move(part, file)
         } finally {
             Files.deleteIfExists(part)

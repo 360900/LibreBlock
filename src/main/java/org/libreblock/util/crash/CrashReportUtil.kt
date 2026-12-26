@@ -13,6 +13,7 @@
 
 package org.libreblock.util.crash
 
+import org.libreblock.config.KeptFiles
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.file.FileUtil.div
 import de.bixilon.kutil.file.PathUtil.div
@@ -87,8 +88,7 @@ object CrashReportUtil {
 
     /** Writes [details] as a new crash report file into [folder], null when that fails. */
     fun save(details: String, folder: File = folder()): File? = try {
-        folder.mkdirs()
-        (folder / "crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format1(Clock.System.now())}.txt").apply { writeText(details) }
+        KeptFiles.report(folder.toPath(), "crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format1(Clock.System.now())}").toFile().apply { writeText(details) }
     } catch (exception: Throwable) {
         exception.printStackTrace()
         null

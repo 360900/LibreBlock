@@ -34,7 +34,7 @@
   </screenshots>
   <requires>
     <display_length compare="ge">768</display_length>
-    <internet>always</internet>
+    <internet>first-run</internet>
   </requires>
   <recommends>
     <control>keyboard</control>

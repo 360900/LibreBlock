@@ -28,7 +28,7 @@ class AurStartScriptTest {
 
     /** What the installed script passes to java, one line per argument behind the allocator limits. */
     private fun start(options: String, vararg args: String): List<String> {
-        for (name in listOf("find-java.sh", "gc.sh", "malloc.sh", "locale.sh")) File("packaging/$name").copyTo(File(directory, name), overwrite = true)
+        for (name in listOf("find-java.sh", "gc.sh", "malloc.sh", "locale.sh", "error-file.sh")) File("packaging/$name").copyTo(File(directory, name), overwrite = true)
         File(directory, "java").apply { writeText("#!/bin/sh\n[ \"\$1\" != -version ] || { echo 'openjdk version \"25.0.2\"'; exit; }\necho \$MALLOC_ARENA_MAX \$MALLOC_TRIM_THRESHOLD_ \$MALLOC_MMAP_THRESHOLD_\nprintf '%s\\n' \"\$@\"\n"); setExecutable(true) }
         val builder = ProcessBuilder("sh", "packaging/aur/libreblock-bin/libreblock.sh", *args).redirectErrorStream(true)
         builder.environment().keys.removeIf { it.startsWith("MALLOC_") || it.startsWith("JAVA_") || it.startsWith("JDK_") }
@@ -41,7 +41,17 @@ class AurStartScriptTest {
 
     @Test
     fun `own heap limit, arguments and allocator limits reach java`() {
-        assertEquals(listOf("4 1048576 1048576", "-XX:MaxGCPauseMillis=10", "-Xmx2G", "-Dx=y", "-jar", "$directory/libreblock.jar", "--home", "a b"), start("-Xmx2G -Dx=y", "--home", "a b"))
+        assertEquals(listOf("4 1048576 1048576", "-XX:MaxGCPauseMillis=10", "-XX:ErrorFile=a b/crash-reports/hs_err_pid%p.log", "-Xmx2G", "-Dx=y", "-jar", "$directory/libreblock.jar", "--home", "a b"), start("-Xmx2G -Dx=y", "--home", "a b"))
+    }
+
+    @Test
+    fun `java writes its crash file into the folder of the crash reports`() {
+        fun file(vararg args: String) = start("", *args).filter { it.startsWith("-XX:ErrorFile=") }
+        val name = "crash-reports/hs_err_pid%p.log"
+        assertEquals(listOf("-XX:ErrorFile=${System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: "${System.getenv("HOME")}/.local/share"}/libreblock/$name"), file())
+        assertEquals(listOf("-XX:ErrorFile=/a \$b/$name"), file("--headless", "--home", "/a \$b", "-v"))
+        assertEquals(listOf("-XX:ErrorFile=/a/$name"), file("--home=/a"))
+        assertEquals(emptyList<String>(), file("--home", "/a\"b"))
     }
 
     @Test
@@ -54,7 +64,7 @@ class AurStartScriptTest {
     fun `an old default java is passed over for the one of JAVA_HOME`() {
         val home = File(directory, "home/bin").apply { mkdirs() }
         val java = File(home, "java").apply { writeText("#!/bin/sh\n[ \"\$1\" != -version ] || { echo 'openjdk version \"25\"'; exit; }\necho right\n"); setExecutable(true) }
-        for (name in listOf("find-java.sh", "gc.sh", "malloc.sh", "locale.sh")) File("packaging/$name").copyTo(File(directory, name), overwrite = true)
+        for (name in listOf("find-java.sh", "gc.sh", "malloc.sh", "locale.sh", "error-file.sh")) File("packaging/$name").copyTo(File(directory, name), overwrite = true)
         File(directory, "java").apply { writeText("#!/bin/sh\necho 'openjdk version \"21.0.1\"'\n"); setExecutable(true) }
         val builder = ProcessBuilder("sh", "packaging/aur/libreblock-bin/libreblock.sh").redirectErrorStream(true)
         builder.environment() += mapOf("LIBREBLOCK_LIB" to directory.path, "JAVA_HOME" to java.parentFile.parent, "PATH" to "$directory:${System.getenv("PATH")}")
@@ -77,7 +87,7 @@ class AurStartScriptTest {
     @Test
     fun `the package installs the script and what it reads`() {
         val build = File("packaging/aur/libreblock-bin/PKGBUILD").readText()
-        for (path in listOf("packaging/aur/libreblock-bin/libreblock.sh", "packaging/find-java.sh", "packaging/gc.sh", "packaging/malloc.sh", "packaging/locale.sh")) {
+        for (path in listOf("packaging/aur/libreblock-bin/libreblock.sh", "packaging/find-java.sh", "packaging/gc.sh", "packaging/malloc.sh", "packaging/locale.sh", "packaging/error-file.sh")) {
             assertTrue(File(path).isFile, path)
             assertTrue("\$_raw/$path\"" in build, path)
         }

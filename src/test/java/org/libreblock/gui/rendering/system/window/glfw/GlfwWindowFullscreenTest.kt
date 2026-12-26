@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.system.window.glfw
 
+import org.libreblock.gui.rendering.frame.WindowStartup
+import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -90,7 +92,7 @@ class GlfwWindowFullscreenTest {
     }
 
     /** A removed monitor makes GLFW end fullscreen itself, at a place and size of its own. */
-    private fun removeMonitor(saved: Vec2i, expected: Vec2i) = GlfwPlatform().use { select ->
+    private fun removeMonitor(saved: Vec2i, expected: Vec2i, then: (GlfwWindow, Long, poll: () -> Unit) -> Unit = { _, _, _ -> }) = GlfwPlatform().use { select ->
         select(GLFW_PLATFORM_NULL)
         val options = GameOptionsManager.options
         val previous = options.exclusiveFullscreen.value to options.fullscreen.value
@@ -119,6 +121,10 @@ class GlfwWindowFullscreenTest {
                 assertEquals(expected, Vec2i(x[0], y[0]))
                 glfwGetWindowSize(handle, x, y)
                 assertEquals(Vec2i(640, 360), Vec2i(x[0], y[0]))
+                then(window, handle) {
+                    type.getDeclaredMethod("fireSizeEvents").apply { isAccessible = true }.invoke(window)
+                    type.getDeclaredMethod("pollDisplayState").apply { isAccessible = true }.invoke(window)
+                }
             } finally {
                 window.destroy()
             }
@@ -145,5 +151,57 @@ class GlfwWindowFullscreenTest {
     @Timeout(10)
     fun `a window of which only an edge is left comes back in the middle`() {
         removeMonitor(saved = Vec2i(1900, 100), expected = Vec2i((1920 - 640) / 2, (1080 - 360) / 2))
+    }
+
+    @Test
+    @Timeout(10)
+    fun `fullscreen that comes back with the monitor ends with one press`() = removeMonitor(saved = Vec2i(73, 58), expected = Vec2i(73, 58)) { window, handle, poll ->
+        val option = GameOptionsManager.options.fullscreen
+        poll()
+        assertEquals(false, window.fullscreen)
+        glfwSetWindowPos(handle, 0, 0)
+        glfwSetWindowSize(handle, 1920, 1080) // the window manager: GLFW has no monitor for the window
+        poll()
+        assertEquals(true, window.fullscreen)
+        assertEquals(true, option.value)
+        glfwSetWindowSize(handle, 854, 516) // the monitor is gone again
+        poll()
+        assertEquals(false, window.fullscreen)
+        glfwSetWindowSize(handle, 1920, 1080)
+        poll()
+        assertEquals(true, window.fullscreen)
+
+        assertEquals(true, DefaultKeyBindings.applyFullscreen(window, DefaultKeyBindings.toggleFullscreen(window, null)))
+        val x = IntArray(1)
+        val y = IntArray(1)
+        glfwGetWindowSize(handle, x, y)
+        assertEquals(Vec2i(640, 360), Vec2i(x[0], y[0]))
+        assertEquals(false, option.value)
+    }
+
+    @Test
+    @Timeout(10)
+    fun `a key pressed in the poll that brings fullscreen back sees it`() = removeMonitor(saved = Vec2i(73, 58), expected = Vec2i(73, 58)) { window, handle, _ ->
+        glfwSetWindowSize(handle, 1920, 1080)
+        val type = GlfwWindow::class.java
+        type.getDeclaredMethod("fireSizeEvents").apply { isAccessible = true }.invoke(window) // the callbacks before that of the key
+        type.getDeclaredMethod("onKeyInput", Long::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java).apply { isAccessible = true }.invoke(window, handle, GLFW_KEY_F11, 0, GLFW_PRESS, 0)
+        assertEquals(true, window.fullscreen)
+    }
+
+    @Test
+    @Timeout(10)
+    fun `a window as large as the monitor stays windowed without a monitor that was lost`() = removeMonitor(saved = Vec2i(73, 58), expected = Vec2i(73, 58)) { window, handle, poll ->
+        window.fullscreen = true
+        window.fullscreen = false
+        glfwSetWindowSize(handle, 1920, 1080)
+        poll()
+        assertEquals(false, window.fullscreen)
+    }
+
+    @Test
+    fun `a scaled or turned monitor is covered`() {
+        val mode = WindowStartup.VideoMode(1280, 720, 8, 8, 8, 60)
+        assertEquals(listOf(true, true, true, false, false), listOf(1280 to 720, 1279 to 721, 720 to 1280, 1280 to 684, 854 to 480).map { (width, height) -> WindowStartup.covers(width, height, mode) })
     }
 }

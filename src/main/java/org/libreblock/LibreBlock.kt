@@ -13,6 +13,7 @@
 
 package org.libreblock
 
+import org.libreblock.config.PrivateFiles
 import org.libreblock.config.options.GameOptionsManager
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.ThreadPool
@@ -103,6 +104,7 @@ object LibreBlock {
             exitProcess(-1)
         }
         SaveQueue.init()
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.LOW) { PrivateFiles.close(RunConfiguration.home, RunConfiguration.home.resolve("singleplayer").resolve("worlds")) }
         GameOptionsManager.enabled = true
         ShutdownWatchdog.enabled = true
         ClientCrashes.enabled = true

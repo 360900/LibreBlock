@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.profiling
 
+import org.libreblock.config.KeptFiles
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.profiler.stack.StackedSegment
 import org.libreblock.terminal.RunConfiguration
@@ -32,8 +33,8 @@ class SlowFramesFile(private val file: File = (RunConfiguration.home / "debug" /
         if (ended) return
         ended = end
         try {
-            file.absoluteFile.parentFile.mkdirs()
-            file.bufferedWriter().use { SlowFrames.write(frames, it) }
+            KeptFiles.privateFolder(file.absoluteFile.parentFile.toPath())
+            KeptFiles.privateStream(file.toPath()).bufferedWriter().use { SlowFrames.write(frames, it) }
         } catch (error: IOException) {
             if (!logged) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not write the slow frames to ${file.absolutePath}: $error" }
             logged = true

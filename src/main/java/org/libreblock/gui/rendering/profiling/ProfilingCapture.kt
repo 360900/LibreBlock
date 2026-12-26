@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.profiling
 
 import de.bixilon.kutil.profiler.stack.StackedSegment
+import org.libreblock.config.KeptFiles
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
@@ -194,7 +195,7 @@ class ProfilingCapture(
 
         /** Writes the archive under [directory]; folder failures are thrown as they are, archive failures as [ArchiveFailure]. */
         fun write(directory: Path, name: (exists: (String) -> Boolean) -> String, entries: List<Pair<String, ByteArray>>): File {
-            Files.createDirectories(directory)
+            KeptFiles.privateFolder(directory)
             val temporary = Files.createTempDirectory("libreblock-profiling")
             try {
                 for ((entry, bytes) in entries) {
@@ -209,7 +210,7 @@ class ProfilingCapture(
                 try {
                     val archive = directory.resolve(name { Files.exists(directory.resolve(it)) })
                     val partial = archive.resolveSibling("${archive.fileName}_tmp")
-                    ZipOutputStream(Files.newOutputStream(partial)).use { zip ->
+                    ZipOutputStream(KeptFiles.privateStream(partial)).use { zip ->
                         for ((entry, _) in entries) {
                             val file = temporary.resolve(entry)
                             if (!Files.exists(file)) continue

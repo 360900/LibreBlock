@@ -7,7 +7,7 @@ This document covers running Fabric mods (first) and NeoForge mods (second) on L
 Inputs:
 
 * The mod feasibility study (`~/.local/share/libreblock-tools/reports/mod-study`, "the study"): 2 × 25 top Modrinth mods for 26.4/26.3 analysed from their own bytecode.
-* [Architecture.md](Architecture.md), [Singleplayer.md](Singleplayer.md) (still describes Pumpkin, which Q10 drops), [CleanRoom.md](CleanRoom.md), `SCOPE.md`.
+* [Architecture.md](Architecture.md), [Singleplayer.md](Singleplayer.md), [CleanRoom.md](CleanRoom.md), `SCOPE.md`.
 * Public sources, numbered [n] and listed in [Sources](#sources).
 
 In this document, "the game" means the original client that the mods were built for. "The publisher's server" means the game's dedicated server jar as its publisher distributes it. "The surface" means LibreBlock's re-creation of the game's class and member names as JVM classes. "The inventory" means the clean-side list of those names, built only from public mods' bytecode (1.8, 2.1).

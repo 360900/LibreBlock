@@ -14,6 +14,13 @@
 
 package org.libreblock.gui.rendering.chunk.sections
 
+import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.Log
+import org.libreblock.gui.rendering.chunk.mesh.TerrainMemoryError
+import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.pack.TerrainPackError
 import org.libreblock.gui.rendering.chunk.transients.TransientBlocks
 import org.libreblock.util.MonotonicClock
 import de.bixilon.kmath.vec.vec3.d.Vec3d
@@ -72,6 +79,16 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private val running = ConcurrentHashMap<SectionPosition, SectionCompileQueue.Task<Long>>()
     private val sorted = ConcurrentLinkedQueue<() -> Unit>()
     private val workers = AtomicInteger()
+
+    /** A section did not fit into the memory next to the others: they are built one after the other, by one worker, until the packs changed. */
+    @Volatile private var alone = false
+
+    /** A section does not fit at all: nothing is built until the packs changed. */
+    @Volatile private var exhausted = false
+
+    /** The packs the sections are built with, and which state of them. */
+    private var packs: PackStackAssetsManager? = null
+    @Volatile private var revision: Any? = null
     val maxWorkers = maxOf(minOf(Runtime.getRuntime().availableProcessors() - 1, DefaultThreadPool.threadCount - 1), 1)
     val freeWorkers get() = maxWorkers - workers.get()
     val activeWorkers get() = workers.get()
@@ -114,6 +131,10 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     /** Clears every mesh and build; commits wait until it is done, so no build cancelled here publishes into the new epoch. */
     private fun reset(newWorld: Boolean) = queue.paused {
         epoch++
+        alone = false
+        exhausted = false
+        packs = (renderer.context.environmentOrNull?.assets as? SessionAssetsManager)?.packs
+        revision = packs?.revision
         tracker = SectionDirtyTracker(distance, minSection, sections)
         queue.clear()
         for (task in running.values) task.cancelled = true
@@ -242,13 +263,23 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
                 running.remove(position)?.cancelled = true
                 queue.cancel(position)
             }
-            if (priority.buildsNow(position, playerCaused, cameraBlock)) {
-                build(SectionCompileQueue.Task(position, initial, scheduled, -1))
-            } else {
-                queue.add(position, initial, scheduled)
-            }
+            if (!priority.buildsNow(position, playerCaused, cameraBlock) || !buildNow(SectionCompileQueue.Task(position, initial, scheduled, -1))) queue.add(position, initial, scheduled)
         }
         selection.clear()
+    }
+
+    /** Render thread: builds [task] now, unless it has to wait for its turn. It counts as a worker, so that none takes itself for the only one meanwhile. */
+    private fun buildNow(task: SectionCompileQueue.Task<Long>): Boolean {
+        workers.incrementAndGet()
+        try {
+            if (alone) return false
+            build(task)
+        } catch (error: OutOfMemoryError) {
+            exhausted(task, alone = false, error)
+        } finally {
+            workers.decrementAndGet()
+        }
+        return true
     }
 
     /** Queues a resort of [mesh] for a camera at [x], [y], [z] relative to its section; [uploadSorted] writes the sorted records once a worker finished them. */
@@ -275,7 +306,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         var urgent = if (!loading.open && loading.urgentOpen) queue.count(::isUrgent) else 0
         while (true) {
             val count = workers.get()
-            if (count >= maxWorkers || queue.size == 0 || (!loading.open && urgent-- <= 0)) return
+            if (exhausted || count >= (if (alone) 1 else maxWorkers) || queue.size == 0 || (!loading.open && urgent-- <= 0)) return
             if (!workers.compareAndSet(count, count + 1)) continue
             DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.LOW) { poll() }
         }
@@ -284,11 +315,15 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private fun poll() {
         try {
             val loading = renderer.loadingQueue
-            while (loading.urgentOpen) {
+            while (loading.urgentOpen && !exhausted) {
+                val alone = alone
+                if (alone && workers.get() > 1) break
                 val open = loading.open
                 val task = synchronized(queue) { queue.poll(camera) { open || isUrgent(it) }?.also { if (it.sort == null) running.put(it.position, it)?.cancelled = true } } ?: break
                 try {
                     if (task.sort != null) task.sort.invoke() else build(task)
+                } catch (error: OutOfMemoryError) {
+                    exhausted(task, alone, error)
                 } catch (error: Throwable) {
                     if (!ClientCrashes.enabled) throw error
                     ClientCrashes.record("Batching sections", error)
@@ -300,6 +335,24 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         } finally {
             workers.decrementAndGet()
         }
+    }
+
+    /** [task] ran out of memory: it runs again without others next to it. If it was alone already, the packs are dropped for a section, while a mesh keeps its order. */
+    private fun exhausted(task: SectionCompileQueue.Task<Long>, alone: Boolean, error: OutOfMemoryError) {
+        var failed: TerrainPackError? = null
+        queue.commit(task) { // what was cancelled belongs to other packs or another world
+            if (closed) return@commit
+            if (!alone) {
+                this.alone = true
+                if (task.sort == null) queue.add(task.position, task.initial, task.payload) else queue.resort(task.position, task.payload, task.sort)
+            } else if (task.sort == null) {
+                if (!exhausted) failed = TerrainPackError(packs, revision)
+                exhausted = true
+            }
+        }
+        val failure = failed ?: return
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not build section ${task.position}: ${error.message}" }
+        if (error is TerrainMemoryError) renderer.context.reloadFailed(failure) else ClientCrashes.forward(error) // something else took it all
     }
 
     private fun build(task: SectionCompileQueue.Task<Long>) {

@@ -13,6 +13,7 @@
 
 package org.libreblock.client.quickplay
 
+import org.libreblock.config.KeptFiles
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.util.logging.Log
@@ -53,7 +54,7 @@ object QuickPlayLog {
                 val mode = gamemode() ?: return@submit Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "No game mode for the quick play log" }
                 Files.deleteIfExists(path)
                 path.parent?.let { Files.createDirectories(it) }
-                Files.writeString(path, json(data, clock(), mode))
+                KeptFiles.privateStream(path).use { it.write(json(data, clock(), mode).toByteArray()) } // names worlds and servers
             } catch (error: Throwable) {
                 Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not write the quick play log: $error" }
             }

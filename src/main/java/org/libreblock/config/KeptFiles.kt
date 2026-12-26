@@ -16,7 +16,9 @@ package org.libreblock.config
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.nio.channels.Channels
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.file.AccessDeniedException
@@ -123,6 +125,13 @@ object KeptFiles {
     private val PRIVATE = PosixFilePermissions.fromString("rw-------")
     private val OWNER = PosixFilePermissions.fromString("rwx------")
 
+    // mode bits of a folder
+    private const val STICKY = 0b01_000_000_000
+    private const val GROUP_WRITES = 0b00_000_010_000
+
+    /** It hands on its group, or everybody writes to it. */
+    private const val SHARED = 0b10_000_000_010
+
     /** For what may fail without harm: null then, without a word in the log. */
     private inline fun <T> quietly(action: () -> T): T? = try {
         action()
@@ -173,7 +182,7 @@ object KeptFiles {
     /** Sets [file] aside, or its unfinished content if that is what [readable] gives. A [private] one is closed to other users. */
     fun move(file: Path, suffix: String, private: Boolean = false): Path = exclusive(file) {
         val source = readable(file, private)
-        if (private) restrict(source)
+        if (private) narrow(source)
         Files.move(source, file.kept(suffix) { null })
     }
 
@@ -192,27 +201,78 @@ object KeptFiles {
         for (kept in files) if (kept.fileName !in keep) quietly { Files.delete(kept) }
     }
 
-    /** Takes the rights of everybody but the owner from [file]. */
-    fun restrict(file: Path) {
+    /**
+     * Takes the rights of everybody but the owner from [file]. A replacement that was cut off is finished first: a change of the rights counts as one of the content,
+     * and the new content would be given up for it. Where it can not be finished, only the new content is closed.
+     */
+    fun restrict(file: Path) = exclusive(file) { narrow(readable(file, private = true)) }
+
+    private fun narrow(file: Path) {
         val permissions = permissions(file) ?: return
         if (!OWNER.containsAll(permissions)) quietly { Files.setPosixFilePermissions(file, permissions intersect OWNER) }
     }
 
+    /** Whether the owner of [folder] lets others work in it: everybody writes to it, it hands on its group, or it was given to another group, which writes to it. */
+    fun shared(folder: Path): Boolean {
+        val attributes = quietly { Files.readAttributes(folder, "unix:mode,gid") } ?: return false
+        val mode = attributes["mode"] as Int
+        if (mode and STICKY != 0) return false // each user only has files of their own there
+        if (mode and SHARED != 0) return true
+        return mode and GROUP_WRITES != 0 && quietly { Files.getAttribute(Path.of(System.getProperty("user.home")), "unix:gid") }?.let { it != attributes["gid"] } == true
+    }
+
+    /** Whether [file], or the one it links to, is in a [shared] folder. */
+    fun inShared(file: Path) = resolve(file).toAbsolutePath().parent?.let(::shared) == true
+
+    /** Closes [folder], into which others write, to other users; a [shared] one stays as it is, and one somewhere else that it links to. */
+    fun close(folder: Path) {
+        if (Files.isSymbolicLink(folder) || !Files.isDirectory(folder) || shared(folder) || inShared(folder)) return
+        if (quietly { Files.getAttribute(folder, "unix:mode") as Int and STICKY != 0 } != true) restrict(folder)
+    }
+
+    /** Creates [folder] closed to other users, or [close]s the one that is there. In a [shared] one it is open to those who share it. */
+    fun privateFolder(folder: Path): Path {
+        if (Files.isDirectory(folder)) return folder.also(::close)
+        folder.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+        try {
+            Files.createDirectory(folder, *attributes(folder, OWNER))
+        } catch (error: FileAlreadyExistsException) {
+            if (!Files.isDirectory(folder)) throw error
+            close(folder)
+        }
+        return folder
+    }
+
+    /** Opens [file] to write, created closed to other users; one that is there is closed to them, if that is possible. In a [shared] folder it is open to those who share it. */
+    fun privateStream(file: Path, append: Boolean = false): OutputStream {
+        if (!inShared(file)) narrow(file)
+        val options = setOf(StandardOpenOption.CREATE, StandardOpenOption.WRITE, if (append) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING)
+        return Channels.newOutputStream(Files.newByteChannel(file, options, *attributes(file, PRIVATE)))
+    }
+
+    private fun attributes(file: Path, permissions: Set<PosixFilePermission>): Array<FileAttribute<*>> =
+        if (posix(file) && !inShared(file)) arrayOf(PosixFilePermissions.asFileAttribute(permissions)) else emptyArray()
+
+    private fun posix(file: Path) = "posix" in file.fileSystem.supportedFileAttributeViews()
+
     /** Creates the first file [name] gives, counted from 1, that nothing has yet. */
-    inline fun create(name: (number: Int) -> Path): Path {
+    inline fun create(name: (number: Int) -> Path): Path = create(emptyArray(), name)
+
+    @PublishedApi
+    internal inline fun create(attributes: Array<FileAttribute<*>>, name: (number: Int) -> Path): Path {
         var number = 1
         while (true) {
             try {
-                return Files.createFile(name(number++))
+                return Files.createFile(name(number++), *attributes)
             } catch (_: FileAlreadyExistsException) {
             }
         }
     }
 
-    /** Creates `[name].txt` in [folder], with a number behind the name when another report has it. */
+    /** Creates `[name].txt` in [folder], with a number behind the name when another report has it. Both are closed to other users. */
     fun report(folder: Path, name: String): Path {
-        Files.createDirectories(folder)
-        return create { folder.resolve(if (it == 1) "$name.txt" else "${name}_$it.txt") }
+        privateFolder(folder)
+        return create(attributes(folder.resolve(name), PRIVATE)) { folder.resolve(if (it == 1) "$name.txt" else "${name}_$it.txt") }
     }
 
     /** Runs [action] while nothing else in this process replaces [file]: for a save that reads the file first. */
@@ -319,7 +379,7 @@ object KeptFiles {
     }
 
     private fun create(file: Path, like: Path?, private: Boolean): FileChannel {
-        if (!private && permissions(like) == null || "posix" !in file.fileSystem.supportedFileAttributeViews()) return disk.create(file)
+        if (!private && permissions(like) == null || !posix(file)) return disk.create(file)
         return disk.create(file, PosixFilePermissions.asFileAttribute(PRIVATE))
     }
 
@@ -379,7 +439,7 @@ object KeptFiles {
                     disk.write(target, channel, ByteBuffer.wrap(byteArrayOf(TORN)), 0L)
                     if (sync) channel.force(true)
                 }
-                if (private) restrict(target)
+                if (private) narrow(target)
                 if (bytes.size > common) { // behind the old content, which is still whole then
                     disk.write(target, channel, ByteBuffer.wrap(bytes, common, bytes.size - common), common.toLong())
                     channel.force(true)
@@ -441,7 +501,7 @@ object KeptFiles {
                 quietly { if (private || Files.mismatch(target, unsaved) < 0) Files.delete(unsaved) else Files.move(unsaved, unsaved.kept(".old") { null }) }
                 return@exclusive file
             }
-            if (private) restrict(unsaved)
+            if (private) narrow(unsaved)
             if (Files.exists(target) && !Files.isWritable(target)) return@exclusive unsaved
             try {
                 finish(unsaved, target, bytes, sync = true, private, restore = false)
@@ -462,10 +522,18 @@ object KeptFiles {
     /** Keeps a copy of what [readable] gives; a file already kept with the same content is not kept again. A [private] one and its copy are closed to other users. */
     fun copy(file: Path, suffix: String, private: Boolean = false): Path = exclusive(file) {
         val source = readable(file, private)
-        if (private) restrict(source)
+        if (private) narrow(source)
         val target = file.kept(suffix) { if (Files.isRegularFile(it) && Files.mismatch(source, it) < 0) it else null }
-        if (!Files.exists(target)) copy(source, target)
-        if (private) restrict(target)
+        when {
+            Files.exists(target) -> if (private) narrow(target)
+            private -> try {
+                write(target, Files.readAllBytes(source), null, private = true) // closed also where the rights of [file] can not be changed
+            } catch (error: Throwable) {
+                quietly { Files.deleteIfExists(target) }
+                throw error
+            }
+            else -> copy(source, target)
+        }
         target
     }
 

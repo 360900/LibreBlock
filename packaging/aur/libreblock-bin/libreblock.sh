@@ -17,10 +17,11 @@ lib=${LIBREBLOCK_LIB:-/usr/share/java/libreblock}
 . "$lib/gc.sh"
 . "$lib/malloc.sh"
 . "$lib/locale.sh"
+. "$lib/error-file.sh"
 java=$(java_command 25) || exit 1
 gc=$(gc_option "$(memory_kib)" "$JAVA_OPTS $LIBREBLOCK_OPTS")
 malloc_limits
 utf8_locale
 # quotes in the options work like in the other packages
-eval "set -- $(printf '%s\n' "-XX:MaxGCPauseMillis=10 $gc $JAVA_OPTS $LIBREBLOCK_OPTS" | xargs -n1 | sed 's~[^-[:alnum:]+,./:=@_]~\\&~g' | tr '\n' ' ')" '-jar "$lib/libreblock.jar" "$@"'
+eval "set -- $(printf '%s\n' "-XX:MaxGCPauseMillis=10 $gc $(error_option "$@") $JAVA_OPTS $LIBREBLOCK_OPTS" | xargs -n1 | sed 's~[^-[:alnum:]+,./:=@_]~\\&~g' | tr '\n' ' ')" '-jar "$lib/libreblock.jar" "$@"'
 exec "$java" "$@"

@@ -13,6 +13,13 @@
 
 package org.libreblock.gui.rendering.chunk
 
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.CopyOnWriteArrayList
+import java.lang.reflect.Proxy
+import org.libreblock.gui.rendering.models.block.state.render.BlockRender
+import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
+import org.libreblock.assets.pack.PackMemoryError
+import org.libreblock.gui.rendering.chunk.mesh.TerrainMemoryError
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -1816,5 +1823,115 @@ class ChunkRendererTest {
 
         assertEquals(drawn.draws, 0)
         assertNull(mesh.entities)
+    }
+
+    /** Runs [test] with a block whose geometry [fails], given how many sections are built at that time. */
+    private fun detailed(fails: (building: Int) -> Boolean, error: () -> OutOfMemoryError = { TerrainMemoryError("test") }, test: (ChunkRenderer, List<OutOfMemoryError>) -> Unit) {
+        val state = TestBlockStates.MODEL1
+        val model = state.model!!
+        val building = AtomicInteger()
+        val failures = CopyOnWriteArrayList<OutOfMemoryError>()
+        val type = BlockRender::class.java
+        state.model = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, arguments ->
+            if (arguments?.firstOrNull() !is WorldRenderProps) return@newProxyInstance method.invoke(model, *(arguments ?: emptyArray()))
+            building.incrementAndGet()
+            try {
+                sleep(20.milliseconds)
+                if (fails(building.get())) throw error()
+                method.invoke(model, *arguments)
+            } finally {
+                building.decrementAndGet()
+            }
+        } as BlockRender
+        try {
+            val renderer = create()
+            renderer.context.reloadFailed = { failures += it as OutOfMemoryError }
+            renderer.loadAround()
+            test(renderer, failures)
+            renderer.unload()
+        } finally {
+            state.model = model
+        }
+    }
+
+    fun `sections that only fit one after the other are all built`() = detailed({ it > 1 }) { renderer, failures ->
+        val camera = renderer.camera()
+        for (x in -1..1) for (z in -1..1) renderer.place(SectionPosition(camera.x + x, camera.y, camera.z + z))
+        assertTrue(renderer.frames { renderer.sections.visible.let { it.size > 1 && it.all { section -> renderer.loaded[section] != null } } }, "${renderer.sections.visible}")
+        assertEquals(failures, emptyList<Throwable>())
+    }
+
+    fun `sections built at once wait for the one that is built alone, too`() = detailed({ it > 1 }) { renderer, failures ->
+        renderer.session.profiles.rendering.performance.chunkUpdatePriority = ChunkUpdatePriority.PLAYER_AFFECTED.ordinal
+        val camera = renderer.camera()
+        for (x in -1..1) for (z in -1..1) renderer.place(SectionPosition(camera.x + x, camera.y, camera.z + z))
+        repeat(40) {
+            renderer.sections.mark(camera, true)
+            renderer.frame()
+            sleep(5.milliseconds)
+        }
+        assertTrue(renderer.frames { renderer.sections.visible.let { it.size > 1 && it.all { section -> renderer.loaded[section] != null } } }, "${renderer.sections.visible}")
+        assertEquals(failures, emptyList<Throwable>())
+    }
+
+    fun `any allocation that fails next to other builds is tried again alone`() = detailed({ it > 1 }, { OutOfMemoryError("Java heap space") }) { renderer, failures ->
+        val camera = renderer.camera()
+        for (x in -1..1) for (z in -1..1) renderer.place(SectionPosition(camera.x + x, camera.y, camera.z + z))
+        assertTrue(renderer.frames { renderer.sections.visible.let { it.size > 1 && it.all { section -> renderer.loaded[section] != null } } }, "${renderer.sections.visible}")
+        assertEquals(failures, emptyList<Throwable>())
+    }
+
+    fun `a mesh that can not be sorted keeps its order and its packs`() = detailed({ false }) { renderer, failures ->
+        val section = renderer.camera()
+        renderer.place(section)
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+        val sorts = AtomicInteger()
+        renderer.sections.queue.resort(section, 0L) { sorts.incrementAndGet(); throw TerrainMemoryError("test") }
+        // again alone, and once more for each worker that was about to end then
+        assertTrue(renderer.frames { sorts.get() >= 2 && renderer.sections.activeWorkers == 0 && renderer.sections.queue.size == 0 }, "$sorts")
+        val tries = sorts.get()
+        renderer.frames(10)
+        assertEquals(sorts.get(), tries)
+        assertEquals(failures, emptyList<Throwable>())
+    }
+
+    fun `a build that was cancelled does not drop the packs`() {
+        val started = AtomicInteger()
+        val release = CountDownLatch(1)
+        detailed({
+            val build = started.incrementAndGet()
+            if (build == 2) release.await(10, TimeUnit.SECONDS) // the one that is alone
+            build <= 2
+        }) { renderer, failures ->
+            val section = renderer.camera()
+            renderer.place(section)
+            assertTrue(renderer.frames { started.get() == 2 })
+            renderer.sections.requestReset()
+            renderer.frame() // cancels it
+            release.countDown()
+            assertTrue(renderer.frames { renderer.loaded[section] != null })
+            assertEquals(failures, emptyList<Throwable>())
+        }
+    }
+
+    fun `a section that does not fit alone drops the packs once and is built with the next ones`() {
+        var fits = false
+        val most = AtomicInteger()
+        detailed({ building -> if (fits) most.accumulateAndGet(building, ::maxOf); !fits }) { renderer, failures ->
+            val section = renderer.camera()
+            renderer.place(section)
+            assertTrue(renderer.frames { failures.isNotEmpty() })
+            renderer.frames(20)
+            assertEquals(failures.size, 1)
+            assertTrue(failures.single() is PackMemoryError)
+            assertNull(renderer.loaded[section])
+
+            fits = true
+            for (x in -1..1) for (z in -1..1) renderer.place(SectionPosition(section.x + x, section.y, section.z + z))
+            renderer.sections.requestReset()
+            assertTrue(renderer.frames { renderer.loaded[section] != null })
+            assertTrue(renderer.frames { renderer.sections.visible.all { renderer.loaded[it] != null } })
+            if (renderer.sections.maxWorkers > 1) assertTrue(most.get() > 1, "still one after the other")
+        }
     }
 }

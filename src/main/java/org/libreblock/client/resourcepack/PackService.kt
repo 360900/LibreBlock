@@ -25,6 +25,7 @@ import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.pack.PackState
 import org.libreblock.assets.pack.ReloadHooks
 import org.libreblock.assets.pack.SymlinkAllowList
+import org.libreblock.assets.pack.TerrainPackError
 import org.libreblock.assets.pack.server.DownloadProgress
 import org.libreblock.assets.pack.server.PackPrompt
 import org.libreblock.assets.pack.server.ServerPackDownload
@@ -180,6 +181,13 @@ object PackService {
             profile?.let(::clearOptions)
         }
 
+        override fun saveOptions() = synchronized(repository) {
+            options?.let {
+                it.commit(repository)
+                GameOptionsManager.save()
+            } ?: Unit
+        }
+
         override fun abort() = this@PackService.abort()
 
         override fun toast(title: String, message: String?) = this@PackService.toast(title, message)
@@ -203,6 +211,11 @@ object PackService {
         val request = Any()
         if (!pendingReload.compareAndSet(null, request)) return
         run { try { reloads.reload(manual = manual) } finally { pendingReload.compareAndSet(request, null) } }
+    }
+
+    /** The terrain of packs does not fit into the memory. Nothing happens if others were loaded since, or a reload waits that brings them or tries these again. */
+    fun terrainFailed(error: TerrainPackError) = run {
+        if (error.current && pendingReload.get() == null) reloads.terrainFailure(error, error.ids ?: repository.selectedIds)
     }
 
     /** Runs [task] on the pack thread for the client installed now */
@@ -398,9 +411,11 @@ object PackService {
         /** On the render thread, before the environment is installed; false once another owner took over. */
         fun commit(): Boolean = synchronized(repository) {
             if (!current()) return false
-            if (!recovering) return true
-            defaults?.let(repository::adopt) ?: repository.select(emptyList())
-            clearOptions(resources)
+            if (recovering) {
+                defaults?.let(repository::adopt) ?: repository.select(emptyList())
+                clearOptions(resources)
+            }
+            reloads.loaded(repository.selectedIds)
             true
         }
 

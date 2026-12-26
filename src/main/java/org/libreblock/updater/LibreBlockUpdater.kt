@@ -29,6 +29,7 @@ import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.config.profile.profiles.other.updater.UpdaterC
 import org.libreblock.properties.LibreBlockProperties
+import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.CommandLineArguments
 import org.libreblock.util.http.DownloadUtil
 import org.libreblock.util.http.HTTP2.get
@@ -173,6 +174,7 @@ object LibreBlockUpdater {
     fun start(jar: File) {
         val arguments: MutableList<String> = mutableListOf()
         arguments += (System.getProperty("java.home").toPath() / "bin" / "java").absolutePathString()
+        arguments += "-XX:ErrorFile=${RunConfiguration.home / "crash-reports" / "hs_err_pid%p.log"}"
         arguments += "-jar"
         arguments += jar.absolutePath.toString()
         arguments += CommandLineArguments.raw

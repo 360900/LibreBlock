@@ -1,5 +1,5 @@
 id: org.libreblock.LibreBlock
-runtime: org.gnome.Platform # gtk for the javafx launcher
+runtime: org.gnome.Platform # gtk for the javafx dialogs
 runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions: [ org.freedesktop.Sdk.Extension.openjdk25 ]

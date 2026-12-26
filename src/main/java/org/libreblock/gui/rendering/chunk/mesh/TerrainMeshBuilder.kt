@@ -70,10 +70,10 @@ class TerrainMeshBuilder(
             this.light[corner] = light[index]
         }
         val quad = intern()
-        if (faces.size < (size + 1) * TerrainPacking.FACE_INTS) faces = faces.copyOf(maxOf(64 * TerrainPacking.FACE_INTS, faces.size * 2))
+        faces = TerrainMemory.heap.grow(faces, (size + 1L) * TerrainPacking.FACE_INTS, 64 * TerrainPacking.FACE_INTS)
         TerrainPacking.face(faces, size * TerrainPacking.FACE_INTS, x, y, z, tint, this.brightness, this.light, quad)
         if (sorted) {
-            if (centres.size < (size + 1) * 3) centres = centres.copyOf(maxOf(64 * 3, centres.size * 2))
+            centres = TerrainMemory.heap.grow(centres, (size + 1L) * 3, 64 * 3)
             for (axis in 0 until 3) {
                 centres[size * 3 + axis] = (Float.fromBits(entry[axis]) + Float.fromBits(entry[2 * TerrainPacking.CORNER_INTS + axis])) * 0.5f + TerrainPacking.unpack(if (axis == 0) x else if (axis == 1) y else z)
             }
@@ -104,7 +104,7 @@ class TerrainMeshBuilder(
             if (matches(stored - 1)) return stored - 1
             slot = (slot + 1) and mask
         }
-        if (quads.size < (unique + 1) * TerrainPacking.QUAD_INTS) quads = quads.copyOf(maxOf(64 * TerrainPacking.QUAD_INTS, quads.size * 2))
+        quads = TerrainMemory.heap.grow(quads, (unique + 1L) * TerrainPacking.QUAD_INTS, 64 * TerrainPacking.QUAD_INTS)
         entry.copyInto(quads, unique * TerrainPacking.QUAD_INTS)
         table[slot] = ++unique
         if (unique * 2 > table.size) rehash()
@@ -112,7 +112,7 @@ class TerrainMeshBuilder(
     }
 
     private fun rehash() {
-        table = IntArray(table.size * 2)
+        table = TerrainMemory.heap.large(table.size * 2L) { IntArray(it.toInt()) }
         val mask = table.size - 1
         for (quad in 0 until unique) {
             var slot = hash(quads, quad * TerrainPacking.QUAD_INTS) and mask
@@ -124,22 +124,26 @@ class TerrainMeshBuilder(
     /** The face records followed by the baked-quad table; translucent faces farthest from the camera first (rendering/terrain rule 78) */
     fun bake(): ChunkMesh? {
         if (size == 0) return null.also { drop() }
-        val records = if (sorted) faces.copyOf(size * TerrainPacking.FACE_INTS) else null
-        val centres = if (sorted) centres.copyOf(size * 3) else null
-        val data = MemoryOptions.allocateInt((size * TerrainPacking.FACE_TEXELS + unique * TerrainPacking.QUAD_TEXELS) * TexelBuffer.INTS)
-        // gone once the world is left: a build that still runs then is dropped
-        val view = context.cameraOrNull
-        if (records != null && centres != null && view != null) {
-            val camera = view.matrix.position
-            val origin = BlockPosition.of(section) - view.offset.offset
-            data.put(TranslucentSorting.records(TranslucentSorting.order(centres, camera.x - origin.x, camera.y - origin.y, camera.z - origin.z), records))
-        } else {
-            data.put(faces, 0, size * TerrainPacking.FACE_INTS)
+        val memory = TerrainMemory.heap
+        val records = if (sorted) memory.large(size * TerrainPacking.FACE_INTS.toLong()) { faces.copyOf(it.toInt()) } else null
+        val centres = if (sorted) memory.large(size * 3L) { centres.copyOf(it.toInt()) } else null
+        val data = memory.native((size.toLong() * TerrainPacking.FACE_TEXELS + unique.toLong() * TerrainPacking.QUAD_TEXELS) * TexelBuffer.INTS)
+        try {
+            // gone once the world is left: a build that still runs then is dropped
+            val view = context.cameraOrNull
+            if (records != null && centres != null && view != null) {
+                val camera = view.matrix.position
+                val origin = BlockPosition.of(section) - view.offset.offset
+                data.put(TranslucentSorting.sort(centres, records, camera.x - origin.x, camera.y - origin.y, camera.z - origin.z))
+            } else {
+                data.put(faces, 0, size * TerrainPacking.FACE_INTS)
+            }
+            data.put(quads, 0, unique * TerrainPacking.QUAD_INTS).flip()
+            return ChunkMesh(context.system.createTexelBuffer(data, shared = true), section, size, records, centres).also { drop() }
+        } catch (error: Throwable) {
+            MemoryOptions.free(data)
+            throw error
         }
-        data.put(quads, 0, unique * TerrainPacking.QUAD_INTS).flip()
-        val mesh = ChunkMesh(context.system.createTexelBuffer(data, shared = true), section, size, records, centres)
-        drop()
-        return mesh
     }
 
     fun drop() {

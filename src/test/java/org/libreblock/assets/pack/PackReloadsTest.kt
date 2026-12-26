@@ -14,10 +14,12 @@
 package org.libreblock.assets.pack
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.concurrent.thread
 
 class PackReloadsTest {
     private val metadata = PackMetadata("d", FormatRange(PackFormat.GAME, PackFormat.GAME))
@@ -61,6 +63,23 @@ class PackReloadsTest {
     }
 
     private fun repository(vararg packs: Pack) = PackRepository(listOf(PackSourceProvider { consumer -> packs.forEach(consumer) })).apply { refresh() }
+
+    @Test
+    fun `a join does not wait for a reload that waits for the render thread`() {
+        lateinit var reloads: PackReloads
+        var waited = true
+        reloads = PackReloads(repository(vanilla), object : ReloadHooks {
+            override fun apply(packs: List<Pack>) {
+                val render = thread(isDaemon = true) { reloads.loaded(listOf("vanilla")) }
+                render.join(10_000)
+                waited = render.isAlive
+            }
+
+            override fun crash(error: Throwable) = throw error
+        })
+        reloads.reload()
+        assertFalse(waited)
+    }
 
     @Test
     fun `failed reload drops the user's packs`() {
@@ -177,6 +196,42 @@ class PackReloadsTest {
         val outside = Exhausted(oom, 1)
         PackReloads(repository, outside).failed(oom)
         assertEquals(listOf("apply vanilla", "toast resourcePack.load_fail"), outside.events)
+    }
+
+    @Test
+    fun `terrain that does not fit brings back the packs that worked before, then none, then ends the world`() {
+        val b = Pack("file/b.zip", "b", PackSource.FOLDER, false, PackPosition.TOP, false, null, metadata) { throw UnsupportedOperationException() }
+        val server = Pack(PackSources.serverId(0, java.util.UUID(0, 1)), "s", PackSource.SERVER, true, PackPosition.TOP, true, null, metadata) { throw UnsupportedOperationException() }
+        val oom = TerrainPackError(null, null)
+        val hooks = Exhausted(oom, Int.MAX_VALUE)
+        val packs = mutableListOf(vanilla, a, b)
+        val repository = PackRepository(listOf(PackSourceProvider { consumer -> packs.forEach(consumer) })).apply { refresh(); select(listOf("vanilla", "file/a.zip")) }
+        val reloads = PackReloads(repository, hooks)
+        reloads.loaded(repository.selectedIds) // at the start
+        repository.select(listOf("vanilla", "file/a.zip", "file/b.zip"))
+        reloads.reload()
+        val failed = repository.selectedIds
+        repository.select(listOf("vanilla")) // a pack screen is open
+        hooks.events.clear()
+
+        reloads.terrainFailure(oom, failed)
+        assertEquals(listOf("apply vanilla,file/a.zip", "toast resourcePack.load_fail"), hooks.events)
+        assertEquals(listOf("vanilla", "file/a.zip"), repository.selectedIds)
+        hooks.events.clear()
+        reloads.terrainFailure(oom, repository.selectedIds) // not the ones that failed before
+        assertEquals(listOf("apply vanilla", "toast resourcePack.load_fail"), hooks.events)
+
+        packs += server
+        reloads.reload()
+        hooks.events.clear()
+        reloads.terrainFailure(oom, repository.selectedIds)
+        assertEquals(listOf("abort", "toast resourcePack.load_fail"), hooks.events) // no reload, which would bring it back
+
+        packs -= server
+        reloads.reload()
+        hooks.events.clear()
+        reloads.terrainFailure(oom, repository.selectedIds)
+        assertEquals(listOf("out of memory"), hooks.events)
     }
 
     @Test

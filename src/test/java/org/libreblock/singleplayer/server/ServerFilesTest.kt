@@ -53,6 +53,23 @@ class ServerFilesTest {
     }
 
     @Test
+    fun `a save that was cut off counts for the next start`() {
+        val file = root.resolve(ServerFiles.PROPERTIES)
+        val unsaved = root.resolve("${ServerFiles.PROPERTIES}.unsaved")
+        Files.writeString(file, "motd=old\n")
+        Files.writeString(unsaved, "motd=new\n")
+        val files = LaunchFiles.keep(root)
+        Files.delete(file)
+        files.restore()
+        assertEquals("motd=new\n", Files.readString(file))
+
+        Files.move(file, unsaved)
+        ServerFiles.properties(root, mapOf("server-port" to "25601"))
+        assertEquals("motd=new\nserver-port=25601\n", Files.readString(file))
+        assertFalse(Files.exists(unsaved))
+    }
+
+    @Test
     fun `writes the server properties`() {
         val config = config()
         ServerFiles.properties(root, config.properties())

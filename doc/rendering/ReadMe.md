@@ -14,7 +14,7 @@ The whole render system is like a separate module. There are almost no reference
 
 ## Loading
 
-The whole render system gets loaded, as soon as you connect to a server from the in-game title screen. Everything gets downloaded then and the render subsystem loads.
+The render system gets loaded at the start, for the in-game title screen. What a world needs is loaded while the title screen is open, or when you join.
 
 ## Textures
 

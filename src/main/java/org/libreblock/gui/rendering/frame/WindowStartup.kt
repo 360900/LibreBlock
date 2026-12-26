@@ -19,6 +19,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 object WindowStartup {
@@ -26,6 +27,7 @@ object WindowStartup {
     const val MIN_HEIGHT = 240
     const val WINDOWS_BORDERLESS_PADDING = 1
     private const val MIN_BITS = 8
+    private const val ROUNDING = 2
 
     /** [refreshRate] is in whole hertz, as the window library reports it. */
     data class VideoMode(val width: Int, val height: Int, val red: Int, val green: Int, val blue: Int, val refreshRate: Int) {
@@ -48,6 +50,12 @@ object WindowStartup {
     fun reconcileFullscreen(fullscreen: Boolean, exclusive: Boolean, actualFullscreen: Boolean, actualExclusive: Boolean): FullscreenOptions? {
         if (fullscreen == actualFullscreen) return null
         return FullscreenOptions(actualFullscreen, if (actualFullscreen) actualExclusive else exclusive)
+    }
+
+    /** Whether a framebuffer has the size of the whole monitor; a scaled one is rounded, a turned one keeps its mode. */
+    fun covers(width: Int, height: Int, mode: VideoMode): Boolean {
+        fun near(a: Int, b: Int) = abs(a - b) <= ROUNDING
+        return near(width, mode.width) && near(height, mode.height) || near(width, mode.height) && near(height, mode.width)
     }
 
     /** The modes that were missing since the start, logged once and not on every switch to full screen. */

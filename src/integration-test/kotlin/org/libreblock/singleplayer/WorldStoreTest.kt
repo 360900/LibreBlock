@@ -24,6 +24,7 @@ import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.util.logging.Log
 import org.testng.SkipException
 import java.util.concurrent.TimeUnit
+import org.libreblock.config.KeptFiles
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.storage.StorageProfileManager
@@ -970,10 +971,30 @@ private class TestWorldProfileManager : StorageProfileManager<SingleplayerProfil
     override val latestVersion get() = 1
 }
 
+/** A busy disk can take many seconds for each flush, and nothing here has to survive a power cut. */
+private object UnflushedDisk : KeptFiles.Disk() {
+    override fun force(file: Path, channel: FileChannel) = Unit
+
+    override fun forceFolder(folder: Path) = Unit
+}
+
 /** Lists the worlds, saves one and creates one in the locale it is started with. */
 internal object WorldLocaleChild {
     @JvmStatic
     fun main(args: Array<String>) {
+        var status = 1
+        try {
+            KeptFiles.disk = UnflushedDisk
+            list(args)
+            status = 0
+        } catch (error: Throwable) {
+            error.printStackTrace()
+        }
+        Log.await() // the log prints standard output on its own thread, which would keep a failed child running
+        Runtime.getRuntime().halt(status)
+    }
+
+    private fun list(args: Array<String>) {
         ProfileOptions.path = Path.of(args[0])
         ProfileOptions.hotReloading = false
         val store = WorldStore(Path.of(args[1]), TestWorldProfileManager(), { SymlinkAllowList.NONE })
@@ -983,7 +1004,5 @@ internal object WorldLocaleChild {
         store.markPlayed(store.worlds.single { it.name == "Plain" })
         val created = store.create(SingleplayerWorld(name = "K\u00F6ln"))
         System.out.println("listed: $listed, created: ${listed + created.directoryName}")
-        Log.await() // the log prints standard output on its own thread
-        Runtime.getRuntime().halt(0)
     }
 }

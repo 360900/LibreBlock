@@ -13,12 +13,11 @@
 
 package org.libreblock.telemetry
 
+import org.libreblock.config.KeptFiles
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.json.Jackson
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -73,9 +72,9 @@ class TelemetryManager(
 
     private fun logEvent(event: TelemetryEvent) {
         try {
-            Files.createDirectories(logDirectory)
+            KeptFiles.privateFolder(logDirectory)
             val line = Jackson.MAPPER.writeValueAsString(mapOf("event" to event.id, "properties" to event.properties)) + "\n"
-            Files.writeString(logFile, line, StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+            KeptFiles.privateStream(logFile, append = true).use { it.write(line.toByteArray()) }
         } catch (_: Throwable) {
         }
     }

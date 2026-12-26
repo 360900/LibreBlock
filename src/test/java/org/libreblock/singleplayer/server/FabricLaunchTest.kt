@@ -57,7 +57,7 @@ class FabricLaunchTest {
 
         assertEquals(
             listOf(
-                "java", "-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions", "-Dfabric.gameJarPath=.fabric/server/26.4-server.jar",
+                "java", "-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions", "-XX:ErrorFile=logs/hs_err_pid%p.log", "-Dfabric.gameJarPath=.fabric/server/26.4-server.jar",
                 "-cp", "libraries/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar${File.pathSeparator}libraries/b/b.jar",
                 "net.fabricmc.loader.impl.launch.knot.KnotServer", "--nogui", "--universe", ".", "--world", "world",
             ),
@@ -65,7 +65,7 @@ class FabricLaunchTest {
         )
         val archive = ClassArchive(Path.of("cds"), "key")
         val command = FabricServer.command(runtime, config, 2048, Path.of("java"), archive)
-        assertEquals(listOf("java", "-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions") + archive.options() + "-Dfabric.gameJarPath=.fabric/server/26.4-server.jar", command.take(5))
+        assertEquals(listOf("java", "-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions") + archive.options() + "-XX:ErrorFile=logs/hs_err_pid%p.log" + "-Dfabric.gameJarPath=.fabric/server/26.4-server.jar", command.take(6))
         assertEquals(listOf("-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions"), FabricServer.options(runtime, 2048))
     }
 }

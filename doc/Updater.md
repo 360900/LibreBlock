@@ -1,6 +1,6 @@
 # Updater
 
-LibreBlock can (and will by default; it asks first) check for updates at startup.
+LibreBlock can check for updates at startup, when `updater.check` is on and `updater.url` is set in the `other` profile. By default neither is.
 
 ## Update check
 
@@ -8,7 +8,7 @@ LibreBlock fetches a configured url with the following parameters:
 
 - current commit (if available)
 - current version
-- configured update channel (`stable` by default)
+- configured update channel (`auto` by default)
 - os: current operating system (binaries are platform specific)
 - arch: current cpu architecture (e.g. `x64` or `x86`)
 
@@ -40,8 +40,8 @@ All urls in the response **must** start with `https://` or be a localhost link.
 
 ## Update process
 
-When an update is available, it prompts the user the install it. It tries to store the file in the current directory (if possible) or asks the user where to store it.
-Once it is downloaded, LibreBlock asks the user to restart. It will then quit and starts the new jar.
+When an update is available, a line in the log says so, and the command `update update` installs it. It stores the file in the current directory.
+Once it is downloaded, LibreBlock starts the new jar and quits.
 
 The client will refuse to update, if the release date of the next version is lower than the version currently running (i.e. no downgrades)
 

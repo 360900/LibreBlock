@@ -75,10 +75,15 @@ class ChunkMeshesBuilder(
     fun build(position: SectionPosition, references: BlockEntityReferences? = null): ChunkMeshes? {
         val meshes = ChunkMeshTypeMap()
 
-        meshes[ChunkMeshTypes.OPAQUE] = opaque
-        meshes[ChunkMeshTypes.CUTOUT] = cutout
-        meshes[ChunkMeshTypes.TRANSLUCENT] = translucent
-        meshes[ChunkMeshTypes.TEXT] = text
+        try {
+            meshes[ChunkMeshTypes.OPAQUE] = opaque
+            meshes[ChunkMeshTypes.CUTOUT] = cutout
+            meshes[ChunkMeshTypes.TRANSLUCENT] = translucent
+            meshes[ChunkMeshTypes.TEXT] = text
+        } catch (error: Throwable) {
+            meshes.forEach { _, mesh -> mesh.drop() }
+            throw error
+        }
 
         val entities = entities.takeIf { it.isNotEmpty() }?.toTypedArray()
 

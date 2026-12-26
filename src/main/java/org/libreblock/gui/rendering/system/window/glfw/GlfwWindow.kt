@@ -64,6 +64,7 @@ import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.standardCursor
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.unscalePosition
 import org.libreblock.gui.rendering.system.window.glfw.wayland.WaylandClient
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.MonotonicClock
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -99,6 +100,7 @@ class GlfwWindow(
     private val events = WindowEventOrder<RenderEvent> { it.context.events.fire(it) }
     private var wayland: WaylandClient? = null
     private val preeditRepeats by lazy { if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) PreeditRepeats() else null }
+    private val textInputMoves by lazy { if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) TextInputMoves() else null }
     private val composingKeys by lazy {
         val name = ComposingKeys.inputMethodName(System.getenv())
         if (glfwGetPlatform() != GLFW_PLATFORM_X11 || name == null) return@lazy null
@@ -170,6 +172,9 @@ class GlfwWindow(
     private var fullscreenValue = false
     private var windowsBorderless = false
     private var refreshing = false
+    /** The windowed size when fullscreen ended with its monitor on Wayland: the compositor may bring fullscreen back with it, which GLFW does not tell. */
+    private var lostFullscreen: Vec2i? = null
+    private var restoredFullscreen = false
     private var trackedMonitor = 0L
     private var trackedMode: WindowStartup.VideoMode? = null
 
@@ -215,6 +220,7 @@ class GlfwWindow(
             if (fullscreenValue == value) {
                 return
             }
+            lostFullscreen = null
             if (value) {
                 val monitor = currentMonitor()
                 val mode = desktopMode(monitor)
@@ -235,12 +241,19 @@ class GlfwWindow(
                     },
                 )
             } else {
+                val restored = restoredFullscreen
+                restoredFullscreen = false
                 val padded = windowsBorderless
                 fullscreenValue = false
                 windowsBorderless = false
+                if (restored) glfwHideWindow(window) // GLFW only ends what it began, for which it wants a monitor; shown again, the window is a new one
                 if (!restoreWindowed()) {
                     windowsBorderless = padded && glfwGetWindowAttrib(window, GLFW_DECORATED) == GLFW_FALSE
                     fullscreenValue = windowsBorderless || glfwGetWindowMonitor(window) != MemoryUtil.NULL
+                }
+                if (restored && visible) {
+                    show()
+                    wayland?.shown()
                 }
             }
             fireSizeEvents()
@@ -523,7 +536,8 @@ class GlfwWindow(
             trackedMode = mode
             fireSizeEvents()
         }
-        val actual = glfwGetWindowMonitor(window) != MemoryUtil.NULL || windowsBorderless
+        followRestored()
+        val actual = glfwGetWindowMonitor(window) != MemoryUtil.NULL || windowsBorderless || restoredFullscreen
         if (actual == fullscreenValue) return
         val actualExclusive = actual && glfwGetWindowMonitor(window) != MemoryUtil.NULL
         val options = GameOptionsManager.options
@@ -532,12 +546,29 @@ class GlfwWindow(
         if (!actual) {
             windowsBorderless = false
             restoreWindowed() // GLFW ends fullscreen on a removed monitor, at a place and size of its own
+            if (glfwGetPlatform() !in ENDING_FULLSCREEN) lostFullscreen = windowedSize
         }
         options.exclusiveFullscreen.set(next.exclusive)
-        options.fullscreen.set(next.fullscreen)
+        saveFullscreen()
+    }
+
+    private fun saveFullscreen() {
+        GameOptionsManager.options.fullscreen.set(fullscreenValue)
         GameOptionsManager.save()
         DefaultKeyBindings.refreshVideoSettings(context)
         fireSizeEvents()
+    }
+
+    /** Whether the compositor gave fullscreen back with the monitor, or the next F11 would ask for what is there already. Only the size tells. */
+    private fun followRestored() {
+        val windowed = lostFullscreen ?: return
+        restoredFullscreen = _size != windowed && glfwGetWindowMonitor(window) == MemoryUtil.NULL && glfwGetWindowAttrib(window, GLFW_MAXIMIZED) != GLFW_TRUE &&
+            findMonitor { _, mode -> WindowStartup.covers(framebufferSize.x, framebufferSize.y, mode) } != MemoryUtil.NULL
+        if (!restoredFullscreen || fullscreenValue) return
+        log { "Fullscreen is back (window=$window)" }
+        windowedSize = windowed
+        fullscreenValue = true
+        saveFullscreen()
     }
 
     private fun initCallbacks() {
@@ -795,6 +826,7 @@ class GlfwWindow(
             }
         }
 
+        if (action == KeyChangeTypes.PRESS) followRestored() // the monitor may have come back in the same poll
         if (key >= GLFW_KEY_SPACE && composing(code, action, char, modifierKey)) return // lower numbers are mouse buttons
         fire(KeyInputEvent(context, code = code, change = action))
     }
@@ -875,6 +907,7 @@ class GlfwWindow(
         textInputStopped = false
         val area = textInputAreaRequested
         if (area == previous && (!stopped || area == null)) return
+        if (area != null && previous != null && !stopped && textInputMoves?.due(area, preeditRepeats?.shown == true, MonotonicClock.nanos) == false) return
         textInputAreaApplied = area
         if (previous != null && (stopped || area == null)) textInputStatus(false)
         if (area == null) return
@@ -942,6 +975,8 @@ class GlfwWindow(
     companion object {
         /** Pixels of a window that have to be on a monitor for a hand to move it. */
         private const val REACHABLE_WIDTH = 100
+        /** There GLFW ends fullscreen with its monitor, and nothing brings it back. */
+        private val ENDING_FULLSCREEN = intArrayOf(GLFW_PLATFORM_WIN32, GLFW_PLATFORM_COCOA, GLFW_PLATFORM_X11)
         private const val KEYMAP_POLL_NANOS = 250_000_000L
         private val initLatch = SimpleLatch(1)
 

@@ -13,7 +13,11 @@
 
 package org.libreblock.singleplayer.process
 
+import org.libreblock.config.KeptFiles
 import org.libreblock.singleplayer.SingleplayerCancelledException
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,7 +35,7 @@ class ServerProcess(
     unkillable: () -> Boolean = { false },
     private val onLine: (String) -> Unit = {},
 ) : AutoCloseable {
-    private val logFile = directory.resolve("logs").resolve("$name.log")
+    private val logFile = directory.resolve(LOGS).resolve("$name.log")
 
     @Volatile
     var isReady = false
@@ -51,6 +55,11 @@ class ServerProcess(
 
     fun start(await: Boolean = true) {
         Files.createDirectories(directory)
+        try {
+            KeptFiles.privateFolder(directory.resolve(CRASH_REPORTS))
+        } catch (error: IOException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not prepare the crash reports of $directory: $error" }
+        }
         managed.start()
         if (await) awaitReady()
     }
@@ -101,6 +110,10 @@ class ServerProcess(
 
     companion object {
         const val STOP = "stop"
+        const val LOGS = "logs"
+
+        /** Where the server itself writes its crash reports. */
+        const val CRASH_REPORTS = "crash-reports"
         const val READY = "Done ("
         private const val POLL_MILLIS = 20L
     }

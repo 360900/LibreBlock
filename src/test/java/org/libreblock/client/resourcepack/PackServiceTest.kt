@@ -13,18 +13,24 @@
 
 package org.libreblock.client.resourcepack
 
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.minecraft.index.IndexPacks
 import org.libreblock.assets.minecraft.index.TestIndexStore
 import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.pack.TerrainPackError
 import org.libreblock.assets.pack.TestPacks
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
@@ -41,6 +47,8 @@ import org.libreblock.config.profile.profiles.particle.ParticleProfile
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.session.SessionProfile
+import java.io.FileNotFoundException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
@@ -182,5 +190,73 @@ class PackServiceTest {
         } finally {
             PackService.reloadListeners -= listener
         }
+    }
+
+    /** Waits for what is queued on the pack thread. */
+    private fun settle() {
+        val done = CountDownLatch(1)
+        PackService.run { done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+    }
+
+    /** Loads the packs [select] names one after the other and gives [test] what the assets of a client hold. */
+    private fun loaded(vararg select: List<String>, test: (PackStackAssetsManager) -> Unit) {
+        for (name in listOf("a", "b")) TestPacks.zip(folder / "$name.zip", mapOf("pack.mcmeta" to TestPacks.META))
+        PackService.refresh()
+        val base = object : AssetsManager {
+            override val loaded get() = true
+            override fun load(latch: AbstractLatch?) = Unit
+            override fun unload() = Unit
+            override fun get(path: ResourceLocation): InputStream = throw FileNotFoundException("$path")
+            override fun getOrNull(path: ResourceLocation): InputStream? = null
+            override fun getAssetsManager(path: ResourceLocation): AssetsManager? = null
+        }
+        val manager = PackStackAssetsManager(base, emptyList()).apply { load() }
+        PackService.managers += manager
+        try {
+            for (packs in select) {
+                PackService.repository.select(packs)
+                PackService.reload()
+                settle()
+            }
+            test(manager)
+        } finally {
+            PackService.managers -= manager
+            manager.unload()
+            PackService.repository.select(emptyList())
+            PackService.reload()
+            settle()
+        }
+    }
+
+    private val PackStackAssetsManager.ids get() = packs.map { it.id }
+
+    @Test
+    fun `terrain that does not fit brings back the packs before, also while the selection is edited`() = loaded(listOf("vanilla", "file/a.zip"), listOf("vanilla", "file/a.zip", "file/b.zip")) { manager ->
+        assertEquals(listOf("vanilla", "file/a.zip", "file/b.zip"), manager.ids)
+        val failure = TerrainPackError(manager, manager.revision)
+        PackService.repository.select(listOf("vanilla", "file/b.zip")) // the open pack screen
+        PackService.terrainFailed(failure)
+        settle()
+        assertEquals(listOf("vanilla", "file/a.zip"), manager.ids)
+        assertEquals(manager.ids, PackService.repository.selectedIds)
+
+        val revision = manager.revision
+        PackService.terrainFailed(failure) // of the packs that are gone
+        settle()
+        assertSame(revision, manager.revision)
+    }
+
+    @Test
+    fun `packs that are deselected before their terrain fails stay that way`() = loaded(listOf("vanilla", "file/a.zip"), listOf("vanilla", "file/b.zip")) { manager ->
+        val gate = CountDownLatch(1)
+        PackService.run { gate.await() }
+        PackService.terrainFailed(TerrainPackError(manager, manager.revision))
+        PackService.repository.select(listOf("vanilla"))
+        PackService.reload()
+        gate.countDown()
+        settle()
+        assertEquals(listOf("vanilla"), manager.ids)
+        assertEquals(listOf("vanilla"), PackService.repository.selectedIds)
     }
 }

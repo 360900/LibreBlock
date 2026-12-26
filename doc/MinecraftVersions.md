@@ -1,6 +1,13 @@
 # Minecraft Versions
 
-Once mojang releases a new minecraft version, you need to add the version to the [versions.json](/src/main/resources/assets/libreblock/mapping/versions.json).
+LibreBlock speaks the protocol of one release itself, currently 26.4. Servers of older releases are joined through the embedded ViaVersion, which translates every packet.
+
+That release is registered in `org.libreblock.protocol.versions.VersionLoader`. Its packet ids come from [packet_ids.json](/src/main/resources/assets/libreblock/data/packet_ids.json), which is generated from reviewed specs
+(see [Data Tables](/util/ReadMe.md#data-tables)), and so do its registries.
+
+Versions whose registries still come from PixLyzer (1.20.4) are in the [versions.json](/src/main/resources/assets/libreblock/mapping/versions.json). No new versions are added there.
+
+## versions.json
 
 The file is a huge json object, see below:
 
@@ -23,14 +30,14 @@ The json key is custom one, normally the same as the protocol id (if so, you can
 {
   "753": {
     "name": "1.16.3",
-    "mapping": 740
+    "packets": 740
   }
 }
 ```
 
 ## Mapping
 
-Mapping can be an int, if so the version mapping of the corresponding version will be used. If one packet is added, removed, shifted, or simply it's id changes, you need to provide the full packet mapping. The id depends on the order.
+`packets` can be an int, if so the version mapping of the corresponding version will be used. If one packet is added, removed, shifted, or simply it's id changes, you need to provide the full packet mapping. The id depends on the order.
 
 ```json
 {
@@ -64,27 +71,20 @@ All packets in `packets` are by default in `PLAY` state. If you need to specify 
 }
 ```
 
-The packet id is index aware, the packet id is inferred by the index. All ids are mapped in code to their corresponding classes. All names/ids are not automatically generated,
-it makes no sense to do so. Names are just decided on what it actually does, not how mojang, wiki.vg or anybody else calls them.
+The packet id is index aware, the packet id is inferred by the index. All ids are mapped in code (`DefaultPackets.kt`) to their corresponding classes by the name.
 
 ---
 Note: Do not check for `protocol_id` (especially in entity data or packets), this data is not reliable (because snapshot ids are that much higher)! Use version ids.
 
-## How to support newer protocol versions
+## How to support a newer release
 
-There are quite some steps to make a new minecraft version/snapshot work:
+Never open the game's code, deobfuscated or decompiled, and no mappings either. What changed comes from specs, see [Clean room](CleanRoom.md).
 
-1. Generate all pixlyzer data (this is the first step, because it is the base for the next steps). PixLyzer generates an deobfuscated jar that you will need later on.
-   All mappings for the newer version should the be pushed to (gitlab.bixilon.de, github.com and gitlab.com). LibreBlock will download them from there.
-2. Run the `assets_properties_generator` util python script, it will create the assets index (including pixlyzer data). The generated json file is automatically put into the resources folder,
-   it is shipped with LibreBlock.
-3. Use Burger, ~~wiki.vg~~ or the deobfuscated jar to generate a network diff
-   (may use a java decompiler and a diff tool like meld, you can also just diff the bytecode class files, the second option may be harder first, but will be easier once you are used to it)
-   between the latest supported version and the version you are trying to support (probably the next snapshot).
-   Packet Ids may have shifted, you manually need to put the new data to `src/main/resources/libreblock/mapping/versions.json`. Assign a new version id (that is higher than the previous one).
-   Now create a new constant with that version id at `org.libreblock.protocol.protocol.ProtocolVersions`. You will use that constant to compare 2 versions.
-   Now implement all the packet changes from the previous diff (either add new packets at `DefaultPackets.kt` or adjust the packet classes accordingly. up to you, keep things organized).
-   For an example take a look at commit 853d7692d1c5281f88998d5bc5df5b51a490bc07.
-4. Run integration tests (it may fail on the latest version, might need to implement missing block properties) and fire up a minecraft server and join it.
-5. If there are no exceptions there is a good chance that everything works
-6. Commit and push :)
+1. Get the specs of the new release reviewed: at least `protocol/packet-changes`, the per-state packet specs and those the other data tables are made from. Where a spec is missing, ask for it.
+2. Run `python3 util/assets_properties_generator.py <version>`, it adds the hashes of the assets to the `assets_properties.json`.
+3. Run the scripts in `util/data`, they write the data tables, among them `packet_ids.json` with the packet names of every state and direction in id order. Do not edit the tables by hand.
+4. Set the name and the protocol id at `VersionLoader`, and the other places that name the release (search for both).
+   Create a constant with a new version id (higher than the previous one) at `org.libreblock.protocol.protocol.ProtocolVersions`, you will use it to compare 2 versions.
+5. Implement the packet changes of `protocol/packet-changes`: new packets go into `DefaultPackets.kt` with the name from the table, others are adjusted in their classes.
+6. Update ViaVersion to a release that knows the new protocol, so that older servers still work.
+7. Run the unit and integration tests and the [parity tests](contributing/ParityTests.md), then start a server of the new release and join it.

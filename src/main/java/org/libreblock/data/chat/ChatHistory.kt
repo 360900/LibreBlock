@@ -71,9 +71,13 @@ class ChatHistory(val commands: Commands) {
         private var saved = true
         val entries: MutableList<String> = (load() ?: emptyList()).toMutableList()
 
+        /** Commands may hold passwords. */
+        private val private get() = file != null && !KeptFiles.inShared(file)
+
         private fun load(): List<String>? {
-            val source = KeptFiles.readable(file ?: return null)
+            val source = KeptFiles.readable(file ?: return null, private)
             if (!source.exists()) return null
+            if (private) KeptFiles.restrict(source)
             return try {
                 val lines = source.readLines(Charsets.UTF_8)
                 blocked = false
@@ -87,7 +91,7 @@ class ChatHistory(val commands: Commands) {
         }
 
         private fun keep(file: Path, error: Throwable) {
-            val kept = catchAll { KeptFiles.copy(file, ".corrupt") }
+            val kept = catchAll { KeptFiles.copy(file, ".corrupt", private) }
             blocked = kept == null
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read all of the command history. ${if (kept == null) "It is not saved" else "It was kept as $kept"}: $error" }
         }
@@ -101,7 +105,7 @@ class ChatHistory(val commands: Commands) {
             if (file == null || blocked) return
             try {
                 file.parent?.let { Files.createDirectories(it) }
-                KeptFiles.replace(file, entries.joinToString("") { it + System.lineSeparator() }.toByteArray(Charsets.UTF_8))
+                KeptFiles.replace(file, entries.joinToString("") { it + System.lineSeparator() }.toByteArray(Charsets.UTF_8), private = private)
                 saved = true
             } catch (error: Throwable) {
                 saved = false

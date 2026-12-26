@@ -13,6 +13,7 @@
 
 package org.libreblock.assets.pack.server
 
+import org.libreblock.config.KeptFiles
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
@@ -370,7 +371,7 @@ class ServerPackDownloader(
         }
         try {
             Files.createDirectories(downloads)
-            Files.writeString(downloads.resolve("log.json"), Jackson.MAPPER.writeValueAsString(entry) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+            KeptFiles.privateStream(downloads.resolve("log.json"), append = true).use { it.write((Jackson.MAPPER.writeValueAsString(entry) + "\n").toByteArray()) }
         } catch (exception: IOException) {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not write download log: $exception" }
         }

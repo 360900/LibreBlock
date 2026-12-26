@@ -23,7 +23,10 @@ import org.lwjgl.system.MemoryUtil
  */
 class PreeditRepeats {
     private var last: Composition? = null
-    private var shown = false
+
+    /** Whether a composition is shown. */
+    var shown = false
+        private set
 
     /** Whether the [count] characters at [string] were handled before; they can not be read then. */
     fun repeated(count: Int, string: Long) = count > 0 && MemoryUtil.memGetInt(string) == HANDLED

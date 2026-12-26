@@ -41,7 +41,7 @@ class ChunkMesh(
     fun sort(x: Float, y: Float, z: Float): IntArray? {
         val centres = centres ?: return null
         val records = records ?: return null
-        return TranslucentSorting.records(TranslucentSorting.order(centres, x, y, z), records)
+        return TranslucentSorting.sort(centres, records, x, y, z)
     }
 
     /** Writes face records from [sort], unless the mesh is no longer loaded */

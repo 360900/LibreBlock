@@ -13,14 +13,11 @@
 
 package org.libreblock.singleplayer.process
 
+import org.libreblock.config.KeptFiles
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption.CREATE
-import java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
-import java.nio.file.StandardOpenOption.WRITE
 
 class LogTail internal constructor(
     private val name: String,
@@ -28,9 +25,7 @@ class LogTail internal constructor(
     private val capacity: Int,
     open: (Path) -> OutputStream,
 ) : AutoCloseable {
-    constructor(name: String, file: Path, capacity: Int = 200) : this(name, file, capacity, {
-        Files.newOutputStream(it, CREATE, TRUNCATE_EXISTING, WRITE)
-    })
+    constructor(name: String, file: Path, capacity: Int = 200) : this(name, file, capacity, { KeptFiles.privateStream(it) })
 
     private val lines = ArrayDeque<String>()
     private val writer: OutputStream
@@ -38,7 +33,7 @@ class LogTail internal constructor(
 
     init {
         require(capacity > 0) { "Log capacity must be positive" }
-        file.parent?.let { parent -> Files.createDirectories(parent) }
+        file.parent?.let(KeptFiles::privateFolder) // the server writes its own logs there, too
         writer = open(file)
     }
 

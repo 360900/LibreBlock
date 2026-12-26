@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk.sorting
 
 import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.gui.rendering.chunk.mesh.TerrainMemory
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import kotlin.math.abs
 
@@ -57,6 +58,10 @@ object TranslucentSorting {
     fun isNearby(camera: SectionPosition, section: SectionPosition) = abs(camera.x - section.x) <= NEARBY_SECTIONS && abs(camera.y - section.y) <= NEARBY_SECTIONS && abs(camera.z - section.z) <= NEARBY_SECTIONS
 
     fun budget(visible: Int) = maxOf(visible / 8, MIN_BUDGET)
+
+    /** The face [records] back to front for a camera at [x], [y], [z]; [centres] as in [order] */
+    fun sort(centres: FloatArray, records: IntArray, x: Float, y: Float, z: Float) =
+        TerrainMemory.heap.large(centres.size.toLong() + records.size) { records(order(centres, x, y, z), records) } // the order takes as much as the centres
 
     /** The face records (see [org.libreblock.gui.rendering.chunk.mesh.TerrainPacking]) of [records] in [order] */
     fun records(order: IntArray, records: IntArray): IntArray {

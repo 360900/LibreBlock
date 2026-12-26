@@ -300,6 +300,7 @@ class FabricServer(
             add(java.toString())
             addAll(options(runtime, memory))
             archive?.let { addAll(it.options()) }
+            add("-XX:ErrorFile=${ServerProcess.LOGS}/hs_err_pid%p.log")
             add("-Dfabric.gameJarPath=${gameJar(runtime)}")
             add("-cp")
             add(runtime.libraries.joinToString(File.pathSeparator) { "${RuntimeInstaller.LIBRARIES}/${it.path}" })

@@ -16,6 +16,7 @@ package org.libreblock.assets.pack
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.pow
 
 interface ReloadHooks {
@@ -43,6 +44,9 @@ interface ReloadHooks {
     fun serverRecoveryFailed() = Unit
 
     fun clearOptions() = Unit
+
+    /** A recovery selected packs that worked before */
+    fun saveOptions() = Unit
 
     fun toast(title: String, message: String?) = Unit
 
@@ -109,6 +113,16 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
     val steps = ReloadProgress()
     val progress get() = steps.actual
 
+    /** The [packs] in use, and the ones before them; null if they are not known or did not work */
+    private class Loaded(val packs: List<String>? = null, val previous: List<String>? = null)
+
+    private val loaded = AtomicReference(Loaded())
+
+    /** [packs] are in use now. The render thread says so for a join: it must not wait for a reload, which may wait for it. */
+    fun loaded(packs: List<String>) {
+        loaded.updateAndGet { if (packs == it.packs) it else Loaded(packs, it.packs) }
+    }
+
     private fun refresh() {
         steps.start(hooks.listeners())
         steps.task(repository::refresh)
@@ -128,8 +142,10 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         hooks.reloading(manual, repository.selected, recovery)
         val finished = hooks.started(recovered || freed != null)
         // The overlay can take a while to cover the screen.
+        val packs = repository.selected
+        val applied = packs.map { it.id }
         val failure = try {
-            if (hooks.active()) hooks.apply(repository.selected)
+            if (hooks.active()) hooks.apply(packs)
             null
         } catch (error: Throwable) {
             error
@@ -143,19 +159,14 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         if (failure != null) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Pack reload failed (recovery=$recovered): $failure" }
         if (!hooks.active()) return
         if (failure == null) {
+            loaded(applied)
             hooks.succeeded()
             if (recovered) hooks.toast(LOAD_FAIL, message) else if (freed == true) hooks.toast(OUT_OF_MEMORY, WORLD_LEFT)
             return
         }
         if (!recovered && freed == null && innocent(failure)) return retry()
         if ((recovered || !droppable) && failure is OutOfMemoryError && hooks.outOfMemory(failure)) return
-        if (recovered) {
-            hooks.serverRecoveryFailed()
-            hooks.abort()
-            hooks.toast(LOAD_FAIL, null)
-        } else {
-            recoverOrCrash(failure)
-        }
+        if (recovered) giveUp() else recoverOrCrash(failure)
     }
 
     /** A reload that did not go through [reload], like a video settings one, failed: recovery as for a failed [reload]. Nothing happens if it is about [packs] that are not selected anymore, like those a join was prepared with. */
@@ -169,6 +180,24 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         recoverOrCrash(error)
     }
 
+    /** The terrain of the loaded [packs] does not fit into the memory. The ones that worked before come back, or else none; where that changes nothing, as with those of a server, the world is left. */
+    @Synchronized
+    fun terrainFailure(error: PackMemoryError, packs: List<String>) {
+        if (!hooks.active()) return
+        val working = listOfNotNull(loaded.getAndSet(Loaded()).previous, emptyList()).firstOrNull { ids -> repository.rebuild(ids).map { it.id } != packs }
+        when {
+            working != null -> recover(error, packs = working)
+            packs.size <= 1 -> if (!hooks.outOfMemory(error)) hooks.crash(error)
+            else -> giveUp()
+        }
+    }
+
+    private fun giveUp() {
+        hooks.serverRecoveryFailed()
+        hooks.abort()
+        hooks.toast(LOAD_FAIL, null)
+    }
+
     /** The shader system reported a failure while rendering */
     @Synchronized
     fun runtimeFailure(error: Throwable) {
@@ -177,11 +206,7 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         when {
             repository.rebuild(emptyList()) != repository.selected -> recover(error, RUNTIME_FAILURE)
             repository.selected.size <= 1 -> hooks.crash(error)
-            else -> {
-                hooks.serverRecoveryFailed()
-                hooks.abort()
-                hooks.toast(LOAD_FAIL, null)
-            }
+            else -> giveUp()
         }
     }
 
@@ -201,11 +226,11 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         if (droppable) recover(failure) else hooks.crash(failure)
     }
 
-    private fun recover(failure: Throwable? = null, message: String? = null) {
+    private fun recover(failure: Throwable? = null, message: String? = null, packs: List<String> = emptyList()) {
         hooks.recoverServerPacks()
         if (!hooks.active()) return
-        repository.select(emptyList())
-        hooks.clearOptions()
+        repository.select(packs)
+        if (packs.isEmpty()) hooks.clearOptions() else hooks.saveOptions()
         // Recovery is a non-startup reload: the server source may have dropped a failed activation (data/resource-packs 35, 40, 68).
         refresh()
         run(failure, message = message)

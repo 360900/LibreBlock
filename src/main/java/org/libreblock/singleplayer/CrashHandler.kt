@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.config.KeptFiles
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
@@ -70,7 +71,7 @@ class CrashHandler(
         val time = clock()
         val tail = lines.takeLast(MAX_LINES)
         val crashDirectory = directory.resolve(CRASH_DIR)
-        Files.createDirectories(crashDirectory)
+        KeptFiles.privateFolder(crashDirectory)
         val file = crashDirectory.resolve("${time.toEpochMilliseconds()}-$component.log")
         val content = buildString {
             appendLine("world=$world")
@@ -83,7 +84,7 @@ class CrashHandler(
             appendLine("---")
             for (line in tail) appendLine(line)
         }
-        Files.writeString(file, content, UTF_8)
+        KeptFiles.privateStream(file).use { it.write(content.toByteArray(UTF_8)) }
         prune(crashDirectory)
         return CrashReport(world, component, kind, exitCode, uptime, time, file, sourceLog, tail)
     }
