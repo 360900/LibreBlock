@@ -86,7 +86,7 @@ class FileStorage(
     }
 
     /** The next save writes the whole profile, as if there never was a file. */
-    fun renew() = synchronized(this) {
+    internal fun renew() = synchronized(this) {
         loaded = null
         written = null
         created = null

@@ -140,7 +140,7 @@ class SessionPreload(
     }
 
     /** The language [code] of [assets], once; null if it is another one, out of date or broken, which loading it again reports. */
-    fun takeLanguage(code: String, assets: SessionAssetsManager): Translator? {
+    internal fun takeLanguage(code: String, assets: SessionAssetsManager): Translator? {
         val loading = synchronized(this) { language.also { language = null } } ?: return null
         val language = runCatching { loading.join() }.getOrNull() ?: return null
         return language.translator.takeIf { language.code == code && language.revision === assets.packRevision && it.preReload == assets.preReload }
@@ -166,7 +166,7 @@ class SessionPreload(
     }
 
     /** Waits until a build of the atlases that [close] made needless gave up; it notices that at the next image. */
-    fun awaitBuild() {
+    internal fun awaitBuild() {
         if (building.tryLock(BUILD_LIMIT, TimeUnit.SECONDS)) building.unlock()
     }
 

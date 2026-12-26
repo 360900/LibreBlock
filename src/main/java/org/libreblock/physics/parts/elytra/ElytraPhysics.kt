@@ -41,7 +41,7 @@ object ElytraPhysics {
         entity.session.connection.send(EntityActionC2SP(entity.id, EntityActionC2SP.EntityActions.START_ELYTRA_FLYING))
     }
 
-    fun LocalPlayerPhysics.canGlide(): Boolean {
+    private fun LocalPlayerPhysics.canGlide(): Boolean {
         if (entity.abilities.flying) return false
         if (onGround) return false
         if (entity.attachment.vehicle != null) return false

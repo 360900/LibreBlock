@@ -293,10 +293,7 @@ abstract class ContainerScreen<C : Container>(
         super.forceRender(offset, consumer, options)
         guiRenderer.hud?.drawBackgroundCaptions(offset, consumer, options)
         updateLayout()
-        recipeBook?.let {
-            it.frame()
-            if (it.moving) GuiAnimation.mark()
-        }
+        if (recipeBook?.moving == true) GuiAnimation.mark()
         val canvas = ContainerSprites.Canvas(HudCanvas(guiRenderer, offset, consumer, options))
         val mx = mouseX.toInt()
         val my = mouseY.toInt()

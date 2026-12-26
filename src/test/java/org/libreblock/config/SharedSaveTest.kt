@@ -26,6 +26,10 @@ import org.libreblock.config.profile.storage.ProfileIOManager
 import org.libreblock.config.profile.storage.StorageProfileManager
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.container.creative.SavedHotbars
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.test.FailingDisk
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -406,7 +410,7 @@ class SharedSaveTest {
                 options.save()
                 servers.add(ServerData("Here", "here"), false)
                 servers.save()
-                hotbars.set(1, SharedHomeChild.hotbar(1))
+                assertTrue(hotbars.set(1, SharedHomeChild.hotbar(1)))
             }
             assertTrue(saves < 500.milliseconds, "$saves")
             val writes = measureTime { assertTrue(SaveQueue.instance.flush()) }
@@ -416,6 +420,7 @@ class SharedSaveTest {
         }
         assertEquals(80, options().fov.value)
         assertEquals(listOf("Here"), servers().visible.map { it.name })
+        assertEquals(SharedHomeChild.hotbar(1), hotbars().raw(1))
     }
 
     @Test
@@ -432,6 +437,63 @@ class SharedSaveTest {
             go.countDown()
             disk.join()
         }
+    }
+
+    @Test
+    fun `a damaged hotbar file can be read without waiting for its repair lock`() {
+        val path = home / "hotbar.nbt"
+        val backup = home / "hotbar.nbt.bak"
+        val valid = SharedHomeChild.hotbar(1)
+        val original = OutByteBuffer().apply { writeNBT(mapOf("DataVersion" to SavedHotbars.VERSION, "1" to valid, "2" to "damaged"), false, true) }.toArray()
+        Files.write(path, original)
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val writer = thread { KeptFiles.shared(path) { locked.countDown(); release.await() } }
+        val hotbars = SavedHotbars(path)
+        try {
+            locked.await()
+            assertTimeoutPreemptively(Duration.ofSeconds(1)) { assertEquals(valid, hotbars.raw(1)) }
+            assertTrue(Files.readAllBytes(path).contentEquals(original))
+            assertFalse(backup.exists())
+        } finally {
+            release.countDown()
+            writer.join()
+        }
+        assertEquals(valid, hotbars.raw(1))
+        assertTrue(Files.readAllBytes(backup).contentEquals(original))
+        assertEquals(valid, SavedHotbars(path).raw(1))
+    }
+
+    @Test
+    fun `debug profile saves merge different changes to the default preset even when the file did not exist`() {
+        val file = (home / "debug-profile.json").toFile()
+        val first = DebugEntryOptions(file)
+        val second = DebugEntryOptions(file)
+        meanwhile(
+            { first[DebugEntries.FPS] = DebugEntryStatus.ALWAYS_ON; first[DebugEntries.TPS] = DebugEntryStatus.NEVER },
+            { second[DebugEntries.MEMORY] = DebugEntryStatus.NEVER },
+        )
+        val merged = DebugEntryOptions(file)
+        assertNull(merged.profile)
+        assertEquals(DebugEntryStatus.ALWAYS_ON, merged[DebugEntries.FPS])
+        assertEquals(DebugEntryStatus.NEVER, merged[DebugEntries.TPS])
+        assertEquals(DebugEntryStatus.NEVER, merged[DebugEntries.MEMORY])
+        assertEquals(DebugEntryStatus.IN_OVERLAY, merged[DebugEntries.GAME_VERSION])
+    }
+
+    @Test
+    fun `a saved debug preset replaces the custom profile without mixing their json forms`() {
+        val file = (home / "debug-profile.json").toFile()
+        val first = DebugEntryOptions(file)
+        val second = DebugEntryOptions(file)
+        meanwhile(
+            { first.load("performance") },
+            { second[DebugEntries.ENTITY_HITBOXES] = DebugEntryStatus.ALWAYS_ON },
+        )
+        val saved = DebugEntryOptions(file)
+        assertEquals("performance", saved.profile)
+        assertNull(saved[DebugEntries.ENTITY_HITBOXES])
+        assertFalse(file.readText().contains("\"custom\""))
     }
 
     @Test

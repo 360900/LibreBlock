@@ -105,7 +105,7 @@ object LibreBlockUpdater {
     }
 
     /** Whether the player did not dismiss [update]. */
-    fun announces(update: LibreBlockUpdate, profile: UpdaterC) = update.id != profile.dismiss
+    internal fun announces(update: LibreBlockUpdate, profile: UpdaterC) = update.id != profile.dismiss
 
     private fun request(url: String, error: Boolean): LibreBlockUpdate? {
         val response: HTTPResponse<String>

@@ -162,12 +162,15 @@ class RecipeBookFixesTest {
         panel.element.clock = { now }
         s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, false)
         screen.tick()
+        screen.drawAsync()
         screen.forceRender(Vec2f.EMPTY, sink, null)
         now += 80_000_000L
+        screen.drawAsync()
         screen.forceRender(Vec2f.EMPTY, sink, null)
         s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
         screen.tick()
         now += 10_000_000L
+        screen.drawAsync()
         screen.forceRender(Vec2f.EMPTY, sink, null)
         assertEquals(widget.clock, 0.2, 1.0e-6)
         s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, false)
@@ -178,6 +181,21 @@ class RecipeBookFixesTest {
         assertEquals(widget.tabSqueeze[1], RecipeBookLayout.SQUEEZE)
         assertEquals(widget.buttonSqueeze[0], RecipeBookLayout.SQUEEZE)
     }
+
+    fun `one screen frame advances the visible recipe cycle once`() {
+        val session = createSession()
+        session.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val (screen, _) = openCrafting(session)
+        val book = panel(screen)
+        var reads = 0
+        book.element.clock = { reads++ * 30L * session.world.ticks.nanosPerTick }
+
+        screen.drawAsync()
+        screen.forceRender(Vec2f.EMPTY, Sink(), null)
+
+        assertEquals(book.widget.cycle, 1)
+    }
+
     fun `the wheel turns pages silently and the page buttons click`() {
         val s = createSession()
         val sounds = Sounds().also { s.world.audio = it }

@@ -46,6 +46,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.io.InputStream
 
 /**
@@ -72,8 +73,6 @@ class IndexAssetsManager(
         check(!loaded) { "Already loaded!" }
 
         val assets = objects(profile, assetsVersion, indexHash)
-
-        val worker = UnconditionalWorker(pool = DefaultIOPool)
 
         val hashes: MutableSet<String> = ObjectOpenHashSet()
         val toVerify: MutableList<AssetsProperty> = mutableListOf()
@@ -104,6 +103,12 @@ class IndexAssetsManager(
             toVerify += property
         }
 
+        verifyAssets(toVerify, latch, progress)
+        loaded = true
+    }
+
+    private fun verifyAssets(toVerify: List<AssetsProperty>, latch: AbstractLatch? = null, progress: AssetsProgress? = null, onError: ((Throwable) -> Unit)? = null) {
+        val worker = UnconditionalWorker(pool = DefaultIOPool, errorHandler = onError)
         progress?.addTotal(toVerify.size)
         for (property in toVerify) {
             worker += UnconditionalTask(priority = ThreadPool.Priorities.LOW) {
@@ -113,7 +118,22 @@ class IndexAssetsManager(
         }
 
         worker.work(latch)
-        loaded = true
+    }
+
+    /** The index stays in memory, but the files it describes can be removed while the client runs. */
+    internal fun restoreMissing() {
+        if (!FileAssetsUtil.verify(indexHash, FileAssetsTypes.GAME)) {
+            try {
+                objects(profile, assetsVersion, indexHash)
+            } catch (error: IOException) {
+                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not restore assets index $assetsVersion: $error" }
+            }
+        }
+        val missing = synchronized(assets) { assets.values.toList() }.distinctBy { it.type.type to it.hash }
+            .filterNot { FileAssetsUtil.verify(it.hash, it.type.type) }
+        if (missing.isNotEmpty()) verifyAssets(missing, onError = { error ->
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not restore an indexed asset: $error" }
+        })
     }
 
     override val namespaces get() = assets.keys.mapTo(HashSet()) { it.namespace }

@@ -14,12 +14,14 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.config.KeptFiles
-import org.libreblock.config.SaveQueue
 import org.libreblock.config.ParseErrors
+import org.libreblock.config.SaveQueue
 import org.libreblock.config.SettingsNotices
+import org.libreblock.config.profile.storage.ProfileMerge
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.EnvironmentAttribute
@@ -31,6 +33,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
 import java.io.IOException
+import java.nio.file.NoSuchFileException
 
 enum class DebugEntryStatus(val serialized: String) {
     ALWAYS_ON("alwaysOn"),
@@ -118,6 +121,7 @@ class DebugEntryOptions(private val file: File? = null) {
     /** The file could not be read, or was damaged and could not be kept. */
     private var blocked = false
     private var damaged = false
+    private var content: ByteArray? = null
     private val statuses: MutableMap<ResourceLocation, DebugEntryStatus> = mutableMapOf()
     var profile: String? = null
         private set
@@ -210,18 +214,19 @@ class DebugEntryOptions(private val file: File? = null) {
     }
 
     private fun read(file: File): Boolean {
-        val source = KeptFiles.readable(file.toPath()).toFile()
-        if (!source.isFile) return false
         val bytes = try {
-            source.readBytes()
+            SaveQueue.instance.read(file.toPath())
+        } catch (_: NoSuchFileException) {
+            return false
         } catch (error: IOException) { // may be healthy
             blocked = true
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read $file, changes to it are not saved: $error" }
             SettingsNotices += SettingsNotices.Notice(SettingsNotices.UNREADABLE, file.name)
             return false
         }
+        content = bytes
         try {
-            val complete = read(Jackson.MAPPER.readValue(bytes, Map::class.java).entries.associateTo(LinkedHashMap<String, Any?>()) { it.key.toString() to it.value }.also { DebugProfileFixer.upgrade(it) })
+            val complete = read(decode(bytes))
             if (!complete) keep(file, IOException("Some entries can not be read"), SettingsNotices.DROPPED)
             if (damaged) save() // or the next start finds and reports the same file
             return true
@@ -244,10 +249,43 @@ class DebugEntryOptions(private val file: File? = null) {
         if (blocked) return
         try {
             file.parentFile?.mkdirs()
-            SaveQueue.instance.save(file.toPath(), Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(json()), { if (it != null) failed(it) })
+            val bytes = encode(json())
+            SaveQueue.instance.save(file.toPath(), bytes, content, { base, own, other -> merge(file, base, own, other) }, done = { if (it != null) failed(it) })
+            content = bytes
         } catch (error: Throwable) {
             failed(error)
         }
+    }
+
+    private fun encode(value: Map<String, Any>) = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value)
+
+    private fun decode(bytes: ByteArray) =
+        Jackson.MAPPER.readValue(bytes, Map::class.java).entries.associateTo(LinkedHashMap<String, Any?>()) { it.key.toString() to it.value }
+            .also { DebugProfileFixer.upgrade(it) }
+
+    /** Expand a preset before comparing individual entries. */
+    private fun entries(json: Map<String, Any?>): ObjectNode {
+        val name = json["profile"] as? String
+        val preset = DebugEntries.PRESETS[name]
+        val custom = if (name == null) json["custom"] as? Map<*, *> else null
+        return Jackson.MAPPER.valueToTree(preset?.mapKeys { it.key.toString() }?.mapValues { it.value.serialized } ?: custom ?: emptyMap<String, String>())
+    }
+
+    private fun merge(file: File, base: ByteArray?, own: ByteArray, other: ByteArray?): ByteArray {
+        if (other == null) return own
+        val theirs = try {
+            decode(other)
+        } catch (error: Exception) {
+            val kept = KeptFiles.copy(file.toPath(), ".corrupt")
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read $file. It was kept as $kept: ${ParseErrors.describe(error)}" }
+            SettingsNotices += SettingsNotices.Notice(SettingsNotices.BROKEN, kept.fileName.toString())
+            return own
+        }
+        val mine = decode(own)
+        if ("profile" in mine) return own // choosing a preset replaces the profile
+        val before = base?.let { catchAll { decode(it) } } ?: mapOf("profile" to "default")
+        val merged = ProfileMerge.merge(entries(before), entries(mine), entries(theirs))
+        return encode(mapOf(DebugProfileFixer.DATA_VERSION to DebugProfileFixer.VERSION, "custom" to merged))
     }
 
     private fun failed(error: Throwable) {

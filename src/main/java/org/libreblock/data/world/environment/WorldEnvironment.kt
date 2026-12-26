@@ -84,7 +84,7 @@ class WorldEnvironment(private val world: World) {
 
     fun isLayerEnabled(attribute: EnvironmentAttribute<*>, index: Int) = disabled[attribute]?.contains(index) != true
 
-    fun setLayer(attribute: EnvironmentAttribute<*>, index: Int, enabled: Boolean) {
+    internal fun setLayer(attribute: EnvironmentAttribute<*>, index: Int, enabled: Boolean) {
         val layers = disabled[attribute] ?: emptySet()
         val next = if (enabled) layers - index else layers + index
         disabled = if (next.isEmpty()) disabled - attribute else disabled + (attribute to next)

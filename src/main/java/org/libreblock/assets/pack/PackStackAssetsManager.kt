@@ -15,6 +15,7 @@ package org.libreblock.assets.pack
 
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.minecraft.index.IndexAssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.Cleanup
 import org.libreblock.util.logging.Log
@@ -179,6 +180,12 @@ class PackStackAssetsManager(
         val token = synchronized(lock) {
             if (unloaded) return
             ++generation
+        }
+        useSnapshot { snapshot ->
+            if (snapshot.stack.packs.isEmpty() || !isCurrent(token)) return@useSnapshot
+            for (layer in vanilla.packs()) {
+                if (layer is IndexAssetsManager && layer.loaded) layer.restoreMissing()
+            }
         }
         publish(packs, token, startup = false)
     }

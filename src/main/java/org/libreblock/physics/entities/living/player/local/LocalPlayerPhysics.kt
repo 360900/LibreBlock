@@ -107,7 +107,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     val hasForwardImpulse get() = moveVector.y > 1.0E-5f
     val eyeInWater get() = submersion.eye is WaterFluid
     val inShallowWater get() = inWater && !wasEyeInWater
-    val isVisuallyCrawling get() = entity.isVisuallySwimming && !submersion.inSwimmable
+    internal val isVisuallyCrawling get() = entity.isVisuallySwimming && !submersion.inSwimmable
     val isMovingSlowly get() = crouching || isVisuallyCrawling
 
     override val movesAsSpectator: Boolean get() = entity.isLocalSpectator
@@ -329,7 +329,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     override fun tickMovement() {
-        entity.sounds.wasFallFlying = entity.isFlyingWithElytra
         waterVisionTime = FogCalculator.tickWaterVision(waterVisionTime, eyeInWater, entity.gamemode == Gamemodes.SPECTATOR)
         updateSwimming()
         if (sprintTriggerTime > 0) sprintTriggerTime--
@@ -359,6 +358,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         tickRidingJump(previous)
         super.tickMovement()
         checkFlying()
+        entity.sounds.wasFallFlying = entity.isFlyingWithElytra
     }
 
     override val glides get() = super.glides && !entity.abilities.flying

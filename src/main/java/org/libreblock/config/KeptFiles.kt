@@ -225,7 +225,7 @@ object KeptFiles {
     }
 
     /**
-     * Like [exclusive], but also while no other client saves into the same folder: for a save that merges what the others wrote. With a [limit] it waits only so long for both, and then does without.
+     * Like [exclusive], but also while no other client saves into the same folder: for a save that merges what the others wrote.
      *
      * The order of the locks, for everything that saves:
      * 1. storage: what guards the values in memory, like the monitors of the options, the server list, the hotbars and a profile, or the lock of the profile thread;
@@ -234,15 +234,20 @@ object KeptFiles {
      * 4. queue: the one inside [SaveQueue], or of the sets of profiles to save.
      *
      * While the client runs, only the thread of [SaveQueue] takes the second one, and it holds no first one then: whoever saves waits for no disk and no other client.
-     * Only the first look at the saved hotbars takes it on the render thread, with a [limit] of milliseconds.
+     * Hotbars use [tryShared] on the render thread.
      */
-    fun <T> shared(file: Path, limit: Duration? = null, action: () -> T): T {
+    internal fun <T> shared(file: Path, action: () -> T): T {
         val folder = resolve(file).toAbsolutePath().normalize().parent ?: return exclusive(file, action)
-        if (limit == null) return FolderLock.hold(folder) { exclusive(file, action) }
+        return FolderLock.hold(folder) { exclusive(file, action) }
+    }
+
+    /** Null when either lock is still busy after [limit]. */
+    internal fun <T : Any> tryShared(file: Path, limit: Duration, action: () -> T): T? {
         val end = System.nanoTime() + limit.toNanos()
-        return FolderLock.hold(folder, limit) {
+        val folder = resolve(file).toAbsolutePath().normalize().parent ?: return null
+        return FolderLock.hold<T?>(folder, limit, onBusy = { null }) {
             val lock = lock(file) // a slow disk may keep it, also for another file with the same one
-            if (!lock.tryLock(max(end - System.nanoTime(), 0L), TimeUnit.NANOSECONDS)) return@hold action()
+            if (!lock.tryLock(max(end - System.nanoTime(), 0L), TimeUnit.NANOSECONDS)) return@hold null
             try {
                 action()
             } finally {
@@ -411,6 +416,16 @@ object KeptFiles {
         return listOfNotNull(attributes.lastModifiedTime(), attributes.creationTime(), quietly { Files.getAttribute(target, "unix:ctime") as FileTime }).any { it > time }
     }
 
+    private fun newer(target: Path, unfinished: Path) =
+        Files.exists(target) && !torn(target) && quietly { changed(target, Files.getLastModifiedTime(unfinished)) } != false
+
+    /** The file to read when the caller cannot finish a replacement. */
+    internal fun readOnly(file: Path): Path {
+        val target = resolve(file)
+        val unfinished = unsaved(target)
+        return if (Files.exists(unfinished) && !newer(target, unfinished)) unfinished else file
+    }
+
     /**
      * The path to read [file] from. Finishes a replacement that was cut off first; where that fails again, the new content is read from its own place.
      * Content that something else wrote since is never replaced: the unfinished one is set aside then, or deleted if it is [private].
@@ -422,7 +437,7 @@ object KeptFiles {
             val unsaved = unsaved(target)
             // out of reach for now: reading it fails, which says more than defaults for a file that is gone
             val bytes = quietly { Files.readAllBytes(unsaved) } ?: return@exclusive if (Files.exists(target) && !torn(target)) file else unsaved
-            if (Files.exists(target) && !torn(target) && quietly { changed(target, Files.getLastModifiedTime(unsaved)) } != false) {
+            if (newer(target, unsaved)) {
                 quietly { if (private || Files.mismatch(target, unsaved) < 0) Files.delete(unsaved) else Files.move(unsaved, unsaved.kept(".old") { null }) }
                 return@exclusive file
             }

@@ -276,10 +276,12 @@ class LibreBlockDefaultsTest {
     /** The dialog before a world is optimized has the same second button as the one before it is played. */
     @Test
     fun `the button that skips the backup promises no playing`() {
-        load()
+        val assets = load()
+        val key = Namespaces.minecraft("selectWorld.backupJoinSkipButton")
         for ((language, play) in listOf("en_us" to "Play", "en_gb" to "Play", "de_de" to "spielen", "de_at" to "spielen", "de_ch" to "spielen")) {
-            val text = IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "lang/$language.json")].readJsonObject()["selectWorld.backupJoinSkipButton"].toString()
+            val text = LanguageUtil.loadGame(language, assets).forceTranslate(key).plain
             assertEquals(false, text.contains(play, ignoreCase = true), text)
+            if (language.startsWith("de_")) assertEquals("Ohne Sicherung fortfahren", text)
         }
     }
 }

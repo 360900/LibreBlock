@@ -141,7 +141,7 @@ class PackShaderSource private constructor(val files: List<ResourceLocation>, va
         /** The layer of the transmittance texture the second half of the bins is in */
         private const val SECOND_BINS = "Bins1"
 
-        fun openGl(line: String): String {
+        internal fun openGl(line: String): String {
             var line = line
             if ("gl_" in line) line = line.replace(VERTEX, "gl_VertexID").replace(INSTANCE, "gl_InstanceID")
             if ("layout" in line) line = line.replace(LAYOUT) { match ->

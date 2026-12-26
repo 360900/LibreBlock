@@ -44,8 +44,8 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
         check(free >= 4) { "Improved transparency needs four free texture units, only $free available" }
     }
 
-    val boundsUnit = system.textureUnits.allocate()
-    val binsUnit = system.textureUnits.allocate()
+    internal val boundsUnit = system.textureUnits.allocate()
+    internal val binsUnit = system.textureUnits.allocate()
     override val cloudUnit = system.textureUnits.allocate()
     override val cloudDepthUnit = system.textureUnits.allocate()
     private val blitShader = system.shader.create(libreblock("transparency/blit")) { FullScreenShader(it) }

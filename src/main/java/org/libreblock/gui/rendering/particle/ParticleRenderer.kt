@@ -126,7 +126,7 @@ class ParticleRenderer(
     }
 
     /** Registers every sprite of the [definitions]; one the atlas does not have shows the missing texture. */
-    fun updateSprites() {
+    internal fun updateSprites() {
         sprites = definitions.names.associateWith { context.textures.static.sprite(TextureAtlasType.PARTICLES, it) }
     }
 

@@ -80,8 +80,8 @@ object AssetsLoader {
         manager.vanillaSounds = profile.assets.vanillaSounds
         val base = PriorityAssetsManager()
         val vanilla = PriorityAssetsManager()
-        val legacy = LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
-        base += legacy
+        val legacy = if (profile.assets.disableJarAssets) null else LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
+        if (legacy != null) base += legacy
 
         manager.downloads = base.addResourcePacks(profile, IntegratedAssets.DEFAULTS, progress = progress)
         if (!profile.assets.disableIndexAssets) {
@@ -91,7 +91,7 @@ object AssetsLoader {
             base.addOptional(JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress).also { vanilla += it })
         }
         base += IntegratedAssets.DEFAULT
-        val plain = if (profile.assets.defaultResourcePack) PriorityAssetsManager(legacy, IntegratedAssets.DEFAULTS, vanilla, IntegratedAssets.DEFAULT) else null
+        val plain = if (profile.assets.defaultResourcePack && legacy != null) PriorityAssetsManager(legacy, IntegratedAssets.DEFAULTS, vanilla, IntegratedAssets.DEFAULT) else null
         manager += PackStackAssetsManager(base, packs, plain, skipUnreadable = true).also { manager.packs = it; PackService.managers += it }
 
         return manager

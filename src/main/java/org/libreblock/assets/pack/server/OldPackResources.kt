@@ -219,7 +219,7 @@ class OldPackResources(private val pack: PackResources, private val renamed: Ren
 
         /** What the models of one pack may cost in all: the text that is parsed, and what is kept of it. */
         const val MAX_BYTES = 128L shl 20
-        const val MAX_OVERRIDES = 250_000
-        const val MAX_TEXTURES = 500_000
+        internal const val MAX_OVERRIDES = 250_000
+        internal const val MAX_TEXTURES = 500_000
     }
 }

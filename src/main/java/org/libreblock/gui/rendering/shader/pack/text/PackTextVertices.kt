@@ -73,12 +73,12 @@ class PackTextCorners(private val context: RenderContext) {
         val CLOCKWISE_RECTANGLE = intArrayOf(3, 2, 1, 0)
 
         /** For quads that go from the top left corner down */
-        val TOP_GLYPH = intArrayOf(0, 1, 2, 3)
-        val TOP_RECTANGLE = intArrayOf(1, 2, 3, 0)
+        internal val TOP_GLYPH = intArrayOf(0, 1, 2, 3)
+        internal val TOP_RECTANGLE = intArrayOf(1, 2, 3, 0)
 
         /** For quads that go from the bottom left corner to the right */
-        val BOTTOM_GLYPH = intArrayOf(3, 0, 1, 2)
-        val BOTTOM_RECTANGLE = intArrayOf(0, 1, 2, 3)
+        internal val BOTTOM_GLYPH = intArrayOf(3, 0, 1, 2)
+        internal val BOTTOM_RECTANGLE = intArrayOf(0, 1, 2, 3)
     }
 }
 

@@ -141,7 +141,7 @@ class ServerPackManager(
 
     private fun reply(entry: ServerPackEntry, response: PackResponse) = reply(entry.phase, entry.id, response)
 
-    fun reply(phase: Long, id: UUID, response: PackResponse) {
+    internal fun reply(phase: Long, id: UUID, response: PackResponse) {
         synchronized(phaseLock) {
             if (phase == this.phase) replies(id, response)
         }
@@ -166,7 +166,7 @@ class ServerPackManager(
 
     fun push(id: UUID, url: URL?, hash: String?, phase: Long = currentPhase) = push(ServerPackEntry(id, url, hash), phase)
 
-    fun pushLocal(id: UUID, path: Path) = push(ServerPackEntry(id, null, null).apply { this.path = path; download = DownloadState.DONE }, currentPhase)
+    internal fun pushLocal(id: UUID, path: Path) = push(ServerPackEntry(id, null, null).apply { this.path = path; download = DownloadState.DONE }, currentPhase)
 
     private fun push(entry: ServerPackEntry, phase: Long) {
         entry.phase = phase

@@ -47,7 +47,7 @@ internal object FolderLock {
     private val logged: MutableSet<Path> = ConcurrentHashMap.newKeySet()
 
     /** Runs [action] while no other client does so for the same [folder]; where the lock can not be had, also not within a shorter [limit], without it. */
-    fun <T> hold(folder: Path, limit: Duration? = null, action: () -> T): T {
+    fun <T> hold(folder: Path, limit: Duration? = null, onBusy: (() -> T)? = null, action: () -> T): T {
         val path = try {
             Files.createDirectories(folder).toRealPath()
         } catch (_: IOException) {
@@ -60,11 +60,12 @@ internal object FolderLock {
         }
         val lock = threads.computeIfAbsent(identity ?: path) { ReentrantLock() }
         val start = System.nanoTime()
-        if (limit == null) lock.lock() else if (!lock.tryLock(limit.toNanos(), TimeUnit.NANOSECONDS)) return action()
+        if (limit == null) lock.lock() else if (!lock.tryLock(limit.toNanos(), TimeUnit.NANOSECONDS)) return (onBusy ?: action)()
         try {
-            val channel = if (lock.holdCount > 1) null else acquire(path, start, limit)
+            var busy = false
+            val channel = if (lock.holdCount > 1) null else acquire(path, start, limit) { busy = true }
             try {
-                return action()
+                return if (busy && onBusy != null) onBusy() else action()
             } finally {
                 if (channel != null) ignoreAll { channel.close() }
             }
@@ -73,7 +74,7 @@ internal object FolderLock {
         }
     }
 
-    private fun acquire(folder: Path, called: Long, limit: Duration?): FileChannel? {
+    private fun acquire(folder: Path, called: Long, limit: Duration?, busy: () -> Unit): FileChannel? {
         val end = if (limit == null) System.nanoTime() + LIMIT.toNanos() else called + limit.toNanos()
         try {
             val channel = FileChannel.open(folder.resolve(NAME), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
@@ -85,7 +86,10 @@ internal object FolderLock {
                         kept.remove(folder)
                         return channel
                     }
-                    if (folder in kept) return null
+                    if (folder in kept) {
+                        busy()
+                        return null
+                    }
                     if (System.nanoTime() - end > 0) break
                     LockSupport.parkNanos(DELAY)
                 }
@@ -96,6 +100,7 @@ internal object FolderLock {
             warn(folder, "$error")
             return null
         }
+        busy()
         if (limit != null) return null
         kept.add(folder)
         warn(folder, "another client keeps it for more than ${LIMIT.toSeconds()} seconds")

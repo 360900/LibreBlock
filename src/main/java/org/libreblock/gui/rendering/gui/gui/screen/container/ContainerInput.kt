@@ -104,14 +104,14 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
     }
 
     /** Every frame: with two or more collected slots, one whose content no longer fits the carried stack leaves the drag. */
-    fun refreshDrag() {
+    internal fun refreshDrag() {
         if (!dragging || dragSlots.size < 2) return
         val carried = carried ?: return
         if (dragSlots.removeIf { !Container.canQuickReplace(it, carried, true) || !container.canDragTo(it) }) updateRemainder()
     }
 
     /** What the preview of the drag shows; [refreshDrag] can change it between two mouse moves. */
-    fun addDrag(state: DrawnState) {
+    internal fun addDrag(state: DrawnState) {
         state.add(dragging)
         if (!dragging) return
         state.add(dragType)

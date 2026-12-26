@@ -44,10 +44,10 @@ class HandState {
     }
 
     /** Degrees the hand lags behind the view [pitch]. */
-    fun swayPitch(pitch: Float, partial: Float) = (pitch - (armPitch0 + partial * (armPitch - armPitch0))) * SWAY
+    internal fun swayPitch(pitch: Float, partial: Float) = (pitch - (armPitch0 + partial * (armPitch - armPitch0))) * SWAY
 
     /** Degrees the hand lags behind the view [yaw]. */
-    fun swayYaw(yaw: Float, partial: Float) = (yaw - (armYaw0 + partial * (armYaw - armYaw0))) * SWAY
+    internal fun swayYaw(yaw: Float, partial: Float) = (yaw - (armYaw0 + partial * (armYaw - armYaw0))) * SWAY
 
     fun resetSwap() {
         swapTicks = 0

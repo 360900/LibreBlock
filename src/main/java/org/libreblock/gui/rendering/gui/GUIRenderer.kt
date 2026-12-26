@@ -229,7 +229,7 @@ class GUIRenderer(
     }
 
     /** [prepareAtlas], or null while the atlas of [assets] is in use */
-    fun prepareOther(assets: AssetsManager) = if (atlasAssets === assets) null else prepareAtlas(assets)
+    internal fun prepareOther(assets: AssetsManager) = if (atlasAssets === assets) null else prepareAtlas(assets)
 
     private fun loadAtlas() {
         atlas.load()

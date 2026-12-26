@@ -17,9 +17,12 @@ import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.libreblock.assets.minecraft.MinecraftPackFormat
+import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperty
 import org.libreblock.assets.util.AssetsOptions
@@ -27,12 +30,16 @@ import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.FileAssetsUtil
 import org.libreblock.assets.util.HashTypes
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.json.Jackson
+import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.imageio.ImageIO
 
 class IndexPacksTest {
     private lateinit var previousPath: Path
@@ -76,6 +83,39 @@ class IndexPacksTest {
     @Test
     fun `an unreadable index is a read error`() {
         assertThrows<Exception> { TestIndexStore.latest(TestIndexStore.missingIndex()) { IndexPacks.root(TestIndexStore.offline(root)) } }
+    }
+
+    @Test
+    fun `a resource reload restores indexed textures after the cache is deleted`() {
+        val cache = root.resolve("cache")
+        val origin = Files.createDirectory(root.resolve("origin"))
+        AssetsOptions.path = cache
+        val texture = minecraft("textures/item/reload_probe.png")
+        val image = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, 0xFF286447.toInt()) }
+        val png = ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+        val hash = TestIndexStore.store(png)
+        Files.write(origin.resolve(hash), png)
+        val property = TestIndexStore.index(mapOf("minecraft/${texture.path}" to mapOf("hash" to hash, "size" to png.size)))
+        Files.write(origin.resolve(property.indexHash), FileAssetsUtil.read(property.indexHash, FileAssetsTypes.GAME))
+        val profile = ResourcesProfile().apply {
+            source.minecraftResources = "${origin.toUri()}\${fullHash}"
+            source.mojangPackages = "${origin.toUri()}\${fullHash}"
+        }
+        val indexed = IndexAssetsManager(profile, property.indexVersion, property.indexHash, setOf(IndexAssetsType.TEXTURES), MinecraftPackFormat.LATEST)
+        val stack = PackStackAssetsManager(indexed, emptyList())
+        stack.load()
+        try {
+            assertArrayEquals(png, stack.getOrNull(texture)?.use { it.readBytes() })
+            assertTrue(cache.toFile().deleteRecursively())
+
+            stack.reload(emptyList())
+
+            assertArrayEquals(png, stack.getOrNull(texture)?.use { it.readBytes() })
+            assertTrue(FileAssetsUtil.verify(hash, FileAssetsTypes.GAME))
+            assertTrue(FileAssetsUtil.verify(property.indexHash, FileAssetsTypes.GAME))
+        } finally {
+            stack.unload()
+        }
     }
 }
 

@@ -130,7 +130,7 @@ object SpriteLoader {
         is PendingSprite.Paletted -> loadPalettedSprite(pending, assets, memory)
     }
 
-    fun loadAll(pending: Collection<PendingSprite>, assets: AssetsManager, readsGuiMeta: Boolean, memory: TextureMemory = TextureMemory()): List<LoadedSprite> {
+    internal fun loadAll(pending: Collection<PendingSprite>, assets: AssetsManager, readsGuiMeta: Boolean, memory: TextureMemory = TextureMemory()): List<LoadedSprite> {
         val result = ArrayList<LoadedSprite>(pending.size + 1)
         result += createMissingSprite()
         ParallelLoad.map(pending, { "Can not load texture ${it.id}" }) { loadSprite(it, assets, readsGuiMeta, memory) }.filterNotNullTo(result)

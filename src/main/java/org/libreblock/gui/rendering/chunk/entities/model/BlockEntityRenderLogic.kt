@@ -209,7 +209,7 @@ object BlockEntityRenderLogic {
     fun signPasses(text: SignText): List<SignPass> = text.outline?.let { color -> SIGN_OUTLINE_OFFSETS.map { SignPass(color, it.first, it.second, true) } }.orEmpty() + SignPass(text.color, 0, 0, false)
 
     /** The start of a line of [width] from the middle of the sign; [max] is the room for text on it. */
-    fun signLineX(width: Int, alignment: HorizontalAlignments = HorizontalAlignments.CENTER, max: Int = 0) = when (alignment) {
+    internal fun signLineX(width: Int, alignment: HorizontalAlignments = HorizontalAlignments.CENTER, max: Int = 0) = when (alignment) {
         HorizontalAlignments.LEFT -> -(max / 2)
         HorizontalAlignments.CENTER -> -(width / 2)
         HorizontalAlignments.RIGHT -> max / 2 - width

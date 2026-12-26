@@ -146,6 +146,15 @@ class GlideServerUpdatesIT {
         assertEquals(wind.started, 1)
     }
 
+    fun `both bytes immediately after starting the glide keep the first wind sound`() {
+        val (player, wind) = gliding()
+        player.flags(0x00)
+        player.flags(0x80)
+
+        assertTrue(player.isFlyingWithElytra)
+        assertEquals(wind.started, 1)
+    }
+
     fun `a held jump key never glides again`() {
         val (player, _) = gliding()
         player.step()

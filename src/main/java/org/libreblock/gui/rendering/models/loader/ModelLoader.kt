@@ -80,7 +80,7 @@ class ModelLoader(
     }
 
     /** Drops what a failed [loadRegistry] loaded. The renderers of the entities stay for the whole session, so they are registered again: the failure stopped them half way. */
-    fun forgetRegistry(latch: AbstractLatch?) {
+    internal fun forgetRegistry(latch: AbstractLatch?) {
         cleanupRegistry()
         skeletal.cleanup()
         equipment.clear()

@@ -454,7 +454,7 @@ class RecipeBookWidget(
     }
 
     /** Advances the cycle clock and squeezes by [ticks] game ticks of one frame. */
-    val squeezed get() = tabSqueeze.any { it > 0.0f } || buttonSqueeze.any { it > 0.0f }
+    internal val squeezed get() = tabSqueeze.any { it > 0.0f } || buttonSqueeze.any { it > 0.0f }
 
     fun frame(ticks: Float, control: Boolean) {
         if (!visible) return

@@ -23,7 +23,7 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
 /** The meshes of the maps drawn last, one for all frames that show the same map. Only used on the render thread. */
-class MapMeshes(private val context: RenderContext, private val atlas: MapDecorationsAtlas) {
+internal class MapMeshes(private val context: RenderContext, private val atlas: MapDecorationsAtlas) {
     private val meshes = LinkedHashMap<Key, Entry>(16, 0.75f, true)
 
     private data class Key(val mapId: Int?, val frameOnly: Boolean, val handBackground: Boolean)

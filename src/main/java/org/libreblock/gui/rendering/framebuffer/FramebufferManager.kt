@@ -162,7 +162,7 @@ class FramebufferManager(
     }
 
     /** Shows the blurred [picture] of an earlier frame again, so that it is neither drawn nor blurred in this one; false when it has to be. */
-    fun reuseBlur(picture: Any): Boolean {
+    internal fun reuseBlur(picture: Any): Boolean {
         if (blurred || still == null || menu?.size != context.window.size || still != still(picture)) return false
         blurred = true
         gui.bind()

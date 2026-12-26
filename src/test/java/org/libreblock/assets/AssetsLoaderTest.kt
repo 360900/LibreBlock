@@ -104,6 +104,26 @@ class AssetsLoaderTest {
     }
 
     @Test
+    fun `legacy sign and bed overrides require the legacy textures`() {
+        val profile = ResourcesProfile().apply {
+            assets.disableJarAssets = true
+            assets.disableIndexAssets = true
+            assets.defaultResourcePack = false
+            assets.defaultSounds = false
+        }
+        val property = AssetsVersionProperty("test", "", "", "", null, null)
+        val assets = AssetsLoader.create(profile, Versions.AUTOMATIC, property, packs = emptyList())
+        assets.load()
+        try {
+            for (block in listOf("oak_sign", "white_bed")) {
+                assertNull(assets.getAssetsManager(ResourceLocation("minecraft", "blockstates/$block.json")))
+            }
+        } finally {
+            assets.unload()
+        }
+    }
+
+    @Test
     fun `default pack is below user packs and above vanilla`() {
         val root = Files.createTempDirectory("libreblock-pack-order")
         try {

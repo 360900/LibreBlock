@@ -452,8 +452,8 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         }
 
         /** Mesa offers parallel compiling but links, and loads binaries, on the calling thread, up to a second per program */
-        fun blocksLink(version: String) = "Mesa" in version
+        internal fun blocksLink(version: String) = "Mesa" in version
 
-        fun software(renderer: String) = renderer.lowercase().let { name -> SOFTWARE.any { it in name } }
+        internal fun software(renderer: String) = renderer.lowercase().let { name -> SOFTWARE.any { it in name } }
     }
 }

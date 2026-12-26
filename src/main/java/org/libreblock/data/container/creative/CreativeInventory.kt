@@ -101,11 +101,12 @@ class CreativeInventory(val player: LocalPlayerEntity) {
 
     /** Rule 43: hotbar h in row h; an empty hotbar shows the placeholder at entry 9h + h. */
     fun hotbarEntries(hotbars: SavedHotbars, saveKey: String, hotbarKeys: List<String>): List<ItemStack?> {
-        val registries = player.session.registries
+        val rows = hotbars.rows(player.session.registries)
         val entries = ArrayList<ItemStack?>(SavedHotbars.HOTBARS * SavedHotbars.SLOTS)
         for (index in 0 until SavedHotbars.HOTBARS) {
-            if (!hotbars.isEmpty(index)) {
-                entries += hotbars.get(index, registries).map { enabled(it) }
+            val row = rows.getOrNull(index)
+            if (row != null) {
+                entries += row.map { enabled(it) }
                 continue
             }
             for (slot in 0 until SavedHotbars.SLOTS) entries += if (slot == index) placeholder(saveKey, hotbarKeys[index]) else null
@@ -132,7 +133,7 @@ class CreativeInventory(val player: LocalPlayerEntity) {
     /** Rule 46. */
     fun loadHotbar(index: Int, hotbars: SavedHotbars) {
         val inventory = player.items.inventory
-        val stacks = hotbars.get(index, player.session.registries).map { enabled(it) }
+        val stacks = hotbars.getOrNull(index, player.session.registries)?.map { enabled(it) } ?: return
         for (slot in 0 until SavedHotbars.SLOTS) inventory.setHotbarSlot(slot, stacks[slot])
         for (slot in 0 until SavedHotbars.SLOTS) sync.send(PlayerInventory.HOTBAR_OFFSET + slot, stacks[slot])
         sync.broadcast()

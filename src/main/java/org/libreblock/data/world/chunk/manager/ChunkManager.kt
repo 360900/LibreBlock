@@ -60,7 +60,7 @@ class ChunkManager(
     /** Storage slots holding a chunk, stale ones outside the window included (other/gaps-11 statement 20). */
     val held get() = storage?.slots?.count { it != null } ?: chunks.unsafe.size
 
-    val tickingCount get() = synchronized(ticking) { ticking.size }
+    internal val tickingCount get() = synchronized(ticking) { ticking.size }
 
     @Volatile var center = ChunkPosition.EMPTY
         private set
@@ -105,7 +105,7 @@ class ChunkManager(
     fun isTicking(position: ChunkPosition) = synchronized(ticking) { position.raw in ticking }
 
     /** The ticking chunks as they are now; later loads and unloads leave it alone, so one entity traversal decides with the same chunks for roots and riders. */
-    fun tickingSnapshot(): LongSet = synchronized(ticking) { tickingView ?: ticking.copy().also { tickingView = it } }
+    internal fun tickingSnapshot(): LongSet = synchronized(ticking) { tickingView ?: ticking.copy().also { tickingView = it } }
 
     fun isInWindow(position: ChunkPosition) = storage?.inWindow(position, center) ?: true
 

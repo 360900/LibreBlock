@@ -429,7 +429,7 @@ class BindingsManager(
     }
 
     /** The profile took the values of another one: what is registered gets its bindings, which a new profile does not have yet. */
-    fun useProfile() {
+    internal fun useProfile() {
         for ((name, state) in bindings.toMap()) state.binding = runtimeBinding(name, profileBinding(name, state.default))
         updateDebugModifier()
     }

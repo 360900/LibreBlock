@@ -124,13 +124,13 @@ object ViaTranslation {
     fun picksOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
 
     /** Whether a server speaking [protocol] only notes the chosen trade: moving the payment by itself is newer (1.14), before that the client clicks it in. */
-    fun fillsTradesOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_14)
+    internal fun fillsTradesOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_14)
 
     /** Whether the item models of a pack for a server speaking [protocol] hold `overrides`: item definitions are newer (1.21.4). */
-    fun hasModelOverrides(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
+    internal fun hasModelOverrides(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
 
     /** Whether a stack of a server speaking [protocol] can name its item model (1.21.2). */
-    fun namesItemModels(protocol: Int) = !older(protocol, ProtocolVersion.v1_21_2)
+    internal fun namesItemModels(protocol: Int) = !older(protocol, ProtocolVersion.v1_21_2)
 
     /** Items by id each older protocol lacks. */
     private val lacking = ConcurrentHashMap<Int, BitSet>()

@@ -45,7 +45,7 @@ object IllagerAnimation {
     enum class Pose { CROSSED, ATTACKING, SPELLCASTING, BOW_AND_ARROW, CROSSBOW_HOLD, CROSSBOW_CHARGE, CELEBRATING, NEUTRAL }
 
     /** Whether the crossbow is loaded, a target and the celebration do not count. */
-    fun pillagerPose(entity: Pillager) = when {
+    internal fun pillagerPose(entity: Pillager) = when {
         entity.isChargingCrossbow -> Pose.CROSSBOW_CHARGE
         MobItems.holds(entity, MobItems.CROSSBOW) -> Pose.CROSSBOW_HOLD
         entity.isAggressive -> Pose.ATTACKING

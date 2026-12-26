@@ -32,7 +32,7 @@ object X11InputMethod {
     private const val LC_CTYPE = 0
 
     /** Whether the input method that runs now leaves showing its text to the program. */
-    fun hasCallbacks(display: String? = null): Boolean = try {
+    internal fun hasCallbacks(display: String? = null): Boolean = try {
         PREEDIT_CALLBACKS or STATUS_CALLBACKS in styles(display)
     } catch (error: Throwable) {
         Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not ask the input method: $error" }
@@ -67,7 +67,7 @@ object X11InputMethod {
     }
 
     /** The state of a key event: the modifiers, with the layout in bits 13 and 14. */
-    fun lookupState(group: Int, modifiers: Int) = ((group and 3) shl 13) or (modifiers and 0xFF)
+    internal fun lookupState(group: Int, modifiers: Int) = ((group and 3) shl 13) or (modifiers and 0xFF)
 
     fun startsSequence(symbol: Long) = symbol == COMPOSE || symbol in DEAD_KEYS
 

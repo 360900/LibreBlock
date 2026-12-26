@@ -64,7 +64,7 @@ class TickTimer {
 
     /** The milliseconds from [now] until [advance] has a tick to run, at least 1. */
     @Synchronized
-    fun untilTick(now: Long): Long = (ceil((1.0f - residual) * target).toLong() - (now - last)).coerceAtLeast(1L)
+    internal fun untilTick(now: Long): Long = (ceil((1.0f - residual) * target).toLong() - (now - last)).coerceAtLeast(1L)
 
     /** Counts from [now], without a remainder. */
     @Synchronized

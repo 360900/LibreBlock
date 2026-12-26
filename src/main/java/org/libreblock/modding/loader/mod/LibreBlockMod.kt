@@ -49,7 +49,7 @@ class LibreBlockMod(
     }
 
     /** Whether this mod wants [other] loaded first. */
-    fun loadsAfter(other: LibreBlockMod): Boolean {
+    internal fun loadsAfter(other: LibreBlockMod): Boolean {
         val load = manifest!!.load
         val packages = manifest!!.packages
         val name = other.manifest!!.name

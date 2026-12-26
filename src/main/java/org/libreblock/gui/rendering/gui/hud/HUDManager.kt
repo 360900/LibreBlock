@@ -206,7 +206,7 @@ class HUDManager(
     }
 
     /** Whether the background stage of the open screen holds captions, which fade in every frame. */
-    val backgroundCaptionsShown get() = backgroundCaptions && (hudElements[SoundCaptionsElement.identifier] as? LayoutedGUIElement<*>)?.layout.let { it is SoundCaptionsElement && it.shown }
+    internal val backgroundCaptionsShown get() = backgroundCaptions && (hudElements[SoundCaptionsElement.identifier] as? LayoutedGUIElement<*>)?.layout.let { it is SoundCaptionsElement && it.shown }
 
     override fun draw() {
         drawElements(values)

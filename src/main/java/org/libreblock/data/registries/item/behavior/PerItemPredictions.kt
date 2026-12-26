@@ -169,7 +169,7 @@ object PerItemPredictions {
     private val BINDING_CURSE = minecraft("binding_curse")
 
     /** rendering/entity-models 25: the used ticks, clamped to the charge duration, divided by that duration. */
-    fun crossbowChargeProgress(stack: ItemStack, usedTicks: Float, random: Random, registries: Registries? = null): Float {
+    internal fun crossbowChargeProgress(stack: ItemStack, usedTicks: Float, random: Random, registries: Registries? = null): Float {
         val duration = crossbowChargeDuration(stack, random, registries)
         return chargeFraction(usedTicks.coerceIn(0.0f, duration.toFloat()), duration)
     }

@@ -143,7 +143,7 @@ object RenderLoader {
     private fun RenderContext.buildAtlases() = atlasSettings().build(environment.assets, TextureMemory { textures.atlases?.release() })
 
     /** The atlases a join with [assets] and [profiles] will need, for any thread, until they are [dropped]; the ones in use stay as they are */
-    fun RenderContext.earlyAtlases(assets: AssetsManager, profiles: SelectedProfiles, dropped: () -> Boolean) = EarlyAtlases.build(atlasSettings(profiles.rendering.textures), assets, TextureMemory(dropped = dropped))
+    internal fun RenderContext.earlyAtlases(assets: AssetsManager, profiles: SelectedProfiles, dropped: () -> Boolean) = EarlyAtlases.build(atlasSettings(profiles.rendering.textures), assets, TextureMemory(dropped = dropped))
 
     /** Atlases the selected packs can not build fail like a reload: the packs are dropped by the recovery, which starts once the join released the fence. Running out of memory ends the join, unless the packs are known to need too much. */
     private fun RenderContext.joinAtlases(session: PlaySession, failed: (Throwable) -> Unit): TextureAtlasRegistry = try {

@@ -36,7 +36,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.floor
 
 class WawlaHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, Skippable {
-    var element: WawlaElement? = null
+    internal var element: WawlaElement? = null
         private set
     /** What the texts of [element] were laid out for */
     private var fonts = -1
@@ -101,7 +101,7 @@ class WawlaHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<WawlaHUDElement>> {
-        const val BACKGROUND_SIZE = 5.0f
+        internal const val BACKGROUND_SIZE = 5.0f
         override val identifier = libreblock("wawla")
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<WawlaHUDElement> {

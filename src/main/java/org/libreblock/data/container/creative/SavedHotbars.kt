@@ -34,6 +34,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.time.Duration
 import kotlin.math.floor
@@ -58,11 +59,16 @@ class SavedHotbars(val path: Path) {
     private var damaged = false
 
     @Synchronized
-    private fun load(): Array<List<Map<String, Any>>> = hotbars ?: KeptFiles.shared(path, BRIEF) { // an old file is moved
-        val loaded = read() ?: Array(HOTBARS) { EMPTY }
-        hotbars = loaded
+    private fun load(): Array<List<Map<String, Any>>>? = hotbars ?: KeptFiles.tryShared(path, BRIEF) {
+        val loaded = refresh()
         if (damaged) trySave() // or the next start finds and reports the same file
         loaded
+    } ?: catchAll { snapshot()?.let { hotbars(it) } }
+
+    private fun snapshot() = SaveQueue.instance.waiting(path) ?: try {
+        Files.readAllBytes(KeptFiles.readOnly(path))
+    } catch (_: NoSuchFileException) {
+        null
     }
 
     /** The hotbars of the file; null without any. */
@@ -115,30 +121,53 @@ class SavedHotbars(val path: Path) {
         SettingsNotices += if (kept == null) SettingsNotices.Notice(SettingsNotices.UNREADABLE, path.fileName.toString()) else SettingsNotices.Notice(notice, kept.fileName.toString())
     }
 
-    /** Reads the file again when another client changed it, or it could not be read. */
-    private fun refresh() {
-        load()
-        val bytes = catchAll { SaveQueue.instance.read(path) }
-        if (blocked || !bytes.contentEquals(content)) read()?.let { hotbars = it }
-    }
+    private fun refresh() = (read() ?: hotbars ?: Array(HOTBARS) { EMPTY }).also { hotbars = it }
 
     /** Rule 42. */
-    fun isEmpty(index: Int) = load()[index].all { it.isEmpty() }
+    fun isEmpty(index: Int) = raw(index).all { it.isEmpty() }
 
     /** The stacks of hotbar [index]; a stack that fails to parse is empty (rule 41). */
-    fun get(index: Int, registries: Registries): List<ItemStack?> = load()[index].map { decode(it, registries) }
+    fun get(index: Int, registries: Registries): List<ItemStack?> = raw(index).map { decode(it, registries) }
+
+    internal fun getOrNull(index: Int, registries: Registries): List<ItemStack?>? = load()?.get(index)?.map { decode(it, registries) }
+
+    /** Reads all rows in one look. Null rows are shown as placeholders. */
+    internal fun rows(registries: Registries): List<List<ItemStack?>?> = load()?.map { row ->
+        row.takeUnless { it.all { stack -> stack.isEmpty() } }?.map { decode(it, registries) }
+    }.orEmpty()
 
     /** False when the file can not be written; the client writes it in the background and tells the player if that fails. */
     fun set(index: Int, stacks: List<ItemStack?>, registries: Registries): Boolean = set(index, List(SLOTS) { encode(stacks.getOrNull(it), registries) })
 
     @Synchronized
     internal fun set(index: Int, stacks: List<Map<String, Any>>): Boolean {
-        refresh()
-        load()[index] = stacks
+        val loaded = hotbars
+        val current = runCatching { snapshot() }
+        if (loaded != null && !blocked && !backup && current.isSuccess && current.getOrNull().contentEquals(content)) {
+            return set(loaded, index, stacks)
+        }
+        return KeptFiles.tryShared(path, BRIEF) { set(refresh(), index, stacks) } ?: try {
+            // A clean snapshot can be saved by the queue, without repairing anything here.
+            val bytes = current.getOrThrow()
+            val rows = bytes?.let { hotbars(it, requireCurrent = true) } ?: Array(HOTBARS) { EMPTY }
+            hotbars = rows
+            content = bytes
+            blocked = false
+            backup = false
+            damaged = false
+            set(rows, index, stacks)
+        } catch (error: Exception) {
+            saved(error)
+            false
+        }
+    }
+
+    private fun set(loaded: Array<List<Map<String, Any>>>, index: Int, stacks: List<Map<String, Any>>): Boolean {
+        loaded[index] = stacks
         return !blocked && trySave()
     }
 
-    internal fun raw(index: Int) = load()[index]
+    internal fun raw(index: Int) = load()?.get(index) ?: EMPTY
 
     private fun trySave(): Boolean = try {
         save()
@@ -154,8 +183,7 @@ class SavedHotbars(val path: Path) {
     }
 
     private fun save() {
-        val bytes = bytes(load())
-        Files.createDirectories(path.parent)
+        val bytes = bytes(hotbars!!)
         if (backup && Files.exists(path)) KeptFiles.copy(path, BACKUP)
         backup = false
         val like = replaced
@@ -207,11 +235,16 @@ class SavedHotbars(val path: Path) {
         private fun root(bytes: ByteArray) = InByteBuffer(bytes).readNBTTag(false, true) as Map<String, Any>
 
         /** The hotbars in [bytes]; fails on a version that can not be read. */
-        private fun hotbars(bytes: ByteArray): Array<List<Map<String, Any>>> {
+        private fun hotbars(bytes: ByteArray, requireCurrent: Boolean = false): Array<List<Map<String, Any>>> {
             val root = root(bytes)
             val version = version(root[DATA_VERSION])
             if (version < HotbarFixer.MINIMUM) throw IOException("Too old: $version")
-            return Array(HOTBARS) { read(HotbarFixer.upgrade(root[it.toString()], version)) }
+            if (requireCurrent && version != VERSION) throw IOException("The saved hotbars need a backup before saving")
+            return Array(HOTBARS) {
+                val row = HotbarFixer.upgrade(root[it.toString()], version)
+                if (requireCurrent && !complete(row)) throw IOException("The saved hotbars need repair before saving")
+                read(row)
+            }
         }
 
         private fun bytes(hotbars: Array<List<Map<String, Any>>>): ByteArray {

@@ -444,7 +444,7 @@ object ClientCrashes {
     }
 
     /** Only the entries of the system section. */
-    fun fillSystem(report: CrashReport, client: Client? = Client.active) {
+    internal fun fillSystem(report: CrashReport, client: Client? = Client.active) {
         try {
             host(report)
             clientDetails(report.system, client)

@@ -178,7 +178,7 @@ object GlfwUtil {
     }
 
     /** GLFW shows no window that has a monitor, and on Wayland getting one does not show it either: such a window is shown without its monitor and gets it back. */
-    fun showWindow(visible: () -> Boolean, show: () -> Unit, monitor: Long, detach: () -> Unit, attach: () -> Unit) {
+    internal fun showWindow(visible: () -> Boolean, show: () -> Unit, monitor: Long, detach: () -> Unit, attach: () -> Unit) {
         show()
         if (monitor == 0L || visible()) return
         detach()

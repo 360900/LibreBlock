@@ -168,7 +168,7 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     /** The render loop stopped drawing the session, after which nothing else calls [frame]. */
-    fun undrawn() = lock.locked { if (registered && driver == null) drive() }
+    internal fun undrawn() = lock.locked { if (registered && driver == null) drive() }
 
     /** Wakes up for the next tick. */
     private fun drive() {

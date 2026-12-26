@@ -215,7 +215,7 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         const val LOAD_FAIL = "resourcePack.load_fail"
         const val RUNTIME_FAILURE = "resourcePack.runtime_failure"
         const val OUT_OF_MEMORY = "libreblock:packs.memory.title"
-        const val WORLD_LEFT = "libreblock:packs.memory.message"
+        private const val WORLD_LEFT = "libreblock:packs.memory.message"
         const val RETENTION = 0.85
 
         /** Shown loading progress after [ticks] ticks moving towards [actual] */
