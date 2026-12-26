@@ -36,6 +36,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.input.interaction.InteractionSpecUtil
+import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -576,6 +577,23 @@ class BlockSurvivalTest {
         world[B] = null
         player.session.camera.interactions.use.predictions.useOn(player.target(N, Directions.SOUTH), Hands.MAIN, stack)
         assertNull(world[P])
+    }
+
+    fun `placing fire beside a fence predicts its attached face`() {
+        val igniters = listOf("flint_and_steel", "fire_charge")
+        val placed = igniters.map { name ->
+            val player = modern()
+            val session = player.session
+            val world = session.world
+            world[S + Directions.DOWN] = stone
+            world[S] = s("acacia_fence")
+            player.items.inventory[Hands.MAIN] = ItemStack(registries.item[minecraft(name)]!!)
+
+            assertEquals(session.camera.interactions.use.useOn(player.target(S, Directions.NORTH), Hands.MAIN), UseHandler.Results.SUCCESS, name)
+            assertNotNull(session.predictions[P], name)
+            world[P]
+        }
+        assertEquals(placed, List(igniters.size) { s("fire", "south" to "true") })
     }
 
     fun `comparator without rigid support is removed`() {

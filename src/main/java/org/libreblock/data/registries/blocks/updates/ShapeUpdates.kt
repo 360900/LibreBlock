@@ -31,7 +31,6 @@ object ShapeUpdates {
     private const val CORAL_DRAW = 40
     val ORDER = arrayOf(Directions.WEST, Directions.EAST, Directions.NORTH, Directions.SOUTH, Directions.DOWN, Directions.UP)
     private val HORIZONTAL = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST)
-    private val FIRE_FACES = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST, Directions.UP)
     private val chain = ThreadLocal.withInitial { IntArray(2) }
 
     /** What the update rules read of the client level besides placement (statements 5, 7 and 47). */
@@ -211,10 +210,8 @@ object ShapeUpdates {
     /** Statement 35. */
     private fun Level.fire(position: BlockPosition, state: BlockState): BlockState? = with(BlockSurvival) {
         if (!BlockSurvival.survives(this@fire, position, state)) return null
-        val below = position + Directions.DOWN
-        if (has("soul_fire_base_blocks", this@fire[below])) return default("soul_fire") ?: state
-        val grounded = flammable(this@fire[below]) || sturdy(below, Directions.UP)
-        return FIRE_FACES.fold(state) { next, face -> next.with(face.lowerName(), !grounded && flammable(this@fire[position + face])) ?: next }
+        if (has("soul_fire_base_blocks", this@fire[position + Directions.DOWN])) return default("soul_fire") ?: state
+        withFireFaces(position, state)
     }
 
     /** Statement 37. */

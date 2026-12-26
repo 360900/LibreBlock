@@ -46,6 +46,7 @@ object BlockSurvival {
     private const val RIM = 2.0 / 16.0
     private val RING = listOf(FaceShape.Rect(0.0, 0.0, RIM, 1.0), FaceShape.Rect(1.0 - RIM, 0.0, 1.0, 1.0), FaceShape.Rect(0.0, 0.0, 1.0, RIM), FaceShape.Rect(0.0, 1.0 - RIM, 1.0, 1.0))
     private val HORIZONTAL = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST)
+    private val FIRE_FACES = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST, Directions.UP)
     private val LIQUIDS = setOf("water", "lava", "bubble_column")
     private val SAPLINGS = listOf("oak", "spruce", "birch", "jungle", "acacia", "cherry", "dark_oak", "pale_oak", "poplar").map { "${it}_sapling" }
     private val DOUBLE_FLOWERS = setOf("sunflower", "lilac", "rose_bush", "peony", "tall_grass", "large_fern", "pitcher_plant")
@@ -228,11 +229,22 @@ object BlockSurvival {
         return distance
     }
 
-    /** The fire form placeable at [position] by flint and steel or a fire charge, or null (statement 67). */
+    /** The fire that flint and steel or a fire charge places at [position], or null. */
     fun fire(level: Level, position: BlockPosition): BlockState? = with(level) {
         if (!this[position].isAir()) return null
         if (has("soul_fire_base_blocks", this[position + Directions.DOWN])) return registries.block[minecraft("soul_fire")]?.states?.default
-        return registries.block[minecraft("fire")]?.states?.default?.takeIf { survives(level, position, it) }
+        val state = registries.block[minecraft("fire")]?.states?.default ?: return null
+        if (!survives(level, position, state)) return null
+        return withFireFaces(position, state)
+    }
+
+    /** Derives ordinary fire's attachments while preserving its age. */
+    internal fun Level.withFireFaces(position: BlockPosition, state: BlockState): BlockState {
+        val below = position + Directions.DOWN
+        val grounded = flammable(this[below]) || sturdy(below, Directions.UP)
+        return FIRE_FACES.fold(state) { next, face ->
+            next.with(face.lowerName(), !grounded && flammable(this[position + face])) ?: next
+        }
     }
 
     /** The wall form of a standing-and-wall item's block with its attachment direction (statement 65), or null. */
