@@ -32,6 +32,7 @@ import java.time.ZonedDateTime
 import java.util.*
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -174,6 +175,17 @@ class ProfileResolverTest {
     }
 
     @Test
+    fun `the store forgets the names used longest ago`() {
+        val store = NameStore(null) { time }
+        repeat(NameStore.MAX) { store.put("p$it", UUID(0L, it.toLong()), "p$it") }
+        assertNotNull(store["p0"])
+        store.put("new", UUID(1L, 0L), "new")
+        assertNotNull(store["p0"])
+        assertNotNull(store["new"])
+        assertNull(store["p1"])
+    }
+
+    @Test
     fun `the store keeps the most recent entries first`() {
         val store = NameStore(file) { time }
         repeat(NameStore.MAX + 5) { store.put("p$it", UUID(0L, it.toLong()), "p$it") }
@@ -184,6 +196,19 @@ class ProfileResolverTest {
         val reloaded = NameStore(file) { time }
         assertEquals("p${NameStore.MAX + 4}", reloaded.saved().first().name)
         assertNull(reloaded["p1"])
+    }
+
+    @Test
+    fun `a file with more names than the limit is trimmed when it is read`() {
+        val names = List(NameStore.MAX + 5) { mapOf("name" to "p$it", "uuid" to UUID(0L, it.toLong()).toString(), "expiresOn" to "2027-01-12 10:00:00 +0100") }
+        Jackson.MAPPER.writeValue(file, names)
+        val store = NameStore(file) { time }
+        assertEquals(NameStore.MAX, Jackson.MAPPER.readValue(file, List::class.java).size)
+        assertNotNull(store["p0"])
+        assertNull(store["p${NameStore.MAX}"])
+        store.put("new", UUID(1L, 0L), "new")
+        assertNotNull(store["p${NameStore.MAX - 2}"])
+        assertNull(store["p${NameStore.MAX - 1}"])
     }
 
     @Test

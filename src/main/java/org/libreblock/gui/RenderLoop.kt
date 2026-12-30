@@ -54,6 +54,7 @@ import org.libreblock.gui.rendering.profiling.SlowFramesFile
 import org.libreblock.gui.rendering.system.base.query.QueryStates
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.base.query.RenderQuery
+import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.gui.rendering.system.window.EventPolling
 import org.libreblock.gui.rendering.system.window.WindowTitle
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -78,6 +79,7 @@ class RenderLoop(
     private var titleKey: TitleKey? = null
     private var baseTitle: String? = null
     private var recovering = false
+    private var nextExpire = 0L
     private val slowFrames by lazy { SlowFrames().also { ignoreAll { ShutdownManager += { writeSlowFrames(end = true) } } } } // the process can end before the loop does, and takes no hook once it does
     private val slowFramesFile = SlowFramesFile()
     private val gpuQueries = ArrayList<RenderQuery>()
@@ -175,6 +177,7 @@ class RenderLoop(
         val ready = join?.ready == true
         if (!recovering) context.profiler("queue") { context.queue.work(context.queue.size) }
         if (!recovering) context.profiler("tick") { tickGame(nowMs) }
+        expireCaches(nowMs)
         DefaultKeyBindings.applyFullscreen(context)
         val limit = limit().also { context.framerateLimit = it }
 
@@ -308,6 +311,14 @@ class RenderLoop(
         context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
     }
 
+    /** Every few seconds: what nobody asked for in a while, such as skins, goes although nobody asks for another one */
+    private fun expireCaches(nowMs: Long) {
+        if (nowMs < nextExpire) return
+        nextExpire = nowMs + EXPIRE_INTERVAL
+        ExpiringCache.expireAll()
+        context.mapDrawer?.expire()
+    }
+
     private fun updateFrozen() {
         val world = context.session?.world
         TickTimer.GAME.frozen = world != null && world.loaded && !world.runsNormally
@@ -329,6 +340,7 @@ class RenderLoop(
     }
 
     companion object {
+        private const val EXPIRE_INTERVAL = 5000L
 
         /** Whether a frame waits for its time (ui/options-video, with the overshoot-tracking limiter of other/client-lifecycle-telemetry); while a reload is [applying] every frame does a part of it, which the few of a minimised or idle window would drag out */
         fun paced(limit: Int, applying: Boolean) = limit < OptionsSpec.UNLIMITED_FPS && !(applying && limit <= OptionsSpec.IDLE_FPS)

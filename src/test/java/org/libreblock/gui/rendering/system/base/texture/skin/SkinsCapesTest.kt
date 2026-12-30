@@ -220,6 +220,40 @@ class SkinsCapesTest {
     }
 
     @Test
+    fun `an expired entry goes without an access`() {
+        var time = 0L
+        val cache = ExpiringCache<String, Int>(15.seconds, clock = { time })
+        cache.getOrPut("a") { 1 }
+        time += 14.seconds.inWholeNanoseconds
+        cache.getOrPut("b") { 2 }
+        ExpiringCache.expireAll()
+        assertEquals(2, cache.size)
+        time += 1.seconds.inWholeNanoseconds
+        ExpiringCache.expireAll()
+        assertEquals(1, cache.size)
+        assertEquals(2, cache["b"])
+    }
+
+    /** The first entry that was made is not always the first to expire. */
+    @Test
+    fun `entries expire in the order of their last access`() {
+        var time = 0L
+        val cache = ExpiringCache<String, Int>(15.seconds, clock = { time })
+        for ((index, key) in listOf("a", "b", "c", "d").withIndex()) cache.getOrPut(key) { index }
+        time = 10.seconds.inWholeNanoseconds
+        cache["a"]
+        cache.getOrPut("c") { 9 }
+        time = 15.seconds.inWholeNanoseconds
+        cache.expire()
+        assertEquals(2, cache.size) // b and d
+        time = 24.seconds.inWholeNanoseconds
+        assertEquals(0, cache["a"])
+        time = 25.seconds.inWholeNanoseconds
+        assertNull(cache["c"])
+        assertEquals(1, cache.size)
+    }
+
+    @Test
     fun `resolvable profile ids and patches`() {
         val partial = ResolvableProfile.of(mapOf("profile_kind" to 0, "username" to null, "uuid" to null, "properties" to emptyList<Any>(), "body" to minecraft("entity/player/wide/steve"), "model" to true))
         assertEquals(ResolvableProfile.NIL, partial.id)

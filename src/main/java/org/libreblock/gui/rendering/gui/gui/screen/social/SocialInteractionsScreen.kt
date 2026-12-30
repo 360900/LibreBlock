@@ -93,7 +93,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         narrateEmpty()
     }
 
-    private fun sources() = SocialList.Sources(session.tabList.uuid.mapValues { it.value.name }, social.seen.toMap(), social.messageSenders(), session.player.uuid)
+    private fun sources() = SocialList.Sources(session.tabList.exclusive { session.tabList.uuid.mapValues { it.value.name } }, social.seen.toMap(), social.messageSenders(), session.player.uuid)
 
     private fun select(tab: Tabs, sound: Boolean) {
         if (tab == this.tab) return
@@ -140,7 +140,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
     }
 
     private fun narrateEmpty() {
-        val blockedEmpty = session.tabList.uuid.keys.none { social.isAccountBlocked(it) }
+        val blockedEmpty = session.tabList.exclusive { session.tabList.uuid.keys.toList() }.none(social::isAccountBlocked)
         val key = SocialList.emptyNarration(tab, search.value, shown.isEmpty(), focusedElement === search, manager.muted.isEmpty(), blockedEmpty) ?: return
         context.narrator.say(NarratorChannels.SYSTEM_NOW, tr(shownKey(key)).plain)
     }

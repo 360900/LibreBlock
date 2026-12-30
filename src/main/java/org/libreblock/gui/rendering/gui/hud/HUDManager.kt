@@ -17,6 +17,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedMap
 import de.bixilon.kutil.collections.map.LockMap
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyActions
@@ -28,6 +29,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIElementDrawer
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.GUIMeshElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
@@ -81,6 +83,7 @@ class HUDManager(
     private var previewText: Collection<HUDElement> = emptyList()
     private var previewCharts: Collection<HUDElement> = emptyList()
     private var toasts: Collection<HUDElement> = emptyList()
+    private var shown: List<HUDElement> = emptyList()
     private val pendingToggles = AtomicInteger(0)
     private var backgroundCaptions = false
 
@@ -103,10 +106,16 @@ class HUDManager(
         for (builder in DEFAULT_ELEMENTS) {
             context.runAsync(latch) { built[builder] = builder.build(guiRenderer) }
         }
+        await(latch)
+    }
+
+    /** Waits for [latch] even if the thread is interrupted: the workers go on, and the session they read is taken away next */
+    internal fun await(latch: AbstractLatch) {
         try {
             latch.await()
+            if (Thread.interrupted()) throw InterruptedException() // a latch that is done already does not look
         } catch (error: InterruptedException) {
-            while (runCatching { latch.await() }.isFailure) Unit // the workers go on, and the session they read is taken away next
+            while (runCatching { latch.await() }.isFailure) Unit
             throw error
         }
     }
@@ -194,7 +203,14 @@ class HUDManager(
         elements[DebugChartsElement.identifier]?.let { element -> element.unsafeCast<LayoutedGUIElement<DebugChartsElement>>().layout.updateProfiler(element in debug || element in preview) }
         hudElements.lock.release()
         // A screen can draw the same debug mesh behind the blur and again in the HUD pass.
-        prepareElements(values + saving + debug + listOfNotNull(deferredCaptions) + preview.filterNot { it in debug })
+        show(values + saving + debug + listOfNotNull(deferredCaptions) + preview.filterNot { it in debug })
+        prepareElements(shown)
+    }
+
+    /** An element that is on but not in a stage any more, such as after F1, keeps no drawing: it would hold the skins in it for good. */
+    private fun show(elements: List<HUDElement>) {
+        for (element in shown) if (element !in elements && element is GUIMeshElement<*>) element.forget()
+        shown = elements
     }
 
     /** Draws deferred sound captions in an in-game screen's background stage. */
@@ -245,6 +261,7 @@ class HUDManager(
     }
 
     fun unload() {
+        shown = emptyList()
         val cleanup = Cleanup()
         val iterator = hudElements.entries.iterator()
         while (iterator.hasNext()) {

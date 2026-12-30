@@ -13,30 +13,30 @@
 
 package org.libreblock.gui.rendering.models.block.state.baked
 
-import java.lang.ref.ReferenceQueue
 import java.lang.ref.SoftReference
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
+import java.util.WeakHashMap
 
 /** Made when it is first needed, and again once the memory was needed for something else. */
 class SoftValue<T : Any>(private val create: () -> T) {
     @Volatile
     private var reference: SoftReference<T>? = null
 
-    fun get(): T = reference?.get() ?: synchronized(this) { reference?.get() ?: create().also { reference = hold(it) } }
+    fun get(): T = reference?.get() ?: synchronized(this) { reference?.get() ?: create().also { hold(it) } }
+
+    private fun hold(value: T) = synchronized(held) { // together, so that no release comes between
+        reference = SoftReference(value)
+        held += this
+    }
 
     companion object {
-        private val held: MutableSet<SoftReference<*>> = ConcurrentHashMap.newKeySet()
-        private val collected = ReferenceQueue<Any>()
-
-        private fun <T : Any> hold(value: T): SoftReference<T> {
-            while (true) held.remove(collected.poll() ?: break)
-            @Suppress("UNCHECKED_CAST")
-            return SoftReference(value, collected as ReferenceQueue<T>).also { held += it }
-        }
+        /** Weak: a value goes with its owner, such as the models before a reload */
+        private val held: MutableSet<SoftValue<*>> = Collections.newSetFromMap(WeakHashMap())
 
         /** Lets every value go, as a collection does only once nothing else is left */
-        fun release() {
-            held.removeIf { it.clear(); true }
+        fun release() = synchronized(held) {
+            for (value in held) value.reference?.clear()
+            held.clear()
         }
     }
 }

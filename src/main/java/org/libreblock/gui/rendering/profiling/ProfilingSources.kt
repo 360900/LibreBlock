@@ -49,6 +49,7 @@ object ProfilingSources {
     }
 
     private fun add(source: Source): Source {
+        sources.removeIf { !it.isLive() }
         sources += source
         return source
     }

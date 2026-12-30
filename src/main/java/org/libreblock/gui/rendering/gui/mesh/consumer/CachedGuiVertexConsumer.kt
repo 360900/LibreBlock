@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.shader.pack.text.PackGuiMesh
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.HeldTextures
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 
@@ -29,6 +30,9 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
     val data: FloatList
     val halfSize: Vec2f
     val white: ShaderTexture
+
+    /** The dynamic textures in [data] */
+    val held: HeldTextures
 
     /** The size in framebuffer pixels of the target, which scissors round to; null to keep them in GUI pixels. */
     val framebuffer: Vec2f? get() = null
@@ -44,6 +48,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
     }
 
     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
+        held.add(texture)
         val color = options.finalTint(tint)
         val mode = options?.glint ?: 0
         if (glintUV != null && mode and ItemGlint.SPECIAL != 0) {
@@ -83,6 +88,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
         val uvEndY = texture.transformV(uvEndY)
 
 
+        held.add(texture)
         val color = options.finalTint(tint)
         val texture = texture.glint(options?.glint ?: 0)
 
@@ -98,6 +104,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
     }
 
     override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+        held.add(texture)
         val texture = text(texture)
         val tint = options.alpha(tint)
         val topShift = topShift / halfSize.x
@@ -119,6 +126,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
 
     fun add(cache: CachedGuiVertexConsumer) {
         this.data += cache.data
+        held.add(cache.held)
     }
 
 

@@ -152,7 +152,7 @@ object SessionCommandContexts {
                 }
             },
             registries = registries,
-            onlinePlayerNames = { session.tabList.name.keys.toList() },
+            onlinePlayerNames = { session.tabList.exclusive { session.tabList.name.keys.toList() } },
             customChatCompletions = { session.customChatCompletions.snapshot() },
             availableSounds = { session.world.audio?.knownSounds() ?: emptySet() },
             postEffects = { postEffectIds(session) },

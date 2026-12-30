@@ -32,7 +32,6 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityFlames
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
-import org.libreblock.gui.rendering.entities.model.code.EntityModels
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -177,7 +176,7 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         val textures = entities.context.textures.static
         val color = color(draw.tint, draw.alpha)
         val boxes = Boxes(quads)
-        for (quad in CodeModelEmitter.quads(EntityModels.definition(draw.name) ?: draw.definition, draw.matrix, draw.poses)) {
+        for (quad in CodeModelEmitter.quads(entities.context.models.code.definitions[draw.name] ?: draw.definition, draw.matrix, draw.poses)) {
             val layer = textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED }
             val texture = draw.texture?.texture ?: layer ?: continue
             val uv = draw.texture?.let { override -> layer?.let { uv(it, override, quad.uvs) } } ?: uv(texture, quad.uvs)

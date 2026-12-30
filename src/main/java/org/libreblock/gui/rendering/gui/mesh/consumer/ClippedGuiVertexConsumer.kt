@@ -49,6 +49,7 @@ class ClippedGuiVertexConsumer(
     fun add(cache: CachedGuiVertexConsumer) {
         val target = cached?.data ?: return
         val bounds = bounds ?: return
+        cached.held.add(cache.held)
         val data = cache.data.toArray()
         val half = cache.halfSize
         val stride = GuiMeshBuilder.GUIMeshStruct.floats

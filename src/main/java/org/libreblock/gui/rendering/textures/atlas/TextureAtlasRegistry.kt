@@ -19,10 +19,17 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.ConcurrentHashMap
 
 /** The twelve sprite atlases of one resource load, built from [assets]. */
 class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>, val assets: AssetsManager? = null) {
     val missing: AtlasSprite? get() = atlases[TextureAtlasType.BLOCKS]?.missingSprite
+
+    private val kept = ConcurrentHashMap<Any, Any>()
+
+    /** What [owner] made from these atlases; it is kept here, so that the texels of its sprites go with the atlases */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> kept(owner: Any, create: () -> T): T = kept.computeIfAbsent(owner) { create() } as T
 
     operator fun get(type: TextureAtlasType): BuiltTextureAtlas? = atlases[type]
 

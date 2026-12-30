@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.PlayCode
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.DefaultBlockEntityModels
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
+import org.libreblock.gui.rendering.entities.model.code.SessionModels
 import org.libreblock.gui.rendering.entities.model.code.SyncedEntityModels
 import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
@@ -46,6 +47,11 @@ class ModelLoader(
     val item = ItemLoader(this)
     val skeletal = SkeletalLoader(this)
     val synced = SyncedEntityModels(this)
+
+    /** The code models of the attached session, or of the one being attached */
+    @Volatile
+    var code = SessionModels()
+        private set
     private var cleanupPending = false
     private val lock = Any()
     /** Rises with every [unload] */
@@ -85,6 +91,7 @@ class ModelLoader(
         skeletal.cleanup()
         equipment.clear()
         MountEquipment.clear()
+        synced.unload() // each registers its source again
         loadEntities(latch)
     }
 
@@ -182,6 +189,7 @@ class ModelLoader(
         // still hold this session's textures, even after their array layers are released.
         if (cleanupPending) cleanup()
         val meshes = skeletal.release()
+        code = SessionModels()
         synced.unload()
         equipment.clear()
         block.unload()

@@ -86,6 +86,13 @@ class DrawnState {
         return index
     }
 
+    /** Lets the objects go; the next drawing is another one. */
+    fun clear() {
+        objects.fill(null)
+        lastValues = -1
+        lastReferences = -1
+    }
+
     /** Whether anything added since [begin] differs from the time before. */
     fun changed(): Boolean {
         if (value != lastValues || reference != lastReferences) different = true

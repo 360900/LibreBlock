@@ -17,7 +17,11 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ObjectComponent
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
@@ -28,15 +32,19 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerListSprites
 import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
+import org.libreblock.gui.rendering.textures.TextureTestUtil.draw
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.GUI
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.libreblock.test.ITUtil.allocate
 import org.testng.annotations.Test
+import java.lang.ref.Reference
+import java.lang.ref.WeakReference
 
 /** HUD, screen and container sprites come from the GUI atlas the packs define, and ids it lacks draw its missing sprite. */
 @Test(groups = ["textures"])
@@ -151,5 +159,62 @@ class GuiAtlasSpritesTest {
         val gui = GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }
         load(gui)
         assertEquals(gui.atlas[ButtonElement.ATLAS]!!["normal"]!!.texture.argb(0, 0), blue)
+    }
+
+    /** The images of the sprites are what takes the memory, and a sprite refers to its own without the atlas. */
+    private fun assertFreed(action: (RenderContext) -> Unit) {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(emptyMap(), sheets("hud/hotbar"))
+        val gui = GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }
+        val text = ObjectCodePointRenderer.Provider(context)
+        val glyph = ObjectComponent.AtlasSprite(GUI.atlasId, minecraft("hud/hotbar"))
+        fun kept(): List<WeakReference<out Any>> {
+            val atlases = context.textures.atlases!!
+            val texture = GuiAtlasSprites[gui, minecraft("hud/hotbar")]!!.texture
+            context.queue.work() // uploads it
+            val sprite = texture.sprite!!
+            assertSame(text[glyph].draw().sprite, sprite)
+            return listOf(atlases, sprite, sprite.mipChain[0]).map { WeakReference(it) }
+        }
+        val kept = kept()
+        action(context)
+        text.sync() // as every frame does
+
+        for (attempt in 0 until 50) {
+            if (kept.all { it.get() == null }) break
+            System.gc()
+            Thread.sleep(10)
+        }
+        assertEquals(kept.map { it.get() }, listOf(null, null, null))
+        Reference.reachabilityFence(text)
+        Reference.reachabilityFence(gui)
+    }
+
+    fun `the images of a left session are not kept for its sprites`() = assertFreed { context ->
+        context.textures.static.unloadSession()
+        context.textures.atlases = null
+        assertNull(GuiAtlasSprites[GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }, minecraft("hud/hotbar")])
+    }
+
+    fun `the images before a reload are not kept for its sprites`() = assertFreed { context -> context.reloadTextures() }
+
+    /** A server can name as many as it likes. */
+    fun `sprites that are missing share one glyph and one element`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(emptyMap(), sheets("hud/hotbar"))
+        val gui = GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }
+        val text = ObjectCodePointRenderer.Provider(context)
+        fun glyph(path: String) = text[ObjectComponent.AtlasSprite(GUI.atlasId, minecraft(path))]
+        val glyph = glyph("missing/0")
+        val element = GuiAtlasSprites[gui, minecraft("missing/0")]
+        for (index in 1..1000) {
+            assertSame(glyph("missing/$index"), glyph)
+            assertSame(GuiAtlasSprites[gui, minecraft("missing/$index")], element)
+        }
+        assertNotSame(glyph("hud/hotbar"), glyph)
+        assertSame(glyph("hud/hotbar"), glyph("hud/hotbar"))
+        val atlases = context.textures.atlases!!
+        val kept = atlases.javaClass.getDeclaredField("kept").apply { isAccessible = true }.get(atlases) as Map<*, *>
+        assertEquals(kept.values.map { (it as Map<*, *>).size }.sorted(), listOf(1, 2))
     }
 }

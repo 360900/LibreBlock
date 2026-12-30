@@ -28,14 +28,17 @@ class TabList {
     var footer by observed(ChatComponent.EMPTY)
 
 
+    /** Runs [action] with nobody else changing the list or the entries in it: what a packet changes shows all at once. */
+    fun <T> exclusive(action: () -> T): T = synchronized(this, action)
+
     /** Each play phase starts with an empty list; the seen players stay (other/gaps-7 statement 10). */
-    fun clear() {
+    fun clear() = exclusive {
         uuid.clear()
         name.clear()
     }
 
-    fun remove(uuid: UUID) {
-        val entry = this.uuid.remove(uuid) ?: return
+    fun remove(uuid: UUID): Unit = exclusive {
+        val entry = this.uuid.remove(uuid) ?: return@exclusive
         name.remove(entry.name, entry)
     }
 }

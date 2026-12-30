@@ -16,9 +16,9 @@ package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.elements.PlayerFaces
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.input.interaction.spectator.SpectatorMenu
@@ -31,13 +31,18 @@ class SpectatorHotbar(private val guiRenderer: GUIRenderer) {
     private val context = guiRenderer.context
     private val session = context.requireSession()
     private val handler get() = session.camera.interactions.spectatorMenu
-    private val faces: MutableMap<UUID, Pair<DynamicImageElement, DynamicImageElement>> = HashMap()
+    private val shown = HashSet<UUID>()
+    private val faces = PlayerFaces(guiRenderer, FACE_SIZE)
+
+    /** The faces hold the layers of their skins, so only those that show are kept. */
+    fun clear() = faces.clear()
 
     fun draw(canvas: HudCanvas) {
         val handler = handler
         val menu = handler.menu
         val fade = menu.frame(handler.clock())
-        if (fade <= 0.0f || !menu.open) return
+        if (fade <= 0.0f || !menu.open) return clear()
+        shown.clear()
         val alpha = floor(fade * 255).toInt()
         val width = canvas.width
         val y = floor(canvas.height - 22 * fade).toInt()
@@ -53,6 +58,7 @@ class SpectatorHotbar(private val guiRenderer: GUIRenderer) {
             val label = TextComponent(KeyDisplayNames.of(session, CreativeScreen.hotbarKey(slot)))
             canvas.text(label, x + 17 - canvas.width(label), top + 9, HudCanvas.alpha(alpha))
         }
+        faces.retain(shown)
         val prompt = menu.prompt(session.language) ?: return
         val promptWidth = canvas.width(prompt)
         canvas.textWithBackdrop(prompt, (width - promptWidth) / 2, canvas.height - 35, promptWidth, HudCanvas.alpha(alpha))
@@ -73,22 +79,14 @@ class SpectatorHotbar(private val guiRenderer: GUIRenderer) {
     }
 
     private fun face(canvas: HudCanvas, entry: PlayerEntry, x: Int, y: Int, fade: Float) {
-        val (face, hat) = faces.getOrPut(entry.uuid) { Pair(DynamicImageElement(guiRenderer, null, uvStart = FACE_START, uvEnd = FACE_END, size = FACE_SIZE), DynamicImageElement(guiRenderer, null, uvStart = HAT_START, uvEnd = HAT_END, size = FACE_SIZE)) }
-        val texture = context.textures.skins.getSkin(entry.uuid, entry.player.properties)?.texture
-        if (face.texture !== texture) {
-            face.texture = texture
-            hat.texture = texture
-        }
+        shown += entry.uuid
+        val head = faces[entry.uuid, entry.player.properties]
         val alpha = floor(fade * 255) / 255
-        canvas.element(face, x + 2.0f, y + 2.0f, alpha)
-        canvas.element(hat, x + 2.0f, y + 2.0f, alpha)
+        canvas.element(head.face, x + 2.0f, y + 2.0f, alpha)
+        canvas.element(head.hat, x + 2.0f, y + 2.0f, alpha)
     }
 
     companion object {
         private val FACE_SIZE = Vec2f(12, 12)
-        private val FACE_START = Vec2f(8.0f / 64, 8.0f / 64)
-        private val FACE_END = Vec2f(16.0f / 64, 16.0f / 64)
-        private val HAT_START = Vec2f(40.0f / 64, 8.0f / 64)
-        private val HAT_END = Vec2f(48.0f / 64, 16.0f / 64)
     }
 }

@@ -24,13 +24,19 @@ import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.VisibleTexels
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import java.util.WeakHashMap
 
 abstract class DynamicTexture(
     val identifier: Any,
 ) : ShaderTexture {
     private val callbacks: MutableSet<DynamicTextureListener> = mutableSetOf()
     private val lock = RWLock.rwlock()
+
+    /** Those that go with their owner, such as the images of a screen: a default skin or icon outlives every screen */
+    private val owned = WeakHashMap<DynamicTextureListener, Boolean>()
+
     override var transparency = TextureTransparencies.OPAQUE
+    override val dynamic get() = this
 
     var data: MipmapTextureData? = null
 
@@ -71,6 +77,9 @@ abstract class DynamicTexture(
             }
         }
         lock.release()
+        for (listener in synchronized(owned) { owned.keys.toList() }) {
+            if (ignoreAll { listener.onDynamicTextureChange(this) } == true) synchronized(owned) { owned -= listener }
+        }
     }
 
     override fun toString(): String {
@@ -89,7 +98,13 @@ abstract class DynamicTexture(
     }
 
     operator fun minusAssign(callback: DynamicTextureListener) = removeListener(callback)
-    fun removeListener(callback: DynamicTextureListener) = lock.locked {
-        callbacks -= callback
+    fun removeListener(callback: DynamicTextureListener) {
+        lock.locked { callbacks -= callback }
+        synchronized(owned) { owned -= callback }
+    }
+
+    /** As [addListener], but does not hold [callback]: somebody else has to. */
+    fun addOwnedListener(callback: DynamicTextureListener) {
+        synchronized(owned) { owned[callback] = true }
     }
 }

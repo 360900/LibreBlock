@@ -128,6 +128,7 @@ class MapMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, MapMeshS
         }
 
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            builder.held.add(texture)
             val ox = layout.originX
             val oy = layout.originY
             val s = layout.scale

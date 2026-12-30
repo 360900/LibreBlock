@@ -47,6 +47,7 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
 
     override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
         // uv is already pretransformed
+        held.add(texture)
 
         addVertex(start.x + topShift, start.y, uvStart.x, uvStart.y, texture, tint)
         addVertex(start.x + bottomShift, end.y, uvStart.x, uvEnd.y, texture, tint)

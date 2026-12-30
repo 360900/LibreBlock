@@ -17,6 +17,7 @@ import de.bixilon.kutil.collections.primitive.floats.FloatList
 import de.bixilon.kutil.collections.primitive.ints.IntList
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.texture.dynamic.HeldTextures
 import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 
@@ -26,7 +27,8 @@ abstract class QuadMeshBuilder(
     estimate: Int = 512,
     data: FloatList? = null,
     index: IntList? = null,
-) : MeshBuilder(context, struct, if (PrimitiveTypes.QUAD in context.system.primitives) PrimitiveTypes.QUAD else PrimitiveTypes.TRIANGLE, estimate, data, index), QuadConsumer {
+    held: HeldTextures = HeldTextures(),
+) : MeshBuilder(context, struct, if (PrimitiveTypes.QUAD in context.system.primitives) PrimitiveTypes.QUAD else PrimitiveTypes.TRIANGLE, estimate, data, index, held), QuadConsumer {
     protected val remap = this.primitive == PrimitiveTypes.TRIANGLE
 
     override fun addIndexQuad(front: Boolean, reverse: Boolean) {

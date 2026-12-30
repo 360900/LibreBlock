@@ -15,6 +15,7 @@ package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
@@ -40,6 +41,9 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.blocks.TestBlocks.TestBlock
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -48,6 +52,11 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.WorldView
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.feature.mesh.SharedMeshes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
@@ -68,6 +77,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.item.FlatItemRender
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
@@ -87,18 +97,22 @@ import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoad
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.shader.DummyShaderManagement
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.testng.Assert.*
+import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -334,6 +348,73 @@ class ModelPackReloadTest {
             PackService.repository.select(base)
             PackService.reloads.reload()
             assertEquals(scene.sample(), cold)
+        }
+    }
+
+    /** The pack makes the textures larger, so they move to other layers. */
+    fun `an item frame is drawn with the textures of a reloaded pack`() = run { client, folder, _ ->
+        fun pack(name: String, size: Int, model: String? = null) {
+            val assets = folder / name / "assets/minecraft"
+            for (path in listOf("block/frame", "item/probe")) {
+                val file = assets / "textures/$path.png"
+                Files.createDirectories(file.parent)
+                val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+                for (x in 0 until size) for (y in 0 until size) image.setRGB(x, y, -1)
+                ImageIO.write(image, "png", file.toFile())
+            }
+            Files.writeString(folder / name / "pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
+            Files.createDirectories(assets / "models/block")
+            if (model != null) Files.writeString(assets / "models/block/item_frame.json", model)
+        }
+        val model = """{"textures":{"wood":"block/frame"},"elements":[{"from":[2,2,15],"to":[14,14,16],"faces":{"north":{"texture":"#wood"}}}]}"""
+        pack("frame", 16, model)
+        pack("large", 32)
+        PackService.refresh()
+        val small = base + "file/frame"
+        client.play(small) { scene ->
+            val session = scene.session
+            val type = session.registries.entityType[ItemFrame.identifier]!!
+            val entity = ItemFrame(session, type, EntityData(session), Vec3d(1.5, 400.5, 3.5), EntityRotation.EMPTY)
+            entity.startInit()
+            val index = generateSequence(session.registries) { it.parent }.firstNotNullOf { registries ->
+                registries.entityDataIndexMap.entries.firstOrNull { "ITEM_FRAME_ITEM" in it.key.names }
+            }
+            entity.data.set(index.value, scene.apple)
+            session.world.entities.add(77, UUID(7L, 7L), entity)
+            session.player.attachment.vehicle = entity // drawn wherever the camera looks
+
+            /** What the frame draws, and what a frame that is new now would draw */
+            fun drawn(): Pair<List<List<Float>>, List<List<Float>>> {
+                val result = CompletableFuture<Pair<List<List<Float>>, List<List<Float>>>>()
+                client.rendering.runOnRenderThread {
+                    val entities = scene.context.renderer[EntitiesRenderer]!!
+                    entities.queue.work()
+                    entities.prepareDrawAsync()
+                    val renderer = entity.renderer!!
+                    assertTrue(renderer.isVisible())
+                    val feature = renderer.features.filterIsInstance<OutlinedMeshFeature>().single()
+                    fun mesh(name: String) = feature::class.java.getDeclaredField(name).apply { isAccessible = true }.get(feature) as Mesh
+                    fun Mesh.data() = (buffer as DummyVertexBuffer).data.toList()
+                    val state = scene.context.models.item.models.resolve(scene.apple, DisplayContext.FIXED, EntityItemOwner(entity), 77)
+                    val frame = ItemFrameRenderer.getFrameModel(isGlow = false, mapVariant = false)!!
+                    val fresh = listOf(
+                        BlockMeshBuilder(scene.context).apply { ItemFrameRenderer.frame(this, frame) }.bake(),
+                        ItemFeature.shared(scene.context, SharedMeshes { it.drop() }, scene.apple, state).mesh!!,
+                    )
+                    result.complete(Pair(listOf(mesh("frameMesh").data(), mesh("itemMesh").data()), fresh.map { it.data() }))
+                }
+                return result.get(30, TimeUnit.SECONDS)
+            }
+            fun textures(meshes: List<List<Float>>) = meshes.map { it[BLOCK_TEXTURE].toRawBits() }
+
+            val (before, _) = drawn().also { (drawn, fresh) -> assertEquals(drawn, fresh) }
+            PackService.repository.select(small + "file/large")
+            PackService.reloads.reload()
+            val (after, _) = drawn().also { (drawn, fresh) -> assertEquals(drawn, fresh) }
+            for ((old, new) in textures(before) zip textures(after)) assertNotEquals(old, new)
+            PackService.repository.select(small)
+            PackService.reloads.reload()
+            drawn().let { (drawn, fresh) -> assertEquals(drawn, fresh) }
         }
     }
 
@@ -1054,5 +1135,10 @@ class ModelPackReloadTest {
         postAssets[post] = null
         PackService.reloads.reload()
         assertSame(postAssets[post], context.environment.assets.packRevision)
+    }
+
+    private companion object {
+        /** The texture of a block vertex, after its position and packed UV */
+        const val BLOCK_TEXTURE = 4
     }
 }

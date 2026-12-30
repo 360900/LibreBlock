@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.shader.pack.text.PackGuiMesh
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.texture.dynamic.HeldTextures
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
@@ -36,7 +37,8 @@ class GuiMeshBuilder(
     index: IntList,
     /** Whether [data] is what a cache keeps, which the next drawing clears itself */
     kept: Boolean = false,
-) : QuadMeshBuilder(context, GUIMeshStruct, 0, data = data, index = index), CachedGuiVertexConsumer {
+    held: HeldTextures = HeldTextures(),
+) : QuadMeshBuilder(context, GUIMeshStruct, 0, data = data, index = index, held = held), CachedGuiVertexConsumer {
     override val white = context.textures.whiteTexture.texture
     override val framebuffer: Vec2f get() = Vec2f(context.window.size)
     override val marked get() = context.packText != null

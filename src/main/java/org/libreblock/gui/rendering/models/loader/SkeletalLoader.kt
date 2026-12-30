@@ -88,8 +88,15 @@ class SkeletalLoader(private val loader: ModelLoader) {
         }
     }
 
+    /** Frees the models of [names]; on the render thread. */
+    fun remove(names: Collection<ResourceLocation>) {
+        for (name in names) baked.remove(name)?.unload()
+    }
+
+    /** What was only needed to load; the names of the models differ between servers */
     fun cleanup() {
         this.registered.clear()
+        this.custom.clear()
     }
 
     /** Whether a model is registered under [name] for the current load. */
@@ -118,7 +125,7 @@ class SkeletalLoader(private val loader: ModelLoader) {
     fun release(): List<() -> Unit> {
         val slices = baked.values.chunked(RELEASED) { models -> models.toList().let { { for (model in it) model.unload() } } }
         baked.clear()
-        registered.clear()
+        cleanup()
         loaded = false
         return slices
     }

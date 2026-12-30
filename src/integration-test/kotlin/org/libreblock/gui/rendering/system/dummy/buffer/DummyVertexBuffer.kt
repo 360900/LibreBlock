@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.system.dummy.buffer
 import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import java.nio.FloatBuffer
@@ -33,6 +34,8 @@ class DummyVertexBuffer(
     /** A copy of the index buffer the buffer was created with or last updated to. */
     var indices = index?.let { IntArray(it.remaining()).also { array -> it.duplicate().get(array) } } ?: IntArray(0)
         private set
+
+    override var held: List<DynamicTexture> = emptyList()
 
     override val state: GpuBufferStates = GpuBufferStates.PREPARING
 

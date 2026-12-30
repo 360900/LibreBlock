@@ -29,9 +29,11 @@ class TabListRemoveS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val event: MutableMap<UUID, AdditionalDataUpdate?> = mutableMapOf()
 
-        for (uuid in uuids) {
-            session.tabList.remove(uuid)
-            event[uuid] = null
+        session.tabList.exclusive {
+            for (uuid in uuids) {
+                session.tabList.remove(uuid)
+                event[uuid] = null
+            }
         }
 
         session.events.fire(TabListEntryChangeEvent(session, event))

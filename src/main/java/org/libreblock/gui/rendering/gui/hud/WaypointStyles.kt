@@ -19,33 +19,54 @@ import org.libreblock.assets.session.packRevision
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration
 
 /**
  * Waypoint styles from `assets/<namespace>/waypoint_style/<path>.json` (world/waypoints statement 12). A file that fails parsing or validation
  * gives the missing style; without a file the built-in styles apply.
  */
 class WaypointStyles(private val assets: AssetsManager) {
+    /** The styles read so far; [revision] is weak, as it is a whole pack stack that a reload replaces */
+    private class Loaded(revision: Any) {
+        val revision = WeakReference(revision)
+        val styles: MutableMap<ResourceLocation, HudSpec.Style> = ConcurrentHashMap()
+
+        /** Those without a file: a server can name as many as it likes */
+        val absent = ExpiringCache<ResourceLocation, HudSpec.Style>(Duration.INFINITE, MAX_ABSENT)
+    }
+
     @Volatile
-    private var cache = Pair<Any, MutableMap<ResourceLocation, HudSpec.Style>>(assets.packRevision, ConcurrentHashMap())
+    private var loaded = Loaded(assets.packRevision)
 
-    /** The styles read so far, started over after the packs changed */
-    private val styles: MutableMap<ResourceLocation, HudSpec.Style>
-        get() {
-            val revision = assets.packRevision
-            cache.let { if (it.first === revision) return it.second }
-            return ConcurrentHashMap<ResourceLocation, HudSpec.Style>().also { cache = Pair(revision, it) }
-        }
+    /** Started over after the packs changed */
+    private fun loaded(): Loaded {
+        val revision = assets.packRevision
+        loaded.let { if (it.revision.get() === revision) return it }
+        return Loaded(revision).also { loaded = it }
+    }
 
-    operator fun get(id: ResourceLocation): HudSpec.Style = styles.getOrPut(id) { load(id) }
+    operator fun get(id: ResourceLocation): HudSpec.Style {
+        val loaded = loaded()
+        (loaded.styles[id] ?: loaded.absent[id])?.let { return it }
+        val style = load(id) ?: return loaded.absent.getOrPut(id) { HudSpec.style(id.toString()) }
+        return loaded.styles.getOrPut(id) { style }
+    }
 
-    private fun load(id: ResourceLocation): HudSpec.Style {
-        val stream = assets.getOrNull(ResourceLocation(id.namespace, "waypoint_style/${id.path}.json")) ?: return HudSpec.style(id.toString())
+    /** The style in the file of [id], null without one */
+    private fun load(id: ResourceLocation): HudSpec.Style? {
+        val stream = assets.getOrNull(ResourceLocation(id.namespace, "waypoint_style/${id.path}.json")) ?: return null
         val style = runCatching { HudSpec.parseStyle(stream.readJsonObject()) ?: throw IllegalArgumentException("Invalid values") }
         style.exceptionOrNull()?.let { error -> Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not load waypoint style $id: $error" } }
         return style.getOrDefault(HudSpec.MISSING_STYLE)
+    }
+
+    private companion object {
+        const val MAX_ABSENT = 256
     }
 }

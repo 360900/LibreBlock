@@ -49,7 +49,9 @@ class SkinManager(private val textures: TextureManager, clock: () -> Long = Syst
     private val profiles = ExpiringCache<Pair<UUID, Any?>, CompletableFuture<PlayerSkin?>>(15.seconds, clock = clock)
     private val rendered = ExpiringCache<ResolvableProfile, CompletableFuture<PlayerSkin?>>(5.minutes, clock = clock)
     private var resolver = ProfileResolver(null)
-    private val loaded = SkinTextureType.entries.associateWith { HashMap<String, CompletableFuture<DynamicTexture>>() }
+
+    /** By texture hash. Unlike the game, which keeps every skin for the session, one nobody asked for in 5 minutes is let go: servers show any number of players, a texture array has a limit; what is still drawn holds its texture. */
+    private val loaded = SkinTextureType.entries.associateWith { ExpiringCache<String, CompletableFuture<DynamicTexture>>(5.minutes, clock = clock) }
 
     fun initialize(account: Account) {
         default = DefaultSkinProvider(this.textures.dynamic)
@@ -93,13 +95,8 @@ class SkinManager(private val textures: TextureManager, clock: () -> Long = Syst
         }
     }
 
-    private fun load(type: SkinTextureType, texture: PlayerTexture, async: Boolean): CompletableFuture<DynamicTexture> {
-        val loaded = this.loaded[type]!!
-        synchronized(loaded) {
-            return loaded.getOrPut(texture.hashString) {
-                textures.dynamic.pushSingle(type.identifier(texture.digest), async) { texture.read().let { if (type.legacy) it.readSkin() else it.readImage() } }.loaded()
-            }
-        }
+    private fun load(type: SkinTextureType, texture: PlayerTexture, async: Boolean): CompletableFuture<DynamicTexture> = loaded[type]!!.getOrPut(texture.hashString) {
+        textures.dynamic.pushSingle(type.identifier(texture.digest), async) { texture.read().let { if (type.legacy) it.readSkin() else it.readImage() } }.loaded()
     }
 
     private fun ByteArray.readImage(): TextureBuffer {

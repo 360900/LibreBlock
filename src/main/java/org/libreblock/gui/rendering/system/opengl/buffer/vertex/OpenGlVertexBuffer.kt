@@ -17,6 +17,7 @@ import org.libreblock.config.DebugOptions.EMPTY_BUFFERS
 import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.FloatOpenGlBuffer
@@ -41,6 +42,7 @@ class OpenGlVertexBuffer(
     private val vao = OpenGlVao(system, struct)
     override var vertices = -1
         private set
+    override var held: List<DynamicTexture> = emptyList()
 
 
     private fun prepareInit() {

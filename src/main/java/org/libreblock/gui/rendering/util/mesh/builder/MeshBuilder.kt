@@ -19,6 +19,7 @@ import de.bixilon.kutil.collections.primitive.ints.IntList
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.HeldTextures
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.util.Cleanup
@@ -36,6 +37,8 @@ abstract class MeshBuilder(
     var estimate: Int = 512,
     data: FloatList? = null,
     index: IntList? = null,
+    /** The dynamic textures of the quads, for the buffer */
+    val held: HeldTextures = HeldTextures(),
 ) : VertexConsumer {
     var _data = data
     val data: FloatList
@@ -93,7 +96,7 @@ abstract class MeshBuilder(
         val data = createNativeData()
         val index = createIndexNativeData()
 
-        return context.system.createVertexBuffer(struct, data, primitive, index, reused)
+        return context.system.createVertexBuffer(struct, data, primitive, index, reused).also { it.held = held.toList() }
     }
 
     /** The distance of the farthest vertex from the origin; all vertices start with their position. To be asked before [bake]. */

@@ -26,32 +26,37 @@ import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.reload.ReloadFrames
-import java.util.concurrent.ConcurrentHashMap
 
 /** Registration of code-built entity models as skeletal models. */
 object EntityModels {
-    private val definitions: MutableMap<ResourceLocation, BlockEntityModel> = ConcurrentHashMap()
-
-    /** The textured mesh registered under [name], for drawing outside the skeletal pipeline such as a GUI portrait. */
-    fun definition(name: ResourceLocation) = definitions[name]
-
     /** The texture resource of an entity texture path below textures/entity, without extension. */
     fun texture(path: String) = minecraft("entity/$path")
 
-    /** The registered name of a model with a texture. */
-    fun name(model: String, texture: String) = libreblock("entity_model/$model/${texture.replace('/', '.')}")
+    /** The registered name of a model with a texture path below textures/entity: no two textures share one. */
+    fun name(model: String, texture: String) = libreblock("entity_model/$model/$texture")
+
+    /** The same for a texture that a pack or a server names: its colon, which no path has, keeps it apart from the paths */
+    fun name(model: String, texture: ResourceLocation) = name(model, texture.toString())
 
     /** Registers [model] for the loader's current load; the loader outlives sessions, so each session's load registers it again. */
-    fun register(loader: ModelLoader, name: ResourceLocation, model: BlockEntityModel) {
-        definitions[name] = model
+    fun register(loader: ModelLoader, name: ResourceLocation, model: BlockEntityModel, synced: Boolean = false) {
+        loader.code.definitions[name] = model
+        if (!synced) loader.code.fixed += name
         if (name in loader.skeletal) return
         loader.skeletal.register(name, SkeletalModelBuilder.build(model))
     }
 
     /** Adds [models] to the loaded ones, such as those a resource reload finds. */
     fun add(loader: ModelLoader, models: Map<ResourceLocation, BlockEntityModel>, frames: ReloadFrames = ReloadFrames(), reload: ModelLoader.Reload = loader.Reload()) {
-        definitions += models
+        if (!reload.run { loader.code.definitions += models }) return
         loader.skeletal.add(models.mapValues { SkeletalModelBuilder.build(it.value) }, frames, reload)
+    }
+
+    /** Frees the models of [names], which no registry entry has any more; on the render thread. */
+    fun remove(loader: ModelLoader, names: Set<ResourceLocation>) {
+        val unused = names - loader.code.fixed
+        loader.code.definitions -= unused
+        loader.skeletal.remove(unused)
     }
 
     /** Registers [model] retextured to textures/entity/[texture].png and returns its name. */
@@ -75,7 +80,7 @@ object EntityModels {
 
         companion object {
             /** A model textured by a synced asset id (below textures/, without extension). */
-            fun asset(model: String, mesh: BlockEntityModel, asset: ResourceLocation) = Textured(model, mesh, "${asset.namespace}/${asset.path}", asset)
+            fun asset(model: String, mesh: BlockEntityModel, asset: ResourceLocation) = Textured(model, mesh, asset.toString(), asset)
         }
     }
 

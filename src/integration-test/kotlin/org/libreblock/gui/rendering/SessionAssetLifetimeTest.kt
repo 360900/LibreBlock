@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.RenderUtil.unload
 import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
+import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.textures.TextureTestUtil.Pack
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
@@ -53,6 +54,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.InputStream
@@ -63,6 +65,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** ui/screens 28, data/resource-packs 35–37, 54: a disconnect may interrupt a join at any asset read. */
@@ -544,13 +547,8 @@ class SessionAssetLifetimeTest {
         assertFalse(rendering.attachSession(session, prepared = {
             gui.dropNext()
             Thread.currentThread().interrupt()
-            try {
-                gui.preparePlay()
-            } catch (_: InterruptedException) {
-                // The workers still finish before preparePlay returns.
-            } finally {
-                Thread.interrupted() // the already-complete latch can return without waiting
-            }
+            assertThrows(InterruptedException::class.java) { gui.preparePlay() }
+            assertFalse(Thread.interrupted())
             hud = gui.nextHud
             assertEquals(hud?.built?.size, HUDManager.DEFAULT_ELEMENTS.size)
             // its shader is loaded with the commit only, and the system does not unload one that is not
@@ -561,6 +559,34 @@ class SessionAssetLifetimeTest {
         assertTrue(hud!!.built.isEmpty())
         assertEquals(lines!!.unloads, 0)
         assertNull(gui.nextHud)
+    }
+
+    /** The workers are done before the join waits for them, or not yet */
+    fun `waiting for the HUD elements ends with the interruption and after the workers`() = withRunningSession { rendering, _, _ ->
+        val hud = HUDManager(rendering.context.renderer[GUIRenderer]!!)
+        Thread.currentThread().interrupt()
+        assertThrows(InterruptedException::class.java) { hud.await(SimpleLatch(0)) }
+        assertFalse(Thread.interrupted())
+
+        val latch = SimpleLatch(1)
+        val worker = Thread { Thread.sleep(50); latch.dec() }
+        Thread.currentThread().interrupt()
+        worker.start()
+        assertThrows(InterruptedException::class.java) { hud.await(latch) }
+        assertEquals(latch.count, 0)
+        assertFalse(Thread.interrupted())
+        hud.await(SimpleLatch(0))
+    }
+
+    /** Nobody draws a head any more, so nothing asks these caches. */
+    fun `the render loop lets expired cache entries go`() = withRunningSession { _, _, _ ->
+        val cache = ExpiringCache<String, Int>(1.milliseconds)
+        cache.getOrPut("skin") { 1 }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        while (cache.size > 0) {
+            assertTrue(System.nanoTime() < deadline, "The entry is still there")
+            Thread.sleep(20)
+        }
     }
 
     fun `the frame profile names the steps of a join`() = withSession { rendering, session, _ ->

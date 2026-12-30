@@ -13,15 +13,21 @@
 
 package org.libreblock.gui.rendering.system.base.texture.skin
 
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.time.Duration
 
-/** An expire-after-access cache, optionally bounded (least recently accessed entries are evicted first). */
+/** An expire-after-access cache, optionally bounded (least recently accessed entries are evicted first). Any access removes what expired, and [expireAll] does so without one. */
 class ExpiringCache<K, V>(
     private val ttl: Duration,
     private val maximum: Int = Int.MAX_VALUE,
     private val clock: () -> Long = System::nanoTime,
 ) {
     private val entries = LinkedHashMap<K, Entry<V>>(16, 0.75f, true)
+
+    init {
+        synchronized(caches) { caches += this }
+    }
 
     val size: Int @Synchronized get() = entries.size
 
@@ -42,10 +48,26 @@ class ExpiringCache<K, V>(
         return entries[key]?.apply { access = time }?.value
     }
 
+    @Synchronized
+    fun expire() = cleanup(clock())
+
     private fun cleanup(time: Long) {
         val ttl = ttl.inWholeNanoseconds
-        entries.values.removeIf { time - it.access >= ttl }
+        val iterator = entries.values.iterator()
+        while (iterator.hasNext()) {
+            if (time - iterator.next().access < ttl) return // the others were accessed later
+            iterator.remove()
+        }
     }
 
     private class Entry<V>(val value: V, var access: Long)
+
+    companion object {
+        private val caches: MutableSet<ExpiringCache<*, *>> = Collections.newSetFromMap(WeakHashMap())
+
+        /** Removes what expired in every cache. */
+        fun expireAll() {
+            for (cache in synchronized(caches) { caches.toList() }) cache.expire()
+        }
+    }
 }

@@ -39,6 +39,7 @@ import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
+import org.libreblock.gui.rendering.gui.elements.TextureHolder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.WaypointStyles
@@ -62,7 +63,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** The hotbar block of spec ui/hud: bars, hearts, food, air, mounts, contextual bar, hotbar and selected item name, at absolute GUI positions. */
-class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
+class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, TextureHolder {
     private val session = context.requireSession()
     private val player get() = session.player
 
@@ -178,6 +179,8 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         drawn.add(player.items.cooldown.fraction(stack, partial))
     }
 
+    override fun releaseTextures() = spectator.clear()
+
     override fun forceSilentApply() {
         _size = guiRenderer.scaledSize
         cacheUpToDate = false
@@ -219,6 +222,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         drawLevel(canvas)
         drawBarForeground(canvas)
         if (session.camera.interactions.spectatorMenu.displayed) return spectator.draw(canvas)
+        spectator.clear()
         if (viewed != null) drawItemHotbar(canvas, viewed)
         drawSelectedName(canvas)
     }

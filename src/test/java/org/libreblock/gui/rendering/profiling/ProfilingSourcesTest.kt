@@ -68,4 +68,18 @@ class ProfilingSourcesTest {
         val sources = ProfilingSources::class.java.getDeclaredField("sources").apply { isAccessible = true }.get(ProfilingSources) as List<*>
         assertFalse(sources.any { it === shutdownSource })
     }
+
+    @Test
+    fun `a new source drops those that ended`() {
+        val field = ProfilingSources::class.java.getDeclaredField("sources").apply { isAccessible = true }
+        repeat(20) { ProfilingSources.newSingleThreadExecutor("Ended probe") { Thread(it) }.shutdownNow() }
+        val last = ProfilingSources.newSingleThreadExecutor("Last probe") { Thread(it) }
+        try {
+            val columns = (field.get(ProfilingSources) as List<*>).map { (it as ProfilingSources.Source).column }
+            assertFalse("Ended probe-queue-size" in columns)
+            assertTrue("Last probe-queue-size" in columns)
+        } finally {
+            last.shutdownNow()
+        }
+    }
 }

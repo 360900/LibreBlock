@@ -85,6 +85,8 @@ class WorldMapDrawer(
         }
     }
 
+    fun expire() = meshes.expire()
+
     fun unload() {
         if (loaded) {
             shader.unload()

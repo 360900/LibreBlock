@@ -14,12 +14,16 @@
 package org.libreblock.gui.rendering.system.base.buffer.vertex
 
 import org.libreblock.gui.rendering.system.base.buffer.GpuBuffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 
 interface VertexBuffer : GpuBuffer {
     val vertices: Int
     val primitive: PrimitiveTypes
     val struct: MeshStruct
+
+    /** What the vertices refer to: these textures keep their layers as long as this buffer is there */
+    var held: List<DynamicTexture>
 
     fun draw()
 

@@ -22,43 +22,70 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The entity models of synchronized registry entries, such as animal variants and paintings.
- * A reconfiguration replaces those registries at any time, also while an attach loads its models: they are read only while no packet is handled, and the models of new entries are added to the loaded ones.
+ * A reconfiguration replaces those registries at any time, also while an attach loads its models: they are read only while no packet is handled. The models of new entries are added to the loaded ones, those of entries that are gone are freed.
  */
 class SyncedEntityModels(private val loader: ModelLoader) {
     private val context get() = loader.context
-    private val sources = CopyOnWriteArrayList<(Registries) -> Map<ResourceLocation, BlockEntityModel>>()
 
-    /** Models of registries that changed during the attach, until it commits; on the render thread. */
-    private val pending = LinkedHashMap<ResourceLocation, BlockEntityModel>()
+    /** Reads the models of some registries; [names] are those it has now */
+    private class Source(val read: (Registries) -> Map<ResourceLocation, BlockEntityModel>) {
+        @Volatile
+        var names: Set<ResourceLocation> = emptySet()
+    }
 
-    /** Registers the models that [source] has for the session being loaded. */
-    fun register(source: (Registries) -> Map<ResourceLocation, BlockEntityModel>) {
+    /** One load of the models of [session]: a packet of another session, or one from before a detach, never meets the sources of this one. */
+    private class Load(val session: PlaySession) {
+        val sources = CopyOnWriteArrayList<Source>()
+
+        /** Models of registries that changed during the attach, until it commits; on the render thread. */
+        var pending: Map<Source, Map<ResourceLocation, BlockEntityModel>> = emptyMap()
+    }
+
+    @Volatile
+    private var load: Load? = null
+
+    @Synchronized
+    private fun load(session: PlaySession) = load?.takeIf { it.session === session } ?: Load(session).also { load = it }
+
+    /** Registers the models that [read] has for the session being loaded. */
+    fun register(read: (Registries) -> Map<ResourceLocation, BlockEntityModel>) {
         val session = context.requireSession()
-        sources += source
-        val models = session.ticker.exclusive { source(session.registries) }
-        for ((name, model) in models) EntityModels.register(loader, name, model)
+        val source = Source(read)
+        load(session).sources += source
+        val models = session.ticker.exclusive { read(session.registries).also { source.names = it.keys.toSet() } }
+        for ((name, model) in models) EntityModels.register(loader, name, model, synced = true)
     }
 
     /** The registries of [session] were replaced; called in the packet that did it, so nothing changes them meanwhile. */
     fun update(session: PlaySession) {
-        if (context.sessionOrPreparing !== session) return
-        val models = LinkedHashMap<ResourceLocation, BlockEntityModel>()
-        for (source in sources) models += source(session.registries)
+        val load = load?.takeIf { it.session === session } ?: return
+        val models = load.sources.associateWith { it.read(session.registries) }
         context.queue += {
-            if (context.session === session) add(models) else if (context.preparing === session) pending += models
+            if (this.load === load) {
+                if (context.session === session) replace(load, models) else load.pending = models
+            }
         }
     }
 
     /** The loaded models are complete, and the session is drawn from now on; on the render thread. */
     fun commit() {
-        add(pending)
-        pending.clear()
+        val load = load ?: return
+        replace(load, load.pending)
+        load.pending = emptyMap()
     }
 
-    private fun add(models: Map<ResourceLocation, BlockEntityModel>) = EntityModels.add(loader, models.filterKeys { loader.skeletal[it] == null })
+    private fun replace(load: Load, models: Map<Source, Map<ResourceLocation, BlockEntityModel>>) {
+        if (models.isEmpty()) return
+        val previous = models.keys.flatMapTo(HashSet()) { it.names }
+        for ((source, read) in models) source.names = read.keys.toSet()
+        EntityModels.remove(loader, previous - load.sources.flatMapTo(HashSet()) { it.names })
+        val added = LinkedHashMap<ResourceLocation, BlockEntityModel>()
+        for (read in models.values) for ((name, model) in read) if (loader.skeletal[name] == null) added[name] = model
+        EntityModels.add(loader, added)
+    }
 
+    @Synchronized
     fun unload() {
-        sources.clear()
-        pending.clear()
+        load = null
     }
 }

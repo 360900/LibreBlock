@@ -57,8 +57,20 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     /** other/gaps-7 statements 12 and 13. */
     override fun handle(session: PlaySession) {
         val tabList = session.tabList
+        val added = tabList.exclusive { add(session) }
+        // takes its time for the signatures, so nothing that draws the list waits for it
+        for ((uuid, data) in updates) if (data.initializeChat) tabList.uuid[uuid]?.let { session.secureChat.initialize(it, uuid, data.chatSession) }
+        tabList.exclusive { update(session) }
+
+        if (added.isNotEmpty()) session.events.fire(TabListEntryChangeEvent(session, added))
+    }
+
+    /** The new entries, not listed yet */
+    private fun add(session: PlaySession): Map<UUID, AdditionalDataUpdate?> {
+        val tabList = session.tabList
         val added: MutableMap<UUID, AdditionalDataUpdate?> = mutableMapOf()
-        if (Actions.INITIALIZE in actions) for ((uuid, data) in updates) {
+        if (Actions.INITIALIZE !in actions) return added
+        for ((uuid, data) in updates) {
             if (uuid in tabList.uuid) continue
             val name = data.name!!
             val item = PlayerAdditional(name, ping = 0, properties = data.properties, listed = false, scoreboard = session.scoreboard)
@@ -68,16 +80,18 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             tabList.seen[name] = uuid
             added[uuid] = data
         }
+        return added
+    }
 
+    private fun update(session: PlaySession) {
         for ((uuid, data) in updates) {
-            val item = tabList.uuid[uuid]
+            val item = session.tabList.uuid[uuid]
             if (item == null) {
                 // Older servers tell everybody the game mode of a joining player before its entry, which has the same one.
                 val level = if (actions.singleOrNull() == Actions.GAMEMODE && ViaTranslation.older(session.connection, ProtocolVersion.v1_19_3)) LogLevels.VERBOSE else LogLevels.WARN
                 Log.log(LogMessageType.NETWORK_IN, level) { "Ignoring player info update for unknown player $uuid" }
                 continue
             }
-            if (data.initializeChat) session.secureChat.initialize(item, uuid, data.chatSession)
             data.gamemode?.let {
                 if (it != item.gamemode && uuid == session.player.uuid && it == Gamemodes.SPECTATOR) session.player.physics.velocity.y = 0.0
                 item.gamemode = it
@@ -88,8 +102,6 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             data.listPriority?.let { item.listPriority = it }
             data.hat?.let { item.hat = it }
         }
-
-        if (added.isNotEmpty()) session.events.fire(TabListEntryChangeEvent(session, added))
     }
 
     override fun log(reducedLog: Boolean) {

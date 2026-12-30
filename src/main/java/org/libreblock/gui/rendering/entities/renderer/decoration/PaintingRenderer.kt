@@ -42,7 +42,7 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
 
     override fun submit(base: MMat4f) {
         val motif = entity.motif ?: return
-        val model = model(motif)
+        val model = renderer.context.models.code.painting(motif)
         val poses = this.poses?.takeIf { it.first().model === model.meshes.first() } ?: model.meshes.map(::ModelPose).also { this.poses = it }
         val matrix = transform(layer(base, FORWARD), entity.direction)
         val world = entity.session.world
@@ -61,7 +61,6 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
         /** The forward Z offset of the painting's solid draw (rendering/shaders-core 5). */
         const val FORWARD = -1.0f
         private val BACK = ResourceLocation("minecraft", "painting/back")
-        private val MODELS = HashMap<Motif, Model>()
 
         fun cell(i: Int, j: Int) = "cell_${i}_$j"
 
@@ -108,16 +107,17 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
             scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f))
         }
 
-        fun model(motif: Motif): Model = synchronized(MODELS) {
-            MODELS.getOrPut(motif) {
-                val front = ResourceLocation(motif.asset.namespace, "painting/${motif.asset.path}")
-                val pages = 0 until pages(motif.width, motif.height)
-                val names = pages.map { EntityModels.name("painting_${motif.width}x${motif.height}" + if (it == 0) "" else "_$it", "${front.namespace}/${front.path}") }
-                Model(names, pages.map { mesh(motif.width, motif.height, front, it) })
-            }
+        fun model(motif: Motif): Model {
+            val front = ResourceLocation(motif.asset.namespace, "painting/${motif.asset.path}")
+            val pages = 0 until pages(motif.width, motif.height)
+            val names = pages.map { EntityModels.name("painting_${motif.width}x${motif.height}" + if (it == 0) "" else "_$it", front) }
+            return Model(names, pages.map { mesh(motif.width, motif.height, front, it) })
         }
 
-        private fun register(loader: ModelLoader) = loader.synced.register { registries -> registries.motif.flatMap { motif -> model(motif).let { it.names.zip(it.meshes) } }.toMap() }
+        private fun register(loader: ModelLoader) {
+            val code = loader.code // a packet that is handled while the session is detached still reads its registries
+            loader.synced.register { registries -> code.paintings(registries.motif.toSet()).flatMap { it.names.zip(it.meshes) }.toMap() }
+        }
 
         val FACTORY = Factory<Painting>(Painting.identifier, extra = ::register) { r, e -> PaintingRenderer(r, e) }
     }

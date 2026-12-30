@@ -54,6 +54,7 @@ class WorldCharConsumer(
 
     override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
         // uv is already pretransformed
+        mesh.held.add(texture)
 
         addVertex(start.x + topShift, start.y, uvStart.x, uvStart.y, texture, tint)
         addVertex(end.x + topShift, start.y, uvEnd.x, uvStart.y, texture, tint)

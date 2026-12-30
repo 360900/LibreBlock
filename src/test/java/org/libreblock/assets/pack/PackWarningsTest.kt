@@ -41,6 +41,14 @@ class PackWarningsTest {
     }
 
     @Test
+    fun `only the packs warned about last are remembered`(@TempDir dir: Path) {
+        val files = List(300) { dir.resolve("$it.zip") }
+        for (file in files) assertTrue(PackWarnings.warn(file, "a"))
+        assertFalse(PackWarnings.warn(files.last(), "a"))
+        assertTrue(PackWarnings.warn(files.first(), "a"))
+    }
+
+    @Test
     fun `reading an unreadable pack warns through the filter`(@TempDir dir: Path) {
         val data = """{"pack": """
         val folder = TestPacks.directory(dir.resolve("pack"), mapOf("pack.mcmeta" to data))

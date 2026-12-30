@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
+import org.libreblock.gui.rendering.gui.elements.TextureHolder
 import org.libreblock.gui.rendering.gui.hud.HUDElement
 import org.libreblock.gui.rendering.gui.hud.Skippable
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -63,9 +64,9 @@ open class GUIMeshElement<T : Element>(
                 return
             }
             field = value
-            if (!value && state != ElementStates.CLOSED) {
-                onClose()
-            }
+            if (value) return
+            if (state != ElementStates.CLOSED) onClose()
+            forget()
         }
     var state: ElementStates = ElementStates.CLOSED
         private set
@@ -105,11 +106,26 @@ open class GUIMeshElement<T : Element>(
     fun prepareAsync(offset: Vec2f) {
         synchronized(this) {
             if (unloaded) return
-            val builder = GuiMeshBuilder(context, guiRenderer.halfSize, this.data, this.index, kept = true)
+            val builder = GuiMeshBuilder(context, guiRenderer.halfSize, this.data, this.index, kept = true, held = element.cache.held)
             element.render(offset, builder, null)
             upload(builder)
             if (RenderingOptions.debugGuiCache) check.check(element, uploaded, element.cache, System.nanoTime())
         }
+    }
+
+    /** Lets the drawing of an element that does not show any more go, and with it the layers of the textures in it; it is made again once it shows */
+    fun forget() = synchronized(this) {
+        if (unloaded) return@synchronized
+        mesh?.let { context.queue += { it.dispose() } }
+        mesh = null
+        uploaded.clear()
+        release()
+        element.cache.clear()
+        element.cacheUpToDate = false
+    }
+
+    private fun release() {
+        if (element is TextureHolder) element.releaseTextures()
     }
 
     private fun upload(builder: GuiMeshBuilder) {
@@ -233,6 +249,7 @@ open class GUIMeshElement<T : Element>(
         synchronized(this) {
             if (unloaded) return
             unloaded = true
+            release()
             this.mesh?.let { context.queue += { it.dispose() } }
             this.mesh = null
 

@@ -17,6 +17,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.scoreboard.ScoreboardManager
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.chat.signature.MessageValidator
 import org.libreblock.data.chat.signature.RemoteChatSession
@@ -46,7 +47,7 @@ class PlayerAdditional(
     var hat by observed(hat)
 
     /** Read on every use, so a team update (other/gaps-7 statement 7.3) shows at once. */
-    val tabDisplayName: ChatComponent get() = displayName ?: ChatComponent.of(name).let { team?.formatting?.decorate(it) ?: it }
+    val tabDisplayName: ChatComponent get() = tabName(displayName, name, team)
 
     override fun compareTo(other: PlayerAdditional): Int {
         if (this.gamemode != other.gamemode) {
@@ -63,5 +64,10 @@ class PlayerAdditional(
         this.name.lowercase().nullCompare(other.name.lowercase())?.let { return it }
 
         return 0
+    }
+
+    companion object {
+        /** The [displayName] a server gave, else the [name] as [team] decorates it. */
+        fun tabName(displayName: ChatComponent?, name: String, team: Team?): ChatComponent = displayName ?: ChatComponent.of(name).let { team?.formatting?.decorate(it) ?: it }
     }
 }

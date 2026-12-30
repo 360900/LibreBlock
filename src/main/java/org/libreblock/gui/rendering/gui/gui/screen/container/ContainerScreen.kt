@@ -358,7 +358,7 @@ abstract class ContainerScreen<C : Container>(
     /** Draws the tooltip off screen; the tooltip layer is rebuilt only when what it draws changed. */
     private fun recordTooltip(mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) {
         val recorder = tooltipRecorder
-        recorder.data.clear()
+        recorder.clear()
         recorder.halfSize = guiRenderer.halfSize
         drawTooltip(ContainerSprites.Canvas(HudCanvas(guiRenderer, Vec2f.EMPTY, recorder, null)), mouseX, mouseY, effectTooltip)
         val drawn = recorder.data.toArray()
@@ -371,7 +371,9 @@ abstract class ContainerScreen<C : Container>(
         override fun forceSilentApply() = Unit
 
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-            (consumer as? CachedGuiVertexConsumer)?.data?.add(tooltip)
+            if (consumer !is CachedGuiVertexConsumer) return
+            consumer.data.add(tooltip)
+            consumer.held.add(tooltipRecorder.held)
         }
     }
 

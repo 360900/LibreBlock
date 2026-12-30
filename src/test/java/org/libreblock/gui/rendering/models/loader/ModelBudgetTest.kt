@@ -16,12 +16,14 @@ package org.libreblock.gui.rendering.models.loader
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.gui.rendering.models.block.state.baked.SoftValue
+import java.lang.ref.WeakReference
 
 class ModelBudgetTest {
     private val mebibyte = 1L shl 20
@@ -70,6 +72,21 @@ class ModelBudgetTest {
         SoftValue.release()
         assertNotSame(first, value.get())
         assertEquals(2, made)
+    }
+
+    @Test
+    fun `the geometry of dropped models is not kept`() {
+        fun make(): WeakReference<IntArray> = WeakReference(SoftValue { IntArray(4) }.get())
+        val dropped = make()
+        val kept = SoftValue { IntArray(4) }
+        val value = kept.get()
+        for (attempt in 0 until 50) {
+            if (dropped.get() == null) break
+            System.gc()
+            Thread.sleep(20)
+        }
+        assertNull(dropped.get())
+        assertSame(value, kept.get())
     }
 
     @Test

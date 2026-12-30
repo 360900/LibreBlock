@@ -65,7 +65,6 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
-import org.libreblock.gui.rendering.entities.model.code.EntityModels
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
@@ -262,7 +261,7 @@ class EntityModelLayersTest {
                 val model = if (baby) "baby_llama_decor" else "llama_decor"
                 val name = MountEquipment.name(model, "llama_body", minecraft(texture))
                 assertEquals(decor.name, name)
-                assertEquals(EntityModels.definition(name)!!.find("body")!!.cubes.first().texture, minecraft("entity/equipment/llama_body/$texture"))
+                assertEquals(render.context.models.code.definitions[name]!!.find("body")!!.cubes.first().texture, minecraft("entity/equipment/llama_body/$texture"))
                 assertEquals(decor.definition.find("body")!!.cubes.first().inflate, if (baby) 0.2f else 0.5f)
                 assertEquals(decor.order, 1)
                 assertEquals(decor.overlay, OverlayTexture.NO_OVERLAY)

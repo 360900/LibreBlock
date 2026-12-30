@@ -39,13 +39,23 @@ import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkin
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.varInt
 import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP.ObjectiveUnits
+import org.libreblock.protocol.packets.s2c.play.tab.TabListRemoveS2CP
+import org.libreblock.protocol.packets.s2c.play.tab.TabListS2CP
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Test(groups = ["gui", "hud"])
 class TabListElementTest {
@@ -126,6 +136,75 @@ class TabListElementTest {
         session.tabList.header = TextComponent("hi")
         assertEquals(drawn(), true)
         assertEquals(drawn(), false)
+    }
+
+    /** The background of the rows: 8 high, as wide as the slot. */
+    private fun TabListElement.rows() = RecordingGuiConsumer().also { forceRender(Vec2f.EMPTY, it, null) }.quads.filter { it.end.y - it.start.y == 8.0f && it.end.x - it.start.x > 10.0f }
+
+    private fun packet(session: PlaySession, actions: Int, vararg entries: Pair<UUID, String>): TabListS2CP {
+        val body = "%02x ${varInt(entries.size)} ".format(actions) + entries.joinToString(" ") { (uuid, data) -> "%016x%016x $data".format(uuid.mostSignificantBits, uuid.leastSignificantBits) }
+        return PlayPacketTestUtil.read(session, body, ::TabListS2CP)
+    }
+
+    private fun join(name: String) = varInt(name.length) + name.toByteArray().joinToString("") { "%02x".format(it) } + " 00 01"
+
+    /** The network thread handles packets between the check for changes and the drawing of the same frame. */
+    fun `a change while the list is open shows with the next frame`() {
+        val session = createSession()
+        val element = TabListElement(GuiRenderTestUtil.create(session, Vec2f(960, 540)))
+        fun frame(): Boolean {
+            element.cacheUpToDate = true
+            element.drawAsync()
+            return !element.cacheUpToDate
+        }
+        fun uuid(id: Int) = UUID(0L, id.toLong())
+        packet(session, 0x09, uuid(1) to join("Pebble"), uuid(2) to join("Juniper")).handle(session)
+        assertTrue(frame())
+        packet(session, 0x09, uuid(3) to join("MuchLongerPebble")).handle(session)
+        val before = element.rows()
+        assertEquals(before.size, 2)
+
+        assertTrue(frame())
+        val joined = element.rows()
+        assertEquals(joined.size, 3)
+        assertTrue(joined[0].end.x - joined[0].start.x > before[0].end.x - before[0].start.x)
+
+        PlayPacketTestUtil.read(session, "02 " + listOf(1, 3).joinToString(" ") { "%032x".format(it) }, ::TabListRemoveS2CP).handle(session)
+        assertEquals(element.rows().size, 3)
+        assertTrue(frame())
+        assertEquals(element.rows().size, 1)
+        assertFalse(frame())
+    }
+
+    /** Each packet lists one half of the players and takes the other half off: any frame shows exactly one of them. */
+    fun `packets of another thread neither break nor tear the list`() {
+        val session = createSession()
+        val players = 40
+        fun uuid(id: Int) = UUID(0L, id.toLong())
+        val order = (0 until players).toList()
+        fun listed(half: Int) = packet(session, 0x48, *order.map { uuid(it) to (if (it % 2 == half) "01 " else "00 ") + varInt(it * (half + 1) % 7) }.toTypedArray())
+        val swaps = listOf(listed(1), listed(0))
+        packet(session, 0x09, *order.map { uuid(it) to join("Player%02d".format(it)) }.toTypedArray()).handle(session)
+        swaps[1].handle(session)
+        // unlisted ones come and go
+        val others = (100 until 200).toList()
+        val add = packet(session, 0x01, *others.map { uuid(it) to join("Other$it").removeSuffix(" 01") }.toTypedArray())
+        val remove = PlayPacketTestUtil.read(session, varInt(others.size) + " " + others.joinToString(" ") { "%032x".format(it) }, ::TabListRemoveS2CP)
+
+        val element = TabListElement(GuiRenderTestUtil.create(session, Vec2f(960, 540)))
+        val running = AtomicBoolean(true)
+        val network = CompletableFuture.runAsync({
+            while (running.get()) for (packet in listOf(add, swaps[0], remove, swaps[1])) packet.handle(session)
+        }) { Thread(it, "Packets").start() }
+        try {
+            repeat(3000) {
+                element.drawAsync()
+                assertEquals(element.rows().size, players / 2)
+            }
+        } finally {
+            running.set(false)
+            network.get(30, TimeUnit.SECONDS)
+        }
     }
 
     fun `negative heart scores place containers starting at the rounded up half score`() {

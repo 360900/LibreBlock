@@ -28,6 +28,7 @@ import de.matthiasmann.twl.utils.PNGDecoder
 import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -45,6 +46,15 @@ object TextureUtil {
     private fun size(width: Int, height: Int): Vec2i {
         if (width <= 0 || height <= 0) throw IOException("Image has no pixels: ${width}x$height")
         return Vec2i(width, height)
+    }
+
+    /** The decoder skips until it has skipped enough, which would never be at the end of a truncated file */
+    private class PngStream(bytes: ByteArray) : ByteArrayInputStream(bytes) {
+        override fun skip(n: Long): Long {
+            val skipped = super.skip(n)
+            if (skipped == 0L && n > 0) throw EOFException("The image ends too early")
+            return skipped
+        }
     }
 
     private fun InputStream.readTexture1(factory: TextureBufferFactory<*>?): TextureBuffer {
@@ -91,7 +101,7 @@ object TextureUtil {
     fun InputStream.readTexture(factory: TextureBufferFactory<*>? = null): TextureBuffer = use {
         val bytes = readBytes()
         try {
-            ByteArrayInputStream(bytes).readTexture1(factory)
+            PngStream(bytes).readTexture1(factory)
         } catch (_: Exception) {
             ByteArrayInputStream(bytes).readTexture2(factory)
         }

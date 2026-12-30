@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.dynamic.HeldTextures
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -62,6 +63,7 @@ class ClippedGuiVertexConsumerTest {
 
     private class Cache(override val framebuffer: Vec2f? = null) : CachedGuiVertexConsumer {
         override val data = HeapFloatList(64)
+        override val held = HeldTextures()
         override val halfSize = Vec2f(50, 50)
         override val white: ShaderTexture = Plain
         override fun ensureSize(primitives: Int) = Unit

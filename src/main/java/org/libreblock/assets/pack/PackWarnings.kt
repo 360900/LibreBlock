@@ -26,7 +26,11 @@ object PackWarnings {
     private data class Stamp(val modified: FileTime, val size: Long)
     private class Entry(val stamps: List<Stamp?>, val messages: MutableSet<String> = HashSet())
 
-    private val entries = HashMap<Path, Entry>()
+    /** The packs warned about last: servers send any number of them */
+    private const val MAX = 256
+    private val entries = object : LinkedHashMap<Path, Entry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<Path, Entry>) = size > MAX
+    }
 
     /** Whether [message] was logged. */
     fun warn(file: Path, message: String): Boolean {

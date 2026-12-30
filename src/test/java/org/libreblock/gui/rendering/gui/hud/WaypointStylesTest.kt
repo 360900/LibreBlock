@@ -23,12 +23,15 @@ import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.assets.session.packRevision
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
+import java.lang.ref.WeakReference
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** Spec world/waypoints statement 12. */
 class WaypointStylesTest {
@@ -59,6 +62,24 @@ class WaypointStylesTest {
         assertEquals(HudSpec.BOWTIE_STYLE, styles[ResourceLocation("minecraft", "bowtie")])
     }
 
+    /** A server can invent ids without end; the styles of the pack stay read. */
+    @Test
+    fun `styles without a file are kept up to a limit`() {
+        var reads = 0
+        val memory = MemoryAssets(mapOf("pack:waypoint_style/ring.json" to """{"sprites": ["pack:ring"]}"""))
+        val styles = WaypointStyles(object : AssetsManager by memory {
+            override fun getOrNull(path: ResourceLocation): InputStream? = memory.getOrNull(path).also { reads++ }
+        })
+        styles[ResourceLocation("pack", "ring")]
+        for (id in 0 until 1000) assertEquals(HudSpec.MISSING_STYLE, styles[ResourceLocation("pack", "invented$id")])
+        assertEquals(1001, reads)
+        assertEquals(listOf("pack:ring"), styles[ResourceLocation("pack", "ring")].sprites)
+        for (id in 1000 - 256 until 1000) styles[ResourceLocation("pack", "invented$id")]
+        assertEquals(1001, reads) // the last ones are still known
+        assertEquals(HudSpec.MISSING_STYLE, styles[ResourceLocation("pack", "invented0")])
+        assertEquals(1002, reads)
+    }
+
     @Test
     fun `a pack reload drops loaded styles`() {
         val files = HashMap(mapOf("pack:waypoint_style/ring.json" to """{"sprites": ["pack:old"]}"""))
@@ -72,5 +93,25 @@ class WaypointStylesTest {
         assertEquals(listOf("pack:old"), styles[ResourceLocation("pack", "ring")].sprites)
         packs.reload(vanilla)
         assertEquals(listOf("pack:new"), styles[ResourceLocation("pack", "ring")].sprites)
+    }
+
+    /** The locator bar does not show again, so nobody asks for a style. */
+    @Test
+    fun `the packs before a reload are not kept`() {
+        val base = MemoryAssets(mapOf("pack:waypoint_style/ring.json" to """{"sprites": ["pack:ring"]}"""))
+        val vanilla = listOf(PackSources.vanilla { AssetsManagerPackResources(base) })
+        val packs = PackStackAssetsManager(base, vanilla).apply { load() }
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this.packs = packs; this += packs }
+        val styles = WaypointStyles(assets)
+        styles[ResourceLocation("pack", "ring")]
+        val before = WeakReference(assets.packRevision)
+        packs.reload(vanilla)
+        for (attempt in 0 until 50) {
+            if (before.get() == null) break
+            System.gc()
+            Thread.sleep(10)
+        }
+        assertNull(before.get())
+        assertEquals(listOf("pack:ring"), styles[ResourceLocation("pack", "ring")].sprites)
     }
 }

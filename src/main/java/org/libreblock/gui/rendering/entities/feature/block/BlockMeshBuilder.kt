@@ -104,6 +104,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         if (translucent != null) recordCentre(offset, positions, translucent)
         ensureSize(1)
         pack?.add(positions, offset, { uv[it].u }, { uv[it].v }, texture, tint.rgba, emission, glintUV, !diffuse, special)
+        held.add(texture)
         val color = when {
             this.emission -> emissive(tint.rgb(), emission)
             diffuse -> RGBColor((tint.rgb().rgb and 0xFFFFFF) or DIFFUSE)

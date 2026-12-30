@@ -56,6 +56,7 @@ class NameStore(
     @Synchronized
     fun put(key: String, id: UUID, name: String) {
         entries[key] = Entry(id, name, now().plusMonths(1), ++uses)
+        if (entries.size > MAX) entries.remove(entries.minBy { it.value.used }.key)
         save()
     }
 
@@ -73,6 +74,7 @@ class NameStore(
         } ?: return
         var used = list.size.toLong()
         for (item in list) {
+            if (entries.size >= MAX) break // the most recently used come first
             val map = item as? Map<*, *> ?: continue
             val id = runCatching { UUID.fromString(map["uuid"] as String) }.getOrNull() ?: continue
             val name = map["name"] as? String ?: continue
@@ -80,6 +82,7 @@ class NameStore(
             entries[name.lowercase(Locale.ROOT)] = Entry(id, name, expires, used--)
         }
         uses = list.size.toLong()
+        if (list.size > MAX) save()
     }
 
     private fun save() {

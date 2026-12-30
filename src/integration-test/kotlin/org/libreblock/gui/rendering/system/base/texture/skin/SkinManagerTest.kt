@@ -69,6 +69,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlin.reflect.full.companionObject
+import kotlin.time.Duration.Companion.minutes
 
 @Test(groups = ["rendering", "textures"]) // TODO: flip skin correctly
 class SkinManagerTest {
@@ -141,7 +142,7 @@ class SkinManagerTest {
             val skins = SkinManager(textures)
             skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-            val body = SkinPlayerTexture("https://skins.example/signed".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }
+            val body = SkinPlayerTexture("https://127.0.0.1/signed".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }
             val uuid = UUID(1L, 2L)
             val unsigned = skins.lookup(uuid, PlayerTextures(skin = body, secure = false, packed = "packed"), async = false)
             val signed = skins.lookup(uuid, PlayerTextures(skin = body, secure = true, packed = "packed", signature = "signature"), async = false)
@@ -220,7 +221,7 @@ class SkinManagerTest {
 
         val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
 
-        val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/abcdef".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
+        val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://127.0.0.1/abcdef".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
 
         val skin = skins.getSkin(player, properties, async = false)
         assertEquals(skin?.model, SkinModel.SLIM)
@@ -245,7 +246,7 @@ class SkinManagerTest {
             player::session.forceSet(createSession())
             player.session.world.entities.add(null, uuid, player)
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-            val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/entry".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
+            val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://127.0.0.1/entry".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
             val custom = skins.getSkin(uuid, properties, async = false)!!.texture
             playerProfile.set(player, PlayerAdditional("name_him", properties = properties))
 
@@ -270,7 +271,7 @@ class SkinManagerTest {
             val skins = SkinManager(textures)
             skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-            fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
+            fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://127.0.0.1/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
 
             val session = createSession()
             val account = OfflineAccount("LocalTester", null)
@@ -314,7 +315,7 @@ class SkinManagerTest {
             val skins = SkinManager(textures)
             skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-            fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
+            fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://127.0.0.1/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
 
             val account = OfflineAccount("LocalTester", null)
             val own = properties("account")
@@ -383,9 +384,9 @@ class SkinManagerTest {
         val skins = SkinManager(textures)
         skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
         val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-        fun texture(path: String) = PlayerTexture("https://skins.example/$path".toURL()).apply { this::data.forceSet(data) }
+        fun texture(path: String) = PlayerTexture("https://127.0.0.1/$path".toURL()).apply { this::data.forceSet(data) }
         val properties = PlayerProperties(PlayerTextures(
-            skin = SkinPlayerTexture("https://skins.example/skin".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) },
+            skin = SkinPlayerTexture("https://127.0.0.1/skin".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) },
             cape = texture("cape"),
             elytra = texture("elytra"),
         ))
@@ -395,6 +396,35 @@ class SkinManagerTest {
             assertEquals(texture.sampler, TextureSampler.STANDALONE)
             assertEquals(texture.shaderId and ShaderTextureIds.HANDLE_MASK, ShaderTextureIds.SINGLE_LEVEL)
         }
+    }
+
+    /** Every player of a long session once had a layer of the texture array until the client left */
+    fun `skins nobody asks for any more give their layers back`() {
+        val context = RenderContext::class.java.allocate()
+        context::system.forceSet(DummyRenderSystem(context))
+        val textures = DummyTextureManager(context, initialSize = 64)
+        var time = 0L
+        val skins = SkinManager(textures) { time }
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
+        val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
+        fun skin(id: Int): DynamicTexture {
+            val texture = SkinPlayerTexture("https://127.0.0.1/player$id".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }
+            return skins.getSkin(UUID(1L, id.toLong()), PlayerProperties(PlayerTextures(skin = texture, secure = true)), async = false)!!.texture
+        }
+
+        val drawn = skin(0)
+        val left = (1..32).map { WeakReference(skin(it)) }
+        time += 6.minutes.inWholeNanoseconds
+        assertSame(skin(0), drawn) // still drawn, so it is the same layer
+
+        for (attempt in 0 until 20) {
+            System.gc()
+            if (left.all { it.get() == null }) break
+            Thread.sleep(50)
+        }
+        assertEquals(left.count { it.get() != null }, 0)
+        for (id in 33 until 90) assertEquals(skin(id).state, DynamicTextureState.LOADED)
+        assertEquals(textures.dynamic.capacity, 64)
     }
 
     private class Reloadable {
@@ -444,7 +474,7 @@ class SkinManagerTest {
     fun `downloaded skins survive a reload`() {
         val fixture = Reloadable()
         val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-        val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/kept".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
+        val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://127.0.0.1/kept".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
         val skin = fixture.skins.getSkin(UUID(1L, 2L), properties, async = false)!!.texture
         val image = skin.data
         fixture.textures.dynamic.reload()
@@ -459,7 +489,7 @@ class SkinManagerTest {
         val skins = SkinManager(textures)
         skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
         val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-        val body = SkinPlayerTexture("https://skins.example/waiting".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }
+        val body = SkinPlayerTexture("https://127.0.0.1/waiting".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }
         val future = skins.lookup(uuid, PlayerTextures(skin = body), async = false)
         return Triple(skins, future, WeakReference(textures.dynamic[SkinManager.SkinTextureType.SKINS.identifier(body.digest)]!!))
     }

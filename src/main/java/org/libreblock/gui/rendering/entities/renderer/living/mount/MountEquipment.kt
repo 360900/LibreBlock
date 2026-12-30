@@ -135,7 +135,7 @@ object MountEquipment {
     /** The texture `<namespace>:textures/entity/equipment/<type>/<path>.png` of a layer. */
     fun texture(type: String, texture: ResourceLocation) = ResourceLocation(texture.namespace, "entity/equipment/$type/${texture.path}")
 
-    fun name(model: String, type: String, texture: ResourceLocation) = EntityModels.name(model, "equipment/$type/${texture.namespace}.${texture.path}")
+    fun name(model: String, type: String, texture: ResourceLocation) = EntityModels.name(model, "equipment/$type/$texture")
 
     fun register(loader: ModelLoader, uses: Collection<Use>, assets: Collection<ResourceLocation>? = null) {
         if (uses.isEmpty()) return

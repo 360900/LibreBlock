@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.texture.dynamic.HeldTextures
 
 class GuiMeshCache(
     val context: RenderContext,
@@ -30,6 +31,7 @@ class GuiMeshCache(
 ) : CachedGuiVertexConsumer {
     override val white = context.textures.whiteTexture.texture
     override val marked get() = context.packText != null
+    override val held = HeldTextures()
 
     /** Set for drawing whose scissors round to framebuffer pixels */
     override var framebuffer: Vec2f? = null
@@ -74,6 +76,7 @@ class GuiMeshCache(
 
     fun clear() {
         data.clear()
+        held.clear()
         revision++
     }
 

@@ -13,18 +13,28 @@
 
 package org.libreblock.gui.rendering.entities.model.code
 
+import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.registries.Motif
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.renderer.decoration.PaintingRenderer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
-import org.testng.Assert.assertTrue
+import org.testng.Assert.*
 import org.testng.annotations.Test
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The model loader belongs to the render context and outlives sessions: every session's load registers the code entity models again. */
 @Test(groups = ["skeletal"])
@@ -47,6 +57,64 @@ class EntityModelsTest {
         assertTrue(name in skeletal)
         skeletal.cleanup()
         unload()
+    }
+
+    /** Every server names its own variants of paintings and animals: what stayed grew with each of them. */
+    fun `nothing of a server's models stays after its session`() {
+        val loader = createLoader()
+        val motif = Motif(libreblock("test"), 2, 2)
+        val painting = loader.code.painting(motif)
+        assertSame(loader.code.painting(motif), painting)
+        loader.session()
+        assertNull(loader.code.definitions[name])
+        assertNotSame(loader.code.painting(motif), painting)
+        val custom = SkeletalLoader::class.java.getDeclaredField("custom").apply { isAccessible = true }.get(loader.skeletal) as Map<*, *>
+        assertEquals(custom.size, 0)
+    }
+
+    fun `a reload that ends after its session was detached adds no models`() {
+        val loader = createLoader()
+        val reload = loader.Reload()
+        loader.unload()
+        EntityModels.add(loader, mapOf(name to BlockEntityModels.CHEST_SINGLE), reload = reload)
+        assertEquals(loader.code.definitions.size, 0)
+        assertFalse(name in loader.skeletal)
+    }
+
+    /** The packet that replaces the registries still computes the models of the paintings while the session is detached. */
+    fun `a packet that ends after its session was detached adds no paintings`() {
+        val context = EntityRendererTestUtil.createContext()
+        context::queue.forceSet(Queue())
+        val session = context.requireSession()
+        session::registries.forceSet(Registries(version = IT.VERSION).apply { motif.add(null, Motif(libreblock("test"), 2, 2)) })
+        val loader = context.models
+        val computing = CountDownLatch(1)
+        val detached = CountDownLatch(1)
+        var packet = false
+        loader.synced.register {
+            if (packet) {
+                computing.countDown()
+                check(detached.await(30, TimeUnit.SECONDS))
+            }
+            emptyMap()
+        }
+        PaintingRenderer.FACTORY.register(loader)
+        fun paintings() = SessionModels::class.java.getDeclaredField("paintings").apply { isAccessible = true }.get(loader.code) as Map<*, *>
+        assertEquals(paintings().size, 1)
+
+        packet = true
+        val update = CompletableFuture.runAsync({ loader.synced.update(session) }) { Thread(it, "Packet").start() }
+        try {
+            check(computing.await(30, TimeUnit.SECONDS))
+            context.session = null
+            loader.unload()
+        } finally {
+            detached.countDown()
+        }
+        update.get(30, TimeUnit.SECONDS)
+        context.queue.work()
+        assertEquals(paintings().size, 0)
+        assertEquals(loader.code.definitions.size, 0)
     }
 
     fun `each session registers the models again`() {

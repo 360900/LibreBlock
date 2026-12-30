@@ -40,7 +40,7 @@ open class DynamicImageElement(
         set(value) {
             field?.removeListener(this)
             field = value // before listening, so a change in between is not taken for a stale texture's
-            value?.addListener(this)
+            value?.addOwnedListener(this)
             cacheUpToDate = false
         }
     var uvStart: Vec2f = uvStart

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import kotlin.test.assertEquals
 
@@ -56,6 +57,7 @@ class MeshTest {
         override val vertices = 1
         override val primitive = PrimitiveTypes.QUAD
         override val struct: MeshStruct get() = error("unused")
+        override var held: List<DynamicTexture> = emptyList()
 
         override fun init() {
             state = GpuBufferStates.INITIALIZED

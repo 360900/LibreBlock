@@ -15,10 +15,14 @@ package org.libreblock.gui.rendering.system.base.texture.shader
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 
 interface ShaderTexture : ShaderIdentifiable {
     val transparency: TextureTransparencies
+
+    /** The texture of a dynamic array that this one draws */
+    val dynamic: DynamicTexture? get() = null
 
     fun transformUV(uv: Vec2f): Vec2f
     fun transformUV(u: Float, v: Float): PackedUV
