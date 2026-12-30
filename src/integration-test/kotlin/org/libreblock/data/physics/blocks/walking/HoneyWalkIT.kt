@@ -88,7 +88,7 @@ class HoneyWalkIT : WalkIT() {
     fun honeyWalking8() {
         val player = super.walking8()
 
-        player.assertPosition(-6.035035572700504, 0.9375, -5.808017249865433)
+        player.assertPosition(-6.03503560365818, 0.9375, -5.808017249865336)
         player.assertVelocity(0.02738382681643975, -0.0784000015258789, 6.7611574400125574E-9)
     }
 

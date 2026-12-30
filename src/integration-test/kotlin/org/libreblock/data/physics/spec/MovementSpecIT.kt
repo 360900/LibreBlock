@@ -316,6 +316,19 @@ class MovementSpecIT {
         player.position(0.5, 100.0 - 0.01764, 0.5 + 0.991782)
     }
 
+    fun `a tiny gliding descent in empty air does not count as a collision`() {
+        val player = world().spawn(y = 100.0)
+        player.attributes.getOrCreate(MinecraftAttributes.GRAVITY).base = 0.0000002
+        player.glide()
+
+        player.tick(1)
+
+        player.position(0.5, 100.0 - 4.41E-8, 0.5 + 4.455E-9, 1.0E-12)
+        player.velocity(0.0, -4.41E-8, 4.455E-9, 1.0E-12)
+        player.ground(false)
+        assertFalse(player.physics().verticalCollision)
+    }
+
     fun `20 firework boost`() {
         val player = world().spawn(y = 100.0, velocity = Vec3d(0.0, 0.0, 1.0))
         player.physics().applyFireworkBoost()

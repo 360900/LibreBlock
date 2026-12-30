@@ -31,13 +31,10 @@ object CollisionMovementPhysics {
         return CollisionShape(this.entity.session.world, EntityCollisionContext(entity, this, aabb), aabb, movement, positionInfo.chunk, predicate, borderQueryBox)
     }
 
-    private fun checkMovement(axis: Axes, originalValue: Double, offset: Vec3d, aabb: AABB, collisions: Shape): Double {
-        var value = originalValue
-        if (value == 0.0 || abs(value) < 1.0E-7) {
-            return 0.0
-        }
-        value = collisions.calculateMaxDistance(aabb, offset, value, axis)
-        return value
+    private fun checkMovement(axis: Axes, distance: Double, offset: Vec3d, aabb: AABB, collisions: Shape): Double {
+        if (distance == 0.0) return 0.0
+        // Only a collider may shorten a nonzero move.
+        return collisions.calculateMaxDistance(aabb, offset, distance, axis)
     }
 
     fun collide(movement: Vec3d, aabb: AABB, collisions: Shape): MVec3d {
