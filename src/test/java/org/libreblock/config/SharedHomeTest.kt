@@ -56,7 +56,7 @@ class SharedHomeTest {
         val names = listOf("a", "b")
         val clients = names.associateWith { SharedHomeChild.start(home, it, SAVES) }
         try {
-            while (clients.any { (name, client) -> client.isAlive && !SharedHomeChild.said(home, name, "ready") }) Thread.sleep(10)
+            for ((name, client) in clients) SharedHomeChild.awaitReady(home, name, client)
             Files.createFile(home / SharedHomeChild.START)
             for ((name, client) in clients) assertEquals(0, client.awaitEnd(), (home / "$name.log").readText())
         } finally {

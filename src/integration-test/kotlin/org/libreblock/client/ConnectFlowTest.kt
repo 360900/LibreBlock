@@ -1964,6 +1964,8 @@ class ConnectFlowTest {
         val b = packSession("B", ServerData.ResourcePackPolicy.PROMPT)
         try {
             PackService.run { PackService.bind(a) }
+            // A real connection starts after the pack service has bound it.
+            awaitPacks()
             resourcePackPacket(a, UUID.randomUUID()).handle(a)
             awaitPacks()
             awaitFrames(client.context, 2)
@@ -1979,6 +1981,7 @@ class ConnectFlowTest {
             assertEquals(a.server!!.resourcePackPolicy, ServerData.ResourcePackPolicy.PROMPT)
 
             PackService.run { PackService.bind(b) }
+            awaitPacks()
             resourcePackPacket(b, UUID.randomUUID()).handle(b)
             awaitPacks()
             awaitFrames(client.context, 2)
@@ -1999,6 +2002,7 @@ class ConnectFlowTest {
         val id = UUID.randomUUID()
         try {
             PackService.run { PackService.bind(a) }
+            awaitPacks()
             resourcePackPacket(a, id).handle(a)
             awaitPacks()
             transferWhileApplying(a, { PackService.answerPrompt(PackService.handler.prompt!!, true) }) { awaitFrames(client.context, 1) }

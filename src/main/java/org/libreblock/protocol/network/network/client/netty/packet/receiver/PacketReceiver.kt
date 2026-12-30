@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.network.client.netty.packet.receiver
 
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
+import org.libreblock.client.Client
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
@@ -36,6 +37,8 @@ class PacketReceiver(
     private val queue: ArrayDeque<() -> Unit> = ArrayDeque(0)
     private val world = WorldPacketQueue()
     private val bundles = PlayPacketBundles(apply = ::deliverBundle, close = ::reject)
+    private var screens = ArrayList<QueuedS2CP<S2CPacket>>()
+    internal val hasScreens get() = screens.isNotEmpty()
 
     /** Holds received packets back. They are handled in order on the receiving thread once resumed, behind anything already arriving there. */
     @Volatile
@@ -82,13 +85,36 @@ class PacketReceiver(
         try {
             handle(packet)
             return true
-        } catch (exception: PacketHandleException) {
-            handleError(type, exception, state)
         } catch (error: Throwable) {
-            if (ClientCrashes.enabled && crash(type, error)) return false
-            handleError(type, PacketHandleException(error), state)
+            return failed(type, error, state)
         }
+    }
+
+    private fun failed(type: PacketType, error: Throwable, state: ProtocolStates?): Boolean {
+        if (error !is PacketHandleException && ClientCrashes.enabled && crash(type, error)) return false
+        handleError(type, error as? PacketHandleException ?: PacketHandleException(error), state)
         return false
+    }
+
+    /** Shares the handoff; an exception comes back with the packet that threw it. */
+    private fun tryHandleScreens(packets: List<QueuedS2CP<*>>): Boolean {
+        var current = packets.first()
+        if (packets.size == 1) return tryHandle(current.type, current.packet)
+        val rendering = Client.active?.rendering
+        val state = network.connection.state
+        try {
+            val ran = rendering?.runOnRenderThread {
+                for (entry in packets) {
+                    if (!eligible(entry.packet)) continue
+                    current = entry
+                    handle(entry.packet)
+                }
+            }
+            if (ran == true) return true
+        } catch (error: Throwable) {
+            return failed(current.type, error, state)
+        }
+        return packets.all { tryHandle(it.type, it.packet) }
     }
 
     /** Statements 1.8.2 and 1.8.3 of spec other/gaps-9: an out-of-memory report or a fatal error crashes the client instead of disconnecting. */
@@ -130,13 +156,30 @@ class PacketReceiver(
     /** Runs [packets] in order between the ticks of two frames, also those otherwise handled on arrival; an error skips the rest. */
     private fun handleBundle(packets: List<QueuedS2CP<*>>) {
         val play = session as? PlaySession ?: return packets.forEach { handleInline(it.type, it.packet) }
-        val run = { play.ticker.exclusive { play.world.entities.bundle { packets.all { tryHandle(it.type, it.packet) } } } }
+        val run = { play.ticker.exclusive { play.world.entities.bundle { applyBundle(packets) } } }
         if (network.connection.state == ProtocolStates.PLAY && packets.none { it.type.barrier }) {
             world += { run() }
             return
         }
         world.drain()
         run()
+    }
+
+    private fun applyBundle(packets: List<QueuedS2CP<*>>) {
+        var index = 0
+        while (index < packets.size) {
+            val entry = packets[index]
+            if (!entry.packet.renderInBatch) {
+                if (!tryHandle(entry.type, entry.packet)) return
+                index++
+                continue
+            }
+            var end = index + 1
+            val limit = minOf(index + SCREEN_BATCH_LIMIT, packets.size)
+            while (end < limit && packets[end].packet.renderInBatch) end++
+            if (!tryHandleScreens(packets.subList(index, end))) return
+            index = end
+        }
     }
 
     private fun notify(packet: S2CPacket): Boolean {
@@ -148,13 +191,48 @@ class PacketReceiver(
         return false
     }
 
-    fun onReceive(type: PacketType, packet: S2CPacket) {
+    fun onReceive(type: PacketType, packet: S2CPacket, batchScreens: Boolean = false) {
+        val batch = batchScreens && packet.renderInBatch
+        if (!batch) flushScreens()
         if (network.detached) return
         if (!network.connection.active) return
         if ((session as? PlaySession)?.handedOff == true) return
         (session as? PlaySession)?.debugSamples?.receivedPackets?.incrementAndGet()
         if (bundles.receive(type, packet)) return
+        if (batch) {
+            if (!accept(packet)) return
+            screens += QueuedS2CP(type, packet)
+            if (screens.size == SCREEN_BATCH_LIMIT) flushScreens()
+            return
+        }
         deliver(type, packet)
+    }
+
+    /** Finishes the pending run before anything ordered behind it can be handled. */
+    internal fun flushScreens() {
+        if (!hasScreens) return
+        val packets = screens
+        screens = ArrayList()
+        val run = { handleScreens(packets) }
+        if (!hold(run)) run()
+    }
+
+    private fun handleScreens(packets: List<QueuedS2CP<S2CPacket>>) {
+        val play = session as PlaySession
+        val run: () -> Unit = { play.ticker.exclusive { tryHandleScreens(packets) } }
+        if (network.connection.state == ProtocolStates.PLAY) {
+            world += run
+        } else {
+            world.drain()
+            run()
+        }
+    }
+
+    /** Runs waiting configuration handlers before a failed decode is reported. */
+    internal fun beforeReadFailure(): Boolean {
+        if (network.connection.state != ProtocolStates.CONFIGURATION) return true
+        flushScreens()
+        return network.connection.active
     }
 
     /** A bundle the protocol does not allow closes the connection; a transfer waiting behind it never runs. */
@@ -200,5 +278,9 @@ class PacketReceiver(
 
     fun listen(listener: C2SPacketListener) {
         this.listener += listener
+    }
+
+    private companion object {
+        const val SCREEN_BATCH_LIMIT = 64
     }
 }

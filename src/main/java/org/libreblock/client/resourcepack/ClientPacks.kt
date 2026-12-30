@@ -35,6 +35,9 @@ import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.gui.rendering.shader.pack.PackShaderException
 import org.libreblock.assets.pack.TerrainPackError
 import org.libreblock.modding.event.events.KickEvent
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Connects the pack service to a running client: prompts, disconnects and reload follow-ups */
@@ -43,6 +46,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
     private var screen: ResourcePackScreen? = null
     @Volatile
     private var lastServer: ServerData? = null
+    private val promptQueued = AtomicBoolean()
     private val reloadListener = ::onReload
 
     /** Installed as the pack service's client; [uninstall] ends it before anything else */
@@ -156,13 +160,21 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         screen.close()
     }
 
-    override fun prompt(prompt: PackPrompt) = client.openScreen { gui ->
-        // Only the live prompt of the bound connection opens.
-        if (!active || PackService.handler.prompt !== prompt) return@openScreen
-        close()
-        val screen = ResourcePackScreen(gui, prompt, { PackService.answerPrompt(prompt, true) }, { PackService.answerPrompt(prompt, false) })
-        this.screen = screen
-        gui.gui.push(screen)
+    override fun prompt(prompt: PackPrompt) {
+        if (!promptQueued.compareAndSet(false, true)) return
+        client.queueScreen { gui ->
+            promptQueued.set(false)
+            val current = PackService.handler.prompt ?: return@queueScreen
+            if (!active || !PackService.shows(current)) return@queueScreen
+            try {
+                close()
+                val screen = ResourcePackScreen(gui, current, { PackService.answerPrompt(current, true) }, { PackService.answerPrompt(current, false) })
+                this.screen = screen
+                gui.gui.push(screen)
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { error }
+            }
+        }
     }
 
     override fun closePrompt() = client.openScreen {
@@ -170,11 +182,11 @@ class ClientPacks(private val client: Client) : ServerPackUi {
     }
 
     override fun dropConnection() {
-        val screen = screen
         val binding = PackService.manager.binding
         client.queueScreen {
-            // The next connection may show its own by now.
-            if (screen != null && this.screen === screen) close()
+            // A prompt may have opened meanwhile, including one from the next connection.
+            val prompt = screen?.prompt
+            if (prompt != null && prompt.requests.last().phase != PackService.manager.currentPhase) close()
             if (active && PackService.manager.binding === binding) it.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD)
         }
     }

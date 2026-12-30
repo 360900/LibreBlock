@@ -23,6 +23,7 @@ import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.container.creative.SavedHotbars
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.div
 import kotlin.io.path.readText
@@ -38,6 +39,10 @@ object SharedHomeChild {
     /** Saves in the background like the client, until the end or until it is killed. */
     const val QUEUED = "queued-"
     const val SHARED = "Shared"
+    const val PAUSED = "paused"
+    const val QUEUED_SAVES = 5
+    // The client's logger wraps stdout; the parent needs unprefixed save progress.
+    private val signals = System.out
 
     class Accounts : StorageProfileManager<AccountProfile>() {
         override val type get() = AccountProfile
@@ -63,7 +68,7 @@ object SharedHomeChild {
     fun hotbar(number: Int) = List(SavedHotbars.SLOTS) { if (it == 0) mapOf<String, Any>("id" to "minecraft:stone", "count" to number) else emptyMap() }
 
     /** Changes values only this client changes, named [name], and [SHARED] ones the other one changes too. Every line "saved" tells the number that is on the disk for sure. */
-    private fun queued(home: Path, name: String, times: Int) {
+    private fun queued(home: Path, name: String, times: Int, pauseAfter: Int?) {
         val first = name == "a"
         ProfileOptions.path = home / "profiles"
         ProfileOptions.hotReloading = false
@@ -74,6 +79,7 @@ object SharedHomeChild {
         val hotbars = SavedHotbars(home / "hotbar.nbt").apply { raw(0) }
         println("ready")
         while (Files.notExists(home / START)) Thread.sleep(1)
+        var paused = false
         for (number in 1..times) {
             servers.add(ServerData("$name$number", "$name$number"), false)
             servers[SHARED]!!.let { if (first) it.acceptedCodeOfConduct = number else it.icon = byteArrayOf(number.toByte()) }
@@ -86,11 +92,27 @@ object SharedHomeChild {
             options.save()
             hotbars.set(if (first) 1 else 2, hotbar(number))
             hotbars.set(0, hotbar(number + if (first) 1000 else 2000))
-            if (number % 20 == 0 && queue.flush()) println("saved $number")
+            if (number % 20 == 0 && queue.flush()) {
+                signals.println("saved $number")
+                if (number == pauseAfter) {
+                    // Keeps the worker busy after its save, with no lock, while the saves that follow wait in the queue.
+                    val reached = CountDownLatch(1)
+                    queue.save(home / "blocked", ByteArray(0), done = {
+                        reached.countDown()
+                        Thread.sleep(Long.MAX_VALUE)
+                    }, write = {})
+                    check(reached.await(30, TimeUnit.SECONDS)) { "the save queue did not stop" }
+                    paused = true
+                }
+            }
+            if (paused && pauseAfter != null && number == pauseAfter + QUEUED_SAVES) {
+                signals.println(PAUSED)
+                Thread.sleep(Long.MAX_VALUE)
+            }
             Thread.sleep(1)
         }
         queue.stop()
-        println("saved $times")
+        signals.println("saved $times")
         exitProcess(0)
     }
 
@@ -100,7 +122,7 @@ object SharedHomeChild {
         val name = args[1]
         if (name == HOLD) return hold(home)
         if (name.startsWith(COUNT)) return count(home, args[2].toInt())
-        if (name.startsWith(QUEUED)) return queued(home, name.removePrefix(QUEUED), args[2].toInt())
+        if (name.startsWith(QUEUED)) return queued(home, name.removePrefix(QUEUED), args[2].toInt(), args.getOrNull(3)?.toInt())
         ProfileOptions.path = home / "profiles"
         ProfileOptions.hotReloading = false
         val servers = ServerList(home).apply { load() }
@@ -119,17 +141,39 @@ object SharedHomeChild {
         exitProcess(0)
     }
 
-    fun start(home: Path, name: String, count: Int): Process {
+    fun start(home: Path, name: String, count: Int, pauseAfter: Int? = null): Process {
         val java = ProcessHandle.current().info().command().orElse("java")
-        val command = listOf(java, "-Xmx256M", "-cp", System.getProperty("java.class.path"), SharedHomeChild::class.java.name, home.toString(), name, "$count")
+        val command = mutableListOf(java, "-Xmx256M", "-cp", System.getProperty("java.class.path"), SharedHomeChild::class.java.name, home.toString(), name, "$count")
+        if (pauseAfter != null) command += pauseAfter.toString()
         return ProcessBuilder(command).redirectErrorStream(true).redirectOutput((home / "$name.log").toFile()).start()
     }
 
-    /** Whether the client [name] wrote [line] into its log. */
-    fun said(home: Path, name: String, line: String) = line in (home / "$name.log").readText()
+    fun awaitReady(home: Path, name: String, child: Process) {
+        val log = home / "$name.log"
+        await(child, "$name to be ready") { "ready" in log.readText() }
+    }
+
+    fun await(child: Process, description: String, seconds: Long = 30, ready: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
+        while (!ready()) {
+            if (!child.isAlive) {
+                check(ready()) { "Child ${child.pid()} exited (${child.exitValue()}) while waiting for $description" }
+                return
+            }
+            check(System.nanoTime() < deadline) { "Timed out waiting for $description from child ${child.pid()}" }
+            Thread.sleep(5)
+        }
+    }
 
     fun Process.awaitEnd(): Int {
-        if (!waitFor(60, TimeUnit.SECONDS)) destroyForcibly().waitFor()
+        if (!waitFor(60, TimeUnit.SECONDS)) {
+            stopChild()
+            error("Child ${pid()} did not finish")
+        }
         return exitValue()
+    }
+
+    fun Process.stopChild() {
+        if (isAlive) check(destroyForcibly().waitFor(5, TimeUnit.SECONDS)) { "Child ${pid()} did not stop" }
     }
 }

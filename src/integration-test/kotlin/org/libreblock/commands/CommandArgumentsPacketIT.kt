@@ -60,14 +60,23 @@ class CommandArgumentsPacketIT {
         session.world.entities.add(42, null, player)
 
         // EntityEventS2CP: packet id (dummy 00), entityId (int 42 = 00 00 00 2A), eventId (ubyte 26 = 1A -> level 2)
-        readVector(session, "00 00 00 00 2A 1A", ::EntityEventS2CP).handle(session)
+        val gained = readVector(session, "00 00 00 00 2A 1A", ::EntityEventS2CP)
+        assertTrue(gained.renderInBatch, "gaining game master waits for the render thread")
+        gained.handle(session)
         assertEquals(player.permissionLevel, 2)
         assertTrue(session.createCommandContext().canUseSelectors())
 
         // Event 25 -> level 1 -> no selectors
-        readVector(session, "00 00 00 00 2A 19", ::EntityEventS2CP).handle(session)
+        val lost = readVector(session, "00 00 00 00 2A 19", ::EntityEventS2CP)
+        assertTrue(lost.renderInBatch, "losing game master waits for the render thread")
+        lost.handle(session)
         assertEquals(player.permissionLevel, 1)
         assertFalse(session.createCommandContext().canUseSelectors())
+
+        val unchanged = readVector(session, "00 00 00 00 2A 19", ::EntityEventS2CP)
+        assertFalse(unchanged.renderInBatch, "an unchanged game master status does not wait for the render thread")
+        val other = readVector(session, "00 00 00 00 2B 1A", ::EntityEventS2CP)
+        assertFalse(other.renderInBatch, "another entity's permission event does not wait for the render thread")
     }
 
     fun `unexpected command suggestions id -1 throws handling error`() {

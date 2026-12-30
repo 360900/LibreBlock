@@ -21,6 +21,7 @@ import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
 import org.libreblock.config.SharedHomeChild.SHARED
 import org.libreblock.config.SharedHomeChild.awaitEnd
+import org.libreblock.config.SharedHomeChild.stopChild
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.data.container.creative.SavedHotbars
 import java.nio.file.Files
@@ -61,14 +62,16 @@ class SharedQueueTest {
     /** The last number that [name] knows to be on the disk. */
     private fun saved(name: String) = log(name).readLines().lastOrNull { it.startsWith("saved ") }?.substringAfter(' ')?.toInt() ?: 0
 
-    private fun run(times: Int, action: (Map<String, Process>) -> Unit) {
-        val clients = listOf("a", "b").associateWith { SharedHomeChild.start(home, SharedHomeChild.QUEUED + it, times) }
+    private fun run(times: Int, pauseFirstAfter: Int? = null, action: (Map<String, Process>) -> Unit) {
+        val clients = listOf("a", "b").associateWith {
+            SharedHomeChild.start(home, SharedHomeChild.QUEUED + it, times, if (it == "a") pauseFirstAfter else null)
+        }
         try {
-            for ((name, client) in clients) while (client.isAlive && "ready" !in log(name).readText()) Thread.sleep(5)
+            for ((name, client) in clients) SharedHomeChild.awaitReady(home, SharedHomeChild.QUEUED + name, client)
             Files.createFile(home / SharedHomeChild.START)
             action(clients)
         } finally {
-            for (client in clients.values) client.destroyForcibly().waitFor()
+            for (client in clients.values) client.stopChild()
         }
     }
 
@@ -116,12 +119,19 @@ class SharedQueueTest {
 
     @Test
     fun `a client that is killed in the middle costs the other one nothing`() {
-        run(TIMES) { clients ->
-            while (saved("a") < TIMES / 4 && clients.getValue("a").isAlive) Thread.sleep(1)
-            clients.getValue("a").destroyForcibly().waitFor()
+        val pausedAt = 40
+        run(TIMES, pauseFirstAfter = pausedAt) { clients ->
+            val client = clients.getValue("a")
+            SharedHomeChild.await(client, "client a to queue saves behind a held disk") {
+                saved("a") == pausedAt && SharedHomeChild.PAUSED in log("a").readText()
+            }
+            assertTrue(client.isAlive)
+            client.stopChild()
             assertEquals(0, clients.getValue("b").awaitEnd(), log("b").readText())
         }
         check(mapOf("b" to TIMES))
+        assertEquals(pausedAt, ServerList(home).apply { load() }.visible.count { it.name.startsWith("a") })
+        assertEquals(pausedAt, SharedHomeChild.Accounts().apply { load() }.selected.entries.keys.count { it.startsWith("a") })
     }
 
     @Test

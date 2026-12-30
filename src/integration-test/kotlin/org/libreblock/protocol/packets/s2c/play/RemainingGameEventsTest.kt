@@ -174,7 +174,9 @@ class RemainingGameEventsTest {
             session::sessionId.forceSet(UUID.randomUUID()); session::util.forceSet(SessionUtil(session))
             session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version)); session.assets.load(); session::error.forceSet(DataObserver(null))
             client.enterPlay(session)
-            setup(session).event(5, 0.0f); awaitFrames(context, 2)
+            val setup = setup(session)
+            repeat(2) { setup.event(5, 0.0f) }
+            awaitFrames(context, 2)
             var screen: PopupScreen? = null
             context.rendering.runOnRenderThread { screen = gui.screens.filterIsInstance<PopupScreen>().singleOrNull() }
             val popup = screen!!

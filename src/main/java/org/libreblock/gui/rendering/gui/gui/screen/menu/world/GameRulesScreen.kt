@@ -348,10 +348,5 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
             if (guiRenderer.context.session == null) return
             guiRenderer.gui.push(GameRulesScreen(guiRenderer))
         }
-
-        /** Statement 16: the reply reaches only the open game rules screen. */
-        fun receive(guiRenderer: GUIRenderer, values: Map<ResourceLocation, String>) {
-            (guiRenderer.gui.screens.firstOrNull() as? GameRulesScreen)?.receive(values)
-        }
     }
 }

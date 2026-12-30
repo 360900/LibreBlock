@@ -65,16 +65,11 @@ class PacketDecoder(
 
         val packet = try {
             type.create(buffer, client.session).unsafeCast<S2CPacket>()
-        } catch (exception: NetworkException) {
-            type.extra?.onError(exception, client.session)
-            throw exception
         } catch (error: Throwable) {
-            var real = error
-            if (error is InvocationTargetException) {
-                error.cause?.let { real = it }
-            }
+            if (!client.receiver.beforeReadFailure()) return null
+            val real = (error as? InvocationTargetException)?.cause ?: error
             type.extra?.onError(real, client.session)
-            throw PacketReadException(real)
+            throw if (error is NetworkException) error else PacketReadException(real)
         }
 
         return QueuedS2CP(type, packet)

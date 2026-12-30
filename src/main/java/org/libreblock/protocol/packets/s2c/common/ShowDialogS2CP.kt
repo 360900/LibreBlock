@@ -28,6 +28,7 @@ import org.libreblock.util.nbt.ItemNbt
 
 /** Play `minecraft:show_dialog`: a registry id + 1, or 0 and an inline dialog (spec ui/dialogs statement 1). */
 class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+    override val renderInBatch get() = true
     val dialogId = buffer.readVarInt()
     val dialog: Dialog? = when {
         dialogId == 0 -> TextComponentDecoder.strict { DialogCodec.decode(ItemNbt.read(buffer, Int.MAX_VALUE, accounted = false), buffer.session.registries, buffer.session.languageView, buffer.session.dialogs, registryAccess = true) }

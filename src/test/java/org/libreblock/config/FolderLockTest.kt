@@ -16,8 +16,10 @@ package org.libreblock.config
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.config.SharedHomeChild.awaitEnd
+import org.libreblock.config.SharedHomeChild.stopChild
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.div
@@ -31,17 +33,13 @@ class FolderLockTest {
     @TempDir
     lateinit var home: Path
 
-    private fun awaitReady(client: Process, name: String) {
-        while (client.isAlive && !SharedHomeChild.said(home, name, "ready")) Thread.sleep(10)
-    }
-
     private fun holding(action: (Process) -> Unit) {
         val client = SharedHomeChild.start(home, SharedHomeChild.HOLD, 0)
         try {
-            awaitReady(client, SharedHomeChild.HOLD)
+            SharedHomeChild.awaitReady(home, SharedHomeChild.HOLD, client)
             action(client)
         } finally {
-            client.destroyForcibly().waitFor()
+            client.stopChild()
         }
     }
 
@@ -57,7 +55,7 @@ class FolderLockTest {
         val names = List(4) { "${SharedHomeChild.COUNT}$it" }
         val clients = names.map { SharedHomeChild.start(home, it, TIMES) }
         try {
-            for ((client, name) in clients.zip(names)) awaitReady(client, name)
+            for ((client, name) in clients.zip(names)) SharedHomeChild.awaitReady(home, name, client)
             Files.createFile(home / SharedHomeChild.START)
             for ((client, name) in clients.zip(names)) assertEquals(0, client.awaitEnd(), (home / "$name.log").readText())
         } finally {
@@ -74,8 +72,14 @@ class FolderLockTest {
     }
 
     @Test
+    fun `waiting for a child that stays alive without a signal times out`() = holding { child ->
+        val error = assertThrows<IllegalStateException> { SharedHomeChild.await(child, "a missing signal", seconds = 0) { false } }
+        assertTrue(error.message!!.startsWith("Timed out waiting for a missing signal"))
+    }
+
+    @Test
     fun `a killed client leaves no lock`() = holding {
-        it.destroyForcibly().waitFor()
+        it.stopChild()
         assertTrue(save() < 1.seconds)
     }
 
@@ -83,7 +87,7 @@ class FolderLockTest {
     fun `a client that hangs in a save is waited for once`() = holding {
         assertTrue(save() > 1.seconds)
         assertTrue(save() < 1.seconds)
-        it.destroyForcibly().waitFor()
+        it.stopChild()
         save()
         FolderLock.hold(home) { save() } // again inside, as a save that saves another file
     }

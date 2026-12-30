@@ -17,6 +17,7 @@ import com.sun.management.HotSpotDiagnosticMXBean
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.test.TestChild
 import java.io.File
 import java.lang.management.ManagementFactory
 
@@ -35,11 +36,9 @@ class SoftHeapLimitTest {
     /** The soft limits in MiB at the start, with 600 MiB in use, and after they were released, in a java process with [options]. */
     private fun run(vararg options: String): List<Long> {
         val java = File(System.getProperty("java.home"), "bin/java").path
-        val builder = ProcessBuilder(java, *options, "-cp", System.getProperty("java.class.path"), Process::class.java.name).redirectErrorStream(true)
+        val builder = ProcessBuilder(java, *options, "-cp", System.getProperty("java.class.path"), Process::class.java.name)
         builder.environment() -= setOf("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS")
-        val process = builder.start()
-        val output = process.inputStream.bufferedReader().readText()
-        assertEquals(0, process.waitFor(), output)
+        val output = TestChild.output(builder, "Soft heap limit probe")
         return output.trim().lines().map { it.toLong() / mib }
     }
 

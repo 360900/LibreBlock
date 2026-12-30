@@ -49,7 +49,7 @@ object ItemDefaults {
     /** The bound defaults of [item] with its registered item-specific defaults; without [registries] ids resolve in the built-in tables. */
     fun of(item: Item, registries: Registries?): Map<ResourceLocation, Any?> {
         val bound = cache(registries)
-        val defaults = bound.items.getOrPut(item.identifier) { build(item.identifier, item.defaults, registries, bound.tags) }
+        val defaults = bound.items.getOrPut(item.identifier) { resolve(item.identifier, item.defaults, registries, bound.tags) }.values
         val override = overrides[item.identifier] ?: return defaults
         return (defaults + override).also { validate(it, item.identifier) }
     }
@@ -58,7 +58,7 @@ object ItemDefaults {
     fun table(item: ResourceLocation, registries: Registries?): Map<ResourceLocation, Any?> {
         if (!IntegratedAssets.DEFAULT.loaded) return emptyMap()
         val bound = cache(registries)
-        return bound.table.getOrPut(item) { build(item, ItemDefaultsTable[item]?.components ?: emptyMap(), registries, bound.tags) }
+        return bound.table.getOrPut(item) { resolve(item, ItemDefaultsTable[item]?.components ?: emptyMap(), registries, bound.tags) }.values
     }
 
     private fun cache(registries: Registries?): Bound {
@@ -67,19 +67,22 @@ object ItemDefaults {
         return Bound(registries.revision).also { registries.itemDefaults = it }
     }
 
-    /** Builds and binds the defaults of every item against the frozen registries and tags; each is checked merged with its item-specific defaults. */
-    fun bind(registries: Registries, tags: TagManager) {
+    /** Binds and checks the defaults; for a tag-only update, reuses the ones whose references did not change. */
+    fun bind(registries: Registries, tags: TagManager, tagsOnly: Boolean = false) {
+        val previous = registries.itemDefaults?.takeIf { tagsOnly && it.revision == registries.revision && it.tags != null }
         val bound = Bound(registries.revision, tags)
         for (item in registries.item) {
-            val defaults = build(item.identifier, item.defaults, registries, tags)
-            validate(overrides[item.identifier]?.let { defaults + it } ?: defaults, item.identifier)
+            val defaults = previous?.items?.get(item.identifier)?.takeIf { it.reusable(item.defaults, previous.tags, tags) }
+                ?: resolve(item.identifier, item.defaults, registries, tags)
+            validate(overrides[item.identifier]?.let { defaults.values + it } ?: defaults.values, item.identifier)
             bound.items[item.identifier] = defaults
             if (ItemDefaultsTable[item.identifier]?.components === item.defaults) bound.table[item.identifier] = defaults
         }
         for (entry in ItemDefaultsTable.items) {
             if (bound.table.containsKey(entry.identifier)) continue // the same map, bound with its item
-            val defaults = build(entry.identifier, entry.components, registries, tags)
-            validate(defaults, entry.identifier)
+            val defaults = previous?.table?.get(entry.identifier)?.takeIf { it.reusable(entry.components, previous.tags, tags) }
+                ?: resolve(entry.identifier, entry.components, registries, tags)
+            validate(defaults.values, entry.identifier)
             bound.table[entry.identifier] = defaults
         }
         registries.itemDefaults = bound
@@ -87,21 +90,39 @@ object ItemDefaults {
 
     /** The defaults bound at [revision], by item id, never by item: an item reaches its session's registries, so a cache keyed by items kept every ended session's registries alive. */
     class Bound(val revision: Int, val tags: TagManager? = null) {
-        val items = ConcurrentHashMap<ResourceLocation, Map<ResourceLocation, Any?>>()
-        val table = ConcurrentHashMap<ResourceLocation, Map<ResourceLocation, Any?>>()
+        internal val items = ConcurrentHashMap<ResourceLocation, Defaults>()
+        internal val table = ConcurrentHashMap<ResourceLocation, Defaults>()
+    }
+
+    internal class Defaults(
+        private val source: Map<String, Any?>,
+        val values: Map<ResourceLocation, Any?>,
+        private val references: Set<Pair<ResourceLocation, ResourceLocation>>,
+    ) {
+        fun reusable(source: Map<String, Any?>, before: TagManager?, after: TagManager) =
+            this.source === source && references.all { (type, name) -> before?.tag(type, name) === after.tag(type, name) }
     }
 
     private fun cachedTags(registries: Registries?): TagManager? = registries?.itemDefaults?.takeIf { it.revision == registries.revision }?.tags
 
     /** Binds every default of [item]; a component that does not bind is left out. */
     fun build(item: Item, registries: Registries?): Map<ResourceLocation, Any?> {
-        val defaults = build(item.identifier, item.defaults, registries, cachedTags(registries))
+        val defaults = build(item.identifier, item.defaults, DefaultComponentReader(registries, cachedTags(registries)))
         validate(defaults, item.identifier)
         return defaults
     }
 
-    private fun build(item: ResourceLocation, defaults: Map<String, Any?>, registries: Registries?, tags: TagManager?): Map<ResourceLocation, Any?> {
+    private fun resolve(item: ResourceLocation, defaults: Map<String, Any?>, registries: Registries?, tags: TagManager?): Defaults {
+        var references: MutableSet<Pair<ResourceLocation, ResourceLocation>>? = null
         val reader = DefaultComponentReader(registries, tags)
+        reader.onTag = { type, name ->
+            val set = references ?: HashSet<Pair<ResourceLocation, ResourceLocation>>().also { references = it }
+            set += type to name
+        }
+        return Defaults(defaults, build(item, defaults, reader), references.orEmpty())
+    }
+
+    private fun build(item: ResourceLocation, defaults: Map<String, Any?>, reader: DefaultComponentReader): Map<ResourceLocation, Any?> {
         val result = LinkedHashMap<ResourceLocation, Any?>()
         for ((type, value) in defaults) {
             try {

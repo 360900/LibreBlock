@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
+import org.libreblock.test.TestChild
 import org.libreblock.util.system.DesktopAPI
 import org.lwjgl.glfw.GLFW.GLFW_PLATFORM
 import org.lwjgl.glfw.GLFW.GLFW_PLATFORM_X11
@@ -34,11 +35,13 @@ import org.lwjgl.glfw.GLFW.glfwTerminate
 import org.lwjgl.glfw.GLFW.glfwWaitEventsTimeout
 import java.io.File
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import kotlin.system.exitProcess
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** On an X server of its own, which has no other clients. */
 @EnabledOnOs(OS.LINUX)
@@ -119,78 +122,100 @@ class X11ClipboardTest {
         }
     }
 
-    private fun utf8(text: String) = mapOf("UTF8_STRING" to text.toByteArray())
+    @Test
+    fun `the clipboard without an owner is empty`() = probe("empty")
 
     @Test
-    fun `the clipboard without an owner is empty`() {
-        assertNull(X11Clipboard.read(display))
+    fun `text of another program`() = probe("text")
+
+    @Test
+    fun `an owner that only knows the old text type or none`() = probe("types")
+
+    @Test
+    fun `an owner that never answers ends the reading`() = probe("silent")
+
+    @Test
+    fun `a megabyte arrives whole, at once and in parts`() = probe("large")
+
+    @Test
+    fun `the client reads its own text, and so do others`() = probe("own")
+
+    @Test
+    fun `a child that never finishes cannot hold the test worker`() {
+        val error = assertThrows<AssertionError> { probe("blocked", timeout = 1) }
+        assertContains(error.message.orEmpty(), "probe did not finish")
     }
 
-    @Test
-    fun `text of another program`() {
-        Owner(utf8(TEXT)).use { assertEquals(TEXT, X11Clipboard.read(display)) }
-        Owner(utf8("")).use { assertEquals("", X11Clipboard.read(display)) }
-        assertNull(X11Clipboard.read(display))
-    }
-
-    @Test
-    fun `an owner that only knows the old text type or none`() {
-        Owner(mapOf("STRING" to "aä".toByteArray(Charsets.ISO_8859_1))).use { assertEquals("aä", X11Clipboard.read(display)) }
-        Owner(mapOf("image/png" to ByteArray(4))).use { assertNull(X11Clipboard.read(display)) }
-    }
-
-    @Test
-    fun `an owner that never answers ends the reading`() {
-        Owner(emptyMap(), silent = true).use {
-            val start = System.nanoTime()
-            assertThrows<ClipboardTimeoutException> { X11Clipboard.read(display, 200L) }
-            assert(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(5))
+    /** Xlib and GLFW can wait inside native code; JUnit can only interrupt Java. */
+    private fun probe(mode: String, timeout: Long = 30) {
+        val temporary = System.getProperty("java.io.tmpdir")
+        val command = listOf(
+            File(System.getProperty("java.home"), "bin/java").path, "-Xmx256M", "--enable-native-access=ALL-UNNAMED", "-Djava.io.tmpdir=$temporary",
+            "-cp", System.getProperty("java.class.path"), Probe::class.java.name, mode,
+        )
+        val builder = ProcessBuilder(command).apply {
+            environment()["DISPLAY"] = display
+            environment().remove("WAYLAND_DISPLAY")
         }
+        TestChild.output(builder, "Clipboard $mode probe", timeout)
     }
 
-    @Test
-    fun `a megabyte arrives whole, at once and in parts`() {
-        val text = TEXT.repeat((1 shl 20) / TEXT.toByteArray().size + 1)
-        Owner(utf8(text)).use {
-            assertEquals(text, X11Clipboard.read(display))
-            assertEquals(1, it.written)
-        }
-        Owner(utf8(text), part = 65_535).use { // splits characters
-            assertEquals(text, X11Clipboard.read(display))
-            assertEquals(text.toByteArray().size / 65_535 + 2, it.written)
-        }
-    }
-
-    @Test
-    fun `the client reads its own text, and so do others`() {
-        val command = listOf(File(System.getProperty("java.home"), "bin/java").path, "-Xmx256M", "-cp", System.getProperty("java.class.path"), Client::class.java.name)
-        val client = ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).apply { environment() += "DISPLAY" to display; environment() -= "WAYLAND_DISPLAY" }.start()
-        try {
-            val lines = client.inputStream.bufferedReader()
-            assertEquals("own text", generateSequence(lines::readLine).firstOrNull { it.startsWith("own") })
-            assertEquals(TEXT, X11Clipboard.read(display))
-            client.outputStream.close()
-            assertEquals(0, client.waitFor())
-        } finally {
-            client.destroyForcibly()
-        }
-    }
-
-    /** Copies like the game with a window does, and answers others until its input ends. */
-    object Client {
+    object Probe {
         @JvmStatic
         fun main(args: Array<String>) {
+            display = System.getenv("DISPLAY")
+            if (args.single() == "blocked") return CountDownLatch(1).await()
+            check(NativeLibrary.getInstance("libX11.so.6").getFunction("XInitThreads").invokeInt(emptyArray()) != 0)
+            when (args.single()) {
+                "empty" -> assertNull(X11Clipboard.read(display))
+                "text" -> {
+                    Owner(utf8(TEXT)).use { assertEquals(TEXT, X11Clipboard.read(display)) }
+                    Owner(utf8("")).use { assertEquals("", X11Clipboard.read(display)) }
+                    assertNull(X11Clipboard.read(display))
+                }
+                "types" -> {
+                    Owner(mapOf("STRING" to "aä".toByteArray(Charsets.ISO_8859_1))).use { assertEquals("aä", X11Clipboard.read(display)) }
+                    Owner(mapOf("image/png" to ByteArray(4))).use { assertNull(X11Clipboard.read(display)) }
+                }
+                "silent" -> Owner(emptyMap(), silent = true).use {
+                    val start = System.nanoTime()
+                    assertThrows<ClipboardTimeoutException> { X11Clipboard.read(display, 200L) }
+                    assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(5))
+                }
+                "large" -> large()
+                "own" -> own()
+                else -> error("Unknown clipboard probe ${args.single()}")
+            }
+        }
+
+        private fun utf8(text: String) = mapOf("UTF8_STRING" to text.toByteArray())
+
+        private fun large() {
+            val text = TEXT.repeat((1 shl 20) / TEXT.toByteArray().size + 1)
+            Owner(utf8(text)).use {
+                assertEquals(text, X11Clipboard.read(display))
+                assertEquals(1, it.written)
+            }
+            Owner(utf8(text), part = 65_535).use { // splits characters
+                assertEquals(text, X11Clipboard.read(display))
+                assertEquals(text.toByteArray().size / 65_535 + 2, it.written)
+            }
+        }
+
+        private fun own() {
             glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11)
             check(glfwInit())
-            val desktop = DesktopAPI()
-            desktop.setClipboard(TEXT)
-            val own = desktop.requestClipboard()
-            while (!own.isDone) glfwWaitEventsTimeout(0.01)
-            println(if (own.get() == TEXT) "own text" else "own text is wrong: ${own.get()}")
-            val input = thread(isDaemon = true) { while (System.`in`.read() >= 0) Unit }
-            while (input.isAlive) glfwWaitEventsTimeout(0.01)
-            glfwTerminate()
-            exitProcess(0)
+            try {
+                val desktop = DesktopAPI()
+                desktop.setClipboard(TEXT)
+                val own = desktop.requestClipboard()
+                val other = CompletableFuture.supplyAsync { X11Clipboard.read(display) }
+                while (!own.isDone || !other.isDone) glfwWaitEventsTimeout(0.01)
+                assertEquals(TEXT, own.get())
+                assertEquals(TEXT, other.get())
+            } finally {
+                glfwTerminate()
+            }
         }
     }
 
@@ -225,7 +250,7 @@ class X11ClipboardTest {
         fun stop() {
             val server = server ?: return
             server.destroy()
-            if (!server.waitFor(10, TimeUnit.SECONDS)) server.destroyForcibly()
+            if (!server.waitFor(10, TimeUnit.SECONDS)) assertTrue(server.destroyForcibly().waitFor(5, TimeUnit.SECONDS), "Xvfb ${server.pid()} did not stop")
         }
     }
 }

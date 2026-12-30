@@ -64,6 +64,7 @@ interface ServerPackUi {
 class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
     var status = ServerPackStatus.PROMPT
         private set
+    @Volatile
     var prompt: PackPrompt? = null
         private set
 

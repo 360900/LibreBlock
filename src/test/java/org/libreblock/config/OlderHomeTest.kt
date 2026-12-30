@@ -271,7 +271,7 @@ class OlderHomeTest {
         icon()
         val clients = listOf(OlderHomeChild.start(home, "a", OlderHomeChild.WAIT), OlderHomeChild.start(home, "b", OlderHomeChild.WAIT))
         try {
-            while (listOf("a", "b").any { !SharedHomeChild.said(home, it, "ready") } && clients.all { it.isAlive }) Thread.sleep(5)
+            for ((name, client) in listOf("a", "b").zip(clients)) SharedHomeChild.awaitReady(home, name, client)
             Files.createFile(home / SharedHomeChild.START)
             for (client in clients) assertEquals(0, client.awaitEnd(), log("a") + log("b"))
         } finally {
@@ -288,7 +288,7 @@ class OlderHomeTest {
         home("release")
         val late = OlderHomeChild.start(home, "late", OlderHomeChild.WAIT)
         try {
-            while (!SharedHomeChild.said(home, "late", "ready") && late.isAlive) Thread.sleep(5)
+            SharedHomeChild.awaitReady(home, "late", late)
             start(OlderHomeChild.FOV, "80")
             Files.createFile(home / SharedHomeChild.START)
             assertEquals(0, late.awaitEnd(), log("late"))

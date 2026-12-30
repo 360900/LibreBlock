@@ -13,6 +13,8 @@
 package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.data.registries.misc.event.game.DefaultGameEventHandlers
+import org.libreblock.data.registries.misc.event.game.handler.gamemode.GamemodeChangeHandler
+import org.libreblock.data.registries.misc.event.game.handler.player.DemoEventHandler
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -25,10 +27,16 @@ class GameEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val id = buffer.readUnsignedByte()
     val event = if (id in 0..MAX_ID) buffer.session.registries.gameEvent.getOrNull(id) else null
     val data: Float = buffer.readFloat()
+    override val renderInBatch
+        get() = when (DefaultGameEventHandlers[event]) {
+            GamemodeChangeHandler -> true
+            DemoEventHandler -> data == 0.0f
+            else -> false
+        }
 
     override fun handle(session: PlaySession) {
         check(session.world.loaded) { "No level loaded" }
-        DefaultGameEventHandlers[this.event]?.handle(data, session)
+        DefaultGameEventHandlers[event]?.handle(data, session)
     }
 
     override fun log(reducedLog: Boolean) {

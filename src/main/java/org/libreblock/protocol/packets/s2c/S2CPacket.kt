@@ -15,4 +15,7 @@ package org.libreblock.protocol.packets.s2c
 import org.libreblock.protocol.packets.types.HandleablePacket
 import org.libreblock.protocol.packets.types.Packet
 
-interface S2CPacket : Packet, HandleablePacket
+interface S2CPacket : Packet, HandleablePacket {
+    /** The handler can share a render-thread handoff with adjacent handlers that need one. */
+    val renderInBatch: Boolean get() = false
+}

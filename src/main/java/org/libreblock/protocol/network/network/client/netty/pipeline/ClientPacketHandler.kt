@@ -21,9 +21,25 @@ import io.netty.channel.SimpleChannelInboundHandler
 class ClientPacketHandler(
     private val receiver: PacketReceiver,
 ) : SimpleChannelInboundHandler<QueuedS2CP<*>>() {
+    private var flushQueued = false
 
     override fun channelRead0(context: ChannelHandlerContext, queued: QueuedS2CP<*>) {
-        receiver.onReceive(queued.type, queued.packet)
+        receiver.onReceive(queued.type, queued.packet, batchScreens = true)
+        if (!receiver.hasScreens || flushQueued) return
+        flushQueued = true
+        context.executor().execute {
+            flushQueued = false
+            receiver.flushScreens()
+        }
+    }
+
+    override fun channelInactive(context: ChannelHandlerContext) {
+        receiver.flushScreens()
+        context.fireChannelInactive()
+    }
+
+    override fun exceptionCaught(context: ChannelHandlerContext, cause: Throwable) {
+        if (receiver.beforeReadFailure()) context.fireExceptionCaught(cause)
     }
 
     companion object {

@@ -188,8 +188,12 @@ class ItemDefaultsBindingTest {
         try {
             session.tags = TagManager(mapOf(minecraft("damage_type") to TagList(mapOf(minecraft("is_explosion") to Tag<RegistryItem>()))))
             ItemDefaults.bind(registries, session.tags)
+            val stone = ItemDefaults.of(item("stone"), registries)
+            val star = ItemDefaults.of(item("nether_star"), registries)
             assertEquals(slot("nether_star", explosion), ItemComponents.EMPTY)
             explosionTags().handle(session)
+            assertSame(ItemDefaults.of(item("stone"), registries), stone)
+            assertNotSame(ItemDefaults.of(item("nether_star"), registries), star)
             assertEquals(slot("nether_star", explosion), ItemComponents.EMPTY)
         } finally {
             session.tags = previousTags

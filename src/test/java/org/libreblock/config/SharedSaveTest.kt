@@ -402,7 +402,7 @@ class SharedSaveTest {
         val hotbars = SavedHotbars(home / "hotbar.nbt")
         val client = SharedHomeChild.start(home, SharedHomeChild.HOLD, 0)
         try {
-            while (client.isAlive && !SharedHomeChild.said(home, SharedHomeChild.HOLD, "ready")) Thread.sleep(10)
+            SharedHomeChild.awaitReady(home, SharedHomeChild.HOLD, client)
             SaveQueue.instance = SaveQueue().start()
             assertTrue(measureTime { hotbars.raw(0) } < 500.milliseconds)
             val saves = measureTime {

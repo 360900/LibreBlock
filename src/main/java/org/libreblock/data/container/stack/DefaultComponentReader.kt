@@ -42,6 +42,8 @@ import org.libreblock.tags.TagManager
  */
 class DefaultComponentReader(val registries: Registries?, private val tags: TagManager? = null, private val keepNames: Boolean = false, val contextFree: Boolean = false, val check: Boolean = true, val aliases: Boolean = false) {
 
+    internal var onTag: ((ResourceLocation, ResourceLocation) -> Unit)? = null
+
     /** Fails a registry-bound reference into [registry] when reading without registry context. */
     fun requireRegistryContext(registry: String) {
         require(!contextFree) { "A $registry reference needs registry context" }
@@ -270,6 +272,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
                 val name = ResourceLocation.of(value.substring(1))
                 val type = if (registry.contains(':')) ResourceLocation.of(registry) else minecraft(registry)
                 if (keepNames) DataFormCodec.tag(registry, name.toString()) else DataFormCodec.reference(registry, "#$name")
+                onTag?.invoke(type, name)
                 Codecs.IdSet(name.toString(), null, tags?.tag(type, name))
             }
             value is String -> Codecs.IdSet(null, intArrayOf(id(registry, value)))

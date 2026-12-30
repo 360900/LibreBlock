@@ -21,6 +21,7 @@ import org.libreblock.data.container.creative.CreativeTooltip
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.game.GameEventHandler
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
@@ -61,8 +62,24 @@ object DemoEventHandler : GameEventHandler {
             TextComponent("\n"), tr("demo.help.jump", key(session, "key.jump")), TextComponent("\n"), tr("demo.help.inventory", key(session, "key.inventory")),
             TextComponent("\n\n"), tr("demo.help.fullWrapped"),
         )
-        lateinit var popup: PopupScreen
-        popup = PopupScreen(guiRenderer, null, tr("demo.help.title"), help, listOf(tr("demo.help.later") to { if (RenderingOptions.cursorCatch) guiRenderer.context.window.cursorMode = CursorModes.DISABLED; popup.close() }))
-        popup.canPop = false; guiRenderer.gui.push(popup)
+        lateinit var popup: Intro
+        popup = Intro(guiRenderer, tr("demo.help.title"), help, tr("demo.help.later") to {
+            if (RenderingOptions.cursorCatch) guiRenderer.context.window.cursorMode = CursorModes.DISABLED
+            popup.close()
+        })
+        val gui = guiRenderer.gui
+        if (gui.screens.firstOrNull() is Intro) {
+            val replacement = gui.layout(popup)
+            gui.rearrange { it[0] = replacement }
+        } else {
+            gui.push(popup)
+        }
+    }
+
+    private class Intro(gui: GUIRenderer, title: ChatComponent, help: ChatComponent, later: Pair<ChatComponent, () -> Unit>) :
+        PopupScreen(gui, null, title, help, listOf(later)) {
+        init {
+            canPop = false
+        }
     }
 }

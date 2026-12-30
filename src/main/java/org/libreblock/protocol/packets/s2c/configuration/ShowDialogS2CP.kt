@@ -25,6 +25,7 @@ import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.nbt.ItemNbt
 
 class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+    override val renderInBatch get() = true
     val dialog = TextComponentDecoder.strict { DialogCodec.decode(ItemNbt.read(buffer, Int.MAX_VALUE, accounted = false), buffer.session.registries, buffer.session.languageView, registryAccess = false) }
 
     override fun handle(session: PlaySession) {

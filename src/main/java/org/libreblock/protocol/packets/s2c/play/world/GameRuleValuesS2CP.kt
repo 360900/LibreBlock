@@ -35,7 +35,7 @@ class GameRuleValuesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val screen = client.context.renderer[GUIRenderer]?.gui?.screens?.firstOrNull() as? GameRulesScreen ?: return // waits for no frame without it
         if (screen.edits.received) return
         screen.edits.check(rules)
-        client.openScreen { GameRulesScreen.receive(it, rules) }
+        client.openScreen { if (it.gui.screens.firstOrNull() === screen) screen.receive(rules) }
     }
 
     override fun log(reducedLog: Boolean) {

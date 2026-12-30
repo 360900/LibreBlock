@@ -23,6 +23,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ClearDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+    override val renderInBatch get() = true
 
     override fun handle(session: PlaySession) {
         val client = Client.active ?: return

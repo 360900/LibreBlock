@@ -44,6 +44,7 @@ object EntityEventHandler {
     const val FULL_DEBUG_INFO = 23
     const val TOTEM = 35
     const val SNIFFER_DIGGING = 63
+    val PERMISSION_EVENTS = 24..28
     private val TOTEM_SOUND = minecraft("item.totem.use")
     private val TOTEM_PARTICLE = minecraft("totem_of_undying")
     private val TOTEM_OF_UNDYING = minecraft("totem_of_undying")
@@ -53,7 +54,7 @@ object EntityEventHandler {
         if (entity === session.player) {
             when (eventId) {
                 9 -> session.camera.interactions.use.complete()
-                in 24..28 -> return permission(session, eventId - 24)
+                in PERMISSION_EVENTS -> return permission(session, eventId - PERMISSION_EVENTS.first)
             }
         }
         if (eventId == 2 && entity is LivingEntity) session.camera.interactions.use.kineticHit(entity)

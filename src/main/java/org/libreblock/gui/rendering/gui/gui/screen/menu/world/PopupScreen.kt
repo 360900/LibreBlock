@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.widgets.PopupLayout
 
 /** A popup over the screen behind it, which is drawn below the popup with its own blur; closing returns to that screen. */
-class PopupScreen(
+open class PopupScreen(
     guiRenderer: GUIRenderer,
     private val behind: SpecScreen?,
     val title: ChatComponent,

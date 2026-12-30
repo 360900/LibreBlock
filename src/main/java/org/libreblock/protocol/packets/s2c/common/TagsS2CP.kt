@@ -72,7 +72,7 @@ class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
         session.tags = session.tags.with(SyncedRegistryCollector.bind(session.registries, raw, BuiltinRegistries.identifiers, session.version >= ProtocolVersions.V_26_4), SyncedRegistryCollector.ids(session.registries, raw))
         SyncedRegistryCollector.bindTimelineTags(session.registries, raw)
-        ItemDefaults.bind(session.registries, session.tags)
+        ItemDefaults.bind(session.registries, session.tags, tagsOnly = true)
         session.player.items.creative.onTags()
         raw[DialogRegistry.REGISTRY]?.let { session.dialogs.tags = it }
     }

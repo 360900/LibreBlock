@@ -29,6 +29,7 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.pack.server.ActivationState
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.client.account.AccountRefresh
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.PackService
@@ -39,6 +40,10 @@ import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.builtin.CorePackTable
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.dialog.DialogRegistry
+import org.libreblock.data.dialog.DialogType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
@@ -48,6 +53,9 @@ import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
@@ -60,6 +68,7 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.C2SPacketListener
 import org.libreblock.protocol.network.network.client.netty.pipeline.ConfigurationHold
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
@@ -71,6 +80,7 @@ import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.TransferStates
 import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.S2CPacket
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
@@ -165,6 +175,209 @@ class TransferHandoffTest {
         }
     }
 
+    fun `consecutive dialog packets share frames in play and configuration`() = withClient(active = true) { client, gui ->
+        FakeServer().use { source ->
+            val session = connected(client, gui, source)
+            val count = 128
+            for (state in listOf(ProtocolStates.PLAY, ProtocolStates.CONFIGURATION)) {
+                val packets = List(count) { dialog(session, state, "Notice $it") }
+                val start = client.context.renderStats.totalFrames
+                source.sendAll(packets)
+                source.ping(session, state)
+                val frames = client.context.renderStats.totalFrames - start
+                assertEquals(screen<DialogScreen>(gui)?.dialog?.title?.message, "Notice ${count - 1}")
+                assertTrue(frames < count / 2, "$state used $frames frames for $count dialogs")
+
+                source.sendAll(listOf(dialog(session, state, "Cleared"), Frame(id(session, state, "clear_dialog"), byteArrayOf())))
+                source.ping(session, state)
+                if (state == ProtocolStates.PLAY) {
+                    assertNotNull(screen<ConnectScreen>(gui))
+                    source.sendAll(listOf(dialog(session, state, "Before reconfiguration"), Frame(START_CONFIGURATION, byteArrayOf())))
+                    assertEquals(source.next(session).id, CONFIGURATION_ACKNOWLEDGED)
+                } else {
+                    assertNotNull(screen<ReconfigureScreen>(gui))
+                }
+            }
+            source.send(id(session, ProtocolStates.CONFIGURATION, "disconnect")) { writeBareByteArray(nbtString("End of test")) }
+            assertReason(client, gui, "End of test")
+        }
+    }
+
+    fun `opening a dialog that throws skips the rest of its bundle and reports the packet`() = withClient(active = true) { client, gui ->
+        FakeServer().use { source ->
+            val session = connected(client, gui, source)
+            val state = ProtocolStates.PLAY
+            val notice = DialogCodec.decode(mapOf("type" to "notice", "title" to "Broken"), session.registries)
+            val broken = notice.copy(type = DialogType.MultiAction(listOf((notice.type as DialogType.Notice).action), null, 0))
+            session::dialogs.forceSet(DialogRegistry { _, _ -> broken })
+            session.dialogs.entries = listOf(ResourceLocation.of("test:broken") to null)
+
+            val delimiter = Frame(BUNDLE_DELIMITER, byteArrayOf())
+            val fail = Frame(id(session, state, "show_dialog"), byteArrayOf(1))
+            val later = Frame(STORE.getValue(state), OutByteBuffer().apply { store(byteArrayOf(2)) }.toArray())
+            source.sendAll(listOf(delimiter, dialog(session, state, "First"), fail, later, delimiter, Frame(KICK, nbtString("Later kick"))))
+
+            assertReason(client, gui, ScreenText.tr(client.context, "disconnect.packetError").message)
+            val error = session.error as PacketHandleException
+            assertEquals(error.packet, "show_dialog" to state)
+            assertTrue(error.cause is ArithmeticException)
+            assertNotNull(screen<DisconnectedScreen>(gui)!!.openReports)
+            assertEquals(session.cookies[ResourceLocation.of(key)], byteArrayOf(1))
+        }
+    }
+
+    fun `a malformed registered dialog is ignored while rendering is held`() = withClient(active = true) { client, gui ->
+        FakeServer().use { source ->
+            val session = connected(client, gui, source)
+            session.dialogs.entries = listOf(
+                ResourceLocation.of("test:broken") to 5,
+                ResourceLocation.of("test:valid") to mapOf("type" to "minecraft:notice", "title" to "valid"),
+            )
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            client.context.queue += {
+                entered.countDown()
+                release.await(60, SECONDS)
+            }
+            try {
+                assertTrue(entered.await(10, SECONDS))
+                val queued = client.context.queue.size
+                val type = id(session, ProtocolStates.PLAY, "show_dialog")
+                source.sendAll(listOf(1, 2).map { entry -> Frame(type, OutByteBuffer().apply { writeVarInt(entry) }.toArray()) })
+                until("the dialog batch to wait for the renderer") { client.context.queue.size > queued }
+                assertTrue(session.network.active)
+                assertNull(session.error)
+            } finally {
+                release.countDown()
+            }
+            awaitScreen<DialogScreen>(gui)
+            assertEquals(screen<DialogScreen>(gui)?.dialog?.title?.message, "valid")
+            assertNull(session.error)
+            assertNull(screen<DisconnectedScreen>(gui))
+            source.ping(session, ProtocolStates.PLAY)
+        }
+    }
+
+    fun `consecutive play screen notifications only wait for applicable frames`() = withClient(active = true) { client, gui ->
+        FakeServer().use { source ->
+            val session = connected(client, gui, source)
+            session.world.loaded = true
+            session.player.id = 42
+            session.world.entities.add(session.player.id, null, session.player)
+            session.registries.gameEvent.addItem(minecraft("gamemode_change"), 3)
+            val state = ProtocolStates.PLAY
+            val count = 128
+            fun repeatPacket(name: String, write: OutByteBuffer.(Int) -> Unit) {
+                val type = id(session, state, name)
+                val packets = List(count) { index -> Frame(type, OutByteBuffer().apply { write(index) }.toArray()) }
+                val start = client.context.renderStats.totalFrames
+                source.sendAll(packets)
+                source.ping(session, state)
+                val frames = client.context.renderStats.totalFrames - start
+                assertTrue(frames < count / 2, "$name used $frames frames for $count packets")
+            }
+            repeatPacket("change_difficulty") { writeVarInt(it % 4); writeBoolean(it % 2 != 0) }
+            assertTrue(session.world.difficulty!!.locked)
+            repeatPacket("game_rule_values") { writeVarInt(0) }
+            repeatPacket("game_event") { writeByte(3); writeFloat((it % 2).toFloat()) }
+            assertEquals(session.player.localGamemode, Gamemodes.CREATIVE)
+            session.player.permissionLevel = 0
+            repeatPacket("entity_event") { writeInt(42); writeByte(25) }
+            assertEquals(session.player.permissionLevel, 1)
+            source.send(id(session, state, "entity_event")) { writeInt(42); writeByte(26) }
+            source.ping(session, state)
+            assertEquals(session.player.permissionLevel, 2)
+        }
+    }
+
+    fun `pack pushes update the pending question while the renderer is held`() = withClient { client, gui ->
+        FakeServer().use { source ->
+            val session = connected(client, gui, source)
+            awaitPacks()
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            client.context.queue += {
+                entered.countDown()
+                release.await(60, SECONDS)
+            }
+            val ids = List(3) { UUID.randomUUID() }
+            try {
+                assertTrue(entered.await(10, SECONDS))
+                source.sendAll(ids.mapIndexed { index, id -> packPush(session, id, required = index == ids.lastIndex) })
+                source.ping(session, ProtocolStates.PLAY)
+                val drained = CountDownLatch(1)
+                PackService.run { drained.countDown() }
+                assertTrue(drained.await(3, SECONDS), "the pack worker waited for the render thread")
+                assertEquals(PackService.handler.prompt!!.requests.map { it.id }, ids)
+                assertTrue(PackService.handler.prompt!!.required)
+            } finally {
+                release.countDown()
+            }
+            awaitScreen<ResourcePackScreen>(gui)
+            assertSame(screen<ResourcePackScreen>(gui)!!.prompt, PackService.handler.prompt)
+        }
+    }
+
+    fun `five thousand pack pushes queue one opening while the renderer is held`() = withClient { client, gui ->
+        FakeServer().use { source ->
+            val session = connected(client, gui, source)
+            awaitPacks()
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            client.context.queue += {
+                entered.countDown()
+                release.await(60, SECONDS)
+            }
+            val ids = List(5_000) { UUID.randomUUID() }
+            try {
+                assertTrue(entered.await(10, SECONDS))
+                val queued = client.context.queue.size
+                source.sendAll(ids.mapIndexed { index, id -> packPush(session, id, required = index == ids.lastIndex) })
+                source.ping(session, ProtocolStates.PLAY)
+                val drained = CountDownLatch(1)
+                PackService.run { drained.countDown() }
+                assertTrue(drained.await(30, SECONDS), "the pack worker waited for the render thread")
+                assertEquals(queued + 1, client.context.queue.size, "queued openings")
+                val prompt = PackService.handler.prompt!!
+                assertEquals(prompt.requests.map { it.id }, ids)
+                assertTrue(prompt.required)
+            } finally {
+                release.countDown()
+            }
+            awaitScreen<ResourcePackScreen>(gui)
+            assertSame(screen<ResourcePackScreen>(gui)!!.prompt, PackService.handler.prompt)
+            assertEquals(5_000, screen<ResourcePackScreen>(gui)!!.prompt.requests.size)
+        }
+    }
+
+    private fun packPush(session: PlaySession, pack: UUID, required: Boolean) =
+        Frame(id(session, ProtocolStates.PLAY, "resource_pack_push"), OutByteBuffer().apply {
+            writeUUID(pack)
+            writeString("http://127.0.0.1/test.zip")
+            writeString("")
+            writeBoolean(required)
+            writeBoolean(false)
+        }.toArray())
+
+    private fun id(session: PlaySession, state: ProtocolStates, name: String): Int =
+        session.version.s2c[state, DefaultPackets.S2C[state]!![name]!!]
+
+    private fun dialog(session: PlaySession, state: ProtocolStates, title: String) = Frame(
+        id(session, state, "show_dialog"),
+        OutByteBuffer().apply {
+            if (state == ProtocolStates.PLAY) writeVarInt(0)
+            writeNBT(mapOf("type" to "notice", "title" to title), compressed = false, named = false)
+        }.toArray(),
+    )
+
+    private fun FakeServer.ping(session: PlaySession, state: ProtocolStates) {
+        val payload = OutByteBuffer().apply { writeInt(42) }.toArray()
+        send(id(session, state, "ping")) { writeBareByteArray(payload) }
+        val reply = next(session)
+        assertEquals(reply.id, session.version.c2s[state, DefaultPackets.C2S[state]!!["pong"]!!])
+        assertEquals(reply.body, payload)
+    }
+
     fun `a transfer keeps the spectator menu`() = withClient { client, gui ->
         val menu = client.context.spectatorMenu
         try {
@@ -184,8 +397,13 @@ class TransferHandoffTest {
         val dropped = AtomicInteger()
         val preloads = ArrayList<SessionPreload>()
         client::preload.forceSet(JoinPreload { profiles, version ->
-            val assets = { SessionAssetsManager(AssetsLoader.createIntegrated(profiles.resources, version).properties).apply { this += Counted(loaded, dropped) } }
-            SessionPreload(profiles, version, { throw UnsupportedOperationException() }, assets, loadLanguage = { _, _ -> throw UnsupportedOperationException() }).also { preloads += it }.start { it() } // listed before it counts
+            val assets = {
+                check(preloads.size == 1) { "The preload must be recorded before its assets load" }
+                SessionAssetsManager(AssetsLoader.createIntegrated(profiles.resources, version).properties).apply { this += Counted(loaded, dropped) }
+            }
+            val preload = SessionPreload(profiles, version, { throw UnsupportedOperationException() }, assets, loadLanguage = { _, _ -> throw UnsupportedOperationException() })
+            preloads += preload
+            preload.start { it() }
         })
         handoff(client, gui, ProtocolStates.PLAY) { source, destination, first ->
             source.send(STORE[ProtocolStates.PLAY]!!) { store(byteArrayOf(2)) }
@@ -973,7 +1191,7 @@ class TransferHandoffTest {
         return byteArrayOf(8, (bytes.size shr 8).toByte(), bytes.size.toByte()) + bytes
     }
 
-    private class Frame(val id: Int, val body: ByteArray)
+    private data class Frame(val id: Int, val body: ByteArray)
 
     /** One connection of a server speaking uncompressed, unencrypted frames. */
     private class FakeServer(private val skip: Set<Int> = emptySet()) : AutoCloseable {
@@ -994,12 +1212,21 @@ class TransferHandoffTest {
         }
 
         fun send(id: Int, body: OutByteBuffer.() -> Unit = {}) {
-            val packet = OutByteBuffer().apply { writeVarInt(id); body() }.toArray()
-            val data = if (compressed) compress(packet) else packet
-            val frame = OutByteBuffer().apply { writeVarInt(data.size); writeBareByteArray(data) }.toArray()
+            sendAll(listOf(Frame(id, OutByteBuffer().apply(body).toArray())))
+        }
+
+        fun sendAll(frames: List<Frame>) {
+            val bytes = OutByteBuffer().apply {
+                for ((id, body) in frames) {
+                    val packet = OutByteBuffer().apply { writeVarInt(id); writeBareByteArray(body) }.toArray()
+                    val data = if (compressed) compress(packet) else packet
+                    writeVarInt(data.size)
+                    writeBareByteArray(data)
+                }
+            }.toArray()
             synchronized(this) {
                 val output = connection!!.getOutputStream()
-                output.write(frame)
+                output.write(bytes)
                 output.flush()
             }
         }
@@ -1067,7 +1294,7 @@ class TransferHandoffTest {
 
     private val PlaySession.network get() = connection as NetworkConnection
 
-    private fun withClient(test: (Client, GUIRenderer) -> Unit) {
+    private fun withClient(active: Boolean = false, test: (Client, GUIRenderer) -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
@@ -1078,7 +1305,8 @@ class TransferHandoffTest {
         val world = QuickPlayLog.world
         try {
             client.start(audio = false, assets = false)
-            test(client, client.context.renderer[GUIRenderer]!!)
+            val gui = client.context.renderer[GUIRenderer]!!
+            if (active) client.asActive { test(client, gui) } else test(client, gui)
         } finally {
             if (client.state != ClientStates.QUITTING) client.stop()
             CLI.session = previous

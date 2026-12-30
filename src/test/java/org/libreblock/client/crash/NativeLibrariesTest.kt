@@ -19,13 +19,13 @@ import org.junit.jupiter.api.io.TempDir
 import org.libreblock.client.crash.NativeLibraries.Library
 import org.libreblock.client.crash.NativeLibraries.LoaderLog
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.test.TestChild
 import org.libreblock.util.logging.LogOptions
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
 import java.lang.reflect.InvocationTargetException
 import java.nio.charset.StandardCharsets
-import java.util.concurrent.TimeUnit
 import java.util.function.Supplier
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -136,10 +136,8 @@ class NativeLibrariesTest {
     /** Runs [LoaderCaptureProbe] in a process of its own, so no other test has loaded LWJGL before, and returns its output */
     private fun probe(vararg properties: String): String {
         val java = File(System.getProperty("java.home"), "bin/java").path
-        val process = ProcessBuilder(java, "-Djava.io.tmpdir=${System.getProperty("java.io.tmpdir")}", *properties, "-cp", System.getProperty("java.class.path"), LoaderCaptureProbe::class.java.name).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        assertTrue(process.waitFor(60, TimeUnit.SECONDS))
-        return output
+        val builder = ProcessBuilder(java, "-Djava.io.tmpdir=${System.getProperty("java.io.tmpdir")}", *properties, "-cp", System.getProperty("java.class.path"), LoaderCaptureProbe::class.java.name)
+        return TestChild.output(builder, "Native library loader probe")
     }
 
     /** LWJGL debug mode turned on by the user: the output of the real loader is in the report of a failing library, not on the user's stream */

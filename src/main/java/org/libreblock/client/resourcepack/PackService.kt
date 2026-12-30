@@ -312,6 +312,10 @@ object PackService {
         if (this.session === session) handler.pop(id)
     }
 
+    /** A queued screen only opens for a question still pending in the connected phase. */
+    internal fun shows(prompt: PackPrompt) =
+        leaving == null && handler.prompt === prompt && prompt.requests.last().phase == manager.currentPhase
+
     /** Answers the prompt only while it is still the live prompt of the bound connection. */
     fun answerPrompt(prompt: PackPrompt, accept: Boolean) = run {
         if (handler.prompt !== prompt) return@run
