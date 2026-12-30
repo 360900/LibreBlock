@@ -447,7 +447,7 @@ open class InlineOrReferenceArgumentType(
         }
         if (id != null) {
             if (!context.registries.hasElementInParseGetters(registry, id)) {
-                CommandSyntaxError.resetAndThrow(reader, start, "argument.resource_or_id.no_such_element", id.toString(), registry.toString())
+                throw CommandSyntaxError.at(reader, "argument.resource_or_id.no_such_element", id.toString(), registry.toString())
             }
             return ParsedInlineOrRef.Reference(id)
         }

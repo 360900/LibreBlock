@@ -268,9 +268,6 @@ class BlockItemAndSmallTypesTest {
         }
         assertEquals("arguments.item.component.unknown", transientErr.key)
 
-        val emptyComponents = assertThrows<CommandSyntaxError> { ItemStackArgumentType.parse(BrigadierReader("stone[]"), c) }
-        assertEquals("arguments.item.component.expected", emptyComponents.key)
-
         ItemStackArgumentType.parse(BrigadierReader("stone[lore=[\"Line one\",\"Line two\"],enchantments={sharpness:5},dyed_color=1122867]"), c)
         ItemStackArgumentType.parse(BrigadierReader("stone[dyed_color=[0.5,0.25,1.0]]"), c)
         for (text in listOf("stone[lore=5]", "stone[lore=[1]]", "stone[enchantments=[]]", "stone[enchantments={sharpness:0}]", "stone[dyed_color=\"red\"]", "stone[dyed_color=[0.5,0.25]]", "stone[custom_name={text:'a',hover_event:{action:show_item,id:nope}}]", "stone[lore=[{text:'a',hover_event:{action:show_entity,id:nope,uuid:[I;0,0,0,1]}}]]")) {

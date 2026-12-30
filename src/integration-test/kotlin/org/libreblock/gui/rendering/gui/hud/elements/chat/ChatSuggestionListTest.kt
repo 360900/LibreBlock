@@ -228,6 +228,25 @@ class ChatSuggestionListTest {
         assertFalse(list.shown)
     }
 
+    /** The first pointer event after opening enters the chat, it may already be on a row. */
+    fun `a pointer entering the chat on a row selects it`() = withChat(CommandNode26.Root().apply {
+        addChild(CommandNode26.Literal("help", executable = true))
+        addChild(CommandNode26.Literal("here", executable = true))
+    }) { gui, _, _ ->
+        val chat = gui.chat()
+        val input = chat.field(ChatElement::class.java, "input") as NodeTextInputElement
+        fire { ChatElement.open(gui, "/") }
+        awaitFrames()
+        gui.type("he")
+        assertTrue(input.suggestions.shown)
+        assertEquals(input.suggestions.selected, 0)
+
+        val list = input.list(4)!!
+        val position = Vec2f(list.left + 4.0f, list.top + ChatSpec.ROW_HEIGHT * 1.5f)
+        fire { chat.onMouseLeave(); chat.onMouseEnter(position, position) }
+        assertEquals(input.suggestions.selected, 1)
+    }
+
     /** A server reply for text the input no longer shows is dropped, here after a dot command took the input without a command update. */
     fun `a late server reply leaves a dot command typed meanwhile alone`() = withChat(CommandNode26.Root().apply {
         addChild(CommandNode26.Literal("give").apply {

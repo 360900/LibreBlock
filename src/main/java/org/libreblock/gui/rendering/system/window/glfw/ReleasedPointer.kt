@@ -14,29 +14,56 @@
 package org.libreblock.gui.rendering.system.window.glfw
 
 import de.bixilon.kmath.vec.vec2.d.Vec2d
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 
 /**
  * Releasing the pointer first puts it back to where it was caught, then to the window centre. Some platforms report only the first of these moves,
  * so until the events of the release are polled, a move is taken from where the pointer really is.
+ * Hiding or showing the pointer makes GLFW read where it is and leave out the event of a move that already led there. Every event that does arrive
+ * keeps its place: clicks between two moves belong to the first of them.
  */
-class ReleasedPointer(private val actual: () -> Vec2d) {
+class ReleasedPointer(private val size: () -> Vec2i, private val held: () -> Boolean, private val actual: () -> Vec2d) {
     private var settling = false
+    private var last: Vec2d? = null
+
+    /** Where GLFW read the pointer when it was hidden or shown, until a move arrives or all events are polled. */
+    private var read: Vec2d? = null
 
     /** Returns where the pointer is now: in the [centre], or wherever it was if that is null because the platform lets no window move it. */
     fun release(centre: Vec2d?): Vec2d {
         val position = actual() // waits for the window system: the next poll sees every event of the release
         settling = true
-        return centre ?: position
+        return (centre ?: position).also { last = it }
+    }
+
+    /** The pointer was hidden or shown. */
+    fun shown() {
+        read = actual()
     }
 
     fun capture() {
         settling = false
+        read = null
     }
 
-    /** All pending events were dispatched. */
-    fun polled() {
+    /** All pending events were dispatched. Returns the move that hiding or showing the pointer left out, if there is one. */
+    fun polled(): Vec2d? {
         settling = false
+        val position = read ?: return null
+        read = null
+        if (position == last || !told(position)) return null
+        last = position
+        return position
     }
 
-    fun position(x: Double, y: Double) = if (settling) actual() else Vec2d(x, y)
+    /** Moves outside the window are only told while a button is held. */
+    private fun told(position: Vec2d): Boolean {
+        val size = size()
+        return held() || (position.x >= 0.0 && position.y >= 0.0 && position.x < size.x && position.y < size.y)
+    }
+
+    fun position(x: Double, y: Double): Vec2d {
+        read = null // GLFW compares with this move from now on
+        return (if (settling) actual() else Vec2d(x, y)).also { last = it }
+    }
 }

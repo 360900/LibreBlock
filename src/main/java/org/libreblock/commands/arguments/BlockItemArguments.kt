@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
+import org.libreblock.util.nbt.Snbt
 
 /** Rule 77: block_state (3) and block_predicate (2). */
 data class ParsedBlock(
@@ -70,10 +71,9 @@ class BlockArgumentType(
                     }
                     isTag = true
                     reader.skip()
-                    val tagStart = reader.cursor
                     val id = IdentifierReader.read(reader)
                     if (!context.registries.hasTagInParseGetters(CommandRegistryView.BLOCK_REGISTRY, id)) {
-                        CommandSyntaxError.resetAndThrow(reader, tagStart, "arguments.block.tag.unknown", id.toString())
+                        CommandSyntaxError.resetAndThrow(reader, argStart, "arguments.block.tag.unknown", id.toString())
                     }
                     blockId = id
                 } else {
@@ -103,6 +103,15 @@ class BlockArgumentType(
             }
         }
 
+        /** Reads a string; an unfinished quote is completed where the reader stopped. */
+        private fun readString(suggest: (SuggestionCollector) -> SuggestionResult.Local): String = try {
+            reader.readString()
+        } catch (error: CommandSyntaxError) {
+            val stopped = reader.cursor
+            suggester = { suggest(it.createOffset(stopped)) }
+            throw error
+        }
+
         private fun readConcreteProperties() {
             reader.skip()
             reader.skipWhitespace()
@@ -111,8 +120,9 @@ class BlockArgumentType(
             while (reader.canRead() && reader.peek() != ']') {
                 reader.skipWhitespace()
                 val keyStart = reader.cursor
-                suggester = { suggestConcretePropertyNames(it.createOffset(keyStart), allowClose = parsedProps.isEmpty()) }
-                val key = reader.readString()
+                val suggestKey = { b: SuggestionCollector -> suggestConcretePropertyNames(b, allowClose = parsedProps.isEmpty()) }
+                suggester = { suggestKey(it.createOffset(keyStart)) }
+                val key = readString(suggestKey)
                 val allowedValues = knownProps[key]
                     ?: CommandSyntaxError.resetAndThrow(reader, keyStart, "argument.block.property.unknown", blockId.toString(), key)
                 if (key in parsedProps) {
@@ -127,8 +137,9 @@ class BlockArgumentType(
                 reader.skip()
                 reader.skipWhitespace()
                 val valStart = reader.cursor
-                suggester = { it.createOffset(valStart).suggestValues(allowedValues).build() }
-                val value = reader.readString()
+                val suggestValue = { b: SuggestionCollector -> b.suggestValues(allowedValues).build() }
+                suggester = { suggestValue(it.createOffset(valStart)) }
+                val value = readString(suggestValue)
                 if (value !in allowedValues) {
                     CommandSyntaxError.resetAndThrow(reader, valStart, "argument.block.property.invalid", blockId.toString(), value, key)
                 }
@@ -165,8 +176,9 @@ class BlockArgumentType(
             while (reader.canRead() && reader.peek() != ']') {
                 reader.skipWhitespace()
                 val keyStart = reader.cursor
-                suggester = { suggestTagPropertyNames(it.createOffset(keyStart), allowClose = parsedProps.isEmpty()) }
-                val key = reader.readString()
+                val suggestKey = { b: SuggestionCollector -> suggestTagPropertyNames(b, allowClose = parsedProps.isEmpty()) }
+                suggester = { suggestKey(it.createOffset(keyStart)) }
+                val key = readString(suggestKey)
                 if (key in parsedProps) {
                     CommandSyntaxError.resetAndThrow(reader, keyStart, "argument.block.property.duplicate", key, "minecraft:")
                 }
@@ -178,7 +190,7 @@ class BlockArgumentType(
                 reader.skipWhitespace()
                 val valStart = reader.cursor
                 suggester = { suggestTagPropertyValues(it.createOffset(valStart), key) }
-                val value = reader.readString()
+                val value = readString { suggestTagPropertyValues(it, key) }
                 parsedProps[key] = value
                 reader.skipWhitespace()
                 if (!reader.canRead()) {
@@ -283,7 +295,7 @@ class BlockArgumentType(
             for (b in tagBlocks()) {
                 val props = context.registries.blockProperties(b) ?: continue
                 props[key]?.let { values.addAll(it) }
-                if (props.keys.any { it != key && it !in parsedProps }) hasUnused = true
+                if (props.keys.any { it !in parsedProps }) hasUnused = true
             }
             builder.suggestValues(values)
             if (hasUnused) builder.suggest(",")
@@ -363,15 +375,12 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
 
         private fun parseComponents() {
             reader.skip()
-            reader.skipWhitespace()
             val afterOpen = reader.cursor
             suggester = { suggestComponentStart(it.createOffset(afterOpen)) }
-            if (reader.canRead() && reader.peek() == ']') {
-                throw CommandSyntaxError.at(reader, "arguments.item.component.expected")
-            }
-            while (reader.canRead()) {
+            while (reader.canRead() && reader.peek() != ']') {
+                reader.skipWhitespace()
                 val entryStart = reader.cursor
-                if (reader.peek() == '!') {
+                if (reader.peekOrNull() == '!') {
                     reader.skip()
                     val typeStart = reader.cursor
                     suggester = { suggestRemovedType(it.createOffset(typeStart)) }
@@ -416,9 +425,6 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
                         if (!reader.canRead()) {
                             throw CommandSyntaxError.at(reader, "arguments.item.component.expected")
                         }
-                        if (reader.peek() == ']') {
-                            break
-                        }
                     }
 
                     ']' -> break
@@ -430,13 +436,15 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
         }
 
         private fun readNonTransientComponentId(start: Int): ResourceLocation {
+            if (!reader.canRead()) throw CommandSyntaxError.at(reader, "arguments.item.component.expected")
             val id = IdentifierReader.read(reader)
             val valid = context.registries.nonTransientComponentTypes()
-            if (context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)) {
-                if (id !in valid) {
-                    CommandSyntaxError.resetAndThrow(reader, start, "arguments.item.component.unknown", id.toString())
-                }
-            } else if (id.toString() in CommandRegistryView.TRANSIENT_COMPONENTS) {
+            val known = if (context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)) {
+                id in valid
+            } else {
+                id.path.isNotEmpty() && id.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS
+            }
+            if (!known) {
                 CommandSyntaxError.resetAndThrow(reader, start, "arguments.item.component.unknown", id.toString())
             }
             return id
@@ -599,7 +607,8 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                     return@choice null
                 }
                 if (!context.registries.hasElementInParseGetters(CommandRegistryView.ITEM_REGISTRY, id)) {
-                    state.recordError(idStart, "argument.item.id.invalid", id.toString(), identifiers = { context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY) }) { listOf("#", "*") }
+                    val error = CommandSyntaxError.at(reader, "argument.item.id.invalid", id.toString())
+                    state.recordError(idStart, error, { context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY) }) { listOf("#", "*") }
                     reader.cursor = idStart
                     return@choice null
                 }
@@ -617,7 +626,8 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                     return@choice null
                 }
                 if (!context.registries.hasTagInParseGetters(CommandRegistryView.ITEM_REGISTRY, id)) {
-                    state.recordError(tagStart, "arguments.item.tag.unknown", id.toString(), identifiers = { context.registries.tagIds(CommandRegistryView.ITEM_REGISTRY) })
+                    val error = CommandSyntaxError.at(reader, "arguments.item.tag.unknown", id.toString())
+                    state.recordError(tagStart, error, identifiers = { context.registries.tagIds(CommandRegistryView.ITEM_REGISTRY) })
                     reader.cursor = tagStart
                     return@choice null
                 }
@@ -672,11 +682,10 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         return alts
     }
 
-    private fun parseAlternative(state: GrammarState, context: CommandParseContext): ItemPredicateAlternative? {
-        val negated = state.optional { state.terminalChar('!') } != null
-        val test = parseTest(state, context) ?: return null
-        return ItemPredicateAlternative(negated, test)
-    }
+    private fun parseAlternative(state: GrammarState, context: CommandParseContext): ItemPredicateAlternative? = state.choice(
+        { parseTest(state, context)?.let { ItemPredicateAlternative(false, it) } },
+        { state.terminalChar('!')?.let { parseTest(state, context) }?.let { ItemPredicateAlternative(true, it) } },
+    )
 
     private fun testNames(context: CommandParseContext): Collection<ResourceLocation> {
         val out = LinkedHashSet<ResourceLocation>()
@@ -697,17 +706,16 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
             return null
         }
 
-        reader.skipWhitespace()
-        val next = reader.peekOrNull()
+        val nameEnd = reader.cursor
         val isCount = id == COUNT_ID
         val hasPredReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY)
         val isPred = hasPredReg && id in context.registries.dataComponentPredicateTypes()
         val hasCompReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)
-        val isAnyComp = !hasCompReg || id in context.registries.allComponentTypes()
+        val isAnyComp = if (hasCompReg) id in context.registries.allComponentTypes() else id.path.isNotEmpty()
         val validComponent = isValidComponentForExactOrPresence(id, context)
         if (!validComponent && !isCount && !isPred && !isAnyComp) {
-            val key = if (next == '~') "arguments.item.predicate.unknown" else "arguments.item.component.unknown"
-            state.recordError(nameStart, key, id.toString(), identifiers = { testNames(context) })
+            val error = CommandSyntaxError.at(reader.input, nameEnd, "arguments.item.component.unknown", id.toString())
+            state.recordError(nameStart, error, identifiers = { testNames(context) })
             return null
         }
         return state.choice(
@@ -724,7 +732,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                 }
                 val err = ComponentReferences.component(context.registries, id, value) ?: ItemComponentSnbtValidator.validate(id, value)
                 if (err != null) {
-                    state.recordError(valStart, "arguments.item.component.malformed", id.toString(), err)
+                    state.recordError(valStart, CommandSyntaxError.at(reader, "arguments.item.component.malformed", id.toString(), err))
                     return@choice null
                 }
                 ItemPredicateTest.ComponentMatch(id, value)
@@ -740,14 +748,16 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                     return@choice null
                 }
                 if (!isCount && !isPred) {
-                    if (value !is Map<*, *> || value.isNotEmpty()) {
-                        state.recordError(valStart, "arguments.item.predicate.malformed", id.toString(), "Expected empty compound")
+                    if (value !is Map<*, *>) {
+                        val error = CommandSyntaxError.at(reader, "arguments.item.predicate.malformed", id.toString(), "Not a map: ${Snbt.write(value)}")
+                        state.recordError(valStart, error)
                         return@choice null
                     }
                 }
-                val err = (if (isCount || isPred) ItemComponentSnbtValidator.validatePredicate(id, value) else null) ?: ComponentReferences.predicate(context.registries, id, value)
+                val err = (if (isCount || isPred) ItemComponentSnbtValidator.validatePredicate(id, value) else null)
+                    ?: ComponentReferences.predicate(context.registries, id, value)
                 err?.let {
-                    state.recordError(valStart, "arguments.item.predicate.malformed", id.toString(), it)
+                    state.recordError(valStart, CommandSyntaxError.at(reader, "arguments.item.predicate.malformed", id.toString(), it))
                     return@choice null
                 }
                 ItemPredicateTest.SubPredicate(id, value)
@@ -761,7 +771,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         if (context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)) {
             return id in context.registries.nonTransientComponentTypes()
         }
-        return id.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS
+        return id.path.isNotEmpty() && id.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS
     }
 }
 

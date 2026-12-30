@@ -14,11 +14,14 @@
 package org.libreblock.parity
 
 import java.util.concurrent.TimeUnit
+import org.libreblock.commands.arguments.CommandSyntaxError
 import org.libreblock.commands.arguments.SuggestionResult
 import org.libreblock.parity.ParityUtil.await
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.util.nbt.Snbt
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterClass
 import org.testng.annotations.BeforeClass
 import org.testng.annotations.DataProvider
@@ -75,6 +78,8 @@ class CommandSuggestionParityTest {
         "/give @s stone[damage=1,damage", "/give @s stone[!damage,damage", "/give @s stone[damage=1,!damage", "/give @s stone[damage=1]", "/give @s stone[ ", "/give @s stone[damage=1, ", "/give @s stone[ damage", "/give @s stone[damage ", "/give @s stone[damage =", "/give @s stone[damage= ", "/give @s stone[! ", "/give @s stone[! damage", "/give @s stone[!damage ", "/give @s stone[damage=1 , ", "/give @s stone[damage=1, dam", "/give @s stone[damage=1,dam",
         "/clear @s *", "/clear @s stone[!", "/clear @s stone[damage=", "/clear @s stone[damage=1", "/clear @s stone[damage=1,", "/clear @s stone[damage=1|",
         "/clear @s stone[map_post_processing", "/clear @s stone[damage=1]", "/clear @s stone[count", "/clear @s stone[dam", "/clear @s stone[enchantments", "/clear @s stone[count=1",
+        "/gamerule respawn", "/gamerule spawn", "/gamerule RESP", "/weather r", "/tim", "/setblock ~ ~ ~ oak_log[\"", "/setblock ~ ~ ~ oak_log[\"ax", "/setblock ~ ~ ~ oak_log[\"axis\"=\"y",
+        "/execute if block ~ ~ ~ #logs[\"ax", "/execute if block ~ ~ ~ #logs[\"axis\"=\"y", "/kill @e[\"", "/kill @e[\"li", "/give @s stone[]", "/clear @s stone[]", "/clear @s *[lore~{a:1}", "/clear @s *[lore~{a:1}]",
     ).map { arrayOf(it) }.toTypedArray()
 
     @Test(dataProvider = "inputs")
@@ -88,10 +93,78 @@ class CommandSuggestionParityTest {
         assertEquals(describe(result.local), describe(remote))
     }
 
+    @DataProvider
+    fun wrong() = arrayOf(
+        "give @s stone[ ]", "give @s stone[!", "give @s stone[", "give @s stone[damage=1,", "clear @s nope", "clear @s #nope", "clear @s *[", "clear @s *[foo ~1]", "clear @s stone[damage=a]",
+        "dialog show @s nope", "execute if block ~ ~ ~ #nope", "data modify entity @s x set value bool(", "data modify entity @s x set value bool(\"x\"", "data modify entity @s x set value bool(1", "data modify entity @s x set value foo(1",
+        "data modify entity @s x set value \"\\q\"", "data modify entity @s x set value .5e999d x",
+        "gam", "gamerule respawn", "weather rai", "setblock ~ ~ ~ oak_log[\"ax", "setblock ~ ~ ~ oak_log[\"axis\"=\"y", "execute if block ~ ~ ~ #logs[\"ax", "kill @e[\"li", "give @s stone[!]", "give @s stone[]x", "clear @s *[minecraft:]",
+        "clear @s *[lore~1]", "clear @s *[lore~1b]", "clear @s *[lore~\"a\"]", "clear @s *[lore~[1,b]]", "clear @s *[lore~{a:1}", "clear @s *[foo~{}]", "clear @s *[foo~{a:1}]", "clear @s *[creative_slot_lock]", "clear @s *[creative_slot_lock~1]",
+        "data modify entity @s x set value bool(1 x", "data modify entity @s x set value bool(1,2", "data modify entity @s x set value {a:bool(1", "data modify entity @s x set value bool(\"x\")", "data modify entity @s x set value uuid(\"x\"",
+        "data modify entity @s x set value uuid(\"0-0-0-0-1\"", "data modify entity @s x set value foo(", "data modify entity @s x set value \"a", "data modify entity @s x set value '\\x4", "data modify entity @s x set value 1e999 x",
+    ).map { arrayOf(it) }.toTypedArray()
+
+    /** No entity runs the command, so only reading it can fail. */
+    @Test(dataProvider = "wrong")
+    fun errorsEqualServer(command: String) {
+        val input = "execute as @e[tag=none] run $command"
+        val session = client.session
+        val parse = session.commandDispatcher.parse(input, session.createCommandContext(), 0)
+        val error = parse.exceptions.values.singleOrNull() ?: CommandSyntaxError.at(parse.reader, if (parse.context.isRangeEmpty) "command.unknown.command" else "command.unknown.argument")
+        // the answer is the message and CONTEXT characters before the position, then the rest
+        val answer = server.command(input)
+        assertTrue(answer.endsWith(MARKER), "No error of the server: $answer")
+        val position = error.position
+        assertEquals("${serverText(error)}...${input.substring(position - CONTEXT)}$MARKER", answer.filter { it != '\n' })
+    }
+
+    /** LibreBlock words its errors itself, so the server puts the key and the arguments into text: as a team's prefix, which its answer repeats. */
+    private fun serverText(error: CommandSyntaxError): String {
+        fun prefix(text: Any) = server.command("team modify beta prefix ${Snbt.write(text)}")
+        val (before, after) = prefix("@@").split("@@")
+        val text = error.customMessage?.message ?: mapOf("translate" to error.key, "with" to error.args.map { it.toString() })
+        val answer = prefix(text)
+        assertTrue(answer.startsWith(before) && answer.endsWith(after), answer)
+        return answer.removePrefix(before).removeSuffix(after)
+    }
+
+    @DataProvider
+    fun right() = arrayOf(
+        "give @s stone[]", "clear @s stone[]", "clear @s *[]", "clear @s *[lore~{}]", "clear @s *[lore~{a:1}]", "clear @s *[!lore~{a:{b:[1]}}]", "clear @s *[creative_slot_lock~{a:1}]",
+        "data modify entity @s x set value bool(1)", "data modify entity @s x set value bool (1,)", "data modify entity @s x set value \"\\n\\N{Space}\"",
+    ).map { arrayOf(it) }.toTypedArray()
+
+    @Test(dataProvider = "right")
+    fun acceptedLikeServer(command: String) {
+        val input = "execute as @e[tag=none] run $command"
+        val session = client.session
+        val parse = session.commandDispatcher.parse(input, session.createCommandContext(), 0)
+        val answer = server.command(input)
+        assertFalse(MARKER in answer, answer)
+        assertTrue(parse.exceptions.isEmpty() && !parse.reader.canRead(), "The client refuses it: ${parse.exceptions.values}")
+    }
+
+    @DataProvider
+    fun usages() = arrayOf("clone", "gamemode", "time", "weather clear", "team add", "title @s times").map { arrayOf(it) }.toTypedArray()
+
+    /** The usage lines of the chat box are those of the help command. */
+    @Test(dataProvider = "usages")
+    fun usageEqualsHelp(command: String) {
+        val session = client.session
+        val dispatcher = session.commandDispatcher
+        val context = session.createCommandContext()
+        val input = "$command "
+        val node = dispatcher.findSuggestionContext(dispatcher.parse(input, context, 0).context, input.length).parent
+        val lines = dispatcher.getSmartUsage(node, context).values.joinToString("") { "/$command $it" }
+        assertEquals(lines, server.command("help $command").filter { it != '\n' })
+    }
+
     private fun describe(result: SuggestionResult.Local) = result.items.take(SERVER_LIMIT).let { items -> if (items.isEmpty()) "nothing" else "${items.first().start}..${items.first().end} ${items.map { it.text }}" }
 
     private companion object {
         const val TIMEOUT = 10_000L
+        const val CONTEXT = CommandSyntaxError.CONTEXT_AMOUNT
+        const val MARKER = "<--[HERE]"
         const val SERVER_LIMIT = 1000 // entries in one reply
     }
 }

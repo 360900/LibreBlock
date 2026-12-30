@@ -39,12 +39,6 @@ object SuggestionMatcher {
     private val WHITESPACE_PATTERN = Pattern.compile("(\\s+)")
 
     /** Rule 15: candidate starts with typed text at index 0 or right after '.', '_' or '/'. */
-    fun matchesSplitPoint(candidate: String, typed: String): Boolean {
-        val lowerCandidate = candidate.lowercase(Locale.ROOT)
-        val lowerTyped = typed.lowercase(Locale.ROOT)
-        return matchesSubStr(lowerTyped, lowerCandidate)
-    }
-
     fun matchesSubStr(typedLower: String, candidateLower: String): Boolean {
         if (typedLower.isEmpty()) return true
         var index = 0

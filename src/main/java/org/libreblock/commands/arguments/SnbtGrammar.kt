@@ -23,6 +23,8 @@ object SnbtGrammar {
     private const val RULE_LIST_OR_ARRAY = 6
     private const val RULE_UNQUOTED_OR_BUILTIN = 7
 
+    private const val ESCAPES = "bstnfr\\'\"xuUN"
+    private val ESCAPE_SUGGESTIONS = ESCAPES.map { it.toString() }
     private val STRING_SUGGESTIONS = listOf("\"", "'", "\\")
     private val UNQUOTED_SUGGESTIONS = listOf("false", "true", "bool", "uuid")
 
@@ -81,7 +83,7 @@ object SnbtGrammar {
             next == '+' || next == '-' || next == '.' || next in '0'..'9' -> {
                 var number = false
                 state.choice(
-                    { parseFloatLiteral(state)?.let { number = true; convertFloat(state, it) } },
+                    { parseFloatLiteral(state)?.let { convertFloat(state, it) } },
                     { parseIntegerLiteral(state)?.let { number = true; convertInteger(state, it, IntType.INT) } },
                     { if (number) null else parseUnquotedOrBuiltin(state) },
                 )
@@ -436,9 +438,12 @@ object SnbtGrammar {
 
     private fun readEscape(state: GrammarState): String? {
         val reader = state.reader
-        val esc = state.terminalChar('b', 's', 't', 'n', 'f', 'r', '\\', '\'', '"', 'x', 'u', 'U', 'N')
-            ?: return null
-        return when (esc) {
+        reader.skipWhitespace()
+        if (reader.peekOrNull().let { it == null || it !in ESCAPES }) {
+            state.recordError(reader.cursor, "argument.literal.incorrect", ESCAPE_SUGGESTIONS.first()) { ESCAPE_SUGGESTIONS }
+            return null
+        }
+        return when (reader.read()) {
             'b' -> "\b"
             's' -> " "
             't' -> "\t"
@@ -520,27 +525,11 @@ object SnbtGrammar {
             return@memoize null
         }
 
-        val callArgs = state.optional {
-            state.terminalChar('(') ?: return@optional null
-            val args = mutableListOf<Any>()
-            reader.skipWhitespace()
-            if (reader.peekOrNull() != ')') {
-                while (true) {
-                    val arg = parseValue(state) ?: run {
-                        state.terminalChar(')')
-                        return@optional null
-                    }
-                    args += arg
-                    reader.skipWhitespace()
-                    if (state.terminalChar(',') != null) {
-                        reader.skipWhitespace()
-                        if (reader.peekOrNull() == ')') break
-                    } else {
-                        break
-                    }
-                }
-            }
-            state.terminalChar(')') ?: return@optional null
+        // a call without ")" still counts with the arguments read so far, but only its word is consumed
+        val wordEnd = reader.cursor
+        val callArgs = if (state.optional { state.terminalChar('(') } == null) null else {
+            val args = parseCallArguments(state)
+            if (state.terminalChar(')') == null) reader.cursor = wordEnd
             args
         }
 
@@ -560,6 +549,17 @@ object SnbtGrammar {
             raw.equals("false", ignoreCase = true) -> 0.toByte()
             else -> raw
         }
+    }
+
+    private fun parseCallArguments(state: GrammarState): List<Any> {
+        val args = mutableListOf<Any>()
+        state.reader.skipWhitespace()
+        while (state.reader.peekOrNull() != ')') {
+            args += parseValue(state) ?: break
+            if (state.terminalChar(',') == null) break
+            state.reader.skipWhitespace()
+        }
+        return args
     }
 
     private fun evaluateBuiltin(state: GrammarState, name: String, args: List<Any>, start: Int): Any? {

@@ -173,7 +173,13 @@ class EntitySelectorParser(
             reader.skipWhitespace()
             val keyStart = reader.cursor
             suggestionsProvider = { b, _ -> suggestOptionNames(b.createOffset(keyStart)) }
-            val key = reader.readString()
+            val key = try {
+                reader.readString()
+            } catch (error: CommandSyntaxError) {
+                val stopped = reader.cursor
+                suggestionsProvider = { b, _ -> suggestOptionNames(b.createOffset(stopped)) }
+                throw error
+            }
             checkOptionApplicable(key, keyStart)
             reader.skipWhitespace()
             if (!reader.canRead() || reader.peek() != '=') {

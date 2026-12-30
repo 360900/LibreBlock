@@ -126,13 +126,18 @@ class GlfwWindow(
                 releasedPointer.release(if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) null else centre).let { onMouseMove(window, it.x, it.y) }
             } else if (value == CursorModes.DISABLED) {
                 releasedPointer.capture()
+            } else {
+                releasedPointer.shown()
             }
         }
     private val cursor = PointerCursor({
         glfwSetInputMode(window, GLFW_CURSOR, it.glfw)
         if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, (it == CursorModes.DISABLED).glfw)
     }) { glfwSetCursor(window, it) }
-    private val releasedPointer = ReleasedPointer {
+    private val releasedPointer = ReleasedPointer(
+        size = { _size },
+        held = { (GLFW_MOUSE_BUTTON_1..GLFW_MOUSE_BUTTON_LAST).any { glfwGetMouseButton(window, it) == GLFW_PRESS } },
+    ) {
         val x = DoubleArray(1)
         val y = DoubleArray(1)
         glfwGetCursorPos(window, x, y)
@@ -672,7 +677,7 @@ class GlfwWindow(
     override fun pollEvents() {
         applyTextInput()
         wayland?.poll(::glfwPollEvents) ?: glfwPollEvents()
-        releasedPointer.polled()
+        releasedPointer.polled()?.let { onMouseMove(window, it.x, it.y) }
         composingKeys?.polled()
         events.flush()
         pollDisplayState()

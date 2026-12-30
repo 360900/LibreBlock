@@ -16,7 +16,9 @@ package org.libreblock.commands.arguments
 import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class CommandSuggestionVectorsTest {
     private val components = listOf("custom_name", "damage", "damage_resistant", "damage_type", "lore", "max_damage", "max_stack_size").map { minecraft(it) }
@@ -224,6 +226,139 @@ class CommandSuggestionVectorsTest {
         items("stone[damage=1|", 15, "!", *names)
         items("stone[map_post_processing", 25, "~")
         items("stone[damage=1]", 15)
+    }
+
+    /** The same client before the server told its component types. */
+    private val withoutComponents = CommandParseContext.normal(playerPermissionLevel = { 2 }, registries = object : CommandRegistryView by registries {
+        override fun hasLookupRegistry(registry: ResourceLocation) = registry != CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY
+    })
+
+    private fun error(type: CommandArgumentType<*>, text: String, position: Int, key: String, vararg args: String, context: CommandParseContext = this.context) {
+        val error = assertFailsWith<CommandSyntaxError>(text) { type.parse(BrigadierReader(text), context) }
+        assertEquals(key, error.key, text)
+        assertEquals(args.toList(), error.args.map { it.toString() }, text)
+        assertEquals(position, error.position, text)
+    }
+
+    @Test
+    fun `literals complete by their beginning only`() {
+        val root = CommandNode26.Root()
+        for (name in listOf("respawn_radius", "immediate_respawn", "Reset")) root.addChild(CommandNode26.Literal(name, executable = true))
+        val dispatcher = CommandDispatcher(root)
+        fun names(text: String) = dispatcher.getCompletionSuggestions(dispatcher.parse(text, context), text.length, context).local.items.map { it.text }.toSet()
+        assertEquals(setOf("respawn_radius", "Reset"), names("re"))
+        assertEquals(setOf("respawn_radius"), names("RESP"))
+        assertEquals(emptySet(), names("spawn"))
+    }
+
+    @Test
+    fun `usage follows single children up to a choice or an optional part`() {
+        val root = CommandNode26.Root()
+        fun chain(vararg nodes: CommandNode26) = nodes.reduceRight { node, child -> node.also { it.addChild(child) } }
+        fun argument(name: String, executable: Boolean = false) = CommandNode26.Argument(name, WordArgumentType, executable = executable)
+        val block = argument("block", true)
+        for (name in listOf("destroy", "keep")) block.addChild(CommandNode26.Literal(name, executable = true))
+        val fill = chain(CommandNode26.Literal("fill"), argument("from"), argument("to"), block)
+        val give = chain(CommandNode26.Literal("give"), argument("targets"), argument("item", true), argument("count", true), argument("more", true))
+        root.addChild(fill)
+        root.addChild(give)
+        val dispatcher = CommandDispatcher(root)
+        assertEquals(listOf("<from> <to> <block> [destroy|keep]"), dispatcher.getSmartUsage(fill, context).values.toList())
+        assertEquals(listOf("<targets> <item> [<count>]"), dispatcher.getSmartUsage(give, context).values.toList())
+    }
+
+    @Test
+    fun `empty and unfinished component lists`() {
+        assertEquals(emptyMap(), ItemStackArgumentType.parse(BrigadierReader("stone[]"), context).addedComponents)
+        stack("stone[]", 7)
+        error(ItemStackArgumentType, "stone[", 6, "parsing.expected", "]")
+        error(ItemStackArgumentType, "stone[ ", 7, "arguments.item.component.expected")
+        for (context in listOf(context, withoutComponents)) {
+            error(ItemStackArgumentType, "stone[ ]", 7, "arguments.item.component.unknown", "minecraft:", context = context)
+            error(ItemStackArgumentType, "stone[!]", 7, "arguments.item.component.unknown", "minecraft:", context = context)
+            error(ItemPredicateArgumentType, "*[minecraft:]", 12, "arguments.item.component.unknown", "minecraft:", context = context)
+        }
+        error(ItemStackArgumentType, "stone[!", 7, "arguments.item.component.expected")
+        error(ItemStackArgumentType, "stone[damage=1,", 15, "arguments.item.component.expected")
+        error(ItemStackArgumentType, "stone[damage=1,!", 16, "arguments.item.component.expected")
+    }
+
+    @Test
+    fun `item predicate errors are after the wrong part`() {
+        error(ItemPredicateArgumentType, "nope", 4, "argument.item.id.invalid", "minecraft:nope")
+        error(ItemPredicateArgumentType, "nope x", 4, "argument.item.id.invalid", "minecraft:nope")
+        error(ItemPredicateArgumentType, "#nope", 5, "arguments.item.tag.unknown", "minecraft:nope")
+        error(ItemPredicateArgumentType, "*[", 2, "argument.id.invalid")
+        error(ItemPredicateArgumentType, "*[|]", 2, "argument.id.invalid")
+        error(ItemPredicateArgumentType, "*[count=1,]", 10, "argument.id.invalid")
+        error(ItemPredicateArgumentType, "*[foo]", 5, "arguments.item.component.unknown", "minecraft:foo")
+        error(ItemPredicateArgumentType, "*[foo ~1]", 5, "arguments.item.component.unknown", "minecraft:foo")
+        error(ItemPredicateArgumentType, "*[!foo]", 6, "arguments.item.component.unknown", "minecraft:foo")
+        error(ItemPredicateArgumentType, "stone[damage=a]", 14, "arguments.item.component.malformed", "minecraft:damage", "Not a number")
+        // an existence test takes any compound
+        ItemPredicateArgumentType.parse(BrigadierReader("*[lore~{a:1}]"), context)
+        error(ItemPredicateArgumentType, "*[lore~1]", 8, "arguments.item.predicate.malformed", "minecraft:lore", "Not a map: 1")
+        error(ItemPredicateArgumentType, "*[lore~1b]", 9, "arguments.item.predicate.malformed", "minecraft:lore", "Not a map: 1b")
+        error(ItemPredicateArgumentType, "*[lore~[1,b]]", 12, "arguments.item.predicate.malformed", "minecraft:lore", "Not a map: [1,\"b\"]")
+        items("*[dam", 2, "minecraft:damage", "minecraft:max_damage", "minecraft:damage_type", "minecraft:damage_resistant")
+    }
+
+    @Test
+    fun `unknown references and block tags`() {
+        error(InlineOrReferenceArgumentType(minecraft("dialog")), "nope x", 4, "argument.resource_or_id.no_such_element", "minecraft:nope", "minecraft:dialog")
+        error(BlockArgumentType(allowTags = true), "#nope", 0, "arguments.block.tag.unknown", "minecraft:nope")
+    }
+
+    @Test
+    fun `an unfinished call is an error`() {
+        error(NbtTagArgumentType, "bool(", 5, "snbt.parser.expected_unquoted_string")
+        error(NbtTagArgumentType, "bool(\"x", 7, "snbt.parser.invalid_string_contents")
+        error(NbtTagArgumentType, "bool(\"x\"", 8, "argument.literal.incorrect", ",")
+        error(NbtTagArgumentType, "foo(1", 5, "argument.literal.incorrect", ".")
+        error(NbtTagArgumentType, "bool(1,2", 8, "argument.literal.incorrect", ".")
+        error(NbtTagArgumentType, "[bool(1", 7, "argument.literal.incorrect", ".")
+    }
+
+    @Test
+    fun `a call without its bracket is still run and consumes the word`() {
+        for ((text, end) in listOf("bool(1" to 4, "bool(1," to 4, "bool(1 x" to 4, "bool (1b]" to 4)) {
+            val reader = BrigadierReader(text)
+            assertEquals(1.toByte(), (NbtTagArgumentType.parse(reader, context) as Number).toByte(), text)
+            assertEquals(end, reader.cursor, text)
+        }
+        val reader = BrigadierReader("uuid(\"0-0-0-0-1\"")
+        assertContentEquals(intArrayOf(0, 0, 0, 1), NbtTagArgumentType.parse(reader, context) as IntArray)
+        assertEquals(4, reader.cursor)
+    }
+
+    @Test
+    fun `an unknown escape names the first letter`() {
+        error(NbtTagArgumentType, "'a\\", 3, "argument.literal.incorrect", "b")
+        error(NbtTagArgumentType, "\"\\q\"", 2, "argument.literal.incorrect", "b")
+        snbt("'a\\", 3, *"bstnfr\\'\"xuUN".map { it.toString() }.toTypedArray())
+        assertEquals("\n\\N", NbtTagArgumentType.parse(BrigadierReader("'\\n\\\\N'"), context))
+    }
+
+    @Test
+    fun `an infinite number may still be a word`() {
+        snbt(".5e999", 6, "(", "d", "D", "f", "F", *LITERALS)
+        snbt(".5e999d ", 8, "(")
+        error(NbtTagArgumentType, ".5e999d", 7, "snbt.parser.infinity_not_allowed")
+        error(NbtTagArgumentType, ".5e999d x", 8, "argument.literal.incorrect", "(")
+    }
+
+    @Test
+    fun `unfinished quotes are completed at their end`() {
+        state("oak_log[\"", 9, "]", "axis=")
+        state("oak_log[\"ax", 11, "]", "axis=")
+        state("oak_log[\"axis\"=\"y", 17, "x", "y", "z")
+        predicate("#logs[\"ax", 9, "]", "axis=")
+        predicate("#logs[\"axis\"=\"y", 15, ",", "]", "x", "y", "z") // the name does not count as used yet
+        val type = EntityArgumentType(single = false, playersOnly = false)
+        fun options(text: String) = (type.listSuggestions(context, SuggestionCollector(text, 0)) as SuggestionResult.Local).let { it.start to it.items.map { item -> item.text } }
+        val names = options("@e[").second
+        assertEquals(4 to names, options("@e[\""))
+        assertEquals(6 to names, options("@e[\"li"))
     }
 
     @Test

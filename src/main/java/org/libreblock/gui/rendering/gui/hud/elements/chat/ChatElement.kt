@@ -768,6 +768,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         ChatConfirmScreen(guiRenderer, translate("multiplayer.confirm_command.title"), translate(message, null, TextComponent(command).color(ChatColors.YELLOW)), null, ChatConfirmScreen.COMMAND_BUTTON_WIDTH, listOf(translate(accept) to action, translate("gui.back") to back)).show()
     }
 
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f) = onMouseMove(position, absolute)
+
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouse = position
         cacheUpToDate = false

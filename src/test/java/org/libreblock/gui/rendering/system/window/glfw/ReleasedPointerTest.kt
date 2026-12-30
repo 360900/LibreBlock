@@ -14,13 +14,16 @@
 package org.libreblock.gui.rendering.system.window.glfw
 
 import de.bixilon.kmath.vec.vec2.d.Vec2d
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class ReleasedPointerTest {
     private var actual = Vec2d(640.0, 360.0)
     private val centre = Vec2d(640.0, 360.0)
-    private val pointer = ReleasedPointer { actual }
+    private var held = false
+    private val pointer = ReleasedPointer({ Vec2i(1280, 720) }, { held }) { actual }
 
     @Test
     fun `the outdated centre reported after a release in a resized window is not taken`() {
@@ -54,5 +57,82 @@ class ReleasedPointerTest {
         pointer.release(centre)
         pointer.capture()
         assertEquals(Vec2d(-20.0, 900.0), pointer.position(-20.0, 900.0))
+    }
+
+    @Test
+    fun `a move left out because the pointer was shown meanwhile is told after the poll`() {
+        pointer.position(5.0, 5.0)
+        actual = Vec2d(84.0, 318.0)
+        pointer.shown()
+        assertEquals(Vec2d(84.0, 318.0), pointer.polled())
+        assertNull(pointer.polled())
+    }
+
+    @Test
+    fun `a click between two moves stays at the first after the pointer was shown`() {
+        actual = Vec2d(84.0, 318.0)
+        pointer.shown()
+        val clicked = pointer.position(20.0, 30.0)
+        assertEquals(Vec2d(20.0, 30.0), clicked)
+        assertEquals(Vec2d(84.0, 318.0), pointer.position(84.0, 318.0))
+        assertNull(pointer.polled())
+    }
+
+    @Test
+    fun `a left out move is not told behind a later one`() {
+        actual = Vec2d(84.0, 318.0)
+        pointer.shown()
+        assertEquals(Vec2d(90.0, 320.0), pointer.position(90.0, 320.0))
+        assertNull(pointer.polled())
+    }
+
+    @Test
+    fun `a left out move is told where the pointer was shown, not where it went since`() {
+        actual = Vec2d(84.0, 318.0)
+        pointer.shown()
+        actual = Vec2d(90.0, 320.0)
+        assertEquals(Vec2d(84.0, 318.0), pointer.polled())
+    }
+
+    @Test
+    fun `a left out move outside of the window is told while a button is held`() {
+        for (position in listOf(Vec2d(-5.0, 300.0), Vec2d(300.0, -1.0), Vec2d(1280.0, 300.0), Vec2d(300.0, 720.0))) {
+            actual = position
+            held = false
+            pointer.shown()
+            assertNull(pointer.polled())
+            held = true
+            pointer.shown()
+            assertEquals(position, pointer.polled())
+        }
+    }
+
+    @Test
+    fun `capturing in the same poll drops the left out move and keeps raw moves`() {
+        actual = Vec2d(84.0, 318.0)
+        pointer.shown()
+        pointer.capture()
+        assertNull(pointer.polled())
+
+        pointer.shown()
+        pointer.capture()
+        assertEquals(Vec2d(-20.0, 900.0), pointer.position(-20.0, 900.0))
+        assertEquals(Vec2d(-23.5, 904.0), pointer.position(-23.5, 904.0))
+        assertNull(pointer.polled())
+    }
+
+    @Test
+    fun `showing a resting pointer is no move`() {
+        actual = Vec2d(84.0, 318.0)
+        pointer.position(84.0, 318.0)
+        pointer.shown()
+        assertNull(pointer.polled())
+    }
+
+    @Test
+    fun `a release that the platform did not follow yet is no move`() {
+        actual = Vec2d(428.0, 181.0)
+        pointer.release(centre)
+        assertNull(pointer.polled())
     }
 }

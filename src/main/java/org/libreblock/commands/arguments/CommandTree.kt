@@ -330,7 +330,7 @@ class CommandDispatcher(
             }
             val usableChildren = node.children.filter { it.canUse(source) }
             if (usableChildren.size == 1) {
-                val childUsage = getSmartUsage(usableChildren[0], source, childOptional, deep = true)
+                val childUsage = getSmartUsage(usableChildren[0], source, childOptional, deep = childOptional)
                 if (childUsage != null) {
                     return "$self $childUsage"
                 }
@@ -370,7 +370,7 @@ class CommandDispatcher(
             val collector = SuggestionCollector(truncatedInput, start)
             val result = when (node) {
                 is CommandNode26.Literal -> {
-                    if (SuggestionMatcher.matchesSplitPoint(node.name, truncatedLower.substring(start))) {
+                    if (node.name.lowercase().startsWith(truncatedLower.substring(start))) {
                         collector.suggest(node.name)
                     }
                     collector.build()
