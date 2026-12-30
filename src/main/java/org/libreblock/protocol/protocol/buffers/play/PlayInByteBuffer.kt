@@ -111,7 +111,8 @@ class PlayInByteBuffer : InByteBuffer {
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(string) }
         }
-        return ChatComponent.ofTree(TextComponentDecoder.decode(Jackson.MAPPER_LENIENT.readValue(string, Any::class.java), registries = false), session.languageView, null, restricted = true)
+        val tree = TextComponentDecoder.strict { TextComponentDecoder.decode(Jackson.MAPPER_LENIENT.readValue(string, Any::class.java), registries = false) }
+        return ChatComponent.ofTree(tree, session.languageView, null, restricted = true)
     }
 
     fun readNbtChatComponent(maxDepth: Int = NBT_MAX_DEPTH, registryAccess: Boolean = true): ChatComponent {
@@ -134,7 +135,7 @@ class PlayInByteBuffer : InByteBuffer {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(normalized)) }
         }
         if (!registryAccess) NbtComponents.validate(normalized, session.registries, registryAccess = false)
-        return ChatComponent.ofTree(TextComponentDecoder.decode(normalized, registryAccess, session.registries), session.languageView, null, restricted = true)
+        return ChatComponent.ofTree(TextComponentDecoder.strict { TextComponentDecoder.decode(normalized, registryAccess, session.registries) }, session.languageView, null, restricted = true)
     }
 
     fun readParticleData(): ParticleData {

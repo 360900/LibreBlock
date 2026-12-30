@@ -210,8 +210,8 @@ open class TextComponent(
     /** Whether both components render with the same style, ignoring their message. */
     fun sameStyle(other: TextComponent?): Boolean {
         if (other == null) return false
+        if (this is ObjectComponent || other is ObjectComponent) return false // each occurrence is a glyph of its own, also of one instance
         if (this === other) return true
-        if (this is ObjectComponent || other is ObjectComponent) return false
         return color == other.color && formatting == other.formatting && font == other.font && clickEvent == other.clickEvent && hoverEvent == other.hoverEvent && shadowColor == other.shadowColor && insertion == other.insertion
     }
 

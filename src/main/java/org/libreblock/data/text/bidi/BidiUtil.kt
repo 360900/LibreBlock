@@ -184,7 +184,12 @@ object BidiUtil {
                 for (range in subRuns) {
                     var index = range.first
                     while (index <= range.last) {
-                        val codePoint = shaped.codePointAt(index)
+                        val char = shaped[index]
+                        val codePoint = when {
+                            Character.isHighSurrogate(char) && index < range.last && Character.isLowSurrogate(shaped[index + 1]) -> Character.toCodePoint(char, shaped[index + 1])
+                            Character.isSurrogate(char) -> 0xFFFD
+                            else -> char.code
+                        }
                         output(VisualChar(codePoint, styles[range.first], index - range.first), false)
                         index += Character.charCount(codePoint)
                     }
@@ -197,6 +202,8 @@ object BidiUtil {
                     var codePoint = shaped[index].code
                     if (Character.isLowSurrogate(shaped[index]) && index > range.first && Character.isHighSurrogate(shaped[index - 1])) {
                         index--; codePoint = shaped.codePointAt(index)
+                    } else if (Character.isSurrogate(shaped[index])) {
+                        codePoint = 0xFFFD
                     }
                     output(VisualChar(UCharacter.getMirror(codePoint), styles[range.first], index - range.first), true)
                     index--
@@ -283,7 +290,8 @@ object BidiUtil {
     fun visual(text: ChatComponent, rightToLeft: Boolean): ChatComponent {
         if (text is EmptyComponent) return text
         val pieces = TextVisit.styledPieces(text)
-        if (pieces.all { it is VisualTextComponent || it is ObjectComponent }) return text
+        // sprites alone do not tell; an ordinary piece ends the look at once
+        if (pieces.firstOrNull { it !is ObjectComponent } is VisualTextComponent && pieces.all { it is VisualTextComponent || it is ObjectComponent }) return text
         return BaseComponent(visualPieces(pieces, rightToLeft).toMutableList<ChatComponent>()).trim() ?: EmptyComponent
     }
 }

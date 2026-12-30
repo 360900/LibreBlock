@@ -14,6 +14,9 @@ package org.libreblock.gui.rendering.textures
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.SimpleLatch
+import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.fluid.fluids.PixLyzerFluid
@@ -22,6 +25,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
@@ -42,6 +46,7 @@ import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.particle.types.TerrainParticle
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
@@ -49,18 +54,24 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.draw
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.BLOCKS
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.MAP_DECORATIONS
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.ITEMS
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.PARTICLES
+import org.libreblock.gui.rendering.textures.atlas.TextureMemory
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
+import org.testng.Assert.fail
 import org.testng.annotations.Test
+import java.util.concurrent.CompletableFuture
 
 @Test(groups = ["textures"])
 class AtlasOwnershipTest {
@@ -91,6 +102,217 @@ class AtlasOwnershipTest {
         assertSame(recovered.draw().sprite, context.textures.atlases!![BLOCKS]!!.sprites.getValue(id(0).sprite))
         assertSame(provider[id(1)].draw(), context.textures.debugTexture)
         assertEquals(static.uploaded().size, base + 1)
+    }
+
+    private val stone = ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/stone"))
+    private val dirt = ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/dirt"))
+
+    private fun early(assets: AssetsManager) = EarlyAtlases.build(EarlyAtlases.Settings(4, TextureFiltering.NONE, 2, 16384), assets, TextureMemory())
+
+    private fun red(id: String) = minecraft("textures/block/$id.png") to png(16, 16, red)
+
+    /** A context on the menus, which draw text without the atlases of a session: before a join, during a pack prompt, after a refused login */
+    private fun menus(vararg files: Pair<ResourceLocation, ByteArray>, test: RenderContext.(PlaySession, ObjectCodePointRenderer.Provider) -> Unit) {
+        val context = EntityRendererTestUtil.createContext()
+        val session = context.session!!
+        context.prepare(mapOf(*files), mapOf(), atlases = false)
+        context.session = null
+        context.test(session, ObjectCodePointRenderer.Provider(context))
+    }
+
+    private fun RenderContext.drawn(provider: ObjectCodePointRenderer.Provider, sprite: ObjectComponent.ObjectSprite): Texture {
+        provider[sprite]
+        queue.work()
+        val glyph = provider[sprite] as ObjectCodePointRenderer
+        assertFalse(glyph.pending)
+        return glyph.draw()
+    }
+
+    /** What attaching a session does to the textures of texts; [assets] can have other packs than the menus. SessionAssetLifetimeTest has a whole join. */
+    private fun RenderContext.join(session: PlaySession, provider: ObjectCodePointRenderer.Provider, assets: SessionAssetsManager, atlases: TextureAtlasRegistry) {
+        preparing = session
+        environment = RenderEnvironment(environment.profiles, assets, null)
+        textures.atlases = atlases
+        this.session = session
+        preparing = null
+        provider.sync()
+    }
+
+    /** The end of a session, or of a join that is rolled back */
+    private fun RenderContext.leave(menu: RenderEnvironment) {
+        textures.static.unloadSession()
+        textures.atlases = null
+        session = null
+        preparing = null
+        environment = menu
+    }
+
+    fun `an object sprite takes the atlases of the next join before a session exists`() = menus(red("stone")) { _, provider ->
+        val coming = CompletableFuture<EarlyAtlases>()
+        textures.early = { coming }
+        assertTrue((provider[stone] as ObjectCodePointRenderer).pending)
+        assertSame(provider[ObjectComponent.AtlasSprite(minecraft("nothing"), stone.sprite)], ObjectCodePointRenderer.MISSING)
+
+        val atlases = early(environment.assets)
+        coming.complete(atlases)
+        assertEquals(drawn(provider, stone).argb(0, 0), red)
+        assertSame(drawn(provider, stone).sprite, atlases.registry[BLOCKS]!!.sprites.getValue(stone.sprite))
+        assertSame(drawn(provider, ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/absent"))), textures.debugTexture)
+        assertNull(textures.atlases)
+    }
+
+    fun `an object sprite is the missing texture when no atlases will come`() = menus(red("stone")) { _, provider ->
+        assertSame(drawn(provider, stone), textures.debugTexture)
+        textures.early = { CompletableFuture.failedFuture(IllegalStateException("broken pack")) }
+        assertSame(drawn(provider, dirt), textures.debugTexture)
+        // given up for others, which come later
+        textures.early = { CompletableFuture<EarlyAtlases>().apply { cancel(false) } }
+        assertTrue((provider[ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/sand"))] as ObjectCodePointRenderer).pending)
+    }
+
+    fun `a GUI sprite of the menus comes from their GUI atlas`() = menus(minecraft("textures/gui/sprites/icon/test.png") to png(8, 8, blue)) { _, provider ->
+        textures.early = { fail("not needed"); null }
+        textures.gui = early(environment.assets).registry[TextureAtlasType.GUI]
+        val icon = ObjectComponent.AtlasSprite(TextureAtlasType.GUI.atlasId, minecraft("icon/test"))
+        assertEquals(drawn(provider, icon).argb(0, 0), blue)
+    }
+
+    fun `a join with another pack replaces the sprites of the menus`() = menus(red("stone")) { session, provider ->
+        val menu = environment
+        val atlases = early(menu.assets)
+        textures.early = { CompletableFuture.completedFuture(atlases) }
+        val before = drawn(provider, stone)
+        assertEquals(before.argb(0, 0), red)
+
+        val packs = SessionAssetsManager(menu.assets.properties!!).apply { this += TextureTestUtil.Pack(mapOf(minecraft("textures/block/stone.png") to png(16, 16, blue))) }
+        join(session, provider, packs, early(packs).registry)
+        assertEquals(drawn(provider, stone).argb(0, 0), blue)
+        assertFalse(before in textures.static.uploaded())
+
+        leave(menu)
+        assertEquals(drawn(provider, stone).argb(0, 0), red)
+    }
+
+    fun `a join that is rolled back leaves no late texture`() = menus(red("stone"), red("dirt")) { session, provider ->
+        val menu = environment
+        val atlases = early(menu.assets)
+        textures.early = { CompletableFuture.completedFuture(atlases) }
+        drawn(provider, stone)
+        val layers = textures.static.uploaded().size
+
+        preparing = session
+        provider[dirt] // its upload still waits when the join stops
+        leave(menu)
+        queue.work()
+        assertEquals(textures.static.uploaded().size, layers - 1)
+        assertEquals(drawn(provider, stone).argb(0, 0), red)
+        assertEquals(textures.static.uploaded().size, layers)
+    }
+
+    fun `atlases that are made again replace the sprites, those that are only gone do not`() = menus(red("stone")) { _, provider ->
+        fun next(argb: Int) = early(SessionAssetsManager(environment.assets.properties!!).apply { this += TextureTestUtil.Pack(mapOf(minecraft("textures/block/stone.png") to png(16, 16, argb))) })
+        fun frame(): Int {
+            provider.sync()
+            queue.work()
+            return textures.static.revision
+        }
+        // none yet: the missing texture, which is no texture of the provider
+        assertSame(drawn(provider, stone), textures.debugTexture)
+        val none = frame()
+        val first = next(red)
+        textures.early = { CompletableFuture.completedFuture(first) }
+        assertTrue(frame() > none, "nothing is drawn again")
+        val before = drawn(provider, stone)
+        assertEquals(before.argb(0, 0), red)
+
+        val shown = frame()
+        textures.early = { CompletableFuture() }
+        assertEquals(frame(), shown)
+        assertSame(drawn(provider, stone), before)
+        textures.early = { null }
+        assertEquals(frame(), shown)
+
+        val second = next(blue)
+        textures.early = { CompletableFuture.completedFuture(second) }
+        assertTrue(frame() > shown, "nothing is drawn again")
+        assertFalse(before in textures.static.uploaded())
+        assertEquals(drawn(provider, stone).argb(0, 0), blue)
+        assertEquals(frame(), textures.static.revision)
+    }
+
+    fun `unknown ids take one layer, not one each`() = menus { session, provider ->
+        fun draw() = TextureAtlasType.ALL.flatMapTo(HashSet()) { type -> List(20) { drawn(provider, ObjectComponent.AtlasSprite(type.atlasId, minecraft("absent_$it"))) } }
+        val atlases = early(environment.assets)
+        textures.early = { CompletableFuture.completedFuture(atlases) }
+        val layers = textures.static.uploaded().size
+        assertEquals(draw(), setOf(textures.debugTexture))
+        assertEquals(textures.static.uploaded().size, layers)
+        // each atlas of a session has a missing sprite of its own, that of the blocks is the missing texture
+        join(session, provider, environment.assets, atlases.registry)
+        assertEquals(draw().size, TextureAtlasType.ALL.size)
+        assertEquals(textures.static.uploaded().size, layers + TextureAtlasType.ALL.size - 1)
+    }
+
+    fun `a texture removed while it loads registers no animation`() {
+        val frames = arrayOf(minecraft("textures/block/lamp.png") to png(16, 32, red, blue), minecraft("textures/block/lamp.png.mcmeta") to """{"animation":{}}""".toByteArray())
+        menus(*frames) { _, _ ->
+            val sprite = early(environment.assets).registry[BLOCKS]!!.sprites.getValue(minecraft("block/lamp"))
+            val static = textures.static
+            val texture = Texture(SpriteTextureLoader(BLOCKS, sprite.id, sprite))
+            static.push(texture)
+            static.unloadSession()
+            texture.load(this) // the worker is only done now
+            assertNotNull(texture.animation)
+            assertEquals(static.animator.size, 0)
+            upload()
+            assertFalse(texture in static.uploaded())
+
+            val kept = Texture(SpriteTextureLoader(BLOCKS, sprite.id, sprite))
+            static.push(kept)
+            kept.load(this)
+            assertEquals(static.animator.size, 1)
+        }
+    }
+
+    fun `twenty joins leave no layer and no animation behind`() {
+        val animated = arrayOf(minecraft("textures/block/lamp.png") to png(16, 32, red, blue), minecraft("textures/block/lamp.png.mcmeta") to """{"animation":{}}""".toByteArray())
+        menus(red("stone"), *animated) { session, provider ->
+            val menu = environment
+            val lamp = ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/lamp"))
+            val counts = List(20) {
+                val atlases = early(menu.assets)
+                textures.early = { CompletableFuture.completedFuture(atlases) }
+                drawn(provider, stone)
+                drawn(provider, lamp)
+                val menus = Pair(textures.static.uploaded().size, textures.static.animator.size)
+                join(session, provider, menu.assets, atlases.registry)
+                queue.work()
+                val joined = Pair(textures.static.uploaded().size, textures.static.animator.size)
+                drawn(provider, lamp)
+                leave(menu)
+                listOf(menus, joined, Pair(textures.static.uploaded().size, textures.static.animator.size))
+            }
+            assertEquals(counts.toSet().size, 1, "$counts")
+            val (menus, joined, left) = counts[0]
+            assertEquals(menus.first - joined.first, 2)
+            assertEquals(menus.second, 1)
+            assertEquals(joined, left)
+        }
+    }
+
+    fun `an animated sprite of the menus moves, one frame for each tick`() {
+        val frames = arrayOf(minecraft("textures/block/lamp.png") to png(16, 32, red, blue), minecraft("textures/block/lamp.png.mcmeta") to """{"animation":{}}""".toByteArray())
+        menus(*frames) { session, provider ->
+            val atlases = early(environment.assets)
+            textures.early = { CompletableFuture.completedFuture(atlases) }
+            val lamp = ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/lamp"))
+            val texture = drawn(provider, lamp)
+            fun colors() = List(4) { texture.argb(0, 0).also { textures.static.animator.tick(1) } }
+            assertEquals(colors(), listOf(red, blue, red, blue))
+            // stepped once as well when the join took the same atlases, whose animations step with them
+            textures.atlases = atlases.registry
+            assertEquals(colors(), listOf(red, blue, red, blue))
+        }
     }
 
     private fun RenderContext.bakeStone(): BlockState {

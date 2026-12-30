@@ -361,6 +361,9 @@ object PackService {
         return PackState.of(reloads, selected(profile))
     }
 
+    /** Whether no reload opened packs since [state]; for any thread, it looks at no file */
+    fun isCurrent(state: PackState) = state.reloads == reloadCount.get()
+
     private fun clearOptions(profile: ResourcesProfile) = synchronized(repository) {
         profile.assets.selectedPacks.clear()
         profile.assets.incompatiblePacks.clear()

@@ -432,14 +432,32 @@ object GameOptionsManager : ObserverOwner {
      * Bindings of a [controls] profile that no longer owns the lines are left alone.
      */
     fun syncKey(name: ResourceLocation, binding: KeyBinding, controls: ControlsProfile? = null): Boolean {
+        if (!ownsKeys(controls)) return false
+        val option = options.keys[OptionKeys.id(name) ?: return false] ?: return false
+        savedKey(option, controls)?.let { return OptionKeys.rebind(binding, it) }
+        if (option.initial == option.value && !options.isUnread(option)) option.set(OptionKeys.name(binding))
+        return false
+    }
+
+    private fun ownsKeys(controls: ControlsProfile?): Boolean {
         if (!enabled) return false
         val owner = options.controlsProfile.value
-        if (owner.isNotEmpty() && controls != null && controls.storage?.name != owner) return false
-        val option = options.keys[OptionKeys.id(name) ?: return false] ?: return false
-        val key = options.keyForBinding(option)
-        if (key != option.initial) return OptionKeys.rebind(binding, key)
-        if (key == option.value && !options.isUnread(option)) option.set(OptionKeys.name(binding))
-        return false
+        return owner.isEmpty() || controls == null || controls.storage?.name == owner
+    }
+
+    /** The name of the key the line of [option] sets when its binding of [controls] is registered, the unbound key for one no key has; null when it leaves the binding as it is. */
+    private fun savedKey(option: KeyOption, controls: ControlsProfile?): String? {
+        if (!ownsKeys(controls)) return null
+        return options.keyForBinding(option).takeIf { it != option.initial }?.let(OptionKeys::effective)
+    }
+
+    /** The saved name of the key [id] is on: that of its binding in [controls] once it is [registered], before that the one it is going to get. */
+    fun key(id: String, controls: ControlsProfile, registered: Boolean): String {
+        val option = options.keys[id] ?: return GameOptions.KEYS.first { it.first == id }.second
+        val name = OptionKeys.BINDINGS[id] ?: return option.value // nothing registers it
+        if (!registered) savedKey(option, controls)?.let { return it }
+        controls.bindings[name]?.let { return OptionKeys.name(it) }
+        return if (enabled && !ownsKeys(controls)) option.initial else OptionKeys.effective(option.value) // the lines of another profile set nothing here
     }
 
     /** After the window exists: apply the graphics preset (fast, fancy and fabulous overwrite the quality options). */

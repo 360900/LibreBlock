@@ -434,6 +434,9 @@ class PlaySession(
     /** The texture atlases loaded ahead of this session, for one caller. */
     fun takeAtlases() = preload?.takeAtlases()
 
+    /** Those of [takeAtlases] before they are taken, for the texts drawn while joining. */
+    fun earlyAtlases() = preload?.earlyAtlases()
+
     /** Claim before the first read, through preparation and drawing. A disconnect that won the race is final. */
     internal fun claimAssets(): Boolean {
         val old = ASSET_FLAGS.getAndUpdate(this) { if (it and RELEASED != 0) it else it or CLAIMED }

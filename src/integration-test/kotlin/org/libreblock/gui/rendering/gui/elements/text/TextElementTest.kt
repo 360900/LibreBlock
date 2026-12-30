@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsum
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.elements.text.background.TextBackground
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -40,7 +41,17 @@ import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil.assetPrefSize
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil.assetSize
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.marginOf
+import org.libreblock.data.text.ObjectComponent
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
+import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.dummy.DummyCodePointRenderer
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -108,6 +119,131 @@ class TextElementTest {
         assertEquals(element.getTextComponentAt(Vec2f(2.0f, 0.5f)), null) // above the 9 pixel glyph area, inside the line spacing
         assertEquals(element.getTextComponentAt(Vec2f(2.0f, 10.5f)), null) // below it
         assertEquals(element.getTextComponentAt(Vec2f(20.0f, 5.0f)), null) // after the last advance
+    }
+
+    /** A line begins where the one before it ends: its first pixel row hits its own glyphs */
+    fun `the first pixel row of a line hits that line`() {
+        val text = BaseComponent(listOf(TextComponent("ee\n"), TextComponent("ee\n").bold(), TextComponent("ee").italic()))
+        val element = TextElement(GuiRenderTestUtil.create(), text, background = null, properties = TextRenderProperties(shadow = false, charBaseHeight = 9.0f, charSpacing = CharSpacing.VERTICAL))
+        fun at(y: Float) = element.getTextComponentAt(Vec2f(3.0f, y))?.let { it.first.formatting.toSet() to it.second.y }
+        assertEquals(at(0.0f), emptySet<FormattingCodes>() to 0.0f)
+        assertEquals(at(6.5f), emptySet<FormattingCodes>() to 6.5f)
+        assertEquals(at(9.0f), setOf(FormattingCodes.BOLD) to 0.0f)
+        assertEquals(at(18.0f), setOf(FormattingCodes.ITALIC) to 0.0f)
+        assertEquals(at(27.0f), null)
+    }
+
+    fun `lines are hit where they are drawn with line spacing`() {
+        val text = BaseComponent(listOf(TextComponent("ee\n"), TextComponent("ee").bold()))
+        val properties = TextRenderProperties(shadow = false, charBaseHeight = 9.0f, charSpacing = CharSpacing.VERTICAL, lineSpacing = 4.0f, scale = 2.0f)
+        val element = TextElement(GuiRenderTestUtil.create(), text, background = null, properties = properties)
+        assertEquals(element.getTextComponentAt(Vec2f(6.0f, 20.0f)), null) // between the lines
+        assertEquals(element.getTextComponentAt(Vec2f(6.0f, 26.0f))?.second?.y, 0.0f)
+        assertEquals(element.getTextComponentAt(Vec2f(6.0f, 39.0f))?.second?.y, 13.0f)
+    }
+
+    fun `a sprite of a padded element is hit where it is drawn, once it is there`() {
+        val gui = GuiRenderTestUtil.create()
+        val texture = Texture(DummyTextureLoader)
+        val sprite = ObjectCodePointRenderer(listOf(ObjectCodePointRenderer.Layer(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f))))
+        gui.context.font.objects = { sprite }
+        val stone = ObjectComponent(ObjectComponent.AtlasSprite(minecraft("blocks"), minecraft("block/stone")), "stone")
+        val text = BaseComponent(listOf(TextComponent("ee\n"), TextComponent("ee\n").bold(), stone))
+        val properties = TextRenderProperties(shadow = false, charBaseHeight = 9.0f, charSpacing = CharSpacing.VERTICAL, lineSpacing = 4.0f, scale = 2.0f)
+        val element = TextElement(gui, text, background = TextBackground(size = marginOf(4.0f, 5.0f, 6.0f, 7.0f)), properties = properties)
+        fun drawn() = RecordingGuiConsumer().also { element.forceRender(Vec2f.EMPTY, it, null) }.chars
+        fun hits() = drawn().map { element.getTextComponentAt((it.start + it.end) * 0.5f)?.first?.let { piece -> if (piece is ObjectComponent) "sprite" else piece.formatting.toSet() } }
+        val letters = List(2) { emptySet<FormattingCodes>() } + List(4) { setOf(FormattingCodes.BOLD) } // bold ones are drawn twice
+
+        assertEquals(hits(), letters)
+        val place = Vec2f(6.0f + 8.0f, 4.0f + 2 * 26.0f + 6.0f)
+        assertEquals(element.getTextComponentAt(place), null)
+
+        texture.load(gui.context)
+        texture.renderData = DummyTextureRenderData
+        assertEquals(hits(), letters + "sprite")
+        assertSame(element.getTextComponentAt(place)?.first, element.getTextComponentAt(drawn().last().let { (it.start + it.end) * 0.5f })?.first)
+        assertEquals(element.getTextComponentAt(Vec2f(3.0f, 10.0f)), null) // the padding
+    }
+
+    fun `the background of each line follows the line spacing`() {
+        val properties = TextRenderProperties(shadow = false, charBaseHeight = 9.0f, charSpacing = CharSpacing.VERTICAL, lineSpacing = 4.0f, scale = 2.0f)
+        val element = TextElement(GuiRenderTestUtil.create(), "ee\nee\nee", background = TextBackground(size = Vec4f(1.0f)), properties = properties)
+        val recording = RecordingGuiConsumer().also { element.forceRender(Vec2f.EMPTY, it, null) }
+        assertEquals(recording.quads.map { it.start.y }, listOf(0.0f, 26.0f, 52.0f))
+        assertEquals(recording.chars.map { it.start.y }.distinct().map { it - recording.chars.first().start.y }, listOf(0.0f, 26.0f, 52.0f))
+    }
+
+    fun `lines away from the pointer cost no glyph once they are known`() {
+        var lookups = 0
+        val glyph = DummyCodePointRenderer()
+        val gui = GuiRenderTestUtil.create()
+        gui.context.font = FontManager(object : FontType {
+            override fun get(codePoint: Int) = glyph.also { lookups++ }
+        })
+        val element = TextElement(gui, List(200) { "eeee" }.joinToString("\n"), background = null, properties = TextRenderProperties(shadow = false))
+        val point = Vec2f(3.0f, 50 * element.properties.rowHeight + 5.0f)
+        assertNotNull(element.getTextComponentAt(point))
+        lookups = 0
+        assertNotNull(element.getTextComponentAt(point))
+        assertTrue(lookups in 1..12, "$lookups glyphs for one line")
+    }
+
+    fun `the first hit looks at the glyphs of the line below the pointer only`() {
+        var lookups = 0
+        val glyph = DummyCodePointRenderer()
+        val gui = GuiRenderTestUtil.create()
+        gui.context.font = FontManager(object : FontType {
+            override fun get(codePoint: Int) = glyph.also { lookups++ }
+        })
+        val element = TextElement(gui, List(200) { "eeee" }.joinToString("\n"), background = null, properties = TextRenderProperties(shadow = false))
+        lookups = 0
+        assertNotNull(element.getTextComponentAt(Vec2f(3.0f, 50 * element.properties.rowHeight + 5.0f)))
+        assertTrue(lookups in 1..12, "$lookups glyphs for one line")
+        lookups = 0
+        assertEquals(element.getTextComponentAt(Vec2f(3.0f, 300 * element.properties.rowHeight)), null)
+        assertEquals(lookups, 0)
+    }
+
+    private fun sprites(texture: Texture): Pair<GUIRenderer, ObjectComponent> {
+        val gui = GuiRenderTestUtil.create()
+        val sprite = ObjectCodePointRenderer(listOf(ObjectCodePointRenderer.Layer(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f))))
+        gui.context.font.objects = { sprite }
+        return Pair(gui, ObjectComponent(ObjectComponent.AtlasSprite(minecraft("blocks"), minecraft("block/stone")), "stone"))
+    }
+
+    private fun Texture.arrive(gui: GUIRenderer) {
+        load(gui.context)
+        renderData = DummyTextureRenderData
+    }
+
+    fun `a sprite between letters is not hit before it is drawn`() {
+        val texture = Texture(DummyTextureLoader)
+        val (gui, stone) = sprites(texture)
+        val letters = TextComponent("ee")
+        val properties = TextRenderProperties(shadow = false, charBaseHeight = 9.0f, charSpacing = CharSpacing.VERTICAL)
+        val element = TextElement(gui, BaseComponent(listOf(letters, stone, TextComponent("ee").bold())), background = null, properties = properties)
+        val width = TextElement(gui, letters, background = null, properties = properties).size.x
+        val place = Vec2f(width + 4.0f, 4.0f)
+        assertEquals(element.getTextComponentAt(place), null)
+        assertNotNull(element.getTextComponentAt(Vec2f(width - 2.0f, 4.0f)))
+        assertNotNull(element.getTextComponentAt(Vec2f(width + 8.0f + 2.0f, 4.0f)))
+        texture.arrive(gui)
+        assertTrue(element.getTextComponentAt(place)?.first is ObjectComponent)
+    }
+
+    fun `a sprite behind a hard wrap is only in its own line`() {
+        val texture = Texture(DummyTextureLoader)
+        val (gui, stone) = sprites(texture)
+        texture.arrive(gui)
+        val properties = TextRenderProperties(shadow = false, charBaseHeight = 9.0f, charSpacing = CharSpacing.VERTICAL, wordWrap = false)
+        val letters = TextComponent("eee")
+        val width = TextElement(gui, letters, background = null, properties = properties).size.x
+        val element = TextElement(gui, BaseComponent(listOf(letters, stone)), background = null, properties = properties)
+        element.prefMaxSize = Vec2f(width + 4.0f, 100.0f)
+        assertEquals(element.info.lines.map { line -> line.text.parts.map { it is ObjectComponent } }, listOf(listOf(false), listOf(true)))
+        assertEquals(element.getTextComponentAt(Vec2f(width + 2.0f, 4.0f)), null)
+        assertTrue(element.getTextComponentAt(Vec2f(4.0f, 9.0f + 4.0f))?.first is ObjectComponent)
     }
 
     fun `item hover shows nothing outside a play session`() {

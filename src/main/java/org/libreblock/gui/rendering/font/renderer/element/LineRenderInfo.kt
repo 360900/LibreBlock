@@ -14,15 +14,36 @@
 package org.libreblock.gui.rendering.font.renderer.element
 
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.text.TextLayout
 
 data class LineRenderInfo(
     val text: BaseComponent = BaseComponent(),
     var width: Float = 0.0f,
 ) {
+    /** From where to where the glyphs can be hit, from the text top of the line */
+    private var top = Float.POSITIVE_INFINITY
+    private var bottom = Float.NEGATIVE_INFINITY
+
+    /** Adds a [glyph] of the layout; an [obfuscated] one changes, so it can be hit everywhere */
+    fun extend(glyph: CodePointRenderer, bold: Boolean, shadow: Boolean, obfuscated: Boolean) {
+        if (obfuscated) {
+            top = Float.NEGATIVE_INFINITY
+            bottom = Float.POSITIVE_INFINITY
+            return
+        }
+        val reach = TextLayout.reach(glyph, bold, shadow)
+        top = minOf(top, reach.top)
+        bottom = maxOf(bottom, reach.bottom)
+    }
+
+    /** Whether a glyph can be hit at [y] from the text top of the line */
+    fun reaches(y: Float) = y >= top && y < bottom
 
     fun push(component: TextComponent, builder: StringBuilder) {
-        text += component.copy(message = builder.toString())
+        text += if (component is ObjectComponent) component else component.copy(message = builder.toString()) // a sprite is one glyph
         builder.clear()
     }
 }

@@ -13,6 +13,7 @@
 package org.libreblock.gui.rendering.font.renderer.code
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.assets.session.packRevision
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ObjectComponent
@@ -24,18 +25,21 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
+import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureLookups
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import java.lang.ref.WeakReference
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Future
 import kotlin.time.Duration.Companion.minutes
 
 /** One 8 × 8 sprite glyph of an `object` text component, made of texture layers drawn over each other. */
@@ -58,6 +62,9 @@ class ObjectCodePointRenderer(
         consumer.layer(if (shadow != null) LAYER_MAIN else 0.0f)
         render(position.x, y, color, scale, consumer, options)
     }
+
+    /** Whether anything shows yet */
+    val drawn get() = layers.any { it.ready }
 
     /** Whether a layer or skin still waits for its texture; such a glyph has to be drawn again later. */
     val pending get() = loading || layers.any { !it.ready }
@@ -83,25 +90,77 @@ class ObjectCodePointRenderer(
         val uvEnd get() = if (texture is Texture) texture.transformUV(end) else end
     }
 
-    /** Resolves object sprites against the client's atlases and skin cache, for any thread; unknown atlases give the missing glyph. */
+    /**
+     * Resolves object sprites against the client's atlases and skin cache, for any thread; unknown atlases give the missing glyph.
+     * Those of a session are shared with everything else drawn from its atlases. On the menus and while joining they are textures of their own,
+     * which are freed once the packs, the atlases or the session change.
+     */
     class Provider(private val context: RenderContext) {
         private val cache: MutableMap<ObjectComponent.ObjectSprite, CodePointRenderer> = HashMap()
         private val players = ExpiringCache<PlayerKey, PlayerEntry>(5.minutes, PLAYER_CACHE_SIZE)
-        private var atlases: TextureAtlasRegistry? = null
+        private var source: Source? = null
+
+        /** The textures [cache] owns */
+        private var owned: MutableSet<Texture> = HashSet()
+
+        /** The atlases of the next join that glyphs of [cache] were made with, empty when there were none; null as long as no glyph asked for them */
+        private var used: WeakReference<TextureAtlasRegistry>? = null
 
         private data class PlayerKey(val profile: ResolvableProfile, val hat: Boolean)
         private class PlayerEntry(var future: CompletableFuture<PlayerSkin?>? = null, var done: Boolean = false, var glyph: CodePointRenderer = EMPTY)
 
+        /** What the cached glyphs were made from; [shared] when the [atlases] are those of the session */
+        private data class Source(val shared: Boolean, val atlases: TextureAtlasRegistry?, val gui: BuiltTextureAtlas?, val packs: Any?, val generation: Int)
+
+        private fun source(): Source {
+            val textures = context.textures
+            val atlases = textures.atlases
+            val generation = textures.static.sessionGeneration
+            val assets = context.environmentOrNull?.assets
+            val current = atlases != null && (atlases.assets == null || atlases.assets === assets)
+            if (current && context.sessionOrPreparing != null) return Source(true, atlases, null, null, generation)
+            return Source(false, atlases.takeIf { current }, textures.gui, assets?.packRevision, generation)
+        }
+
+        /** Whether the atlases made for the next join are others than the [used] ones; those stay in use until there are new ones. */
+        private fun renewed(): Boolean {
+            val used = used ?: return false
+            val prepared = prepared(context.textures.early()) ?: return false
+            return prepared !== used.get()
+        }
+
+        private fun coming(early: Future<EarlyAtlases>?) = early != null && (!early.isDone || early.isCancelled)
+
+        private fun prepared(early: Future<EarlyAtlases>?) = if (early == null || coming(early)) null else runCatching { early.get() }.getOrNull()?.registry
+
+        /**
+         * Drops the glyphs made from what is not current any more, in every frame and before a join uploads its textures. Those of them that wait for their upload do not get one,
+         * the layers of the others are freed in the next frame, which draws the cached GUI again.
+         */
+        @Synchronized
+        fun sync() {
+            val source = source()
+            if (source == this.source && !renewed()) return
+            this.source = source
+            used = null
+            if (cache.isEmpty()) return
+            cache.clear()
+            val owned = owned
+            this.owned = HashSet()
+            val static = context.textures.static
+            static.withdraw(owned)
+            context.queue += { if (owned.isEmpty()) static.redraw() else static.remove(owned) }
+        }
+
         @Synchronized // the atlases change while a join lays out its HUD and the menu is drawn
         operator fun get(sprite: ObjectComponent.ObjectSprite): CodePointRenderer {
-            val atlases = context.textures.atlases
-            if (atlases !== this.atlases) {
-                cache.clear()
-                this.atlases = atlases
-            }
+            sync()
             if (sprite is ObjectComponent.AtlasSprite) {
-                if (atlases == null) return EMPTY
-                return cache.getOrPut(sprite) { create(sprite, atlases) }
+                cache[sprite]?.let { return it }
+                val source = source!!
+                val glyph = (if (source.shared) shared(sprite, source.atlases!!) else own(sprite, source)) ?: return LOADING
+                cache[sprite] = glyph
+                return glyph
             }
             sprite as ObjectComponent.PlayerSprite
             val skins = context.textures.skinsOrNull ?: return EMPTY
@@ -118,19 +177,40 @@ class ObjectCodePointRenderer(
             return entry.glyph
         }
 
-        private fun create(sprite: ObjectComponent.AtlasSprite, atlases: TextureAtlasRegistry): CodePointRenderer = when (val resolved = TextureLookups.resolveTextSprite(atlases.atlases, sprite.atlas, sprite.sprite)) {
-            is TextureLookups.TextSpriteResolution.Sprite -> ObjectCodePointRenderer(listOf(Layer(texture(resolved.atlas, resolved.sprite), START, END)))
-            TextureLookups.TextSpriteResolution.MissingGlyph -> MISSING
+        private fun shared(sprite: ObjectComponent.AtlasSprite, atlases: TextureAtlasRegistry): CodePointRenderer {
+            return when (val resolved = TextureLookups.resolveTextSprite(atlases.atlases, sprite.atlas, sprite.sprite)) {
+                is TextureLookups.TextSpriteResolution.Sprite -> {
+                    if (resolved.atlas == TextureAtlasType.BLOCKS && resolved.sprite.id == MissingTexture.ID) return glyph(context.textures.debugTexture)
+                    glyph { context.textures.static.sprite(resolved.atlas, resolved.sprite.id) }
+                }
+                TextureLookups.TextSpriteResolution.MissingGlyph -> MISSING
+            }
         }
 
-        /** The static texture of an atlas sprite, uploaded with the next frame when it is new. */
-        private fun texture(atlas: TextureAtlasType, sprite: AtlasSprite): Texture {
-            val textures = context.textures
-            if (sprite.id == MissingTexture.ID && atlas == TextureAtlasType.BLOCKS) return textures.debugTexture
-            val texture = textures.static.sprite(atlas, sprite.id)
-            if (!texture.uploaded) context.queue += { textures.static.uploadLate() }
-            return texture
+        /** [sprite] without the atlases of a session: from the GUI atlas of the menus or the atlases made for the next join; null while those are built. */
+        private fun own(sprite: ObjectComponent.AtlasSprite, source: Source): CodePointRenderer? {
+            val type = TextureAtlasType.byAtlasId(sprite.atlas) ?: return MISSING
+            val atlas = source.gui?.takeIf { type == TextureAtlasType.GUI } ?: source.atlases?.get(type) ?: run {
+                val early = context.textures.early()
+                if (coming(early)) return null
+                val prepared = prepared(early)
+                used = WeakReference(prepared)
+                prepared?.get(type) ?: return glyph(context.textures.debugTexture)
+            }
+            val resolved = atlas[sprite.sprite]
+            val static = context.textures.static
+            if (resolved.id == MissingTexture.ID) return glyph(context.textures.debugTexture) // one layer for every unknown id
+            return glyph { Texture(SpriteTextureLoader(type, resolved.id, resolved), static.mipmaps).also { owned += it; static.push(it) } }
         }
+
+        /** The glyph of an atlas sprite, whose texture is uploaded with the next frame when it is new. */
+        private fun glyph(create: () -> Texture): CodePointRenderer {
+            val texture = create()
+            if (!texture.uploaded) context.queue += { context.textures.static.uploadLate() }
+            return glyph(texture)
+        }
+
+        private fun glyph(texture: Texture) = ObjectCodePointRenderer(listOf(Layer(texture, START, END)))
     }
 
     companion object {
@@ -138,6 +218,7 @@ class ObjectCodePointRenderer(
         const val SIZE = 8.0f
         val MISSING = EmptyCodeRenderer(MissingGlyph.ADVANCE)
         private val EMPTY = ObjectCodePointRenderer(emptyList())
+        private val LOADING = ObjectCodePointRenderer(emptyList(), loading = true)
         private val START = Vec2f(0.0f, 0.0f)
         private val END = Vec2f(1.0f, 1.0f)
         private val FACE_START = Vec2f(8.0f / 64, 8.0f / 64)

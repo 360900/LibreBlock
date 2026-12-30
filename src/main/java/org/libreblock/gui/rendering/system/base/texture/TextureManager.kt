@@ -31,9 +31,11 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.sprite
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
+import java.util.concurrent.Future
 
 abstract class TextureManager {
     abstract val static: StaticTextureArray
@@ -43,6 +45,10 @@ abstract class TextureManager {
 
     @Volatile
     var atlases: TextureAtlasRegistry? = null
+
+    /** The atlases made ahead of the next join, which texts take their sprites from while there are no [atlases]; not done while they are still to come, null when none will */
+    @Volatile
+    var early: () -> Future<EarlyAtlases>? = { null }
 
     /** The GUI atlas the widgets use, one of its own on the menus, where [atlases] are not built */
     @Volatile

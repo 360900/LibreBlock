@@ -17,8 +17,10 @@ package org.libreblock.data.text.bidi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.bidi.BidiUtil.VisualChar
@@ -55,6 +57,19 @@ class BidiUtilTest {
     fun `lam alef shifts the following styles`() {
         val chars = BidiUtil.visual(listOf("a" to "red", "لا" to "blue", "b" to "green"), false)
         assertEquals(listOf(VisualChar('a'.code, "red", 0), VisualChar(0xFEFB, "blue", 0), VisualChar('b'.code, "blue", 0)), chars)
+    }
+
+    @Test
+    fun `a style border inside a surrogate pair leaves two lone halves`() {
+        // the ligature moves the borders by one
+        val split = BidiUtil.visual(listOf("a" to "red", "لا" to "blue", "\uD83D\uDE00" to "green", "\uD83D\uDE00" to "red"), false)
+        val expected = listOf(
+            VisualChar('a'.code, "red", 0),
+            VisualChar(0xFEFB, "blue", 0), VisualChar(0xFFFD, "blue", 0),
+            VisualChar(0xFFFD, "green", 0), VisualChar(0xFFFD, "green", 1),
+            VisualChar(0xFFFD, "red", 0),
+        )
+        assertEquals(expected, split)
     }
 
     @Test
@@ -128,6 +143,28 @@ class BidiUtilTest {
         val line = BaseComponent(*visual.parts.map { (it as TextComponent).copy(message = it.message) }.toTypedArray())
         assertSame(line, BidiUtil.visual(line, false))
         assertEquals("x בא", line.message)
+    }
+
+    @Test
+    fun `sprites alone are reordered in a right to left language`() {
+        val stone = ObjectComponent(ObjectComponent.AtlasSprite(minecraft("blocks"), minecraft("block/stone")), "stone")
+        val dirt = ObjectComponent(ObjectComponent.AtlasSprite(minecraft("blocks"), minecraft("block/dirt")), "dirt")
+        fun sprites(rightToLeft: Boolean) = TextVisit.styledPieces(BidiUtil.visual(BaseComponent(stone, dirt), rightToLeft)).map { (it as ObjectComponent).sprite }
+        assertEquals(listOf(stone.sprite, dirt.sprite), sprites(false))
+        assertEquals(listOf(dirt.sprite, stone.sprite), sprites(true))
+    }
+
+    @Test
+    fun `the same sprite instance twice stays two glyphs`() {
+        val stone = ObjectComponent(ObjectComponent.AtlasSprite(minecraft("blocks"), minecraft("block/stone")), "stone")
+        fun glyphs(pieces: List<TextComponent>, rightToLeft: Boolean) = BidiUtil.visualPieces(pieces, rightToLeft).map { if (it is ObjectComponent) "#" else it.message }
+        for (rightToLeft in listOf(false, true)) {
+            assertEquals(listOf("#", "#"), glyphs(listOf(stone, stone), rightToLeft))
+            assertEquals(listOf("#", "#", "#"), glyphs(listOf(stone, stone, stone), rightToLeft))
+        }
+        assertEquals(listOf("ב", "#", "#", "א"), glyphs(listOf(TextComponent("א"), stone, stone, TextComponent("ב")), true))
+        assertEquals(listOf("ב", "#", "#", "א"), glyphs(listOf(TextComponent("א"), stone, stone, TextComponent("ב")), false))
+        assertEquals(2, TextVisit.styledPieces(BidiUtil.merge(BaseComponent(stone, stone))).size)
     }
 
     @Test

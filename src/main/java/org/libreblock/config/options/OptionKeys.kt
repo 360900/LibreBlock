@@ -60,6 +60,9 @@ object OptionKeys {
         return InputKey.of(code).name
     }
 
+    /** The key that [rebind] to the saved key [name] leaves a binding on: the unbound key when the client can not tell [name] apart. */
+    fun effective(name: String): String = InputKey.of(InputKey.parse(name).toCode() ?: return InputKey.UNKNOWN.name).name
+
     /** Sets the trigger key of [binding] to the saved key [name], keeping its modifiers; returns whether it changed. */
     fun rebind(binding: KeyBinding, name: String): Boolean {
         if (name(binding) == name) return false

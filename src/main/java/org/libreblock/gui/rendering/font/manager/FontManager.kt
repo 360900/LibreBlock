@@ -66,6 +66,9 @@ class FontManager(default: FontType? = null) : ObserverOwner {
     val obfuscator = Obfuscator()
     var objects: ((ObjectComponent.ObjectSprite) -> CodePointRenderer)? = null
 
+    /** Lets go of the textures of object sprites that no longer fit the session and the packs */
+    var syncObjects: () -> Unit = {}
+
     fun getObject(sprite: ObjectComponent.ObjectSprite): CodePointRenderer = when (val glyph = objects?.invoke(sprite)) {
         null -> ObjectCodePointRenderer(emptyList())
         ObjectCodePointRenderer.MISSING -> missingGlyph
@@ -191,7 +194,9 @@ class FontManager(default: FontType? = null) : ObserverOwner {
 
         fun create(context: RenderContext, latch: AbstractLatch): FontManager {
             val manager = FontManager()
-            manager.objects = ObjectCodePointRenderer.Provider(context)::get
+            val objects = ObjectCodePointRenderer.Provider(context)
+            manager.objects = objects::get
+            manager.syncObjects = objects::sync
             manager.language = { context.session?.languageOrNull ?: context.environmentOrNull?.let { ScreenText.client(it.assets, it.profiles.eros.general.language) } }
             val profile = context.environment.profiles.gui
             manager.options = options(profile.forceUnicodeFont, profile.japaneseGlyphVariants)

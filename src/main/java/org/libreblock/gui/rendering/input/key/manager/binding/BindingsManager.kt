@@ -457,6 +457,8 @@ class BindingsManager(
 
     fun names(): Set<ResourceLocation> = bindings.keys.toSet()
 
+    fun isRegistered(name: ResourceLocation) = name in bindings.keys
+
     fun removeAllExcept(keep: Set<ResourceLocation>) {
         for (name in bindings.keys.toList()) {
             if (name in keep) continue

@@ -19,6 +19,8 @@ import org.libreblock.config.key.InputKey.Companion.toCode
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -45,6 +47,12 @@ object KeyDisplayNames {
 
     /** The name of a saved key, also for keys that have no key code. */
     fun of(context: RenderContext, key: InputKey): String = of(key, key.toCode()?.let { context.window.keyName(it) }, context.session?.languageOrNull)
+
+    /** The name of the key of the key mapping [id], null for unknown ones. */
+    fun keybind(context: RenderContext, id: String): String? {
+        val binding = OptionKeys.BINDINGS[id] ?: return null
+        return of(context, InputKey.parse(GameOptionsManager.key(id, context.environment.profiles.controls, context.input.bindings.isRegistered(binding))))
+    }
 
     fun of(context: RenderContext, binding: ResourceLocation): String = of(context.environment.profiles.controls.bindings[binding], context.window, context.session?.languageOrNull)
 

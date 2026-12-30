@@ -139,11 +139,14 @@ open class TextElement private constructor(
     /** The plain string the shown text was set from, drawn with raw-string shaping instead of component reordering; null when a component was set */
     private var raw: String? = source.raw
 
+    /** Whether the shown component is in display order already and drawn as it is, whatever the language */
+    private var visual = source.visual
+
     private var empty: Boolean = isEmpty(source.component)
     private var shape: Shape? = null
     private var layoutText: ChatComponent = EmptyComponent
 
-    /** The drawn bounds of [layoutText] at the origin, measured at the first hit test after each layout */
+    /** The drawn bounds of [layoutText] at the origin, measured when a hit test needs them after a layout */
     @Volatile
     private var drawnBounds: TextLayout.Bounds? = null
     private var obfuscated = false
@@ -178,6 +181,7 @@ open class TextElement private constructor(
         if (component == this.component && raw == this.raw) return false
         this.component = component
         this.raw = raw
+        visual = false
         empty = isEmpty(component)
         shape = null
         return true
@@ -191,7 +195,7 @@ open class TextElement private constructor(
         val raw = raw
         val shaped = if (raw != null && language != null) TextLayout.raw(raw, language.rightToLeft) else null
         val text = shaped ?: component
-        val reorder = shaped == null && language != null
+        val reorder = shaped == null && language != null && !visual
         val info = TextRenderInfo(Vec2f.MAX)
         if (!empty) {
             if (reorder) ChatComponentRenderer.render(TextOffset(), context.font, properties, info, null, null, text) else ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, null, null, text)
@@ -269,7 +273,7 @@ open class TextElement private constructor(
 
         for ((index, line) in info.lines.withIndex()) {
             start.x = offset.x + properties.alignment.getLineOffset(info.size.x, line.width)
-            start.y = offset.y + (index * lineHeight) + (maxOf(index - 1, 0) * properties.lineSpacing)
+            start.y = offset.y + index * properties.rowHeight
 
             end.x = start.x + line.width + background.size.horizontal
             end.y = start.y + lineHeight + background.size.vertical
@@ -295,8 +299,8 @@ open class TextElement private constructor(
 
         this.background?.let {
             consumer.renderBackground(it, properties, info, initialOffset, options)
-            textOffset += it.size.offset
         }
+        textOffset += textStart()
 
         consumer.ensureSize(ChatComponentRenderer.calculatePrimitiveCount(layoutText))
 
@@ -371,35 +375,43 @@ open class TextElement private constructor(
         guiRenderer.requestClickableText(this, false)
     }
 
-    private fun TextRenderInfo.getLineAt(lineHeight: Float, lineSpacing: Float, offset: Float): Pair<LineRenderInfo, Float>? {
-        var offset = offset
-
-        for ((index, line) in lines.withIndex()) {
-            if (offset in 0.0f..lineHeight) {
-                return Pair(line, offset)
-            }
-            offset -= lineHeight
-            if (index > 0) {
-                offset -= lineSpacing
-            }
-        }
-
-        return null
-    }
-
     /** The last style [accept] takes of the glyphs whose hit area contains [position] inside the drawn bounds, and [position] relative to the start of that style's piece */
     fun getTextComponentAt(position: Vec2f, accept: (TextComponent) -> Boolean = { true }): Pair<TextComponent, Vec2f>? {
         val info = this.info
         val properties = this.properties
-        if (empty || position !in drawnBounds(info)) return null
-        val (line, y) = info.getLineAt(properties.lineHeight, properties.lineSpacing, position.y) ?: return null
+        val text = position - textStart()
+        if (empty) return null
+        var hit: Pair<TextComponent, Vec2f>? = null
+        var drawn = false
+        // glyphs can reach over their line, so the lines around are tested as well
+        for ((index, line) in info.lines.withIndex()) {
+            val y = text.y - index * properties.rowHeight
+            if (!line.reaches(y / properties.scale - properties.charSpacing.top)) continue
+            hit = line.hit(info, Vec2f(text.x, y), accept) ?: continue
+            drawn = drawn || line.covers(info, Vec2f(text.x, y))
+        }
+        return hit?.takeIf { drawn || text in drawnBounds(info) }
+    }
+
+    /** Whether [position], from the start of the line, is inside what the line alone draws, which spares the look at all others; not asked once their bounds are known */
+    private fun LineRenderInfo.covers(info: TextRenderInfo, position: Vec2f): Boolean {
+        if (drawnBounds != null) return false
+        val properties = this@TextElement.properties
+        return TextLayout.bounds(text, context.font, properties).covers(Vec2f(position.x - properties.alignment.getLineOffset(info.size.x, width), position.y))
+    }
+
+    /** Where the text starts in the element, behind the padding of its background */
+    private fun textStart() = background?.size?.offset ?: Vec2f.EMPTY
+
+    private fun LineRenderInfo.hit(info: TextRenderInfo, position: Vec2f, accept: (TextComponent) -> Boolean): Pair<TextComponent, Vec2f>? {
+        val properties = this@TextElement.properties
         val scale = properties.scale
-        val x = (position.x - properties.alignment.getLineOffset(info.size.x, line.width)) / scale
-        val top = y / scale - properties.charSpacing.top
+        val x = (position.x - properties.alignment.getLineOffset(info.size.x, width)) / scale
+        val top = position.y / scale - properties.charSpacing.top
         val fonts = context.font
         var hit: Pair<TextComponent, Vec2f>? = null
         var pen = 0.0f
-        for (piece in TextVisit.styledPieces(line.text)) {
+        for (piece in TextVisit.styledPieces(text)) {
             val start = pen
             val accepted = accept(piece)
             val font = TextComponentRenderer.getFont(properties, piece, fonts)
@@ -410,7 +422,7 @@ open class TextElement private constructor(
             TextLayout.forEachCodePoint(TextLayout.glyphs(piece)) { _, _, codePoint ->
                 val glyph = fonts.glyph(piece, codePoint, font)
                 val drawn = if (obfuscated) fonts.obfuscate(piece, font, codePoint, glyph) else glyph
-                if (accepted && TextLayout.hit(drawn, pen, bold, italic, shadow, x, top)) hit = Pair(piece, Vec2f((x - start) * scale, y))
+                if (accepted && TextLayout.hit(drawn, pen, bold, italic, shadow, x, top)) hit = Pair(piece, Vec2f((x - start) * scale, position.y))
                 pen += drawn.getAdvance(bold)
                 true
             }
@@ -421,7 +433,8 @@ open class TextElement private constructor(
     /** The cached drawn bounds of the current layout, measured into a fresh copy of [info]'s limits so the drawn [info] is left alone */
     private fun drawnBounds(info: TextRenderInfo): TextLayout.Bounds {
         drawnBounds?.let { return it }
-        return TextLayout.bounds(layoutText, context.font, properties, info.maxSize).also { drawnBounds = it }
+        val settled = !objects || !TextLayout.pending(layoutText, context.font) // sprites that still load are not drawn yet
+        return TextLayout.bounds(layoutText, context.font, properties, info.maxSize).also { if (settled) drawnBounds = it }
     }
 
     override fun toString(): String {
@@ -440,8 +453,8 @@ open class TextElement private constructor(
     /** The shown text drawn in order, whether its pieces are reordered per line, and its unbounded render made with [properties] under the font revision [fonts] and a loaded language's direction [rightToLeft] (null before the first load) */
     private class Shape(val text: ChatComponent, val reorder: Boolean, val info: TextRenderInfo, val properties: TextRenderProperties, val fonts: Int, val rightToLeft: Boolean?)
 
-    /** A text to show: its component and, when it was set from a plain string, that string */
-    private class Source(val component: ChatComponent, val raw: String?) {
+    /** A text to show: its component, when it was set from a plain string that string, and whether it is in display order already */
+    private class Source(val component: ChatComponent, val raw: String?, val visual: Boolean = false) {
 
         companion object {
 
@@ -453,8 +466,12 @@ open class TextElement private constructor(
         }
     }
 
-    private companion object {
+    companion object {
 
-        fun isEmpty(text: ChatComponent) = text is EmptyComponent || text.message.isEmpty()
+        /** An element without a background that draws [pieces] in their order, which a later language does not change */
+        fun visual(guiRenderer: GUIRenderer, pieces: List<TextComponent>, properties: TextRenderProperties) =
+            TextElement(guiRenderer, Source(BaseComponent(pieces.toMutableList<ChatComponent>()), null, visual = true), null, null, properties)
+
+        private fun isEmpty(text: ChatComponent) = text is EmptyComponent || text.message.isEmpty()
     }
 }

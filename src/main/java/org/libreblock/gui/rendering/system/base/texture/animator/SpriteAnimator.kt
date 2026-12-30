@@ -16,7 +16,10 @@ package org.libreblock.gui.rendering.system.base.texture.animator
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
+import org.libreblock.gui.rendering.textures.atlas.SpriteAnimationState
 
 class SpriteAnimator(val context: RenderContext) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -40,6 +43,7 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         val atlases = context.textures.atlases?.atlases?.values ?: emptyList()
         for (atlas in atlases) redrawn += atlas.stepAnimations()
         context.textures.gui?.takeIf { it !in atlases }?.let { redrawn += it.stepAnimations() }
+        redrawn += stepLoose(atlases)
         if (redrawn == 0) return
         val static = context.textures.static
         synchronized(this) {
@@ -48,6 +52,21 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
                 if (animation.texture.uploaded) static.update(animation.texture)
             }
         }
+    }
+
+    /** Sprites whose atlas is not one of [atlases], such as those of texts on the menus, step on their own as long as they are drawn */
+    private fun stepLoose(atlases: Collection<BuiltTextureAtlas>): Int {
+        val gui = context.textures.gui
+        var states: MutableSet<SpriteAnimationState>? = null
+        synchronized(this) {
+            for (animation in animations) {
+                val loader = animation.texture.loader as? SpriteTextureLoader ?: continue
+                val sprite = loader.bound ?: continue
+                if (gui?.sprites?.get(sprite.id) === sprite || atlases.any { it.type == loader.atlas && it.sprites[sprite.id] === sprite }) continue
+                states = (states ?: HashSet()).also { it += animation.state }
+            }
+        }
+        return states?.count { it.step() } ?: 0
     }
 
     companion object {

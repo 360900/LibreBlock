@@ -16,6 +16,7 @@ import org.libreblock.client.Client
 import org.libreblock.data.dialog.Dialog
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -29,7 +30,7 @@ import org.libreblock.util.nbt.ItemNbt
 class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val dialogId = buffer.readVarInt()
     val dialog: Dialog? = when {
-        dialogId == 0 -> DialogCodec.decode(ItemNbt.read(buffer, Int.MAX_VALUE, accounted = false), buffer.session.registries, buffer.session.languageView, buffer.session.dialogs, registryAccess = true)
+        dialogId == 0 -> TextComponentDecoder.strict { DialogCodec.decode(ItemNbt.read(buffer, Int.MAX_VALUE, accounted = false), buffer.session.registries, buffer.session.languageView, buffer.session.dialogs, registryAccess = true) }
         dialogId > 0 -> registered(buffer.session, buffer.session.dialogs.id(dialogId - 1) ?: throw IllegalArgumentException("Unknown dialog id: $dialogId"))
         else -> throw IllegalArgumentException("Negative dialog id: $dialogId")
     }

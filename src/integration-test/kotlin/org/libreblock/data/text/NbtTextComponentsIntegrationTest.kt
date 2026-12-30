@@ -16,11 +16,17 @@ import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.s2c.common.ShowDialogS2CP
+import org.libreblock.protocol.packets.s2c.configuration.ShowDialogS2CP as ConfigurationShowDialogS2CP
+import org.libreblock.protocol.packets.s2c.play.chat.ChatMessageS2CP
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
@@ -89,6 +95,63 @@ class NbtTextComponentsIntegrationTest {
         val component = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:max_stack_size" to 0)))
         val bytes = OutByteBuffer().apply { writeNBTTag(component, true) }.toArray()
         assertThrows(IllegalArgumentException::class.java) { PlayInByteBuffer(bytes, session).readNbtChatComponent() }
+    }
+    @Test
+    fun `a hover event with an unregistered id fails its packet`() {
+        val session = createSession()
+        fun read(vararg event: Pair<String, Any>): String {
+            val bytes = OutByteBuffer().apply { writeNBTTag(mapOf("text" to "x", "extra" to listOf(mapOf("text" to "y", "hover_event" to mapOf(*event)))), true); writeBoolean(false) }.toArray()
+            return ChatMessageS2CP(PlayInByteBuffer(bytes, session)).text.message
+        }
+        val uuid = "uuid" to "00000000-0000-0000-0000-000000000001"
+        assertEquals("xy", read("action" to "show_item", "id" to "minecraft:stone"))
+        assertEquals("xy", read("action" to "show_entity", "id" to "minecraft:pig", uuid))
+        for (event in listOf(
+            arrayOf("action" to "show_item", "id" to "minecraft:nope"),
+            arrayOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:nope" to 1)),
+            arrayOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("!minecraft:nope" to emptyMap<String, Any>())),
+            arrayOf("action" to "show_entity", "id" to "minecraft:nope", uuid),
+        )) assertThrows(IllegalArgumentException::class.java) { read(*event) }
+
+        val item = session.registries.item[ResourceLocation.of("minecraft:stone")]!!
+        val custom = ResourceLocation.of("example:synchronized")
+        session.registries.item[custom] = item
+        assertEquals("xy", read("action" to "show_item", "id" to custom.toString()))
+    }
+    /** Every hover event with an id that is not registered, and one that a server registered */
+    private fun hovers(session: PlaySession, read: (Map<String, Any>) -> Unit) {
+        val uuid = "uuid" to "00000000-0000-0000-0000-000000000001"
+        val custom = ResourceLocation.of("example:synchronized")
+        session.registries.item[custom] = session.registries.item[ResourceLocation.of("minecraft:stone")]!!
+        fun text(vararg event: Pair<String, Any>) = mapOf("text" to "x", "hover_event" to mapOf(*event))
+        read(text("action" to "show_item", "id" to "minecraft:stone"))
+        read(text("action" to "show_item", "id" to custom.toString()))
+        read(text("action" to "show_entity", "id" to "minecraft:pig", uuid))
+        for (event in listOf(
+            text("action" to "show_item", "id" to "minecraft:nope"),
+            text("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:nope" to 1)),
+            text("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("!minecraft:nope" to emptyMap<String, Any>())),
+            text("action" to "show_entity", "id" to "minecraft:nope", uuid),
+        )) assertThrows(IllegalArgumentException::class.java) { read(event) }
+    }
+    @Test
+    fun `a hover event with an unregistered id fails the item it is in`() {
+        val session = createSession()
+        fun read(type: String, value: Any) = ItemComponentCodecs[type].read(PlayInByteBuffer(OutByteBuffer().apply { writeNBTTag(value, true) }.toArray(), session))
+        hovers(session) { read("minecraft:custom_name", it) }
+        hovers(session) { read("minecraft:lock", mapOf("components" to mapOf("minecraft:item_name" to it))) }
+    }
+    @Test
+    fun `a hover event with an unregistered id fails the dialog packet it is in`() {
+        val session = createSession()
+        fun dialog(vararg fields: Pair<String, Any>) = mapOf("type" to "minecraft:notice", "title" to "t") + fields
+        fun play(dialog: Any) = ShowDialogS2CP(PlayInByteBuffer(PlayOutByteBuffer(session).apply { writeVarInt(0); writeNBT(dialog) }.toArray(), session))
+        fun configuration(dialog: Any) = ConfigurationShowDialogS2CP(PlayInByteBuffer(PlayOutByteBuffer(session).apply { writeNBT(dialog) }.toArray(), session))
+        for (read in listOf<(Any) -> Any>(::play, ::configuration)) {
+            hovers(session) { read(dialog("title" to it)) }
+            hovers(session) { read(dialog("body" to mapOf("type" to "minecraft:plain_message", "contents" to it))) }
+            hovers(session) { read(dialog("body" to mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to mapOf("minecraft:custom_name" to it))))) }
+        }
     }
     @Test
     fun `show item components hold network values`() {

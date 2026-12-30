@@ -156,10 +156,12 @@ abstract class StaticTextureArray(
     fun push(texture: Texture) {
         if (state == TextureArrayStates.PREPARING) {
             lock.lock()
+            texture.removed = false
             other += texture
             lock.unlock()
         } else {
             lock.lock()
+            texture.removed = false
             pending += texture
             session += texture
             lock.unlock()
@@ -340,6 +342,19 @@ abstract class StaticTextureArray(
         refreshShaders()
     }
 
+    /** Runs the animation of [texture], unless the texture was removed while it was loaded */
+    internal fun animate(texture: Texture) = lock.locked { if (!texture.removed) texture.animation?.let(animator::add) }
+
+    /** The next upload leaves [textures] out, which are about to be [removed][remove]; on any thread */
+    fun withdraw(textures: Set<Texture>) {
+        if (textures.isNotEmpty()) lock.locked { pending.removeAll(textures) }
+    }
+
+    /** What is kept of earlier drawings is drawn again, with other textures; on the render thread */
+    fun redraw() {
+        revision++
+    }
+
     /** Frees the layers of [textures], which no name finds any more; on the render thread. */
     fun remove(textures: Set<Texture>) {
         if (textures.isEmpty()) return
@@ -352,6 +367,7 @@ abstract class StaticTextureArray(
     /** Frees the layers of [textures] and drops them from every collection; the caller holds [lock]. */
     private fun forget(textures: Set<Texture>) {
         if (textures.isEmpty()) return
+        for (texture in textures) texture.removed = true
         animator.remove(textures)
         unload(textures)
         // one pass each: a world has thousands of textures

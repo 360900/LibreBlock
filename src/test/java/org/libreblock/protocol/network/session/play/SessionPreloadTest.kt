@@ -135,6 +135,23 @@ class SessionPreloadTest {
     }
 
     @Test
+    fun `atlases can be looked at until they are taken or out of date`() {
+        val tasks = mutableListOf<() -> Unit>()
+        val assets = assets(Tracked())
+        fun atlases(revision: Any) = EarlyAtlases(EarlyAtlases.Settings(4, TextureFiltering.NONE, 1, 1024), revision, TextureAtlasRegistry(emptyMap()))
+        fun preload(revision: Any) = SessionPreload(profiles, version, { registries }, { assets }, loadAtlases = { atlases(revision) })
+        val preload = preload(assets).start { tasks += it }
+        assertEquals(false, preload.earlyAtlases()?.isDone)
+        tasks.forEach { it() }
+        val early = preload.earlyAtlases()?.get()
+        assertSame(early, preload.takeAtlases())
+        assertNull(preload.earlyAtlases())
+
+        assertNull(preload(Any()).start { it() }.earlyAtlases()) // the packs were reloaded since
+        assertNull(preload(assets).start { it() }.also { it.close() }.earlyAtlases())
+    }
+
+    @Test
     fun `atlases that can not be built leave the assets usable`() {
         val preload = SessionPreload(profiles, version, { registries }, { assets(Tracked()) }, loadAtlases = { throw IllegalStateException("broken texture") }).start { it() }
         assertNull(preload.takeAtlases())

@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderId
@@ -72,8 +73,8 @@ object ItemComponentCodecs {
     private val InByteBuffer.registries get() = (this as? PlayInByteBuffer)?.session?.registries
     private val OutByteBuffer.registries get() = (this as? PlayOutByteBuffer)?.session?.registries
 
-    /** Runs a data-form read of received codec NBT with the session's tags, so a tag reference the session does not have fails. */
-    private fun <T> InByteBuffer.withSessionTags(read: () -> T): T = DataFormCodec.withTags((this as? PlayInByteBuffer)?.session?.tags, read)
+    /** Runs a data-form read of received codec NBT with the session's tags, so a tag reference the session does not have fails, as does an unregistered id in a hover event. */
+    private fun <T> InByteBuffer.withSessionTags(read: () -> T): T = DataFormCodec.withTags((this as? PlayInByteBuffer)?.session?.tags) { TextComponentDecoder.strict(read) }
 
     /** Codec NBT read into and written from its canonical data form. */
     private fun nbtForm(form: (Any?, Registries?) -> Any?) = Codecs.of<Any?>({ ItemNbt.read(this).let { withSessionTags { form(it, registries) } } }, { ItemNbt.write(this, form(it, registries)) })

@@ -158,11 +158,8 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         }
     }
 
-    /** The saved name of the key a binding is on: its live binding when it has one, else its options file line. */
-    fun key(id: String): String {
-        OptionKeys.BINDINGS[id]?.let { name -> profile.bindings[name]?.let { return OptionKeys.name(it) } }
-        return options.keys[id]?.value ?: KeyBindTable.ENTRIES.first { it.id == id }.default
-    }
+    /** The saved name of the key a binding is on: its live binding once a session registered it, before that the key it is going to get. */
+    fun key(id: String): String = GameOptionsManager.key(id, profile, OptionKeys.BINDINGS[id].let { it != null && context.input.bindings.isRegistered(it) })
 
     /** Binds [id] to the saved key [key]: its options file line and, when it has one, its live binding follow (ui/controls statement 78). */
     fun set(id: String, key: String) {

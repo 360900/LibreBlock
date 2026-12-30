@@ -37,6 +37,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
@@ -198,9 +199,10 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val text = if (chatProfile.chatColors) entry.message else ChatText.withoutColors(entry.message)
         val properties = properties()
         return ChatWrapper.wrap(text, ChatLayout.wrapWidth(chatProfile.width, scale, entry.tag), ::advance).map {
-            val element = TextElement(guiRenderer, BaseComponent(it.content.toMutableList<ChatComponent>()), background = null, properties = properties)
+            val content = visual(it.content)
+            val element = TextElement.visual(guiRenderer, content, properties)
             element.prefMaxSize = Vec2f.MAX // wrapped already, by the options and not by the window
-            Line(it.display(::visual), element, if (it.indent) advance(' '.code, it.pieces.first()) else 0.0f)
+            Line(it.display { content }, element, it.indent)
         }
     }
 
@@ -383,14 +385,16 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val entryTop = entryBottom - entry
             val textTop = entryBottom - textOffset
             val textAlpha = ChatLayout.alpha(alpha, textOpacity)
-            if (textAlpha > 0) canvas.element(line.content.element, line.content.indent, textTop.toFloat(), textAlpha / 255.0f)
-            val hit = hover(line.content.pieces, { lineBounds(line.content) }, textTop)
+            val measured = measured(line.content)
+            val indent = measured.indent
+            if (textAlpha > 0) canvas.element(line.content.element, indent, textTop.toFloat(), textAlpha / 255.0f)
+            val hit = hover(line.content.pieces, measured::bounds, textTop)
             val tag = line.entry.tag ?: continue
             canvas.fill(-4, entryTop, -2, entryBottom, HudCanvas.alpha(textAlpha, tag.indicator))
             if (mouse == null) continue
             if (hit) hoveringMessage = true
 
-            val textWidth = (line.content.element.size.x / scale + line.content.indent).toInt()
+            val textWidth = (line.content.element.size.x / scale + indent).toInt()
             val iconX = textWidth + 4
             val iconY = textTop - 1
             val inIcon = tag.icon != null && mouse.x >= iconX && mouse.x < iconX + 9 && mouse.y >= iconY && mouse.y < textTop + 9
@@ -434,7 +438,12 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         if (FormattingCodes.OBFUSCATED in piece.formatting) context.font.obfuscate(piece, font, codePoint, glyph) else glyph
     }, action)
 
-    private fun lineBounds(line: Line) = line.bounds(context.fontRevision, ::measure)
+    private fun measured(line: Line) = line.measured(context.fontRevision) { fonts ->
+        Measured(fonts, if (line.indented) advance(' '.code, line.pieces.first()) else 0.0f) {
+            val settled = line.pieces.none { it is ObjectComponent } || !TextLayout.pending(BaseComponent(line.pieces.toMutableList<ChatComponent>()), context.font)
+            Pair(measure(line.pieces), settled)
+        }
+    }
 
     /** The style of the last hit glyph a click acts on. */
     private fun clickedStyle(position: Vec2f, shift: Boolean): TextComponent? {
@@ -448,7 +457,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         var style: TextComponent? = null
         val accept = { it: TextComponent -> if (ChatLayout.clickable(it, shift)) style = it }
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { log.lines.getOrNull(log.scroll + it) } }
-        for (index in page.indices.reversed()) page[index].content.let { hits(it.pieces, lineBounds(it), x, y - (bottom - index * entry - textOffset), accept) }
+        for (index in page.indices.reversed()) page[index].content.let { hits(it.pieces, measured(it).bounds(), x, y - (bottom - index * entry - textOffset), accept) }
         val queue = session?.chat?.queue?.size ?: 0
         if (queue > 0 && (page.isNotEmpty() || restricted != null)) queueLine(queue).let { hits(it.pieces, it.bounds, x, y - bottom - 1, accept) }
         return style
@@ -824,15 +833,26 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         input.tick()
     }
 
-    /** A wrapped line: [pieces] in display order for hit testing, [element] draws the text after the [indent] of statement 17f. */
-    class Line(val pieces: List<TextComponent>, val element: TextElement, val indent: Float = 0.0f) {
+    /** A wrapped line: [pieces] in display order for hit testing, starting with the space of a continuation line when it is [indented]; [element] draws the text after it. */
+    class Line(val pieces: List<TextComponent>, val element: TextElement, val indented: Boolean) {
         @Volatile
-        private var bounds: Pair<Int, TextLayout.Bounds>? = null
+        private var measured: Measured? = null
 
-        /** The drawn bounds of [pieces], measured by [measure] once per font revision [fonts]. */
-        fun bounds(fonts: Int, measure: (List<TextComponent>) -> TextLayout.Bounds): TextLayout.Bounds {
-            bounds?.takeIf { it.first == fonts }?.let { return it.second }
-            return measure(pieces).also { bounds = Pair(fonts, it) }
+        /** What drawing and hit testing share, made by [measure] once per font revision [fonts]. */
+        fun measured(fonts: Int, measure: (Int) -> Measured) = measured?.takeIf { it.fonts == fonts } ?: measure(fonts).also { measured = it }
+    }
+
+    /** A [Line] in the fonts of revision [fonts]: the width of its [indent] and the drawn bounds of its pieces, which [measure] finds and tells whether they stay. */
+    class Measured(val fonts: Int, val indent: Float, private val measure: () -> Pair<TextLayout.Bounds, Boolean>) {
+        @Volatile
+        private var bounds: TextLayout.Bounds? = null
+
+        /** Measured when something can be hit for the first time, and at every call while sprites load. */
+        fun bounds(): TextLayout.Bounds {
+            bounds?.let { return it }
+            val (bounds, settled) = measure()
+            if (settled) this.bounds = bounds
+            return bounds
         }
     }
 

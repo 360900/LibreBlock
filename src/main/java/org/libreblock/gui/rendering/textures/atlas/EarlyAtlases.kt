@@ -23,7 +23,10 @@ import org.libreblock.gui.rendering.particle.ParticleSprites
 /** Atlases and particle lists made before the join that draws with them; they only [fit][fits] while packs and settings are the same. */
 class EarlyAtlases internal constructor(private val settings: Settings, private val revision: Any, val registry: TextureAtlasRegistry, val particles: Map<ResourceLocation, ParticleSprites> = emptyMap()) {
 
-    fun fits(settings: Settings, assets: AssetsManager) = this.settings == settings && revision === assets.packRevision
+    fun fits(settings: Settings, assets: AssetsManager) = this.settings == settings && current(assets)
+
+    /** Whether the packs of [assets] were not reloaded since */
+    fun current(assets: AssetsManager) = revision === assets.packRevision
 
     data class Settings(val mipmaps: Int, val filtering: TextureFiltering, val anisotropy: Int, val maxSide: Int) {
         fun build(assets: AssetsManager, memory: TextureMemory) = TextureAtlasRegistry.build(assets, mipmaps, filtering, anisotropy, maxSide, memory)

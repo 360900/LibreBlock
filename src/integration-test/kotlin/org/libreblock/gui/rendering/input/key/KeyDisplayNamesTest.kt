@@ -14,9 +14,11 @@
 package org.libreblock.gui.rendering.input.key
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.type.DefaultMessageTypes
@@ -29,6 +31,8 @@ import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.KeybindContents
+import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
@@ -87,6 +91,55 @@ class KeyDisplayNamesTest {
             assertEquals(component.message, "Unbound")
         } finally {
             KeybindContents.resolver = resolver
+        }
+    }
+
+    fun `keybind components name the key a session is going to register`() {
+        val session = session()
+        val controls = session.profiles.controls
+        val context = EntityRendererTestUtil.createContext(session)
+        context.environment = RenderEnvironment(session.profiles, session.assets, null)
+        context::window.forceSet(layout)
+        val jump = OptionKeys.BINDINGS["key.jump"]!!
+        val default = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_SPACE))
+        val options = GameOptionsManager.options
+        val enabled = GameOptionsManager.enabled
+        val saved = options.keys["key.jump"]!!.value
+        val owner = options.controlsProfile.value
+        fun name() = KeyDisplayNames.keybind(context, "key.jump")
+
+        /** The names before and after a session registered the key: saved as [line], and as [binding] in the profile */
+        fun names(line: String, binding: KeyCodes?): List<String?> {
+            GameOptionsManager.enabled = false // nothing is written
+            controls.bindings.remove(jump)
+            binding?.let { controls.bindings[jump] = KeyBinding(KeyActions.CHANGE to setOf(it)) }
+            options.setBinding("key.jump", line)
+            GameOptionsManager.enabled = true
+            val before = name()
+            context.input.bindings.register(jump, default) {}
+            val after = name()
+            context.input.bindings.unregister(jump)
+            return listOf(before, after)
+        }
+        try {
+            options.controlsProfile.value = ""
+            assertEquals(names("key.keyboard.space", null), listOf("Space", "Space"))
+            assertEquals(names("key.keyboard.c", null), listOf("C", "C"))
+            assertEquals(names("key.keyboard.space", KeyCodes.KEY_LEFT_SHIFT), listOf("Left Shift", "Left Shift"))
+            assertEquals(names("key.keyboard.c", KeyCodes.KEY_LEFT_SHIFT), listOf("C", "C"))
+            // saved keys that the client can not tell apart leave the binding without one
+            assertEquals(names("key.keyboard.mute", null), listOf("Unbound", "Unbound"))
+            assertEquals(names("key.keyboard.mute", KeyCodes.KEY_LEFT_SHIFT), listOf("Unbound", "Unbound"))
+            assertEquals(names("key.mouse.12", null), listOf("Unbound", "Unbound"))
+            // the lines belong to another profile
+            options.controlsProfile.value = "another"
+            assertEquals(names("key.keyboard.c", null), listOf("Space", "Space"))
+            assertNull(KeyDisplayNames.keybind(context, "key.nothing"))
+        } finally {
+            GameOptionsManager.enabled = false
+            options.controlsProfile.value = owner
+            options.setBinding("key.jump", saved)
+            GameOptionsManager.enabled = enabled
         }
     }
 

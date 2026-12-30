@@ -40,6 +40,9 @@ data class TextRenderProperties(
     val lineHeight: Float
         get() = (charSpacing.top + charBaseHeight + charSpacing.bottom) * scale
 
+    /** From the top of a line to the top of the next one */
+    val rowHeight: Float
+        get() = lineHeight + lineSpacing * scale
 
     companion object {
         val DEFAULT = TextRenderProperties()

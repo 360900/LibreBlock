@@ -52,12 +52,7 @@ class TextOffset(
         return fitsX(info, width) && fitsY(info, 0.0f, properties.lineHeight)
     }
 
-    fun getNextLineHeight(properties: TextRenderProperties): Float {
-        var height = properties.lineHeight
-        height += properties.lineSpacing * properties.scale
-
-        return height
-    }
+    fun getNextLineHeight(properties: TextRenderProperties) = properties.rowHeight
 
     fun addLine(properties: TextRenderProperties, info: TextRenderInfo, offset: Float, height: Float, consuming: Boolean): Boolean {
         if (!fitsY(info, offset, height)) return false

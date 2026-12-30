@@ -20,9 +20,13 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.gui.rendering.RenderLoader.loadBase
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.HUDElement
 import org.libreblock.gui.rendering.gui.hud.HUDManager
@@ -30,7 +34,13 @@ import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.RenderUtil.unload
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.textures.TextureTestUtil.Pack
+import org.libreblock.gui.rendering.textures.TextureTestUtil.png
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
+import org.libreblock.gui.rendering.textures.atlas.TextureMemory
 import org.libreblock.modding.event.events.PlayerDeathEvent
 import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.modding.event.listener.EventListener
@@ -351,6 +361,35 @@ class SessionAssetLifetimeTest {
         assertEquals(child.unloads.get(), 0)
         assertTrue(session.assets.loaded)
         rendering.detachSession()
+    }
+
+    fun `a join leaves out a menu sprite that still waits for its upload`() = withSession { rendering, session, _ ->
+        val context = rendering.context
+        val static = context.textures.static
+        val files = mapOf("block/stone" to png(16, 16, -1), "block/dirt" to png(16, 32, -1, 0xFF00FF00.toInt())).mapKeys { minecraft("textures/${it.key}.png") } +
+            (minecraft("textures/block/dirt.png.mcmeta") to """{"animation":{}}""".toByteArray())
+        val atlases = EarlyAtlases.build(EarlyAtlases.Settings(0, TextureFiltering.NONE, 2, 2048), Pack(files), TextureMemory())
+        context.textures.early = { CompletableFuture.completedFuture(atlases) }
+        fun menu() = (static.uploaded()).filter { (it.loader as? SpriteTextureLoader)?.bound != null }
+        fun glyph(id: String) = context.font.getObject(ObjectComponent.AtlasSprite(TextureAtlasType.BLOCKS.atlasId, minecraft(id))) as ObjectCodePointRenderer
+
+        glyph("block/stone")
+        context.queue.work()
+        assertFalse(glyph("block/stone").pending)
+        assertEquals(menu().size, 1)
+        val waiting = glyph("block/dirt")
+        assertTrue(waiting.pending)
+        val animations = static.animator.size
+
+        assertTrue(rendering.attachSession(session, prepared = { assertEquals(menu().size, 1) }))
+        assertSame(context.session, session)
+        assertTrue(waiting.pending, "uploaded by the join")
+        context.queue.work()
+        assertEquals(menu().size, 0)
+        assertTrue(waiting.pending)
+        assertTrue(static.animator.size <= animations)
+        rendering.detachSession()
+        release(session)
     }
 
     fun `failed registration releases only the rejected claim`() = withSession { rendering, session, child ->

@@ -246,6 +246,7 @@ object RenderLoader {
         spread(renderer.playSteps(latch).map { "renderers init" to it }, timings, gl)
         compileShaders(earlyShaders, timings, gl)
         joinStep(timings, "dynamic models") { models.loadDynamic(latch) }
+        font.syncObjects() // the textures of menu texts are not uploaded any more
         joinStep(timings, "texture load") { textures.static.load(latch) }
         joinStep(timings, "texture memory") { textures.static.reserve(ReloadFrames(gl)) }
         gl { joinStep(timings, "texture upload") { textures.static.place(latch) } }
@@ -344,6 +345,7 @@ object RenderLoader {
         session.debugSamples.shareFrames(debugSamples)
         this.session = session
         preparing = null
+        font.syncObjects()
         profiler("renderers") { renderer.commitPlay() }
         profiler("screens") { renderer[GUIRenderer]?.initPlay() }
         profiler("input") {

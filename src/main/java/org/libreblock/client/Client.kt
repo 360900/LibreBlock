@@ -68,6 +68,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScr
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.profiling.ProfilingSources
+import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.listener.CallbackEventListener
@@ -104,7 +105,9 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.URI
 import java.net.UnknownHostException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -151,6 +154,10 @@ class Client(
         SessionPreload(profiles, version, loadAtlases = { context.earlyAtlases(it, profiles, ::unwanted) }).start()
     }
     private var preloads = false
+
+    init {
+        context.textures.early = ::earlyAtlases
+    }
 
     /** Nobody used the menu for [PRELOAD_KEPT] */
     @Volatile
@@ -985,6 +992,13 @@ class Client(
         }
     }
 
+    /** The atlases of the next join for the texts of the menus. Between two of them, or while nobody uses the menu, they are still to come. */
+    private fun earlyAtlases(): Future<EarlyAtlases>? {
+        val session = session
+        if (session == null && !preloads && idle) return null
+        return session?.earlyAtlases() ?: preload.earlyAtlases() ?: TO_COME
+    }
+
     /** Called at each frame with the time since the last input: a menu nobody uses does not keep what the next join needs; the first input loads it again. */
     fun followActivity(unused: Duration) {
         val away = unused >= PRELOAD_KEPT
@@ -1160,6 +1174,7 @@ class Client(
 
     companion object {
         private const val PREPARE_LIMIT_MS = 10_000L
+        private val TO_COME: Future<EarlyAtlases> = CompletableFuture()
 
         /** How long an unused menu keeps what the next join needs, about 80 MB */
         val PRELOAD_KEPT = 5.minutes

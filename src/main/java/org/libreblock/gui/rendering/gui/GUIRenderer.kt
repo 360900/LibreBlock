@@ -473,6 +473,7 @@ class GUIRenderer(
     val levelHidden get() = levelLoading || !context.inWorld
 
     override fun prepareDrawAsync() {
+        context.font.syncObjects()
         var overlay = overlay
         if (overlay != null && !overlay.update()) {
             this.overlay = null

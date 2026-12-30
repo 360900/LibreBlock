@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.textures.atlas.EarlyAtlases
 import org.libreblock.protocol.versions.Version
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -139,6 +140,15 @@ class SessionPreload(
     fun takeAtlases(): EarlyAtlases? {
         val atlases = synchronized(this) { atlases.also { atlases = null } } ?: return null
         return runCatching { atlases.join() }.getOrNull()
+    }
+
+    /** The atlases as long as nobody took them, for a look only; null as well once they are out of date. */
+    internal fun earlyAtlases(): Future<EarlyAtlases>? {
+        val atlases = synchronized(this) { atlases } ?: return null
+        if (unwanted) return null
+        if (!atlases.isDone || atlases.isCompletedExceptionally) return atlases
+        val assets = assets.join() // done, the atlases are made from them
+        return atlases.takeIf { it.join().current(assets) && assets.packState?.let(PackService::isCurrent) != false }
     }
 
     /** Waits for the atlases: why they can not be built from the packs, null when they are fine, nobody wants them any more or the packs are not the reason. */

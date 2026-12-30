@@ -73,6 +73,9 @@ class Texture(
 
     override val shaderId get() = renderData.shaderTextureId
 
+    /** Whether its array let go of it, so that a load still running registers no animation; changed under the lock of the array */
+    internal var removed = false
+
     /** The mipmap levels the texture has whatever the video option, 0 when it follows the option */
     val ownLevels: Int get() = if (border) ownLevels(size) else 0
 
@@ -92,7 +95,7 @@ class Texture(
     fun load(context: RenderContext) {
         if (state == TextureStates.LOADED) return
         prepare(context)
-        animation?.let(context.textures.static.animator::add)
+        if (animation != null) context.textures.static.animate(this)
     }
 
     class Snapshot internal constructor(

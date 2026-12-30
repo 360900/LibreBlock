@@ -21,7 +21,6 @@ import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
 import org.libreblock.client.ShutdownWatchdog
-import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.text.KeybindContents
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.RenderLoader.commitPlay
@@ -143,7 +142,7 @@ class Rendering(
             }
             contexts.set(context)
             current = context
-            KeybindContents.resolver = { name -> OptionKeys.BINDINGS[name]?.let { KeyDisplayNames.of(context, it) } }
+            KeybindContents.resolver = { name -> KeyDisplayNames.keybind(context, name) }
             context.loadBase(latch)
             latch.dec()
             val loop = RenderLoop(context)

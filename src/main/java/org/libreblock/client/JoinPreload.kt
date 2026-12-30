@@ -27,6 +27,7 @@ import org.libreblock.protocol.versions.Version
 class JoinPreload(private val packs: (ResourcesProfile) -> Any = PackService::state, private val create: (SelectedProfiles, Version) -> SessionPreload) {
     private class Idle(val key: Key, val preload: SessionPreload)
 
+    @Volatile
     private var idle: Idle? = null
     private var stopped = false
 
@@ -65,6 +66,9 @@ class JoinPreload(private val packs: (ResourcesProfile) -> Any = PackService::st
             return create(profiles, version)
         }
     }
+
+    /** The atlases of the next join, which stay here; without the lock, which is held while they are started. */
+    fun earlyAtlases() = idle?.preload?.earlyAtlases()
 
     /** Gives the memory back. */
     @Synchronized

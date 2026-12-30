@@ -47,17 +47,32 @@ import kotlin.math.sin
 
 object TextLayout {
 
-    /** Whether ([x], [y]), in text pixels relative to the text top, is in the hit area of [glyph] drawn at [pen]: its quad, grown for bold, sheared for italic and extended by the shadow, or its advance over the line for a glyph that draws nothing. */
+    /**
+     * Whether ([x], [y]), in text pixels relative to the text top, is in the hit area of [glyph] drawn at [pen]: its quad, grown for bold, sheared for italic
+     * and extended by the shadow, or its advance over the line for a glyph that draws nothing. A sprite is only hit once it is drawn.
+     */
     fun hit(glyph: CodePointRenderer, pen: Float, bold: Boolean, italic: Boolean, shadow: Boolean, x: Float, y: Float): Boolean {
-        if (glyph.isSprite) return x >= pen && x < pen + glyph.quadWidth && y >= glyph.topOffset && y < glyph.topOffset + glyph.quadHeight
-        if (glyph !is RasterizedCodePointRenderer || glyph.quadWidth <= 0.0f || glyph.quadHeight <= 0.0f) return x >= pen && x < pen + glyph.getAdvance(bold) && y >= 0.0f && y < 9.0f
+        val reach = reach(glyph, bold, shadow)
+        if (y < reach.top || y >= reach.bottom) return false
+        if (glyph.isSprite) return (glyph !is ObjectCodePointRenderer || glyph.drawn) && x >= pen && x < pen + glyph.quadWidth
+        if (!glyph.draws) return x >= pen && x < pen + glyph.getAdvance(bold)
         val top = glyph.topOffset
-        val bottom = top + glyph.quadHeight
-        val grow = if (bold) BOLD_GROW else 0.0f
-        val shear = if (italic) minOf(ITALIC_OFFSET - ITALIC_SHEAR * top, ITALIC_OFFSET - ITALIC_SHEAR * bottom) else 0.0f
-        val left = pen + glyph.leftBearing + shear - grow
-        return x >= left && x < pen + glyph.getAdvance(bold) && y >= top - grow && y < bottom + grow + if (shadow) glyph.shadowOffset else 0.0f
+        val shear = if (italic) minOf(ITALIC_OFFSET - ITALIC_SHEAR * top, ITALIC_OFFSET - ITALIC_SHEAR * (top + glyph.quadHeight)) else 0.0f
+        return x >= pen + glyph.leftBearing + shear - (if (bold) BOLD_GROW else 0.0f) && x < pen + glyph.getAdvance(bold)
     }
+
+    private val CodePointRenderer.draws get() = this is RasterizedCodePointRenderer && quadWidth > 0.0f && quadHeight > 0.0f
+
+    /** The rows in which [glyph] can be [hit] */
+    fun reach(glyph: CodePointRenderer, bold: Boolean, shadow: Boolean): Reach {
+        if (glyph.isSprite) return Reach(glyph.topOffset, glyph.topOffset + glyph.quadHeight)
+        if (!glyph.draws) return Reach(0.0f, LINE_HEIGHT.toFloat())
+        val grow = if (bold) BOLD_GROW else 0.0f
+        return Reach(glyph.topOffset - grow, glyph.topOffset + glyph.quadHeight + grow + if (shadow) glyph.shadowOffset else 0.0f)
+    }
+
+    /** From [top], in text pixels relative to the text top, to [bottom], which is not part of it */
+    class Reach(val top: Float, val bottom: Float)
 
     /** The union of the quads and rectangles a draw adds, floored and ceiled; nothing hits while it is empty. */
     class Bounds : CharVertexConsumer {
@@ -78,6 +93,9 @@ object TextLayout {
             this.right = maxOf(this.right, right)
             this.bottom = maxOf(this.bottom, bottom)
         }
+
+        /** Whether [position] is inside without the rounding, so also in the bounds of any larger text with this one */
+        fun covers(position: Vec2f) = position.x >= left && position.x < right && position.y >= top && position.y < bottom
 
         operator fun contains(position: Vec2f) = position.x >= floor(left) && position.x < ceil(right) && position.y >= floor(top) && position.y < ceil(bottom)
     }

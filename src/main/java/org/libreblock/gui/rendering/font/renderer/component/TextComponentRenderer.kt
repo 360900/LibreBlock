@@ -159,12 +159,12 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
                     break
                 }
             }
-            if (lineIndex != info.lineIndex) {
+            if (lineIndex != info.lineIndex && line.isNotEmpty()) {
                 if (consumer == null) info.lines[lineIndex].push(text, line) else line.clear()
             }
 
             if (consumer == null) {
-                info.update(offset, properties, width, 0.0f, false)
+                info.update(offset, properties, width, 0.0f, false).extend(glyph, bold, shadow != null, obfuscated)
             } else if (draw) {
                 val x = offset.offset.x
                 val position = if (outline == null) offset.offset.unsafe else offset.offset.unsafe + outline * (drawn.shadowOffset * scale)

@@ -66,8 +66,8 @@ object TextComponentDecoder {
     private val strict = ThreadLocal.withInitial { false }
 
     /**
-     * Runs [action] with every text it decodes failing on a hover event with an unregistered item, entity type or persistent component type. Otherwise, as in
-     * received data, where an unknown id never ends the connection, only the hover event is left out.
+     * Runs [action] with every text it decodes failing on a hover event with an unregistered item, entity type or persistent component type. Texts
+     * of packets, commands and items typed in are such; in data that is only stored or synchronized just the hover event is left out.
      */
     fun <T> strict(action: () -> T): T {
         val previous = strict.get()
@@ -437,7 +437,11 @@ object TextComponentDecoder {
                     if (count !in 1..99) fail("Item count out of range $count")
                     out["id"] = id
                     out["count"] = count
-                    if (checkReferences) NbtComponents.itemReferences(event, registries, reference, registryAccess) else known("item", id) { ItemDefaultsTable[it] != null }
+                    if (checkReferences) {
+                        NbtComponents.itemReferences(event, registries, reference, registryAccess)
+                    } else {
+                        known("item", id) { ItemDefaultsTable[it] != null || registries?.item?.get(it) != null }
+                    }
                     for (key in (event["components"] as? Map<*, *>)?.keys.orEmpty()) {
                         val type = identifier(key.toString().removePrefix("!"))
                         known("persistent component type", type) { type in ItemComponentCodecs.CODECS && ComponentDataForm.hasDataForm(type) }
@@ -450,7 +454,11 @@ object TextComponentDecoder {
 
                 "show_entity" -> {
                     out["id"] = identifier(event["id"])
-                    if (checkReferences) NbtComponents.entityReference(event["id"], registries, reference, registryAccess) else known("entity type", identifier(event["id"])) { it in EntityTypeTable.entries }
+                    if (checkReferences) {
+                        NbtComponents.entityReference(event["id"], registries, reference, registryAccess)
+                    } else {
+                        known("entity type", identifier(event["id"])) { it in EntityTypeTable.entries || registries?.entityType?.get(it) != null }
+                    }
                     out["uuid"] = uuid(event["uuid"], true)
                     event["name"]?.let { out["name"] = component(it, depth + 1) }
                 }
