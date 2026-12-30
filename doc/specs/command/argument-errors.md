@@ -8,7 +8,7 @@ status: draft
 author: clean room session impl-fx-sweep-commands
 reviewer: ""
 evidence: ["CommandSuggestionParityTest#completionsEqualServer", "CommandSuggestionParityTest#errorsEqualServer", "CommandSuggestionParityTest#acceptedLikeServer", "CommandSuggestionParityTest#usageEqualsHelp"]
-implemented-in: []
+implemented-in: ["0e43728609"]
 ---
 
 ## Summary
