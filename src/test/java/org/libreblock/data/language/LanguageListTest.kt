@@ -137,6 +137,18 @@ class LanguageListTest {
         }
     }
 
+    @Test
+    fun `forcing the guest game mode asks for guest commands to be off`() {
+        val key = "options.worldOptions.guest.force_game_mode.off.commands.tooltip"
+        val texts = BundledLanguages.texts(key).mapValues { it.value[key] }
+        val english = "Turn off guest command access to force a game mode."
+        assertEquals(emptySet<String>(), texts.filter { (code, text) -> code != "en_us" && code != "en_ud" && text == "Commands must be on to force a game mode." }.keys)
+        assertEquals(english, texts["en_us"])
+        assertEquals(english, texts["en_gb"])
+        assertEquals("Der Befehlszugriff für Gäste muss ausgeschaltet sein, um einen Spielmodus zu erzwingen.", texts["de_de"])
+        assertEquals("L'accès aux commandes des invités doit être désactivé pour imposer un mode de jeu.", texts["fr_fr"])
+    }
+
     /** The slider shows these alone, without adding its caption. */
     @Test
     fun `bundled chunk fade values hold their caption`() {

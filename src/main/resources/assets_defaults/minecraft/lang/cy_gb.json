@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Dim ond perchennog y byd all newid hyn.",
   "options.worldOptions.guest.command_access.tooltip": "Gadael i westeion ddefnyddio gorchmynion.",
   "options.worldOptions.guest.force_game_mode": "Gorfodi Modd Gêm i Westeion",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Rhaid i orchmynion fod ymlaen i orfodi modd gêm.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Rhaid i fynediad gorchmynion i westeion fod i ffwrdd i orfodi modd gêm.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ni ellir ei ddefnyddio yn y modd Caledgraidd.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Dim ond perchennog y byd all newid hyn.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Mae gwesteion yn cadw'r modd gêm maen nhw'n ei ddewis.",

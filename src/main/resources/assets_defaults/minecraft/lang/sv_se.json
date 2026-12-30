@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Endast världens ägare kan ändra detta.",
   "options.worldOptions.guest.command_access.tooltip": "Låt gäster använda kommandon.",
   "options.worldOptions.guest.force_game_mode": "Tvinga gästers spelläge",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kommandon måste vara på för att tvinga ett spelläge.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Gästers kommandobehörighet måste vara av för att tvinga ett spelläge.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kan inte användas i Hardcore-läge.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Endast världens ägare kan ändra detta.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gäster behåller spelläget de väljer.",

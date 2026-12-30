@@ -132,7 +132,20 @@ object OptionsSpec {
     }
 
     fun wheelSensitivity(index: Int) = 10.0.pow(index / 100.0)
-    fun wheelIndex(value: Double) = floor(log10(value) * 100.0).toInt()
+
+    fun wheelIndex(value: Double): Int {
+        val logarithm = log10(value) * 100.0
+        val index = floor(logarithm).toInt()
+        if (!logarithm.isFinite()) return index
+
+        // log10 can round across an integer boundary. Compare with the actual stored steps
+        // so an exact step stays put and values just below it still round down.
+        return when {
+            value < wheelSensitivity(index) -> index - 1
+            value >= wheelSensitivity(index + 1) -> index + 1
+            else -> index
+        }
+    }
 
     fun scroll(offset: Double, discrete: Boolean, sensitivity: Double) = (if (discrete) Math.signum(offset) else offset) * sensitivity
 

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Nur der Weltenbesitzer kann das ändern.",
   "options.worldOptions.guest.command_access.tooltip": "Gäste dürfen Befehle verwenden.",
   "options.worldOptions.guest.force_game_mode": "Spielmodus für Gäste erzwingen",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Zum Erzwingen eines Spielmodus müssen Befehle eingeschaltet sein.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Zum Erzwingen eines Spielmodus muss der Befehlszugriff für Gäste ausgeschaltet sein.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Im Hardcore-Modus nicht möglich.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Nur der Weltenbesitzer kann das ändern.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gäste behalten den Spielmodus, den sie wählen.",

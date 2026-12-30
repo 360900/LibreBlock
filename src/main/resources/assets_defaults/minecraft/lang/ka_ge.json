@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "ამის შეცვლა მხოლოდ მსოფლიოს მფლობელს შეუძლია.",
   "options.worldOptions.guest.command_access.tooltip": "მიეცი სტუმრებს ბრძანებების გამოყენების უფლება.",
   "options.worldOptions.guest.force_game_mode": "სტუმრების რეჟიმის იძულება",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "თამაშის რეჟიმის იძულებისთვის ბრძანებები უნდა იყოს ჩართული.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "თამაშის რეჟიმის იძულებისთვის სტუმრების წვდომა ბრძანებებზე უნდა იყოს გამორთული.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "ჰარდქორის რეჟიმში ვერ გამოიყენება.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "ამის შეცვლა მხოლოდ მსოფლიოს მფლობელს შეუძლია.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "სტუმრები ინარჩუნებენ არჩეულ თამაშის რეჟიმს.",

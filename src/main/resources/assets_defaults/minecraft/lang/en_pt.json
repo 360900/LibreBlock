@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Only the world cap'n can change this.",
   "options.worldOptions.guest.command_access.tooltip": "Let guests use commands.",
   "options.worldOptions.guest.force_game_mode": "Force Guest Game Mode",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Commands must be on to force a game mode.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Turn off guest command access to force a game mode.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Can't be used in Hardcore mode.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Only the world cap'n can change this.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Guests keep the game mode they pick.",

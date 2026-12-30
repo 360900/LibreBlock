@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Bunu yalnız dünyanın sahibi dəyişə bilər.",
   "options.worldOptions.guest.command_access.tooltip": "Qonaqlar əmrlərdən istifadə edə bilsin.",
   "options.worldOptions.guest.force_game_mode": "Qonaqlar üçün oyun rejimini məcburi et",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Oyun rejimini məcburi etmək üçün əmrlər yandırılmalıdır.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Oyun rejimini məcburi etmək üçün qonaqların əmr girişi söndürülməlidir.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Hardkor rejimində istifadə edilə bilməz.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Bunu yalnız dünyanın sahibi dəyişə bilər.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Qonaqlar seçdikləri oyun rejimini saxlayır.",

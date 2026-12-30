@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "qo' joH neH vam choHlaH.",
   "options.worldOptions.guest.command_access.tooltip": "latlhpu' ra'mey lo' 'e' yIchaw'.",
   "options.worldOptions.guest.force_game_mode": "latlh quj Segh yIlo'moH",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "quj Segh yIlo'moHmeH, ra'mey QapnIS.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "quj Segh yIlo'moHmeH, latlh ra' chaw' yIchu'Ha'.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Qatlhqu' SeghDaq lo'laHbe'.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "qo' joH neH vam choHlaH.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "latlhpu' wIvbogh quj Segh pol.",

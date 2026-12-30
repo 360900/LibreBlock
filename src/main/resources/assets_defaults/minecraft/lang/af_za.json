@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Slegs die eienaar van die wêreld kan dit verander.",
   "options.worldOptions.guest.command_access.tooltip": "Laat gaste bevele gebruik.",
   "options.worldOptions.guest.force_game_mode": "Forseer gas se spelmodus",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Bevele moet aan wees om 'n spelmodus te forseer.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Gaste se beveltoegang moet af wees om 'n spelmodus te forseer.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kan nie in hardekernmodus gebruik word nie.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Slegs die eienaar van die wêreld kan dit verander.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gaste hou die spelmodus wat hulle kies.",

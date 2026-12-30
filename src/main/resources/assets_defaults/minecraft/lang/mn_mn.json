@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Зөвхөн ертөнцийн эзэн үүнийг өөрчилнө.",
   "options.worldOptions.guest.command_access.tooltip": "Зочдод команд ашиглахыг зөвшөөрнө.",
   "options.worldOptions.guest.force_game_mode": "Зочны горимыг албадах",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Горим албадахын тулд команд ассан байх ёстой.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Горим албадахын тулд зочны командын эрх унтарсан байх ёстой.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Хардкор горимд ашиглах боломжгүй.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Зөвхөн ертөнцийн эзэн үүнийг өөрчилнө.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Зочдын сонгосон горим хэвээр үлдэнэ.",

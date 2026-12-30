@@ -574,8 +574,15 @@ object HudSpec {
 
     // chat
 
-    fun chatWidth(percent: Float) = floor(percent * 280.0f + 40.0f).toInt()
-    fun chatHeight(percent: Float) = floor(percent * 160.0f + 20.0f).toInt()
+    fun chatWidth(percent: Double) = floor(percent * 280.0 + 40.0).toInt()
+    fun chatHeight(percent: Double) = floor(percent * 160.0 + 20.0).toInt()
+
+    fun chatWidthFraction(pixels: Float): Double {
+        val fraction = ((pixels - 40.0) / 280.0).coerceIn(0.0, 1.0)
+        // An integral profile width must still reach that pixel after the option is saved and reapplied.
+        return if (fraction < 1.0 && chatWidth(fraction) < pixels.toInt()) Math.nextUp(fraction) else fraction
+    }
+
     fun chatLineHeight(spacing: Float) = (9.0f * (spacing + 1.0f)).toInt()
     fun chatFade(age: Long): Float {
         val t = ((1.0f - age / 200.0f) * 10.0f).coerceIn(0.0f, 1.0f)

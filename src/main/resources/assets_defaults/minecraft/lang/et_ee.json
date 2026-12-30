@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Ainult maailma omanik saab seda muuta.",
   "options.worldOptions.guest.command_access.tooltip": "Luba külalistel käske kasutada.",
   "options.worldOptions.guest.force_game_mode": "Sunniviisiline külalise mängurežiim",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Mängurežiimi sundimiseks peavad käsud sees olema.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Mängurežiimi sundimiseks peab külalise käsuõigus väljas olema.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ei saa Hardcore'i režiimis kasutada.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Ainult maailma omanik saab seda muuta.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Külalised jäävad valitud mängurežiimi.",

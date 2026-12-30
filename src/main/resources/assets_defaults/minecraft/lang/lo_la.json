@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "ສະເພາະເຈົ້າຂອງໂລກເທົ່ານັ້ນທີ່ປ່ຽນສິ່ງນີ້ໄດ້.",
   "options.worldOptions.guest.command_access.tooltip": "ໃຫ້ແຂກໃຊ້ຄຳສັ່ງໄດ້.",
   "options.worldOptions.guest.force_game_mode": "ບັງຄັບໂໝດເກມຂອງແຂກ",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "ຕ້ອງເປີດຄຳສັ່ງເພື່ອບັງຄັບໂໝດເກມ.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "ຕ້ອງປິດການເຂົ້າເຖິງຄຳສັ່ງຂອງແຂກເພື່ອບັງຄັບໂໝດເກມ.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "ບໍ່ສາມາດໃຊ້ໄດ້ໃນໂໝດຮາດຄໍ.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "ສະເພາະເຈົ້າຂອງໂລກເທົ່ານັ້ນທີ່ປ່ຽນສິ່ງນີ້ໄດ້.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "ແຂກຈະໃຊ້ໂໝດເກມທີ່ພວກເຂົາເລືອກ.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Marnas perghennek an bys a yll channya hemma.",
   "options.worldOptions.guest.command_access.tooltip": "Gas westoryon dhe dhevnydh arghadow.",
   "options.worldOptions.guest.force_game_mode": "Redya Modh Gwari Westoryon",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Res yw arghadow bos yn few dhe redya modh gwari.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Res yw kummyas arghadow dhe westoryon bos dhe-ves dhe redya modh gwari.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ny yll bos devnydhys yn modh Hardkor.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Marnas perghennek an bys a yll channya hemma.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Westoryon a with an modh gwari a dhewisons.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "فقط مالک دنیا می‌تواند این را تغییر دهد.",
   "options.worldOptions.guest.command_access.tooltip": "بگذارید مهمان‌ها از دستورها استفاده کنند.",
   "options.worldOptions.guest.force_game_mode": "تحمیل حالت بازی به مهمان‌ها",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "برای تحمیل حالت بازی، دستورها باید روشن باشند.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "برای تحمیل حالت بازی، دسترسی مهمان به دستورها باید خاموش باشد.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "در حالت هاردکور قابل استفاده نیست.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "فقط مالک دنیا می‌تواند این را تغییر دهد.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "مهمان‌ها حالت بازی انتخابی خود را نگه می‌دارند.",

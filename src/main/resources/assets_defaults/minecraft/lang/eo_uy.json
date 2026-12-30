@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Nur la posedanto de la mondo povas ŝanĝi ĉi tion.",
   "options.worldOptions.guest.command_access.tooltip": "Permesu al gastoj uzi komandojn.",
   "options.worldOptions.guest.force_game_mode": "Devigi ludreĝimon de gastoj",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Komandoj devas esti ŝaltitaj por devigi ludreĝimon.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "La komanda aliro de gastoj devas esti malŝaltita por devigi ludreĝimon.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ne povas esti uzata en nekompromisa reĝimo.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Nur la posedanto de la mondo povas ŝanĝi ĉi tion.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gastoj konservas la ludreĝimon, kiun ili elektas.",

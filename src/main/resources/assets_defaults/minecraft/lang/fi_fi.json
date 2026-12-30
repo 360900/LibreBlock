@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Vain maailman omistaja voi muuttaa tätä.",
   "options.worldOptions.guest.command_access.tooltip": "Anna vieraiden käyttää komentoja.",
   "options.worldOptions.guest.force_game_mode": "Pakota vieraiden pelitila",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Komennot on oltava päällä pelitilan pakottamiseksi.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Vieraiden komentokäytön on oltava pois päältä pelitilan pakottamiseksi.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ei voi käyttää Hardcore-tilassa.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Vain maailman omistaja voi muuttaa tätä.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Vieraat pitävät valitsemansa pelitilan.",

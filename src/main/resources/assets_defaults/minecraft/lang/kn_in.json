@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "ಜಗತ್ತಿನ ಮಾಲೀಕರು ಮಾತ್ರ ಇದನ್ನು ಬದಲಿಸಬಹುದು.",
   "options.worldOptions.guest.command_access.tooltip": "ಅತಿಥಿಗಳು ಕಮಾಂಡ್‌ಗಳನ್ನು ಬಳಸಲು ಬಿಡಿ.",
   "options.worldOptions.guest.force_game_mode": "ಅತಿಥಿ ಆಟದ ಮೋಡ್ ಜಾರಿಗೊಳಿಸಿ",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "ಆಟದ ಮೋಡ್ ಜಾರಿಗೊಳಿಸಲು ಕಮಾಂಡ್‌ಗಳು ಆನ್ ಆಗಿರಬೇಕು.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "ಆಟದ ಮೋಡ್ ಜಾರಿಗೊಳಿಸಲು ಅತಿಥಿ ಕಮಾಂಡ್ ಪ್ರವೇಶ ಆಫ್ ಆಗಿರಬೇಕು.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "ಹಾರ್ಡ್‌ಕೋರ್ ಮೋಡ್‌ನಲ್ಲಿ ಬಳಸಲಾಗದು.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "ಜಗತ್ತಿನ ಮಾಲೀಕರು ಮಾತ್ರ ಇದನ್ನು ಬದಲಿಸಬಹುದು.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "ಅತಿಥಿಗಳು ಆಯ್ಕೆಮಾಡಿದ ಆಟದ ಮೋಡ್ ಉಳಿಸಿಕೊಳ್ಳುತ್ತಾರೆ.",

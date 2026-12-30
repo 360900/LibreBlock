@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Er i heru ambaro polë vista sa.",
   "options.worldOptions.guest.command_access.tooltip": "Lavë cúmi aryë canwar.",
   "options.worldOptions.guest.force_game_mode": "Mahta Tëa Cúmëo",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Canwar mauya eä caltainë na mahta tëa.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Rocenë canwaron cúmëo mauya eä lá caltaina na mahta tëa.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Lá polë aryaina i tëa Túranangwa.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Er i heru ambaro polë vista sa.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Cúmi lemyë i tëa ya cílir.",

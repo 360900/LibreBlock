@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "월드 소유자만 변경할 수 있습니다.",
   "options.worldOptions.guest.command_access.tooltip": "게스트가 명령어를 사용할 수 있게 합니다.",
   "options.worldOptions.guest.force_game_mode": "게스트 게임 모드 강제",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "게임 모드를 강제하려면 명령어가 켜져 있어야 합니다.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "게임 모드를 강제하려면 게스트 명령어 권한이 꺼져 있어야 합니다.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "하드코어 모드에서는 사용할 수 없습니다.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "월드 소유자만 변경할 수 있습니다.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "게스트는 자신이 선택한 게임 모드를 유지합니다.",

@@ -66,10 +66,12 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         )
     }
 
-    /** Darkness Pulsing and FOV Effects store the square of the slider position. */
+    /** Darkness Pulsing and FOV Effects store the square of the slider position and display the stored value. */
     private fun quadratic(key: String, option: GameOption<Double>) = tr(key).message.let { caption ->
         lateinit var control: SliderElement
-        control = slider(caption, 0.0, 1.0, AccessibilityEffects.quadraticSlider(option.value), { OptionsSpec.quadraticPercentOrOff(caption, it, optionLabels) }) { option.set(AccessibilityEffects.quadratic(it)) }
+        control = slider(caption, 0.0, 1.0, AccessibilityEffects.quadraticSlider(option.value), { OptionsSpec.percentOrOff(caption, option.value, optionLabels) }) {
+            option.set(AccessibilityEffects.quadratic(it))
+        }
         control.onRelease = { control.value = AccessibilityEffects.quadraticSlider(option.value) }
         control
     }

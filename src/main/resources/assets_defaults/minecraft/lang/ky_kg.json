@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Муну дүйнөнүн ээси гана өзгөртө алат.",
   "options.worldOptions.guest.command_access.tooltip": "Конокторго буйруктарды колдонууга жол берет.",
   "options.worldOptions.guest.force_game_mode": "Коноктун оюн режимин мажбурлоо",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Оюн режимин мажбурлоо үчүн буйруктар күйүк болушу керек.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Оюн режимин мажбурлоо үчүн коноктордун буйрук мүмкүнчүлүгү өчүк болушу керек.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Хардкор режиминде колдонуу мүмкүн эмес.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Муну дүйнөнүн ээси гана өзгөртө алат.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Коноктор өздөрү тандаган оюн режиминде калышат.",

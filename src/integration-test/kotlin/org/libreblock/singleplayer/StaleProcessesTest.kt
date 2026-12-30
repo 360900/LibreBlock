@@ -42,15 +42,18 @@ class StaleProcessesTest {
     private lateinit var victim: Process
     private lateinit var command: String
     private lateinit var started: Instant
+    private val child = listOf(
+        Path.of(System.getProperty("java.home"), "bin", if (PlatformInfo.OS == OSTypes.WINDOWS) "java.exe" else "java").toString(),
+        "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name, "hang",
+    )
 
     @BeforeMethod
     fun setup() {
         directory = Files.createTempDirectory("libreblock-stale-processes")
-        val java = Path.of(System.getProperty("java.home"), "bin", if (PlatformInfo.OS == OSTypes.WINDOWS) "java.exe" else "java")
-        victim = ProcessBuilder(java.toString(), "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name, "hang").start()
-        val info = ProcessHandle.of(victim.pid()).orElseThrow().info()
-        command = info.command().orElseThrow()
-        started = Instant.fromEpochMilliseconds(info.startInstant().orElseThrow().toEpochMilli())
+        victim = ProcessBuilder(child).start()
+        val process = ProcessHandle.of(victim.pid()).orElseThrow()
+        command = StaleProcesses.command(process)!!
+        started = Instant.fromEpochMilliseconds(process.info().startInstant().orElseThrow().toEpochMilli())
     }
 
     @AfterMethod
@@ -70,6 +73,19 @@ class StaleProcessesTest {
         assertTrue(StaleProcesses.detect(directory).isEmpty())
         assertTrue(StaleProcesses.kill(listOf(record)).isEmpty())
         assertTrue(victim.isAlive)
+    }
+
+    fun `a process that is being launched counts as its program`() {
+        if (PlatformInfo.OS == OSTypes.WINDOWS) return
+        val helper = Files.copy(Path.of("/bin/sh").toRealPath(), directory.resolve("jspawnhelper"))
+        val process = ProcessBuilder(listOf(helper.toString(), "-c", "read line; exec \"$@\"", "sh") + child).start()
+        try {
+            while (process.toHandle().info().command().orElse("") != helper.toRealPath().toString()) Thread.sleep(1)
+            process.outputStream.use { it.write('\n'.code) }
+            assertEquals(StaleProcesses.command(process.toHandle()), command)
+        } finally {
+            process.destroyForcibly().waitFor()
+        }
     }
 
     fun `does not kill a record with a different start time`() {

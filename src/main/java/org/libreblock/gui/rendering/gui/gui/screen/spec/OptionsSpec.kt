@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Point
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -63,12 +64,6 @@ object OptionsSpec {
     /** A 0..1 option that reads off at 0 and as a percentage otherwise. */
     fun percentOrOff(caption: String, value: Double, labels: Labels = Labels.ENGLISH_LABELS) = if (value == 0.0) off(caption, labels) else percent(caption, value, labels)
 
-    /** A quadratic slider's stored value (slider squared) label. */
-    fun quadraticPercentOrOff(caption: String, slider: Double, labels: Labels = Labels.ENGLISH_LABELS): String {
-        val value = (slider * slider).coerceIn(0.0, 1.0)
-        return percentOrOff(caption, value, labels)
-    }
-
     fun fov(value: Int, labels: Labels = Labels.ENGLISH_LABELS) = generic(labels.tr("options.fov"), when (value) {
         70 -> labels.tr("options.fov.min")
         110 -> labels.tr("options.fov.max")
@@ -77,8 +72,8 @@ object OptionsSpec {
 
     fun chunks(caption: String, value: Int) = generic(caption, "$value Chunks")
     fun maxFramerate(value: Int) = generic("Max Framerate", if (value >= 260) "Unlimited" else "$value FPS")
-    fun chatWidth(value: Double) = floor(280.0 * value + 40.0).toInt()
-    fun chatHeight(value: Double) = floor(160.0 * value + 20.0).toInt()
+    fun chatWidth(value: Double) = HudSpec.chatWidth(value)
+    fun chatHeight(value: Double) = HudSpec.chatHeight(value)
     fun biomeBlendKey(value: Int) = "options.biomeBlendRadius.${2 * value + 1}"
 
     fun brightness(value: Double, labels: Labels = Labels.ENGLISH_LABELS): String {

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "เฉพาะเจ้าของโลกเท่านั้นที่เปลี่ยนค่านี้ได้",
   "options.worldOptions.guest.command_access.tooltip": "อนุญาตให้แขกใช้คำสั่ง",
   "options.worldOptions.guest.force_game_mode": "บังคับโหมดเกมของแขก",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "ต้องเปิดคำสั่งก่อนจึงจะบังคับโหมดเกมได้",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "ต้องปิดการเข้าถึงคำสั่งของแขกก่อนจึงจะบังคับโหมดเกมได้",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "ใช้ไม่ได้ในโหมดฮาร์ดคอร์",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "เฉพาะเจ้าของโลกเท่านั้นที่เปลี่ยนค่านี้ได้",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "แขกจะใช้โหมดเกมที่ตนเองเลือก",

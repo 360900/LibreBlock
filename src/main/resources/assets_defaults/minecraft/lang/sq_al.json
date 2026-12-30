@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Vetëm pronari i botës mund ta ndryshojë këtë.",
   "options.worldOptions.guest.command_access.tooltip": "Lejo mysafirët të përdorin komandat.",
   "options.worldOptions.guest.force_game_mode": "Detyro modalitetin e mysafirëve",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Komandat duhet të jenë ndezur për të detyruar një modalitet loje.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Qasja e mysafirëve në komanda duhet të jetë fikur për të detyruar një modalitet loje.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Nuk mund të përdoret në modalitetin Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Vetëm pronari i botës mund ta ndryshojë këtë.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Mysafirët mbajnë modalitetin që zgjedhin.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Бу аан дойду баһылыга эрэ уларытыан сөп.",
   "options.worldOptions.guest.command_access.tooltip": "Ыалдьыттар командалары туттуохтарын сөп.",
   "options.worldOptions.guest.force_game_mode": "Ыалдьыт оонньуу режимин күһэйии",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Оонньуу режимын күһэйэргэ командалар холбоммут буолуохтаахтар.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Оонньуу режимын күһэйэргэ ыалдьыттар командалара араарыллыбыт буолуохтаахтар.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Хардкор режимыгар туттуллара кыаллыбат.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Бу аан дойду баһылыга эрэ уларытыан сөп.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Ыалдьыттар бэйэлэрэ талбыт режимнарыгар оонньууллар.",

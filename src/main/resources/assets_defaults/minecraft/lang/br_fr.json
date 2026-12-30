@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Perc'henn ar bed hepken a c'hell cheñch an dra-mañ.",
   "options.worldOptions.guest.command_access.tooltip": "Leuskel an dud pedet da implijout gourc'hemennoù.",
   "options.worldOptions.guest.force_game_mode": "Rediñ mod c'hoari an dud pedet",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Ret eo enaouiñ ar gourc'hemennoù evit rediñ ur mod c'hoari.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Ret eo lazhañ gourc'hemennoù an dud pedet evit rediñ ur mod c'hoari.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ne c'heller ket implijout an dra-mañ e mod Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Perc'henn ar bed hepken a c'hell cheñch an dra-mañ.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "An dud pedet a vir ar mod c'hoari a zibabont.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Tylko właściciel świata może to zmienić.",
   "options.worldOptions.guest.command_access.tooltip": "Pozwól gościom używać komend.",
   "options.worldOptions.guest.force_game_mode": "Wymuś tryb gry gości",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Aby wymusić tryb gry, komendy muszą być włączone.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Aby wymusić tryb gry, dostęp gości do komend musi być wyłączony.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Nie można używać w trybie Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Tylko właściciel świata może to zmienić.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Goście zachowują wybrany przez siebie tryb gry.",

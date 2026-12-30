@@ -47,6 +47,8 @@ object StaleProcesses {
     const val FILE = "processes"
     private const val POLL_MILLIS = 20L
     private const val ASK_MILLIS = 1000L
+    private const val LAUNCH_HELPER = "jspawnhelper"
+    private val LAUNCH_LIMIT = 1.seconds
 
     /** The system derives a start time from its clock, so a clock that was set since moves it. */
     private val START_TOLERANCE = 2.seconds
@@ -159,6 +161,17 @@ object StaleProcesses {
         val deadline = System.nanoTime() + timeout.inWholeNanoseconds
         while (handles.any { it.isAlive } && System.nanoTime() < deadline) Thread.sleep(POLL_MILLIS)
         return processes.filter(::alive)
+    }
+
+    /** The program [process] runs. On Unix a process that was just started may still be Java's launch helper. */
+    fun command(process: ProcessHandle): String? {
+        val deadline = System.nanoTime() + LAUNCH_LIMIT.inWholeNanoseconds
+        while (true) {
+            val command = process.info().command().orElse(null)
+            if (command?.endsWith(LAUNCH_HELPER) != true) return command
+            if (System.nanoTime() >= deadline) return null
+            Thread.sleep(1)
+        }
     }
 
     fun alive(record: RecordedProcess): Boolean {

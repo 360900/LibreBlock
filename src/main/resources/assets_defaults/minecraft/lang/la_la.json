@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Solus dominus mundi hoc mutare potest.",
   "options.worldOptions.guest.command_access.tooltip": "Permitte hospitibus mandatis uti.",
   "options.worldOptions.guest.force_game_mode": "Modum ludi hospitibus impera",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Mandata activa esse debent ut modus ludi imperetur.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Accessus hospitum ad mandata inactivus esse debet ut modus ludi imperetur.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "In modo Severo adhiberi non potest.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Solus dominus mundi hoc mutare potest.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Hospites modum ludi, quem eligunt, servant.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Csak a világ tulajdonosa módosíthatja.",
   "options.worldOptions.guest.command_access.tooltip": "Engedélyezi a vendégeknek a parancsok használatát.",
   "options.worldOptions.guest.force_game_mode": "Vendégek játékmódjának kényszerítése",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "A parancsoknak be kell lenniük kapcsolva a játékmód kényszerítéséhez.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "A vendégek parancshozzáférésének kikapcsolva kell lennie a játékmód kényszerítéséhez.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Extrém módban nem használható.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Csak a világ tulajdonosa módosíthatja.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "A vendégek megtartják a választott játékmódot.",

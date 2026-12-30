@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Soło el paron del mondo el pol canbiar sto cuà.",
   "options.worldOptions.guest.command_access.tooltip": "Łasa che i invità i dopara i comandi.",
   "options.worldOptions.guest.force_game_mode": "Sforza el modo de zogo dei invità",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "I comandi i ga da èsar inpiżà par sforzar un modo de zogo.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "L'aceso ai comandi par i invità el ga da èsar spento par sforzar un modo de zogo.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "No se pol doparar in modo Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Soło el paron del mondo el pol canbiar sto cuà.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "I invità i tegne el modo de zogo che i ga sièlto.",

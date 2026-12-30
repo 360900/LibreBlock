@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Sonque lo proprietari del mond pòt cambiar aquò.",
   "options.worldOptions.guest.command_access.tooltip": "Permetre als convidats d'utilizar las comandas.",
   "options.worldOptions.guest.force_game_mode": "Forçar lo mòde de jòc dels convidats",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Las comandas devon èsser activadas per forçar un mòde de jòc.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "L'accès a las comandas pels convidats deu èsser desactivat per forçar un mòde de jòc.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Se pòt pas utilizar en mòde Extrèm.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Sonque lo proprietari del mond pòt cambiar aquò.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Los convidats gardan lo mòde de jòc qu'an causit.",

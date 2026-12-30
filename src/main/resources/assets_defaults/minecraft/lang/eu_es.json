@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Munduaren jabeak soilik alda dezake hau.",
   "options.worldOptions.guest.command_access.tooltip": "Baimendu bisitariei komandoak erabiltzea.",
   "options.worldOptions.guest.force_game_mode": "Behartu bisitarien joko-modua",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Komandoak piztuta egon behar dute joko-modua behartzeko.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Bisitarien komando-sarbideak itzalita egon behar du joko-modua behartzeko.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ezin da Hardcore moduan erabili.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Munduaren jabeak soilik alda dezake hau.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Bisitariek aukeratzen duten joko-modua mantentzen dute.",

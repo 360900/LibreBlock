@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Seul le propriétaire du monde peut qhanger ça.",
   "options.worldOptions.guest.command_access.tooltip": "Laisser les invités utiliser les commandes.",
   "options.worldOptions.guest.force_game_mode": "Forcer le mode de jieu des invités",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Les commandes doivent être activées po forcer un mode de jieu.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Les commandes po les invités doivent être désactivées po forcer un mode de jieu.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Impossible en mode Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Seul le propriétaire du monde peut qhanger ça.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Les invités gardent le mode de jieu q'ils qhoesissent.",

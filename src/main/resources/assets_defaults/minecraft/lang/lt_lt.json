@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Tai gali keisti tik pasaulio savininkas.",
   "options.worldOptions.guest.command_access.tooltip": "Leisti svečiams naudoti komandas.",
   "options.worldOptions.guest.force_game_mode": "Priverstinis svečių žaidimo režimas",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kad būtų galima priversti žaidimo režimą, komandos turi būti įjungtos.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kad būtų galima priversti žaidimo režimą, svečių prieiga prie komandų turi būti išjungta.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Negalima naudoti Hardcore režime.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Tai gali keisti tik pasaulio savininkas.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Svečiai išlaiko pasirinktą žaidimo režimą.",

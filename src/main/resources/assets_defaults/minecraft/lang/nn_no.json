@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Berre eigaren av verda kan endre dette.",
   "options.worldOptions.guest.command_access.tooltip": "La gjester bruke kommandoar.",
   "options.worldOptions.guest.force_game_mode": "Tving spelemodus for gjester",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kommandoar må vere på for å tvinge ein spelemodus.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Gjestetilgang til kommandoar må vere av for å tvinge ein spelemodus.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kan ikkje brukast i hardcore-modus.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Berre eigaren av verda kan endre dette.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gjester behald spelemodusen dei vel.",

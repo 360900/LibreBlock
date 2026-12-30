@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Nur der Weltbesitzer kann des ändern.",
   "options.worldOptions.guest.command_access.tooltip": "Lässt Gäste Befehle nutzn.",
   "options.worldOptions.guest.force_game_mode": "Spielmodus für Gäste erzwinga",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Befehle müssn an sei, um an Spielmodus zu erzwinga.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Der Befehlszugriff für Gäste muss aus sei, um an Spielmodus zu erzwinga.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Geht im Hardcore-Modus ni.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Nur der Weltbesitzer kann des ändern.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gäste behaltn ihrn eigenen Spielmodus.",

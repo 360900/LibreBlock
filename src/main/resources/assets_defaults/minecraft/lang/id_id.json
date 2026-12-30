@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Hanya pemilik dunia yang dapat mengubah ini.",
   "options.worldOptions.guest.command_access.tooltip": "Izinkan tamu memakai perintah.",
   "options.worldOptions.guest.force_game_mode": "Paksa Mode Permainan Tamu",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Perintah harus nyala untuk memaksa mode permainan.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Akses perintah tamu harus mati untuk memaksa mode permainan.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Tidak dapat dipakai dalam mode Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Hanya pemilik dunia yang dapat mengubah ini.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Tamu memakai mode permainan yang mereka pilih.",

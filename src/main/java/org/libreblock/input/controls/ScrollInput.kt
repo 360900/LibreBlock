@@ -13,11 +13,9 @@
 
 package org.libreblock.input.controls
 
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.container.types.PlayerInventory
 import java.util.*
-import kotlin.math.floor
-import kotlin.math.log10
-import kotlin.math.pow
 import kotlin.math.sign
 
 /**
@@ -54,9 +52,9 @@ class ScrollInput {
 
         fun flightSpeed(speed: Float, vertical: Int) = (speed + vertical * FLIGHT_SPEED_STEP).coerceIn(0.0f, MAX_FLIGHT_SPEED)
 
-        fun wheelSensitivity(slider: Int) = 10.0.pow(slider / 100.0)
+        fun wheelSensitivity(slider: Int) = OptionsSpec.wheelSensitivity(slider)
 
-        fun wheelSlider(value: Double) = floor(log10(value) * 100.0).toInt()
+        fun wheelSlider(value: Double) = OptionsSpec.wheelIndex(value)
 
         fun wheelLabel(value: Double) = String.format(Locale.ROOT, "%.2f", value)
     }

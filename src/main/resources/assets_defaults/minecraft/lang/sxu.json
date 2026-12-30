@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Bluß der Weltbesitzer kann das änderen.",
   "options.worldOptions.guest.command_access.tooltip": "Gäste dürfn Befehle nutzn.",
   "options.worldOptions.guest.force_game_mode": "Gäste-Spielmodus erzwing",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Für n erzwungenen Spielmodus müssn Befehle an sein.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Für n erzwungenen Spielmodus muss dr Befehlszugang für Gäste aus sein.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Geht nisch im Hardcore-Modus.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Bluß der Weltbesitzer kann das änderen.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gäste behaltn ihrn eigenen Spielmodus.",

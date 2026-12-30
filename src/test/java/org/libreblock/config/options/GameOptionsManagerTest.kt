@@ -70,6 +70,33 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `chat dimensions floor before converting to float pixels`() {
+        val options = attach("chatWidth:0.499999999", "chatHeightFocused:0.499999999", "chatHeightUnfocused:0.437499999")
+        val chat = profiles.gui.chat
+        assertEquals(179.0f, chat.width)
+        assertEquals(99.0f, chat.height)
+        assertEquals(89.0f, chat.unfocusedHeight)
+
+        options.chatWidth.set(0.5)
+        options.chatHeightFocused.set(0.5)
+        options.chatHeightUnfocused.set(0.4375)
+        assertEquals(180.0f, chat.width)
+        assertEquals(100.0f, chat.height)
+        assertEquals(90.0f, chat.unfocusedHeight)
+    }
+
+    @Test
+    fun `chat width from an existing profile keeps its pixels when reapplied`() {
+        val options = attach()
+        val chat = profiles.gui.chat
+        for (pixels in listOf(193.0f, 211.0f, 228.0f, 246.0f)) {
+            chat.width = pixels
+            GameOptionsManager.attach(profiles, options)
+            assertEquals(pixels, chat.width)
+        }
+    }
+
+    @Test
     fun `aborting the options read leaves the active key lookup alone`() {
         val enabled = GameOptionsManager.enabled
         try {

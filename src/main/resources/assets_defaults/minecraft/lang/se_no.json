@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Dušše máilmmi eaiggát sáhttá rievdat dán.",
   "options.worldOptions.guest.command_access.tooltip": "Lohpi oskuid geavahit käsuid.",
   "options.worldOptions.guest.force_game_mode": "Bágge oskuid speallanhámi",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Käsut fertejit leat anus, vai sáhttá bágget speallanhámi.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Oskuid käsuoažžun ferte leat jáddon, vai sáhttá bágget speallanhámi.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ii sáhte geavahit Hardcore-hámis.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Dušše máilmmi eaiggát sáhttá rievdat dán.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Oskut doalihit dan speallanhámi, man válljejit.",

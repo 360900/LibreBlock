@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Моны бары тик дөнья хуҗасы үзгәртә ала.",
   "options.worldOptions.guest.command_access.tooltip": "Кунакларга командалар кулланырга рөхсәт ит.",
   "options.worldOptions.guest.force_game_mode": "Кунакларның уен режимын мәҗбүриләү",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Уен режимын мәҗбүриләү өчен командалар кабызылган булырга тиеш.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Уен режимын мәҗбүриләү өчен кунакларның команда керүе сүндерелгән булырга тиеш.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Хардкор режимында кулланып булмый.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Моны бары тик дөнья хуҗасы үзгәртә ала.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Кунаклар үзләре сайлаган уен режимында кала.",

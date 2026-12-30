@@ -51,6 +51,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.entities.event.EntityEventHandler
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.difficulty.WorldDifficulty
 import org.libreblock.data.world.gamerule.GameRules
@@ -402,7 +403,7 @@ class WorldOptionsScreensTest {
         assertTrue(screen.focusedElement === screen.search)
         assertFalse(screen.done.disabled)
 
-        fire { GameRulesScreen.receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
+        fire { receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
         assertEquals(screen.rows.size, 65)
         val header = screen.rows[0].element
         assertEquals(pos(screen, header), Vec2f(213 - header.size.x.toInt() / 2, 42))
@@ -412,14 +413,14 @@ class WorldOptionsScreensTest {
         fire { screen.onScroll(Vec2f(200, 100), Vec2f(0, -1000)) }
         assertEquals(screen.scroll, 1393.0)
 
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("pvp") to "false")) }
+        fire { receive(gui, mapOf(minecraft("pvp") to "false")) }
         assertEquals(screen.rows.size, 65)
         assertEquals(sent(), emptyList<String>())
     }
 
     fun `game rules wheel deltas accumulate fractionally`() = run {
         val screen = rules()
-        fire { GameRulesScreen.receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
+        fire { receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
         fire { repeat(6) { screen.onScroll(Vec2f(200, 100), Vec2f(0.0f, -0.05f)) } }
         assertEquals(screen.scroll, 3.6, 1.0e-5)
         fire { screen.layout(427, 240) }
@@ -429,7 +430,7 @@ class WorldOptionsScreensTest {
 
     fun `game rules wheel hovers the rule that moved under the pointer`() = run {
         val screen = rules()
-        fire { GameRulesScreen.receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
+        fire { receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
         val field = GameRulesScreen::class.java.getDeclaredField("hovered").apply { isAccessible = true }
         fun hovered() = field.get(screen) as GameRulesScreen.Row.Rule?
         val first = (1 until screen.rows.size - 1).first { screen.rows[it] is GameRulesScreen.Row.Rule && screen.rows[it + 1] is GameRulesScreen.Row.Rule }
@@ -444,7 +445,7 @@ class WorldOptionsScreensTest {
 
     fun `game rules narrate as one widget-row list with hovered rows and margins`() = run {
         val screen = rules()
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3")) }
+        fire { receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3")) }
         val rows = screen.rows
         assertEquals(rows.size, 4)
         val candidates = screen.narratables()
@@ -485,7 +486,7 @@ class WorldOptionsScreensTest {
 
     fun `boolean game rules narrate the switch to the next value`() = run {
         val screen = rules()
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false")) }
+        fire { receive(gui, mapOf(minecraft("keep_inventory") to "false")) }
         val narration = Recorder()
         fire { (row(screen, "keep_inventory") as ButtonElement).narrate(narration, true) }
         assertTrue(narration.parts.first().startsWith("TITLE gui.narrate.button(options.generic_value("), narration.parts.toString())
@@ -494,7 +495,7 @@ class WorldOptionsScreensTest {
 
     fun `game rules done and cancel`() = run {
         var screen = rules()
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3", minecraft("pvp") to "true")) }
+        fire { receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3", minecraft("pvp") to "true")) }
         press(row(screen, "keep_inventory") as ButtonElement)
         assertEquals(label(row(screen, "keep_inventory") as ButtonElement), t("options.on"))
         press(screen.done)
@@ -504,7 +505,7 @@ class WorldOptionsScreensTest {
         fire { GameRulesScreen.open(gui) }
         screen = top() as GameRulesScreen
         sent()
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3", minecraft("pvp") to "true")) }
+        fire { receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3", minecraft("pvp") to "true")) }
         press(row(screen, "keep_inventory") as ButtonElement)
         fire { (row(screen, "random_tick_speed") as TextBoxElement).value = "10" }
         press(screen.done)
@@ -514,7 +515,7 @@ class WorldOptionsScreensTest {
         fire { GameRulesScreen.open(gui) }
         screen = top() as GameRulesScreen
         sent()
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("pvp") to "true")) }
+        fire { receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("pvp") to "true")) }
         press(row(screen, "keep_inventory") as ButtonElement)
         press(row(screen, "keep_inventory") as ButtonElement)
         press(screen.cancel)
@@ -523,7 +524,7 @@ class WorldOptionsScreensTest {
         fire { GameRulesScreen.open(gui) }
         screen = top() as GameRulesScreen
         sent()
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("pvp") to "true")) }
+        fire { receive(gui, mapOf(minecraft("pvp") to "true")) }
         press(row(screen, "pvp") as ButtonElement)
         fire { screen.onEscape() }
         var confirm = top() as ConfirmScreen
@@ -540,7 +541,7 @@ class WorldOptionsScreensTest {
 
     fun `game rules invalid boxes`() = run {
         val screen = rules()
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("random_tick_speed") to "3")) }
+        fire { receive(gui, mapOf(minecraft("random_tick_speed") to "3")) }
         val box = row(screen, "random_tick_speed") as TextBoxElement
         fire { box.value = "abc" }
         assertTrue(screen.done.disabled)
@@ -557,7 +558,7 @@ class WorldOptionsScreensTest {
         fire { GameRulesScreen.open(gui) }
         val other = top() as GameRulesScreen
         sent()
-        fire { GameRulesScreen.receive(gui, mapOf(minecraft("random_tick_speed") to "-5")) }
+        fire { receive(gui, mapOf(minecraft("random_tick_speed") to "-5")) }
         fire { (row(other, "random_tick_speed") as TextBoxElement).value = "7" }
         assertFalse(other.done.disabled)
         press(other.done)
@@ -745,6 +746,14 @@ class WorldOptionsScreensTest {
         assertEquals(host.calls, listOf("allow commands true", "forced game mode false", "default adventure", "personal creative", "command access true"))
         assertEquals(host.scopes.single(), HostOptionsSpec.Scope(false, hint))
         assertTrue(top() is PauseMenu)
+    }
+
+    fun `guest command access tooltip explains why forced game mode is disabled`() = run {
+        val screen = hosted(FakeHost(allowCommands = true, published = true, publishedPort = 51234))
+        assertFalse(screen.force!!.disabled)
+        press(screen.access!!)
+        assertTrue(screen.force!!.disabled)
+        assertEquals(tip(screen.force!!), "Turn off guest command access to force a game mode.")
     }
 
     fun `hosted world options on a published world`() = run {
@@ -984,5 +993,9 @@ class WorldOptionsScreensTest {
         assertEquals(narration.parts.first(), "TITLE gui.narrate.button(menu.other_players)")
         assertTrue(SingleplayerSessions.multiplayer(session))
         assertTrue(ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), true))
+    }
+
+    private fun receive(gui: GUIRenderer, values: Map<ResourceLocation, String>) {
+        (gui.gui.screens.firstOrNull() as? GameRulesScreen)?.receive(values)
     }
 }

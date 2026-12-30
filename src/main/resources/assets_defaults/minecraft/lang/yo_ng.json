@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Olóhun àgbáyé nìkan lè yí èyí.",
   "options.worldOptions.guest.command_access.tooltip": "Jẹ́ kí àwọn àlejò lo àwọn pàṣẹ.",
   "options.worldOptions.guest.force_game_mode": "Fipá Mú Ipò Eré Àlejò",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Àwọn pàṣẹ gbọ́dọ̀ wà láti fipá mú ipò eré.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Ààyè pàṣẹ fún àlejò gbọ́dọ̀ wà ní pípa láti fipá mú ipò eré.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "A kò lè lò ó ní ipò Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Olóhun àgbáyé nìkan lè yí èyí.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Àwọn àlejò ń pa ipò eré tí wọ́n yan mọ́.",

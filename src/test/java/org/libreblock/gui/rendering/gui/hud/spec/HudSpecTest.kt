@@ -230,9 +230,9 @@ class HudSpecTest {
 
     @Test
     fun `chat sizing fading and scrollbar`() {
-        assertEquals(320, HudSpec.chatWidth(1.0f))
-        assertEquals(90, HudSpec.chatHeight(70.0f / 160.0f))
-        assertEquals(180, HudSpec.chatHeight(1.0f))
+        assertEquals(320, HudSpec.chatWidth(1.0))
+        assertEquals(90, HudSpec.chatHeight(70.0 / 160.0))
+        assertEquals(180, HudSpec.chatHeight(1.0))
         assertEquals(9, HudSpec.chatLineHeight(0.0f))
         assertEquals(1.0f, HudSpec.chatFade(180), 0.0001f)
         assertEquals(0.0f, HudSpec.chatFade(200), 0.0001f)

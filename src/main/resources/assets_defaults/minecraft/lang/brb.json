@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Alleen de eigenaar van de wereld kan dit veranderen.",
   "options.worldOptions.guest.command_access.tooltip": "Laat gasten commando's gebruiken.",
   "options.worldOptions.guest.force_game_mode": "Spelmodus van gasten forceren",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Commando's moeten aan staan om een spelmodus te forceren.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Commandotoegang voor gasten moet uit staan om een spelmodus te forceren.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kan nie in hardcoremodus gebruikt worden.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Alleen de eigenaar van de wereld kan dit veranderen.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gasten houden de spelmodus die ze kiezen.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Samo vladětec světa može prěměnjati to.",
   "options.worldOptions.guest.command_access.tooltip": "Dopustiti gostjam koristati komandy.",
   "options.worldOptions.guest.force_game_mode": "Vsiliti režim igry gostjam",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Komandy musęt byti vključene, da by vsiliti režim igry.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Dostup gostij k komandam musit byti vyključeny, da by vsiliti režim igry.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ne može se koristati v režimu hardkor.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Samo vladětec světa može prěměnjati to.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gosti ostavajut režim igry, ktory izbravajut.",

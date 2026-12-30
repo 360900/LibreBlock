@@ -59,8 +59,8 @@ class OptionsSpecTest {
 
     @Test
     fun `chat layout`() {
-        assertEquals(180, HudSpec.chatWidth(0.5f))
-        assertEquals(90, HudSpec.chatHeight(0.4375f))
+        assertEquals(180, HudSpec.chatWidth(0.5))
+        assertEquals(90, HudSpec.chatHeight(0.4375))
         assertEquals(0.1f, HudSpec.chatTextOpacity(0.0f))
         assertEquals(13, HudSpec.chatLineHeight(0.5f))
         assertEquals(10, HudSpec.chatTextOffset(0.5f))

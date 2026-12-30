@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Kun verdens ejer kan ændre dette.",
   "options.worldOptions.guest.command_access.tooltip": "Lad gæster bruge kommandoer.",
   "options.worldOptions.guest.force_game_mode": "Tving gæsters spiltilstand",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kommandoer skal være slået til for at tvinge en spiltilstand.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Gæsters kommandoadgang skal være slået fra for at tvinge en spiltilstand.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kan ikke bruges i Hardcore-tilstand.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Kun verdens ejer kan ændre dette.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gæster beholder den spiltilstand, de vælger.",

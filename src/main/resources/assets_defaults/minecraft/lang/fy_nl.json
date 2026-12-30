@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Allinnich de eigner fan 'e wrâld kin dit feroarje.",
   "options.worldOptions.guest.command_access.tooltip": "Lit gasten opdrachten brûke.",
   "options.worldOptions.guest.force_game_mode": "Spulmodus foar gasten fêstsette",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Opdrachten moatte oan wêze om in spulmodus fêst te setten.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Opdrachttagonklikheid foar gasten moat út wêze om in spulmodus fêst te setten.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kin net brûkt wurde yn hardcoremodus.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Allinnich de eigner fan 'e wrâld kin dit feroarje.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gasten hâlde de spulmodus dy't se kieze.",

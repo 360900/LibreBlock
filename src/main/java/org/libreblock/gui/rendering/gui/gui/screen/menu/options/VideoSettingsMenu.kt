@@ -230,7 +230,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private fun fovEffects(): SliderElement {
         val caption = tr("options.fovEffectScale").message
         lateinit var slider: SliderElement
-        slider = SliderElement(guiRenderer, caption, 0.0, 1.0, VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value), { OptionsSpec.quadraticPercentOrOff(caption, it, optionLabels) }) {
+        slider = SliderElement(guiRenderer, caption, 0.0, 1.0, VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value), { OptionsSpec.percentOrOff(caption, options.fovEffectScale.value, optionLabels) }) {
             if (!refreshing) changed(slider) { options.fovEffectScale.set(VideoOptionsSpec.quadraticValue(it)) }
         }
         refreshers += Pair(slider) { slider.value = VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value) }

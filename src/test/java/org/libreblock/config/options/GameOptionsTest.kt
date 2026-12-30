@@ -25,9 +25,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.test.FailingDisk
 import org.libreblock.config.SettingsNotices
+import org.libreblock.input.controls.ScrollInput
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.*
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 class GameOptionsTest {
@@ -74,6 +76,29 @@ class GameOptionsTest {
         val options = loaded("maxFps:125", "entityDistanceScaling:1.1")
         assertEquals(120, options.maxFps.value)
         assertEquals(1.0, options.entityDistanceScaling.value)
+    }
+
+    @Test
+    fun `every wheel sensitivity step survives setting and loading`() {
+        val options = options()
+        for (index in -200..100) {
+            val expected = 10.0.pow(index / 100.0)
+            options.mouseWheelSensitivity.set(expected)
+            assertEquals(expected, options.mouseWheelSensitivity.value, "setting step $index")
+            assertEquals(expected, loaded("mouseWheelSensitivity:${options.mouseWheelSensitivity.write()}").mouseWheelSensitivity.value, "loading step $index")
+            assertEquals(index, OptionsSpec.wheelIndex(expected), "index of step $index")
+            assertEquals(index, ScrollInput.wheelSlider(expected), "slider position of step $index")
+        }
+    }
+
+    @Test
+    fun `wheel sensitivity between steps quantizes down`() {
+        for (index in -199..99) {
+            val step = 10.0.pow(index / 100.0)
+            val previous = 10.0.pow((index - 1) / 100.0)
+            assertEquals(previous, loaded("mouseWheelSensitivity:${Math.nextDown(step)}").mouseWheelSensitivity.value, "below step $index")
+            assertEquals(step, loaded("mouseWheelSensitivity:${Math.nextUp(step)}").mouseWheelSensitivity.value, "above step $index")
+        }
     }
 
     @Test

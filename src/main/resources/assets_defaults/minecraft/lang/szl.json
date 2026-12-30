@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Ino włŏściciel świata może to zmienić.",
   "options.worldOptions.guest.command_access.tooltip": "Pozwōl gŏściōm używać kōmand.",
   "options.worldOptions.guest.force_game_mode": "Wymuś tryb gry gŏści",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kōmandy muszōm być włōnczōne, żeby wymusić tryb gry.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Dostymp gŏści do kōmand musi być wyłōnczōny, żeby wymusić tryb gry.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Niy idzie użyć w trybie Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Ino włŏściciel świata może to zmienić.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gŏście ôstŏwajōm przy trybie, kery wybrali.",

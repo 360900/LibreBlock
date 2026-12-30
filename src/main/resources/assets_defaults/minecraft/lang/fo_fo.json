@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Bert eigarin av heiminum kann broyta hetta.",
   "options.worldOptions.guest.command_access.tooltip": "Lat gestir brúka boð.",
   "options.worldOptions.guest.force_game_mode": "Noyð spælham hjá gestum",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Boð mugu vera kveikt fyri at noyða ein spælham.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Boðatilgongd hjá gestum má vera sløkt fyri at noyða ein spælham.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kann ikki brúkast í Hardcore-ham.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Bert eigarin av heiminum kann broyta hetta.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gestir varðveita tann spælham, teir velja.",

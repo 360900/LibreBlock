@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Solo el dueño del mundo puede kambiar esto.",
   "options.worldOptions.guest.command_access.tooltip": "Deja ke los inbitados usen komandos.",
   "options.worldOptions.guest.force_game_mode": "Forzar modo de juego de inbitados",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Los komandos deben estar prendidos para forzar un modo.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "El akseso a komandos para inbitados debe estar apagado para forzar un modo.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "No se puede usar en modo Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Solo el dueño del mundo puede kambiar esto.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Los inbitados konserban el modo ke eligen.",

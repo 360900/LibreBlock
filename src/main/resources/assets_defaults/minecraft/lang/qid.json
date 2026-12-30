@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Hanja pemilik doenia jang dapat mengoebah ini.",
   "options.worldOptions.guest.command_access.tooltip": "Biarkan tamoe menggoenakan perintah.",
   "options.worldOptions.guest.force_game_mode": "Paksa Mode Permainan Tamoe",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Perintah haroes njala oentoek memaksa mode permainan.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Akses perintah tamoe haroes mati oentoek memaksa mode permainan.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Tidak dapat dipakai dalam mode Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Hanja pemilik doenia jang dapat mengoebah ini.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Tamoe tetap memakai mode permainan jang mereka pilih.",

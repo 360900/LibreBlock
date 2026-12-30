@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Buni faqat dunyo egasi o'zgartira oladi.",
   "options.worldOptions.guest.command_access.tooltip": "Mehmonlar buyruqlardan foydalansin.",
   "options.worldOptions.guest.force_game_mode": "Mehmonlarga o'yin rejimini majburlash",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "O'yin rejimini majburlash uchun buyruqlar yoqilgan bo'lishi kerak.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "O'yin rejimini majburlash uchun mehmonlar uchun buyruqlar o'chirilgan bo'lishi kerak.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Hardkor rejimida ishlatib bo'lmaydi.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Buni faqat dunyo egasi o'zgartira oladi.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Mehmonlar o'zlari tanlagan o'yin rejimida qoladi.",

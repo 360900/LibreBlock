@@ -75,19 +75,19 @@ class ChatWrapperTest {
         assertEquals(411, ChatLayout.wrapWidth(320.0f, 0.75f, ChatTag.MODIFIED))
         assertEquals(427, HudSpec.chatMaxWidth(320, 0.75f))
         assertEquals(Int.MAX_VALUE, ChatLayout.wrapWidth(320.0f, 0.0f, null))
-        assertEquals(40, HudSpec.chatWidth(0.0f))
-        assertEquals(180, HudSpec.chatWidth(0.5f))
+        assertEquals(40, HudSpec.chatWidth(0.0))
+        assertEquals(180, HudSpec.chatWidth(0.5))
     }
 
     @Test
     fun `lines per page and line metrics`() {
-        assertEquals(10, HudSpec.chatHeight(0.4375f) / HudSpec.chatLineHeight(0.0f))
-        assertEquals(20, HudSpec.chatHeight(1.0f) / HudSpec.chatLineHeight(0.0f))
+        assertEquals(10, HudSpec.chatHeight(0.4375) / HudSpec.chatLineHeight(0.0f))
+        assertEquals(20, HudSpec.chatHeight(1.0) / HudSpec.chatLineHeight(0.0f))
         assertEquals(13, HudSpec.chatLineHeight(0.5f))
         assertEquals(10, HudSpec.chatTextOffset(0.5f))
         assertEquals(18, HudSpec.chatLineHeight(1.0f))
         assertEquals(12, HudSpec.chatTextOffset(1.0f))
-        assertEquals(10, HudSpec.chatHeight(1.0f) / HudSpec.chatLineHeight(1.0f))
+        assertEquals(10, HudSpec.chatHeight(1.0) / HudSpec.chatLineHeight(1.0f))
         assertEquals(19, ChatLayout.pageStep(20))
     }
 

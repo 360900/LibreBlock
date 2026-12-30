@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "To lahko spremeni le lastnik sveta.",
   "options.worldOptions.guest.command_access.tooltip": "Dovoli gostom uporabo ukazov.",
   "options.worldOptions.guest.force_game_mode": "Vsili način igre gostom",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Za vsiljevanje načina igre morajo biti ukazi vklopljeni.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Za vsiljevanje načina igre mora biti dostop gostov do ukazov izklopljen.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "V načinu Hardcore ni mogoče uporabiti.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "To lahko spremeni le lastnik sveta.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gostje obdržijo način igre, ki ga izberejo.",

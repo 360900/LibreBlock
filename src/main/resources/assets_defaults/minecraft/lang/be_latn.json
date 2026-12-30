@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Tolki ŭłasnik śvietu moža heta zmianić.",
   "options.worldOptions.guest.command_access.tooltip": "Dazvolić hastiam vykarystoŭvać kamandy.",
   "options.worldOptions.guest.force_game_mode": "Prymusovy režym hry dla hastiej",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kamandy pavinny być uklučany, kab prymusić režym hry.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kab prymusić režym hry, dostup hastiej da kamand pavinien być vyklučany.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Nielha vykarystoŭvać u režymie Hardkor.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Tolki ŭłasnik śvietu moža heta zmianić.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Hosci pakidajuć režym, jaki abrali.",

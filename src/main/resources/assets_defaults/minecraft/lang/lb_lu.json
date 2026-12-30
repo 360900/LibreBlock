@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Nëmmen den Eegentemer vun der Welt kann dëst änneren.",
   "options.worldOptions.guest.command_access.tooltip": "Erlab Gäscht, Befehler ze benotzen.",
   "options.worldOptions.guest.force_game_mode": "Spillmodus fir Gäscht forcéieren",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Befehler mussen ageschalt sinn, fir e Spillmodus ze forcéieren.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "De Befehlszougrëff fir Gäscht muss ausgeschalt sinn, fir e Spillmodus ze forcéieren.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kann am Hardcore-Modus net benotzt ginn.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Nëmmen den Eegentemer vun der Welt kann dëst änneren.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gäscht behalen de Spillmodus, deen se wielen.",

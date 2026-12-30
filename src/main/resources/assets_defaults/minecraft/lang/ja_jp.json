@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "これを変更できるのはワールドの所有者のみです。",
   "options.worldOptions.guest.command_access.tooltip": "ゲストがコマンドを使用できるようにします。",
   "options.worldOptions.guest.force_game_mode": "ゲストのゲームモードを固定",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "ゲームモードを固定するにはコマンドをオンにする必要があります。",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "ゲームモードを固定するにはゲストのコマンドアクセスをオフにする必要があります。",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "ハードコアモードでは使用できません。",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "これを変更できるのはワールドの所有者のみです。",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "ゲストは自分で選んだゲームモードを使用します。",

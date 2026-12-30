@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Změnit to může jen vlastník světa.",
   "options.worldOptions.guest.command_access.tooltip": "Povolit hostům používat příkazy.",
   "options.worldOptions.guest.force_game_mode": "Vynutit herní režim hostů",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Pro vynucení herního režimu musí být příkazy zapnuté.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Pro vynucení herního režimu musí být příkazy pro hosty vypnuté.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Nelze použít v režimu Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Změnit to může jen vlastník světa.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Hosté si ponechají herní režim, který si zvolí.",

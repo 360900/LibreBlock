@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "𐍃𐌰 𐍆𐍂𐌰𐌿𐌾𐌰 𐌼𐌹𐌳𐌾𐌿𐌽𐌲𐌰𐍂𐌳𐌹𐍃 𐌰𐌹𐌽𐌰𐌷𐍃 𐌼𐌰𐌲 𐌲𐌰𐍅𐌰𐌽𐌳𐌾𐌰𐌽 𐌸𐌰𐍄𐌰.",
   "options.worldOptions.guest.command_access.tooltip": "𐍆𐍂𐌰𐌻𐌴𐍄 𐌲𐌰𐍃𐍄𐌹𐌽𐍃 𐌰𐌽𐌰𐌱𐌿𐌳𐌴𐌹𐌽𐌹𐌼 𐌱𐍂𐌿𐌺𐌾𐌰𐌽.",
   "options.worldOptions.guest.force_game_mode": "𐌽𐌰𐌿𐌸𐌾𐌰𐌽 𐌲𐌰𐍃𐍄𐌹𐌽𐍃 𐌻𐌰𐌹𐌺𐌹𐍃 𐌷𐌰𐌹𐌳𐌰𐌿",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "𐌰𐌽𐌰𐌱𐌿𐌳𐌴𐌹𐍃 𐍃𐌺𐌿𐌻𐌿𐌽 𐌰𐌽𐌰 𐍅𐌹𐍃𐌰𐌽, 𐌴𐌹 𐌻𐌰𐌹𐌺𐌰𐍆𐌰𐌸𐍃 𐌽𐌰𐌿𐌸𐌾𐌰𐌹𐌳𐌰𐌿.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "𐌲𐌰𐍃𐍄𐌴 𐌰𐌽𐌰𐌱𐌿𐌳𐌴𐌹𐌽𐌴 𐌰𐍄𐌲𐌰𐌲𐌲 𐍃𐌺𐌰𐌻 𐌰𐍆 𐍅𐌹𐍃𐌰𐌽, 𐌴𐌹 𐌻𐌰𐌹𐌺𐌰𐍆𐌰𐌸𐍃 𐌽𐌰𐌿𐌸𐌾𐌰𐌹𐌳𐌰𐌿.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "𐌽𐌹 𐌼𐌰𐌲 𐌱𐍂𐌿𐌺𐌾𐌰𐌽 𐌹𐌽 𐍆𐌰𐌸𐌰 𐌷𐌰𐍂𐌳𐌺𐍉𐍂.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "𐍆𐍂𐌰𐌿𐌾𐌰 𐌼𐌹𐌳𐌾𐌿𐌽𐌲𐌰𐍂𐌳𐌹𐍃 𐌰𐌹𐌽𐍃 𐌼𐌰𐌲 𐌸𐌰𐍄𐌰 𐌹𐌽𐌼𐌰𐌹𐍄𐌰𐌽.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "𐌲𐌰𐍃𐍄𐌴𐌹𐍃 𐌷𐌰𐌱𐌰𐌽𐌳 𐌸𐌰𐌽𐌰 𐌻𐌰𐌹𐌺𐌰𐍆𐌰𐌸 𐌸𐌰𐌽𐌴𐌹 𐌲𐌰𐍅𐌰𐌻𐌾𐌰𐌽𐌳.",

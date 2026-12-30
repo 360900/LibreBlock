@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Tikai pasaules īpašnieks to var mainīt.",
   "options.worldOptions.guest.command_access.tooltip": "Ļaut viesiem izmantot komandas.",
   "options.worldOptions.guest.force_game_mode": "Uzspiest viesu spēles režīmu",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Lai uzspiestu spēles režīmu, komandām jābūt ieslēgtām.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Lai uzspiestu spēles režīmu, viesu piekļuvei komandām jābūt izslēgtai.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Nevar izmantot Hardcore režīmā.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Tikai pasaules īpašnieks to var mainīt.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Viesi patur izvēlēto spēles režīmu.",

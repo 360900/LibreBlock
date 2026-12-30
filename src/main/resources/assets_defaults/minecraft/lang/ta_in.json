@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "உலக உரிமையாளர் மட்டுமே இதை மாற்ற முடியும்.",
   "options.worldOptions.guest.command_access.tooltip": "விருந்தினர்கள் கட்டளைகளைப் பயன்படுத்த அனுமதிக்கும்.",
   "options.worldOptions.guest.force_game_mode": "விருந்தினர் பயன்முறையை கட்டாயமாக்கு",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "பயன்முறையை கட்டாயமாக்க கட்டளைகள் இயக்கத்தில் இருக்க வேண்டும்.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "பயன்முறையை கட்டாயமாக்க விருந்தினர் கட்டளை அணுகல் அணைக்கப்பட்டிருக்க வேண்டும்.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "ஹார்ட்கோர் பயன்முறையில் பயன்படுத்த முடியாது.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "உலக உரிமையாளர் மட்டுமே இதை மாற்ற முடியும்.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "விருந்தினர்கள் தேர்ந்தெடுத்த பயன்முறையிலேயே இருப்பர்.",

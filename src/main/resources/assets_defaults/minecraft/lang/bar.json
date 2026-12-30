@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Nur da Weltbesitza ko des ändern.",
   "options.worldOptions.guest.command_access.tooltip": "Gäst deafn Befehle verwendn.",
   "options.worldOptions.guest.force_game_mode": "Spielmodus fia Gäst erzwinga",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Befehle miassn ei sei, um an Spielmodus zu erzwinga.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Da Befehlszugriff fia Gäst muass aus sei, um an Spielmodus zu erzwinga.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Geht ned im Hardcore-Modus.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Nur da Weltbesitza ko des ändern.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gäst behoitn an Spielmodus, den wo's wähln.",

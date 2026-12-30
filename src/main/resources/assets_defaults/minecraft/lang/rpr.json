@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Мѣнять это можетъ только владѣлецъ міра.",
   "options.worldOptions.guest.command_access.tooltip": "Разрѣшить гостямъ использовать команды.",
   "options.worldOptions.guest.force_game_mode": "Принудительный режимъ для гостей",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Для принудительнаго режима нужны включенныя команды.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Для принудительнаго режима доступъ гостей къ командамъ долженъ быть выключенъ.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Недоступно въ режимѣ хардкора.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Мѣнять это можетъ только владѣлецъ міра.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Гости сохраняютъ выбранный ими режимъ.",

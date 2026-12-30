@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Chỉ chủ thế giới mới có thể thay đổi mục này.",
   "options.worldOptions.guest.command_access.tooltip": "Cho phép khách dùng lệnh.",
   "options.worldOptions.guest.force_game_mode": "Ép chế độ chơi cho khách",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Phải bật lệnh để ép chế độ chơi.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Phải tắt quyền lệnh cho khách để ép chế độ chơi.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Không dùng được ở chế độ Cực khó.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Chỉ chủ thế giới mới có thể thay đổi mục này.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Khách giữ chế độ chơi họ đã chọn.",

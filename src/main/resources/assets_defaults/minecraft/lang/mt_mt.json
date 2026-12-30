@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Is-sid tad-dinja biss jista' jbiddel dan.",
   "options.worldOptions.guest.command_access.tooltip": "Ħalli lill-mistiedna jużaw il-kmandi.",
   "options.worldOptions.guest.force_game_mode": "Imponi l-Modalità tal-Logħba tal-Mistiedna",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Il-kmandi jridu jkunu mixgħula biex timponi modalità tal-logħba.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "L-aċċess għall-kmandi tal-mistiedna jrid ikun mitfi biex timponi modalità tal-logħba.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ma jistax jintuża fil-modalità Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Is-sid tad-dinja biss jista' jbiddel dan.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Il-mistiedna jżommu l-modalità tal-logħba li jagħżlu.",

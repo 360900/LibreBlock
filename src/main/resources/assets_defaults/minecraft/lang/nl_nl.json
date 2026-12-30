@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Alleen de eigenaar van de wereld kan dit wijzigen.",
   "options.worldOptions.guest.command_access.tooltip": "Laat gasten opdrachten gebruiken.",
   "options.worldOptions.guest.force_game_mode": "Spelmodus voor gasten forceren",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Opdrachten moeten aan staan om een spelmodus te forceren.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Opdrachttoegang voor gasten moet uit staan om een spelmodus te forceren.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kan niet worden gebruikt in de hardcoremodus.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Alleen de eigenaar van de wereld kan dit wijzigen.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gasten behouden de spelmodus die ze kiezen.",

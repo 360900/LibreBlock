@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Мұны тек әлем иесі өзгерте алады.",
   "options.worldOptions.guest.command_access.tooltip": "Қонақтарға командаларды пайдалануға рұқсат ету.",
   "options.worldOptions.guest.force_game_mode": "Қонақтарға ойын режимін міндеттеу",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Ойын режимін міндеттеу үшін командалар қосулы болуы керек.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Ойын режимін міндеттеу үшін қонақтардың командаларға рұқсаты өшірулі болуы керек.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Хардкор режимінде қолданылмайды.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Мұны тек әлем иесі өзгерте алады.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Қонақтар өз таңдаған ойын режимінде қалады.",

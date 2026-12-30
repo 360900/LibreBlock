@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Keliya milkiilaha dunida ayaa beddeli kara tan.",
   "options.worldOptions.guest.command_access.tooltip": "U ogolow martida inay isticmaalaan amarrada.",
   "options.worldOptions.guest.force_game_mode": "Ku Qasab Martida Habka Ciyaarta",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Amarradu waa inay shidan yihiin si habka ciyaarta loo qasbo.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Helitaanka amarrada martida waa inuu daminyahay si habka ciyaarta loo qasbo.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Lama isticmaali karo habka Xad-dhaafka.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Keliya milkiilaha dunida ayaa beddeli kara tan.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Martidu waxay hayaan habka ciyaarta ay doortaan.",

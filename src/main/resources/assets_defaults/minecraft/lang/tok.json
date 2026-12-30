@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "jan lawa ma taso li ken ante e ni.",
   "options.worldOptions.guest.command_access.tooltip": "jan kama li ken kepeken toki lawa.",
   "options.worldOptions.guest.force_game_mode": "o wawa e nasin musi pi jan kama",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "toki lawa li lon la, sina ken wawa e nasin musi.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "jan kama li ken ala kepeken toki lawa la, sina ken wawa e nasin musi.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "ni li ken ala lon nasin ike mute.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "jan lawa ma taso li ken ante e ni.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "jan kama li awen e nasin musi pi wile ona.",

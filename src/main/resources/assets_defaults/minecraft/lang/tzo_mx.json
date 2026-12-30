@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Jaʼ no dueño ta balumil xuʼ xjal liʼe.",
   "options.worldOptions.guest.command_access.tooltip": "Akʼ xok ta comando li invitadoetike.",
   "options.worldOptions.guest.force_game_mode": "Forzar modo ta juego sventa invitado",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Necesario tikʼal comando sventa xforzar jun modo ta juego.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Necesario tupʼul acceso ta comando sventa invitado sventa xforzar jun modo ta juego.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Mu xuʼ xok ta modo hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Jaʼ no dueño ta balumil xuʼ xjal liʼe.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Ta xcom li invitadoetike ta modo ta juego ta skʼanike.",

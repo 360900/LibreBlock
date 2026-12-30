@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Aðeins eigandi heimsins getur breytt þessu.",
   "options.worldOptions.guest.command_access.tooltip": "Leyfa gestum að nota skipanir.",
   "options.worldOptions.guest.force_game_mode": "Þvinga leikham gesta",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Skipanir verða að vera á til að þvinga leikham.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Skipanaaðgangur gesta verður að vera af til að þvinga leikham.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ekki hægt í harðkjarnaham.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Aðeins eigandi heimsins getur breytt þessu.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gestir halda þeim leikham sem þeir velja.",

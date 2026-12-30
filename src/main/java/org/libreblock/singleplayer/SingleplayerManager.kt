@@ -1129,14 +1129,16 @@ class SingleplayerManager(
 
     private fun recorded(component: String, handle: ServerHandle, keep: Instant?): RecordedProcess? {
         if (!handle.isAlive) return null
-        val info = ProcessHandle.of(handle.pid).map { it.info() }.orElse(null) ?: return null
+        val process = ProcessHandle.of(handle.pid).orElse(null) ?: return null
+        val command = StaleProcesses.command(process) ?: return null
+        val started = process.info().startInstant().orElse(null) ?: return null
         if (!handle.isAlive) return null
         return RecordedProcess(
             component = component,
             pid = handle.pid,
             port = handle.port,
-            command = info.command().orElse(null) ?: return null,
-            started = info.startInstant().orElse(null)?.let { Instant.fromEpochMilliseconds(it.toEpochMilli()) } ?: return null,
+            command = command,
+            started = Instant.fromEpochMilliseconds(started.toEpochMilli()),
             keep = keep,
         )
     }

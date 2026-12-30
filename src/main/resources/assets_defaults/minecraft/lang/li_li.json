@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Allein d'n eigenaar van de waereld kan dit verandere.",
   "options.worldOptions.guest.command_access.tooltip": "Laot gaste commando's gebroeke.",
   "options.worldOptions.guest.force_game_mode": "Forceer spelmodus veur gaste",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Commando's mote aan sjtaon om 'ne spelmodus te forcere.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Commando's veur gaste mote oet sjtaon om 'ne spelmodus te forcere.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Neet te gebroeke in Hardcore-modus.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Allein d'n eigenaar van de waereld kan dit verandere.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gaste hawwe de spelmodus die ze keze.",

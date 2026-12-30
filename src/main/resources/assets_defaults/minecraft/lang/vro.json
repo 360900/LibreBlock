@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Õnnõ maailma umanik või tuud muutaq.",
   "options.worldOptions.guest.command_access.tooltip": "Luba küläliisil käske pruukiq.",
   "options.worldOptions.guest.force_game_mode": "Panõ küläliisilõ mängoviis paika",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Kässoq piät ollaq pääl, et mängoviisi paika pandaq.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Külälisõ käsopääs piät olõma välän, et mängoviisi paika pandaq.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ei saaq Hardcore-režiimin pruukiq.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Õnnõ maailma umanik või tuud muutaq.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Küläliseq jätväq hindä valitso mängoviisi.",

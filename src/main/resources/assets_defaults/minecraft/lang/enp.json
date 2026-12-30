@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Only the world owner can shift this.",
   "options.worldOptions.guest.command_access.tooltip": "Let guests brook biddings.",
   "options.worldOptions.guest.force_game_mode": "Set Guest Game Way",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Biddings must be on to set a game way.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Guest bidding reach must be off to set a game way.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Can't be brooked in Hardcore way.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Only the world owner can shift this.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Guests keep the game way they choose.",

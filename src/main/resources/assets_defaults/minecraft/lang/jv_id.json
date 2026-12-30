@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Mung sing duwe donya sing bisa ngowahi iki.",
   "options.worldOptions.guest.command_access.tooltip": "Ngidini tamu nggunakake perintah.",
   "options.worldOptions.guest.force_game_mode": "Meksa Mode Game Tamu",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Perintah kudu urip kanggo meksa mode game.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Akses perintah tamu kudu mati kanggo meksa mode game.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ora bisa digunakake ing mode Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Mung sing duwe donya sing bisa ngowahi iki.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Tamu tetep nganggo mode game sing dipilih.",

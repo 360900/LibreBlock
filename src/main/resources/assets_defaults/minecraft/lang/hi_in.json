@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "केवल विश्व का मालिक इसे बदल सकता है।",
   "options.worldOptions.guest.command_access.tooltip": "अतिथियों को कमांड इस्तेमाल करने दें।",
   "options.worldOptions.guest.force_game_mode": "अतिथि गेम मोड थोपें",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "गेम मोड थोपने के लिए कमांड चालू होने चाहिए।",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "गेम मोड थोपने के लिए अतिथि कमांड पहुँच बंद होनी चाहिए।",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "हार्डकोर मोड में इस्तेमाल नहीं किया जा सकता।",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "केवल विश्व का मालिक इसे बदल सकता है।",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "अतिथि अपना चुना गेम मोड रखते हैं।",

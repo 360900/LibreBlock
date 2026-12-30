@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Chan fhaod ach sealbhadair an t-saoghail seo atharrachadh.",
   "options.worldOptions.guest.command_access.tooltip": "Leig le aoighean òrduighean a chleachdadh.",
   "options.worldOptions.guest.force_game_mode": "Èignich modh a' gheama do aoighean",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Feumaidh òrduighean a bhith air gus modh a' gheama a dh'èigneachadh.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Feumaidh cothrom òrduigh do aoighean a bhith dheth gus modh a' gheama a dh'èigneachadh.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Chan fhaodar a chleachdadh ann am modh Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Chan fhaod ach sealbhadair an t-saoghail seo atharrachadh.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Cumaidh aoighean am modh a' gheama a thaghas iad.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Only world ownr can change dis.",
   "options.worldOptions.guest.command_access.tooltip": "Let guestz use commandz.",
   "options.worldOptions.guest.force_game_mode": "Force Guest Game Mode",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Commandz must be on to force game mode.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Guest Command Access must be off to force game mode.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Cant be used in Hardcore mode.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Only world ownr can change dis.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Guestz keep game mode dey pick.",

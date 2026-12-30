@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Bunu yalnızca dünya sahibi değiştirebilir.",
   "options.worldOptions.guest.command_access.tooltip": "Misafirlerin komut kullanmasına izin ver.",
   "options.worldOptions.guest.force_game_mode": "Misafir Oyun Modunu Zorla",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Oyun modunu zorlamak için komutlar açık olmalı.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Oyun modunu zorlamak için misafir komut erişimi kapalı olmalı.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Zorlu modda kullanılamaz.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Bunu yalnızca dünya sahibi değiştirebilir.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Misafirler kendi seçtikleri oyun modunu korur.",

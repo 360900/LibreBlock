@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Solo el dueño del mundo puede cambiar esto.",
   "options.worldOptions.guest.command_access.tooltip": "Permite que los invitados usen comandos.",
   "options.worldOptions.guest.force_game_mode": "Forzar modo de juego de invitados",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Los comandos deben estar activados para forzar un modo de juego.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "El acceso de invitados a comandos debe estar desactivado para forzar un modo de juego.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "No se puede usar en el modo Extremo.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Solo el dueño del mundo puede cambiar esto.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Los invitados conservan el modo de juego que eligen.",

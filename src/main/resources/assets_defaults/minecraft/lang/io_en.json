@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Nur la posedanto di la mondo povas chanjar ico.",
   "options.worldOptions.guest.command_access.tooltip": "Permisar ke gasti uzas komandi.",
   "options.worldOptions.guest.force_game_mode": "Impozar ludo-modo a gasti",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Komandi mustas esar aktiva por imposar ludo-modo.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Aceso di gasti a komandi mustas esar desaktiva por imposar ludo-modo.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ne povas uzesar en modo Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Nur la posedanto di la mondo povas chanjar ico.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gasti konservas la ludo-modo quan li selektas.",

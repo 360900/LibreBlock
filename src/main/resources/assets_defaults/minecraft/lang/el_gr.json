@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Μόνο ο ιδιοκτήτης του κόσμου μπορεί να το αλλάξει.",
   "options.worldOptions.guest.command_access.tooltip": "Να μπορούν οι επισκέπτες να χρησιμοποιούν εντολές.",
   "options.worldOptions.guest.force_game_mode": "Επιβολή λειτουργίας επισκεπτών",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Οι εντολές πρέπει να είναι ενεργές για επιβολή λειτουργίας.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Η πρόσβαση εντολών επισκεπτών πρέπει να είναι κλειστή για επιβολή λειτουργίας.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Δεν μπορεί να χρησιμοποιηθεί στη λειτουργία Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Μόνο ο ιδιοκτήτης του κόσμου μπορεί να το αλλάξει.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Οι επισκέπτες κρατούν τη λειτουργία που επιλέγουν.",

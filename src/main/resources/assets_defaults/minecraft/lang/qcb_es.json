@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Namás el dueñu del mundu pue camudar esto.",
   "options.worldOptions.guest.command_access.tooltip": "Dexa que los convidaos usen comandos.",
   "options.worldOptions.guest.force_game_mode": "Forzar el mou de xuegu de los convidaos",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Los comandos tienen de tar activos pa forzar un mou de xuegu.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "L'accesu de convidaos a comandos tien de tar desactiváu pa forzar un mou de xuegu.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Nun se pue usar nel mou Estremu.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Namás el dueñu del mundu pue camudar esto.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Los convidaos caltienen el mou de xuegu qu'escueyan.",

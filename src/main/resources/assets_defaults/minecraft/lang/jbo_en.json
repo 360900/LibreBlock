@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "lo ponse be lo terdi po'o cu ka'e galfi ti",
   "options.worldOptions.guest.command_access.tooltip": "lo nu curmi lo nu lo vitke cu pilno lo se minde",
   "options.worldOptions.guest.force_game_mode": "lo bapli kelci tadji be lo vitke",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "lo se minde cu nitcu lo nu cfari lo nu bapli lo kelci tadji",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "lo vitke minde curmi cu nitcu lo nu sisti lo nu bapli lo kelci tadji",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "na ka'e se pilno bu'u lo traji nandu tadji",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "lo ponse be lo terdi po'o cu ka'e galfi ti",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "lo vitke cu stali lo kelci tadji poi ri cuxna",

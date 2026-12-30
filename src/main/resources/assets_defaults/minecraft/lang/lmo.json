@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Domà el proprietari del mond el po cambià quest.",
   "options.worldOptions.guest.command_access.tooltip": "Lassa che i invitad i dopren i comand.",
   "options.worldOptions.guest.force_game_mode": "Impònn la modalità de sgioeugh ai invitad",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "I comand i devon vess ativ per impònn ona modalità de sgioeugh.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "L'access ai comand di invitad el dev vess desattivad per impònn ona modalità de sgioeugh.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Se po minga dovral in modalità Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Domà el proprietari del mond el po cambià quest.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "I invitad i tegnen la modalità de sgioeugh che i scernissen.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Ang may-ari ng mundo lang ang makakabago nito.",
   "options.worldOptions.guest.command_access.tooltip": "Payagan ang mga bisita na gumamit ng command.",
   "options.worldOptions.guest.force_game_mode": "Pilitin ang Game Mode ng Bisita",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Dapat bukas ang mga command para mapilitan ang game mode.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Dapat naka-off ang access ng command para sa bisita para mapilitan ang game mode.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Hindi magagamit sa Hardcore mode.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Ang may-ari ng mundo lang ang makakabago nito.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Pinapanatili ng mga bisita ang game mode na pinili nila.",

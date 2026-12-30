@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Naanị onye nwe ụwa nwere ike ịgbanwe nke a.",
   "options.worldOptions.guest.command_access.tooltip": "Kwe ka ndị ọbịa jiri iwu.",
   "options.worldOptions.guest.force_game_mode": "Manye Ụdị Egwuregwu Ndị Ọbịa",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Iwu ga-agbanye tupu ịmanye ụdị egwuregwu.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Ikike iwu nke ndị ọbịa ga-agbanyụrịrị tupu ịmanye ụdị egwuregwu.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Enweghị ike iji ya na ụdị Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Naanị onye nwe ụwa nwere ike ịgbanwe nke a.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Ndị ọbịa na-ejide ụdị egwuregwu ha họọrọ.",

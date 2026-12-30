@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Куна тӗнче хуҫи кӑна улӑштарма пултарать.",
   "options.worldOptions.guest.command_access.tooltip": "Хӑнасем командӑсемпе усӑ курччӑр.",
   "options.worldOptions.guest.force_game_mode": "Хӑнасене вӑйӑ режимне ҫирӗплет",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Вӑйӑ режимне ҫирӗплетме командӑсем ҫуннӑ пулмалла.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Вӑйӑ режимне ҫирӗплетме хӑнасен командӑсем сӳннӗ пулмалла.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Хардкор режимӗнче усӑ курма ҫук.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Куна тӗнче хуҫи кӑна улӑштарма пултарать.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Хӑнасем хӑйсем суйланӑ вӑйӑ режимӗнче юлаҫҫӗ.",

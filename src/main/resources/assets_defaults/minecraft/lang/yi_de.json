@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "נאָר דער באַלעבאָס פֿון דער וועלט קען דאָס ענדערן.",
   "options.worldOptions.guest.command_access.tooltip": "לאָזט געסט ניצן באַפֿעלן.",
   "options.worldOptions.guest.force_game_mode": "צווינגען גאַסט־שפּיל־מאָדוס",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "באַפֿעלן מוזן זיין אָן צו צווינגען אַ שפּיל־מאָדוס.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "דער גאַסט־צוטריט צו באַפֿעלן מוז זיין אויס צו צווינגען אַ שפּיל־מאָדוס.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "מען קען דאָס ניט ניצן אין האַרטקאָר־מאָדוס.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "נאָר דער באַלעבאָס פֿון דער וועלט קען דאָס ענדערן.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "געסט בלײַבן מיט דעם שפּיל־מאָדוס וואָס זיי קלייבן.",

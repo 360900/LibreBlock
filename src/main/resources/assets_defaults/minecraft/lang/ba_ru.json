@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Быны тик донъя хужаһы ғына үҙгәртә ала.",
   "options.worldOptions.guest.command_access.tooltip": "Ҡунаҡтар командалар ҡулланһын.",
   "options.worldOptions.guest.force_game_mode": "Ҡунаҡтарҙың уйын режимын мәжбүри итеү",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Уйын режимын мәжбүри итеү өсөн командалар ҡабыҙылған булырға тейеш.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Уйын режимын мәжбүри итеү өсөн ҡунаҡтарҙың команда рөхсәте һүндерелгән булырға тейеш.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Хардкор режимында ҡулланылмай.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Быны тик донъя хужаһы ғына үҙгәртә ала.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Ҡунаҡтар үҙҙәре һайлаған уйын режимында ҡала.",

@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Doar proprietarul lumii poate schimba asta.",
   "options.worldOptions.guest.command_access.tooltip": "Permite oaspeților să folosească comenzi.",
   "options.worldOptions.guest.force_game_mode": "Forțează modul de joc al oaspeților",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Comenzile trebuie pornite pentru a forța un mod de joc.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Accesul la comenzi pentru oaspeți trebuie oprit pentru a forța un mod de joc.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Nu poate fi folosit în modul Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Doar proprietarul lumii poate schimba asta.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Oaspeții păstrează modul de joc ales.",

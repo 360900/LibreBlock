@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "只有世界主人先可以改呢項。",
   "options.worldOptions.guest.command_access.tooltip": "俾訪客用指令。",
   "options.worldOptions.guest.force_game_mode": "強制訪客遊戲模式",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "要開啟指令先可以強制遊戲模式。",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "要關閉訪客指令權限先可以強制遊戲模式。",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "極限模式用唔到。",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "只有世界主人先可以改呢項。",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "訪客保留自己揀嘅遊戲模式。",

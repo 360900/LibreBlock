@@ -57,6 +57,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.GUISettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MouseSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OnlineOptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
@@ -93,6 +94,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.pow
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -787,6 +789,48 @@ class OptionScreenRowsTest {
         options.fovEffectScale.set(0.5)
         val screen = open { AccessibilityMenu(gui) }
         assertTrue(rows(screen).contains(value("options.fovEffectScale", "50%")))
+    }
+
+    fun `quadratic sliders label the stored percentage at a rounding boundary`() = run { _ ->
+        options.fovEffectScale.set(0.3)
+        options.darknessEffectScale.set(0.3)
+        val accessibility = open { AccessibilityMenu(gui) }
+        assertTrue(value("options.fovEffectScale", "30%") in rows(accessibility), rows(accessibility).toString())
+        assertTrue(value("options.darknessEffectScale", "30%") in rows(accessibility), rows(accessibility).toString())
+        fire { gui.gui.pop() }
+        val video = open { VideoSettingsMenu(gui) }
+        assertTrue(value("options.fovEffectScale", "30%") in rows(video), rows(video).toString())
+    }
+
+    fun `wheel sensitivity keeps the first step above one on release and reopen`() = run { profiles ->
+        val screen = open { MouseSettingsMenu(gui) }
+        val caption = t("options.mouseWheelSensitivity")
+        val slider = screen.widgets.filterIsInstance<SliderElement>().first { label(it).startsWith(caption) }
+        val origin = screen.position(slider)!!
+        val at = origin + Vec2f((4.0 + (slider.size.x - 8.0) * VideoOptionsSpec.sliderPosition(1, -200, 100)).toFloat(), 10.0f)
+        val expected = 10.0.pow(0.01)
+        fire { screen.onMouseAction(at, MouseButtons.LEFT, MouseActions.PRESS, 1) }
+        fire { screen.onMouseAction(at, MouseButtons.LEFT, MouseActions.RELEASE, 1) }
+        assertEquals(profiles.controls.mouse.scrollSensitivity, expected)
+        assertEquals(label(slider), value("options.mouseWheelSensitivity", "1.02"))
+        fire { gui.gui.pop() }
+        assertEquals(reloaded().mouseWheelSensitivity.value, expected)
+        assertTrue(value("options.mouseWheelSensitivity", "1.02") in rows(open { MouseSettingsMenu(gui) }))
+    }
+
+    fun `wheel sensitivity keyboard adjustment saves the next step`() = run { profiles ->
+        val screen = open { MouseSettingsMenu(gui) }
+        val caption = t("options.mouseWheelSensitivity")
+        val slider = screen.widgets.filterIsInstance<SliderElement>().first { label(it).startsWith(caption) }
+        fire { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)) }
+        awaitFrames(1)
+        fire { screen.focus(slider) }
+        fire { screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS) }
+        assertEquals(label(slider), value("options.mouseWheelSensitivity", "1.02"))
+        val expected = 10.0.pow(0.01)
+        assertEquals(profiles.controls.mouse.scrollSensitivity, expected)
+        fire { gui.gui.pop() }
+        assertEquals(reloaded().mouseWheelSensitivity.value, expected)
     }
 
     /** An immediately applied option slider re-syncs its handle to the stored value on release. */

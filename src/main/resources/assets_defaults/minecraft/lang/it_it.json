@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Solo il proprietario del mondo può modificarlo.",
   "options.worldOptions.guest.command_access.tooltip": "Consenti agli ospiti di usare i comandi.",
   "options.worldOptions.guest.force_game_mode": "Imponi modalità di gioco agli ospiti",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "I comandi devono essere attivi per imporre una modalità di gioco.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "L'accesso ai comandi degli ospiti deve essere disattivato per imporre una modalità di gioco.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Non disponibile in modalità Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Solo il proprietario del mondo può modificarlo.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gli ospiti mantengono la modalità di gioco che scelgono.",

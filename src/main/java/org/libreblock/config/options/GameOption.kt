@@ -18,8 +18,6 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import kotlin.math.floor
-import kotlin.math.log10
-import kotlin.math.pow
 import kotlin.math.sqrt
 
 /** The message is for the log and never quotes the value. */
@@ -137,7 +135,10 @@ class SteppedOption(key: String, initial: Double, val min: Double, val max: Doub
             SteppedOption(key, initial, minStep / divisor, maxStep / divisor, { floor(it * divisor).toInt().coerceIn(minStep, maxStep) }, { it / divisor })
 
         fun logarithmic(key: String, initial: Double, minStep: Int, maxStep: Int) =
-            SteppedOption(key, initial, 10.0.pow(minStep / 100.0), 10.0.pow(maxStep / 100.0), { floor(log10(it) * 100.0).toInt().coerceIn(minStep, maxStep) }, { 10.0.pow(it / 100.0) })
+            SteppedOption(
+                key, initial, OptionsSpec.wheelSensitivity(minStep), OptionsSpec.wheelSensitivity(maxStep),
+                { OptionsSpec.wheelIndex(it).coerceIn(minStep, maxStep) }, OptionsSpec::wheelSensitivity,
+            )
     }
 }
 

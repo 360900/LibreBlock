@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Dome il proprietari dal mont al pues cambiâ chest.",
   "options.worldOptions.guest.command_access.tooltip": "Lasse che i ospits a doprin i comandis.",
   "options.worldOptions.guest.force_game_mode": "Forçâ la modalitât di zûc dai ospits",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "I comandis a scugni di jessi ativâts par forçâ une modalitât di zûc.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "L'acès ai comandis pai ospits al scugne jessi disativât par forçâ une modalitât di zûc.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "No si pues doprâ in modalitât Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Dome il proprietari dal mont al pues cambiâ chest.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "I ospits a tignin la modalitât di zûc che a sielzin.",

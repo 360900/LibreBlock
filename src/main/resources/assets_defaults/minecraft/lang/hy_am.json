@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Միայն աշխարհի տերն է կարող փոխել սա։",
   "options.worldOptions.guest.command_access.tooltip": "Թույլատրել հյուրերին օգտագործել հրամաններ։",
   "options.worldOptions.guest.force_game_mode": "Պարտադրել հյուրերի խաղի ռեժիմը",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Խաղի ռեժիմ պարտադրելու համար հրամանները պետք է միացված լինեն։",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Խաղի ռեժիմ պարտադրելու համար հյուրերի հրամանների հասանելիությունը պետք է անջատված լինի։",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Հնարավոր չէ օգտագործել Հարդքոր ռեժիմում։",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Միայն աշխարհի տերն է կարող փոխել սա։",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Հյուրերը պահում են իրենց ընտրած խաղի ռեժիմը։",

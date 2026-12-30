@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "רק בעל העולם יכול לשנות זאת.",
   "options.worldOptions.guest.command_access.tooltip": "אפשר לאורחים להשתמש בפקודות.",
   "options.worldOptions.guest.force_game_mode": "כפה מצב משחק על אורחים",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "הפקודות חייבות להיות פעילות כדי לכפות מצב משחק.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "גישת האורחים לפקודות חייבת להיות כבויה כדי לכפות מצב משחק.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "לא ניתן להשתמש במצב הארדקור.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "רק בעל העולם יכול לשנות זאת.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "אורחים שומרים על מצב המשחק שבחרו.",

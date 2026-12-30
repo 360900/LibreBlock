@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "مالك العالم فقط يمكنه تغيير هذا.",
   "options.worldOptions.guest.command_access.tooltip": "السماح للضيوف باستخدام الأوامر.",
   "options.worldOptions.guest.force_game_mode": "فرض نمط لعب الضيوف",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "يجب تفعيل الأوامر لفرض نمط لعب.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "يجب إيقاف وصول الضيوف للأوامر لفرض نمط لعب.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "لا يمكن استخدامه في وضع هاردكور.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "مالك العالم فقط يمكنه تغيير هذا.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "يحتفظ الضيوف بنمط اللعب الذي يختارونه.",

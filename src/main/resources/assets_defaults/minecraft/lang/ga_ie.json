@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Ní féidir ach le húinéir an domhain é seo a athrú.",
   "options.worldOptions.guest.command_access.tooltip": "Lig d'aíonna orduithe a úsáid.",
   "options.worldOptions.guest.force_game_mode": "Forchur Mód Cluiche ar Aíonna",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Caithfidh orduithe a bheith ar siúl chun mód cluiche a fhorchur.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Caithfidh rochtain orduithe d'aíonna a bheith as chun mód cluiche a fhorchur.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Ní féidir é a úsáid i mód Crua.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Ní féidir ach le húinéir an domhain é seo a athrú.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Coinníonn aíonna an mód cluiche a roghnaíonn siad.",

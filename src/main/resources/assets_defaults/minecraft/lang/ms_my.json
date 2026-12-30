@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Hanya pemilik dunia boleh menukar ini.",
   "options.worldOptions.guest.command_access.tooltip": "Benarkan tetamu menggunakan arahan.",
   "options.worldOptions.guest.force_game_mode": "Paksa Mod Permainan Tetamu",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Arahan mesti dihidupkan untuk memaksa mod permainan.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Akses arahan tetamu mesti dimatikan untuk memaksa mod permainan.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Tidak boleh digunakan dalam mod Hardcore.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Hanya pemilik dunia boleh menukar ini.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Tetamu mengekalkan mod permainan pilihan mereka.",

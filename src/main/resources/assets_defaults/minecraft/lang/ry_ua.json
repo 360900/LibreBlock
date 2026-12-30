@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Лем властник світа може то змінити.",
   "options.worldOptions.guest.command_access.tooltip": "Дозволити гостьом хосновати команды.",
   "options.worldOptions.guest.force_game_mode": "Навязати гостьом режим гры",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Команды мусять быти включені, жебы навязати режим гры.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Доступ гостей до команд мусить быти выключеный, жебы навязати режим гры.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Не годен хосновати в режимі гардкору.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Лем властник світа може то змінити.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Гостї мають режим, котрый собі выбрали.",

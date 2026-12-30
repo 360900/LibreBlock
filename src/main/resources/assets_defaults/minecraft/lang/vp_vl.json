@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Onli wol oner kan chenj dis.",
   "options.worldOptions.guest.command_access.tooltip": "Let gest yus komand.",
   "options.worldOptions.guest.force_game_mode": "Fors gest plei mod",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Komand mas on for fors plei mod.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Gest komand akses mas of for fors plei mod.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "No kan yus in Hardkor mod.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Onli wol oner kan chenj dis.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gest kip plei mod we dem pik.",

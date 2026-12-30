@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Bloß dä Weltbesetzer kann dat ändere.",
   "options.worldOptions.guest.command_access.tooltip": "Jäste dürfe Befehle bruche.",
   "options.worldOptions.guest.force_game_mode": "Spillmodus för Jäste vorschrieve",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Befehle mötte aan sin, öm ene Spillmodus vorzeschrieve.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Dä Befehls-Zojang för Jäste moß us sin, öm ene Spillmodus vorzeschrieve.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Jit em Hardcore-Modus nit.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Bloß dä Weltbesetzer kann dat ändere.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Jäste beholl de Spillmodus, dä se sich ussööke.",

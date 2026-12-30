@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Blots de Eegner vun de Welt kann dit ännern.",
   "options.worldOptions.guest.command_access.tooltip": "Gäst dröövt Befehle bruken.",
   "options.worldOptions.guest.force_game_mode": "Speelmodus för Gäst vörgeven",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Befehle mööt an wesen, üm en Speelmodus vörtogeven.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "De Befehl-Togang för Gäst mutt ut wesen, üm en Speelmodus vörtogeven.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "Kann in'n Hardcore-Modus nich bruukt warrn.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Blots de Eegner vun de Welt kann dit ännern.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Gäst behoolt den Speelmodus, den se wählt.",

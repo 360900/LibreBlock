@@ -6919,7 +6919,7 @@
   "options.worldOptions.guest.command_access.disabled.scope.tooltip": "Çolo el dueño del mundo pue cambiá ehto.",
   "options.worldOptions.guest.command_access.tooltip": "Deha que los invitáos uçen comandos.",
   "options.worldOptions.guest.force_game_mode": "Forçá el mó de hugo de los invitáos",
-  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "Los comandos tienen que ehtá encendíos pa forçá un mó de hugo.",
+  "options.worldOptions.guest.force_game_mode.off.commands.tooltip": "El aççeço a comandos de invitáos tiene que ehtá apagao pa forçá un mó de hugo.",
   "options.worldOptions.guest.force_game_mode.off.hardcore.tooltip": "No se pue uçá en mó Êttremo.",
   "options.worldOptions.guest.force_game_mode.off.scope.tooltip": "Çolo el dueño del mundo pue cambiá ehto.",
   "options.worldOptions.guest.force_game_mode.off.tooltip": "Los invitáos mantienen el mó de hugo que ehihen.",
