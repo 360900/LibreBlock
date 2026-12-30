@@ -26,7 +26,7 @@ import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
@@ -120,12 +120,11 @@ class SaveQueueTest {
     fun `a failed save is told, stays readable and is tried again at the end`(@TempDir dir: Path) {
         val file = dir.resolve("file")
         val queue = SaveQueue().start()
-        val errors = CopyOnWriteArrayList<Throwable?>()
+        val reported = CompletableFuture<Throwable?>()
         var broken = true
-        queue.save(file, byteArrayOf(1), errors::add) { if (broken) throw IOException("full") else Files.write(file, byteArrayOf(1)) }
+        queue.save(file, byteArrayOf(1), reported::complete) { if (broken) throw IOException("full") else Files.write(file, byteArrayOf(1)) }
         assertTrue(queue.flush(10_000))
-        while (errors.isEmpty()) Thread.sleep(1)
-        assertEquals("full", errors.single()?.message)
+        assertEquals("full", reported.get(10, TimeUnit.SECONDS)?.message)
         assertEquals(listOf<Byte>(1), queue.read(file).toList())
         broken = false
         queue.stop()
@@ -140,22 +139,38 @@ class SaveQueueTest {
         val queue = SaveQueue().start()
         val stuck = CountDownLatch(1)
         queue.save(dir.resolve("file"), ByteArray(1)) { stuck.await() }
-        val start = System.nanoTime()
-        queue.stop(200)
-        assertTrue(System.nanoTime() - start in 150_000_000L..10_000_000_000L)
-        stuck.countDown()
+        try {
+            val start = System.nanoTime()
+            queue.stop(200)
+            assertTrue(System.nanoTime() - start in 150_000_000L..10_000_000_000L)
+        } finally {
+            stuck.countDown()
+            queue.stop()
+        }
     }
 
     @Test
     fun `a direct save is never replaced by an older one that waits`(@TempDir dir: Path) {
         val file = dir.resolve("file")
         val queue = SaveQueue().start()
-        val first = CountDownLatch(1)
-        queue.save(dir.resolve("other"), ByteArray(0)) { first.await() }
-        queue.save(file, byteArrayOf(1))
-        queue.now(file) { KeptFiles.replace(file, byteArrayOf(2)) }
-        first.countDown()
-        queue.stop()
+        val paused = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val released = CompletableFuture<Boolean>()
+        try {
+            // Pause between saves, after the preceding write has released its lock.
+            queue.save(file, ByteArray(0), done = {
+                paused.countDown()
+                released.complete(resume.await(5, TimeUnit.SECONDS))
+            })
+            assertTrue(paused.await(10, TimeUnit.SECONDS))
+            queue.save(file, byteArrayOf(1))
+            assertEquals(listOf<Byte>(1), queue.waiting(file)?.toList())
+            queue.now(file) { KeptFiles.replace(file, byteArrayOf(2)) }
+        } finally {
+            resume.countDown()
+            queue.stop()
+        }
+        assertTrue(released.get(10, TimeUnit.SECONDS), "The direct save waited for the paused worker")
         assertEquals(listOf<Byte>(2), Files.readAllBytes(file).toList())
     }
 
