@@ -18,6 +18,7 @@ import java.nio.ByteOrder
 
 enum class UniformType(val align: Int, val size: Int, val components: Int, val integer: Boolean = false) {
     INT(4, 4, 1, true),
+    IVEC2(8, 8, 2, true),
     IVEC3(16, 12, 3, true),
     FLOAT(4, 4, 1),
     VEC2(8, 8, 2),
@@ -27,7 +28,7 @@ enum class UniformType(val align: Int, val size: Int, val components: Int, val i
     ;
 
     companion object {
-        val NAMES = entries.associateBy { it.name.lowercase() }
+        val NAMES = (entries - IVEC2).associateBy { it.name.lowercase() }
     }
 }
 

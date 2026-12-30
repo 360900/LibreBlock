@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
+import org.libreblock.gui.rendering.shader.pack.world.PackParticles
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
@@ -71,6 +72,10 @@ class WeatherRenderer(
     private var pending: MeshBuilder? = null
     private var empty = true
 
+    /** The rain and snow sheets for the shaders of a resource pack */
+    private var packRain: PackParticles.Sheets? = null
+    private var packSnow: PackParticles.Sheets? = null
+
     override fun registerLayers() {
         layers.register(WeatherLayer, shader, this::draw, skip = { mesh == null || empty })
     }
@@ -104,7 +109,7 @@ class WeatherRenderer(
         val lightmap = context.light.map.buffer
         val texel = { block: Int, sky: Int -> lightmap.color(sky, block) }
         val builder = WeatherMeshBuilder(context, (2 * radius + 1) * (2 * radius + 1) * 6)
-        var sheets = 0
+        var count = 0
         val snowColumns = ArrayList<Column>()
         val rainColumns = ArrayList<Column>()
         for ((dx, dz) in WeatherSheets.columns(radius)) {
@@ -120,8 +125,12 @@ class WeatherRenderer(
             val column = Column(dx, dz, bottom, top, light.block, light.sky)
             if (precipitation == BiomePrecipitation.RAIN) rainColumns += column else snowColumns += column
         }
+        val pack = context.packParticles != null
+        packRain = null
+        packSnow = null
         fun add(columns: List<Column>, snowing: Boolean) {
             val texture = if (snowing) snow else rain
+            val sheets = if (pack) PackParticles.Sheets(texture).also { if (snowing) packSnow = it else packRain = it } else null
             if (!texture.uploaded) return
             val max = texture.transformUV(Vec2f(1.0f, 1.0f))
             for ((dx, dz, bottom, top, block, sky) in columns) {
@@ -149,12 +158,16 @@ class WeatherRenderer(
                     val (corner, uv) = corners[index]
                     builder.add(corner, uv, texture, max, color, alpha)
                 }
-                sheets++
+                if (sheets != null) for ((corner, uv) in corners) sheets.add(
+                    corner.x, corner.y, corner.z, uv.x, uv.y, alpha, if (snowing) WeatherSheets.snowLight(block) else block,
+                    if (snowing) WeatherSheets.snowLight(sky) else sky,
+                )
+                count++
             }
         }
         if (profile.rain) add(rainColumns, false)
         if (profile.snow) add(snowColumns, true)
-        if (sheets == 0) {
+        if (count == 0) {
             builder.drop()
             pending = null
             empty = true
@@ -185,6 +198,7 @@ class WeatherRenderer(
     }
 
     private fun draw() {
+        if (packRain != null || packSnow != null) if (context.packParticles?.draw(packRain, packSnow) == true) return
         mesh?.draw()
     }
 

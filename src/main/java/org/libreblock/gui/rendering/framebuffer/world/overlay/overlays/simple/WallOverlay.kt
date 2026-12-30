@@ -28,6 +28,8 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraDefinition.NEAR_PLANE
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.shader.pack.model.PackPlace
+import org.libreblock.gui.rendering.shader.pack.world.PackEffects
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import java.util.*
 
@@ -71,6 +73,10 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
         this.texture = texture ?: return
         invalid = true
     }
+
+    override fun drawPack() = context.packEffects?.screen(
+        projection, PackPlace.whole(texture), PackEffects.SCREEN, floatArrayOf(uvStart.x, uvEnd.y, uvEnd.x, uvEnd.y, uvEnd.x, uvStart.y, uvStart.x, uvStart.y), color,
+    ) == true
 
     override fun draw() {
         val projection = context.camera.matrix.perspective(context.camera.matrix.handFov)

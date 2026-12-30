@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.util.mesh
 
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
+import org.libreblock.gui.rendering.shader.pack.model.PackItemVertices
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.util.Cleanup
 
@@ -24,6 +25,9 @@ open class Mesh(
         protected set
     var state = MeshStates.PREPARING
         protected set
+
+    /** The quads for the item shaders of a resource pack, null unless one was selected when the mesh was built */
+    var item: PackItemVertices? = null
 
     open fun load() {
         assert(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }

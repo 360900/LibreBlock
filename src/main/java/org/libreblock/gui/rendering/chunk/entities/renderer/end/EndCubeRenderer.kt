@@ -53,7 +53,7 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
         val faces = if (gateway) visibleFaces() else BlockEntityRenderLogic.END_PORTAL_FACES
         val matrix = cameraMatrix()
         if (!gateway) matrix *= BlockStateForms.END_PORTAL
-        mesh("cube", faces) { cube(context, faces) }?.let { draw(system, it, matrix.unsafe, gateway) }
+        mesh("cube", faces) { cube(context, faces) }?.let { draw(system, it, matrix.unsafe, gateway, faces = faces) }
 
         if (entity !is EndGatewayBlockEntity) return
         val beam = BlockEntityRenderLogic.gatewayBeam(entity.age, entity.cooldown, system.partial, context.requireSession().world.dimension.maxY) ?: return
@@ -118,12 +118,13 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             return true
         }
 
-        /** Draws [mesh] with the end portal render type (two textures, no model light) under [matrix]. */
-        fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f, gateway: Boolean, settings: RenderSettings = RenderSettings.DEFAULT) {
+        /** Draws [mesh], a cube with [faces] unless it is another shape, with the end portal render type (two textures, no model light) under [matrix]; [projection] as in [drawItems]. */
+        fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f, gateway: Boolean, settings: RenderSettings = RenderSettings.DEFAULT, faces: Set<Directions> = emptySet(), projection: Mat4f? = null) {
             val context = system.context
             val shader = system.portal
             if (!setup(context, shader)) return
             context.system.set(settings)
+            if (faces.isNotEmpty() && context.packEffects?.portal(faces, matrix, gateway, context.textures.static[SKY]!!, context.textures.static[PORTAL]!!, projection) == true) return
             shader.use()
             shader.matrix = matrix
             shader.layers = if (gateway) GATEWAY_LAYERS else PORTAL_LAYERS
@@ -142,9 +143,9 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
         }
 
         /** Draws an item form of the end cube with the end portal or end gateway render type. */
-        fun drawItem(context: RenderContext, matrix: Mat4f, effect: EndCubeEffect) {
+        fun drawItem(context: RenderContext, matrix: Mat4f, effect: EndCubeEffect, projection: Mat4f? = null) {
             val system = BlockEntityRenderSystem.of(context).apply { load() }
-            draw(system, system.endCube, matrix, effect.gateway)
+            draw(system, system.endCube, matrix, effect.gateway, faces = BlockEntityRenderLogic.END_CUBE_FACES.keys, projection = projection)
         }
 
         /** Draws [passes] under [matrix]; [projection] overrides the portal shader's view-projection for hand-space draws and is restored afterwards. */
@@ -155,7 +156,7 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             val previousProjection = portal.viewProjectionMatrix
             if (projection != null) portal.viewProjectionMatrix = projection
             try {
-                for (pass in passes) drawItem(context, MMat4f(matrix).apply { this *= pass.matrix }.unsafe, pass.effect)
+                for (pass in passes) drawItem(context, MMat4f(matrix).apply { this *= pass.matrix }.unsafe, pass.effect, projection)
             } finally {
                 if (projection != null) portal.viewProjectionMatrix = previousProjection
             }

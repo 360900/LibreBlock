@@ -58,6 +58,9 @@ abstract class SimpleOverlay(
         return mesh.bake()
     }
 
+    /** Draws with the shaders of a resource pack; false if there are none for it */
+    protected open fun drawPack() = false
+
     private fun updateMesh() {
         this.mesh?.unload()
         this.mesh = createMesh()
@@ -76,6 +79,7 @@ abstract class SimpleOverlay(
         }
         val mesh = this.mesh ?: return
 
+        if (drawPack()) return
         shader.use()
         shader.textureUnit = ShaderTextureIds.array(texture.shaderId)
         mesh.draw()

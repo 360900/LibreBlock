@@ -63,6 +63,10 @@ class SharedMeshes(private val dispose: (Mesh) -> Unit) {
     }
 
     private inner class Handle(private val entry: Entry) : Mesh(entry.mesh.buffer) {
+        init {
+            item = entry.mesh.item
+        }
+
         override fun load() {
             assert(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }
             if (entry.mesh.state == MeshStates.PREPARING) entry.mesh.load()

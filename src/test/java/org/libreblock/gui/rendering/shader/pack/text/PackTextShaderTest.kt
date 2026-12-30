@@ -33,7 +33,7 @@ class PackTextShaderTest {
         shaderc_compile_options_set_target_env(options, shaderc_target_env_opengl, shaderc_env_version_opengl_4_5)
         shaderc_compile_options_set_auto_map_locations(options, true)
         shaderc_compile_options_set_auto_bind_uniforms(options, true)
-        val result = shaderc_compile_into_spv(compiler, source.code, kind, "${source.file}", "main", options)
+        val result = shaderc_compile_into_spv(compiler, source.plain, kind, "${source.file}", "main", options)
         try {
             return if (shaderc_result_get_compilation_status(result) == shaderc_compilation_status_success) null else shaderc_result_get_error_message(result)
         } finally {

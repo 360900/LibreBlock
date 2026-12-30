@@ -65,5 +65,7 @@ class DummyVertexBuffer(
         this.indices = indices.copyOf()
     }
 
+    override fun read() = data
+
     override fun drop() = Unit
 }

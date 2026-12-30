@@ -56,6 +56,11 @@ class OpenGlTexelPage(private val system: OpenGlRenderSystem, buffer: Int, capac
         system.bufferSubData(GL_TEXTURE_BUFFER, start.toLong() * TexelBuffer.BYTES, data)
     }
 
+    fun read(start: Int, ints: Int): IntArray {
+        system.bindBuffer(GL_TEXTURE_BUFFER, buffer)
+        return IntArray(ints).also { gl { glGetBufferSubData(GL_TEXTURE_BUFFER, start.toLong() * TexelBuffer.BYTES, it) } }
+    }
+
     fun bind(unit: Int) {
         system.activeTexture(unit)
         gl { glBindTexture(GL_TEXTURE_BUFFER, texture) }

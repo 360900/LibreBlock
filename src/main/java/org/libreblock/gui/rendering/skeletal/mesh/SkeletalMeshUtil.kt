@@ -26,6 +26,12 @@ object SkeletalMeshUtil {
         return 8 + (value * 7.0f).toInt()
     }
 
+    /** The part in the lowest bits of [data], as shade.glsl reads it */
+    fun decodeNormal(data: Int): Float {
+        val value = data and 0x0F
+        return if (value < 8) value / 8.0f - 1.0f else (value - 8) / 7.0f
+    }
+
     fun encodeNormal(normal: Vec3f): Int {
         val x = encode(normal.x) and 0x0F
         val y = encode(normal.y * ADD) and 0x0F

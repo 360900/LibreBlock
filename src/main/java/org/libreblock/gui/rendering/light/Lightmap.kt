@@ -18,8 +18,12 @@ import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.config.DebugOptions
 import org.libreblock.gui.rendering.light.updater.DebugLightUpdater
 import org.libreblock.gui.rendering.light.updater.FullbrightLightUpdater
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.light.updater.LightmapUpdater
+import org.libreblock.gui.rendering.light.updater.normal.LightTexture
 import org.libreblock.gui.rendering.light.updater.normal.NormalLightmapUpdater
+import org.libreblock.gui.rendering.shader.pack.world.PackSky
 import org.libreblock.gui.rendering.shader.types.LightShader
 
 class Lightmap(private val light: RenderLight) : ObserverOwner {
@@ -32,6 +36,8 @@ class Lightmap(private val light: RenderLight) : ObserverOwner {
             force = true
         }
     private var force: Boolean = true
+    private var pack: PackSky? = null
+    private var packed: LightTexture.Inputs? = null
 
     private var defaultUpdater: LightmapUpdater = FullbrightLightUpdater
     private var observing = false
@@ -72,7 +78,33 @@ class Lightmap(private val light: RenderLight) : ObserverOwner {
         }
     }
 
+    /** Replaces the light by what a resource pack makes of its inputs */
+    private fun pack() {
+        val sky = light.context.packSky
+        if (sky !== pack) {
+            force = force || packed != null // without the pack the next frame fills the buffer again
+            pack = sky
+            packed = null
+        }
+        if (sky == null) return
+        val inputs = updater.inputs
+        if (inputs == null) {
+            sky.lightmap(null)
+            packed = null
+            return
+        }
+        if (inputs === packed) return
+        val pixels = sky.lightmap(inputs) ?: return
+        packed = inputs
+        fun channel(index: Int) = (pixels.get(index).toInt() and 0xFF) / 255.0f
+        for (sky in 0 until LightLevel.LEVELS) for (block in 0 until LightLevel.LEVELS) {
+            val index = (sky * LightLevel.LEVELS + block) * 4
+            buffer[sky, block] = Vec3f(channel(index), channel(index + 1), channel(index + 2))
+        }
+    }
+
     fun update() {
+        pack()
         buffer.upload()
     }
 

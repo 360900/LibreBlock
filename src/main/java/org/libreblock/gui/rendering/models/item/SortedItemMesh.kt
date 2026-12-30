@@ -41,6 +41,7 @@ class SortedItemMesh(
     private var cameraZ = 0.0f
 
     init {
+        item = inner.item
         require(count > 0) { "A sorted item mesh needs at least one quad" }
         require(centres.size == count * 3) { "Expected ${count * 3} centre floats, got ${centres.size}" }
         require(baseIndices.size % count == 0) { "${baseIndices.size} indices do not divide into $count quads" }
@@ -67,8 +68,14 @@ class SortedItemMesh(
      */
     fun draw(view: Mat4f, x: Float = 0.0f, y: Float = 0.0f, z: Float = 0.0f) {
         check(state == MeshStates.LOADED) { "Invalid mesh state: $state" }
-        if (slots.isNotEmpty() && updateView(view, x, y, z) && cameraInItemSpace()) sort()
+        order(view, x, y, z)
         inner.draw()
+    }
+
+    /** The order of the quads for a [view] as in [draw] */
+    fun order(view: Mat4f, x: Float = 0.0f, y: Float = 0.0f, z: Float = 0.0f): IntArray {
+        if (slots.isNotEmpty() && updateView(view, x, y, z) && cameraInItemSpace()) sort()
+        return order
     }
 
     /** Stores the rows of the affine [view] relative to the camera, returns whether it changed. */

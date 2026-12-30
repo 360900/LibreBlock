@@ -23,16 +23,19 @@ import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** rendering/terrain rule 78: translucent sorting reorders the face records, the baked-quad table stays */
 @Test(groups = ["chunk_renderer"])
 class ChunkMeshTest {
 
-    private fun mesh(): Pair<ChunkMesh, DummyTexelBuffer> {
+    private fun mesh(packed: Boolean = false, quads: Int = 1): Pair<ChunkMesh, DummyTexelBuffer> {
         val records = IntArray(2 * TerrainPacking.FACE_INTS).also { it[5] = 0; it[TerrainPacking.FACE_INTS + 5] = 1 }
-        val buffer = DummyTexelBuffer(IntArray((2 * TerrainPacking.FACE_TEXELS + TerrainPacking.QUAD_TEXELS) * 4) { if (it < records.size) records[it] else -1 })
-        val mesh = ChunkMesh(buffer, SectionPosition(0, 0, 0), 2, records, floatArrayOf(3.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f))
+        val buffer = DummyTexelBuffer(IntArray((2 * TerrainPacking.FACE_TEXELS + quads * TerrainPacking.QUAD_TEXELS) * 4) { if (it < records.size) records[it] else -1 })
+        val mesh = ChunkMesh(buffer, SectionPosition(0, 0, 0), 2, records, floatArrayOf(3.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f), packed = packed)
         return Pair(mesh, buffer)
     }
 
@@ -50,6 +53,58 @@ class ChunkMeshTest {
         mesh.resort(10.0f, 0.0f, 0.0f)
         assertEquals(listOf(buffer.quad(0), buffer.quad(1)), listOf(0, 1))
         assertEquals(buffer.texel(4).toList(), listOf(-1, -1, -1, -1))
+    }
+
+    fun `the faces of a mesh for a resource pack stay where they are`() {
+        val (mesh, buffer) = mesh(packed = true)
+        mesh.load()
+        assertNull(mesh.order)
+        for ((x, order) in listOf(0.0f to listOf(1, 0), 10.0f to listOf(0, 1))) {
+            mesh.resort(x, 0.0f, 0.0f)
+            assertEquals(mesh.order!!.toList(), order)
+            assertEquals(listOf(buffer.quad(0), buffer.quad(1)), listOf(0, 1))
+        }
+    }
+
+    fun `a mesh for a resource pack gets the places in its layers and its order for the client's own shader`() {
+        val (mesh, buffer) = mesh(packed = true)
+        mesh.load()
+        val quads = mesh.quads * 4
+        val table = IntArray(TerrainPacking.QUAD_INTS)
+        for (corner in 0 until 4) {
+            TerrainPacking.corner(table, 0, corner, 1.0f, 2.0f, 3.0f, 0.75f, 0.5f, 77) // in the atlas
+            TerrainPacking.layer(table, corner, 0.25f, 0.125f * corner)
+        }
+        table.copyInto(buffer.data, quads)
+        mesh.resort(0.0f, 0.0f, 0.0f)
+        val late = mesh.sortTicket
+        mesh.unpack()
+        assertFalse(mesh.packed)
+        assertNull(mesh.order)
+        assertTrue(mesh.sortTicket > late) // a sorting that still runs has no records
+        assertEquals(listOf(buffer.quad(0), buffer.quad(1)), listOf(1, 0))
+        for (corner in 0 until 4) {
+            val start = quads + corner * TerrainPacking.CORNER_INTS
+            assertEquals(List(5) { Float.fromBits(buffer.data[start + it]) }, listOf(1.0f, 2.0f, 3.0f, 0.25f, 0.125f * corner))
+            assertEquals(buffer.data[start + 5], 77)
+        }
+        mesh.resort(10.0f, 0.0f, 0.0f)
+        assertEquals(listOf(buffer.quad(0), buffer.quad(1)), listOf(0, 1))
+        val updates = buffer.updates.size
+        mesh.unpack()
+        assertEquals(buffer.updates.size, updates)
+    }
+
+    fun `a mesh for a resource pack stays as it is without memory for the change`() {
+        val (mesh, buffer) = mesh(packed = true, quads = TerrainMemory.LARGE / TerrainPacking.QUAD_INTS + 1)
+        mesh.load()
+        val updates = buffer.updates.size
+        var tries = 0
+        val full = TerrainMemory(0, { tries++; 0L }, { 0L })
+        repeat(2) { assertFalse(mesh.unpack(full)) }
+        assertEquals(tries, 1)
+        assertTrue(mesh.packed)
+        assertEquals(buffer.updates.size, updates)
     }
 
     fun `only loaded meshes are resorted`() {

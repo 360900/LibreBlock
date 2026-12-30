@@ -42,7 +42,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.shader.pack.text.PackText
+import org.libreblock.gui.rendering.shader.pack.PackFrame
 import org.libreblock.gui.rendering.shader.pack.text.PackTextCorners
 import org.libreblock.gui.rendering.shader.pack.text.PackTextQuads
 import org.libreblock.gui.rendering.sky.SkyRenderer
@@ -431,7 +431,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
             }
             LineSpan(line, first, end - first, part)
         }
-        return LineMesh(builder.bake().buffer, spans, PackText.light(LightLevel(light.toByte())))
+        return LineMesh(builder.bake().buffer, spans, PackFrame.light(LightLevel(light.toByte())))
     }
 
     private fun draw(lines: List<LineDraw>, system: BlockEntityRenderSystem, origin: Vec3f) {

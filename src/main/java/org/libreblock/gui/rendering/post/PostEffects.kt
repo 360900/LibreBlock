@@ -85,7 +85,7 @@ class PostEffects(
                 next += chain
             } catch (error: PostShaderException) {
                 chains[id] = null
-                recover(id, error)
+                if (!error.skipped) recover(id, error)
             } catch (error: Throwable) {
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load post effect $id: $error" }
                 failed += id
@@ -140,7 +140,7 @@ class PostEffects(
             PostChain(id, definition, backend)
         } catch (error: Throwable) {
             if (preloading) return null
-            recover(id, error)
+            if ((error as? PostShaderException)?.skipped != true) recover(id, error)
             null
         }
         special[id] = chain

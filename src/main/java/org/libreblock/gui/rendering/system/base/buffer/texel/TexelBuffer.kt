@@ -29,6 +29,9 @@ interface TexelBuffer : GpuBuffer {
     /** Replaces the texels from [offset] on of an uploaded buffer by the ints [from] until [to] of [data] */
     fun update(offset: Int, data: IntArray, from: Int, to: Int)
 
+    /** The [ints] ints from the texel [offset] of an uploaded buffer on; waits for the GPU */
+    fun read(offset: Int, ints: Int): IntArray
+
     /** Binds the buffer to the texture [unit] */
     fun bind(unit: Int)
 

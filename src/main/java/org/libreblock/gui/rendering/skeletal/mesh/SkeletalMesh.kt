@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.shader.pack.model.ModelVertices
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -90,7 +91,7 @@ internal class TextureTrackingMesh(
     private val data: FloatArray,
     private val index: IntArray?,
     quadTextures: List<ShaderTexture>,
-) : Mesh(context.createBuffer(primitive, data, index)) {
+) : Mesh(context.createBuffer(primitive, data, index)), ModelVertices {
     private val textures = ArrayList<ShaderTexture>()
     private val slots = IntArray(quadTextures.size) { quad ->
         val texture = quadTextures[quad]
@@ -105,6 +106,17 @@ internal class TextureTrackingMesh(
         val unit = ShaderTextureIds.array(textures.firstOrNull()?.shaderId ?: return -1)
         return if (textures.all { ShaderTextureIds.array(it.shaderId) == unit }) unit else -1
     }
+
+    /** What is in the buffer */
+    private var current = data
+
+    override val vertices: FloatArray
+        get() {
+            if (changed()) refresh()
+            return current
+        }
+    override val floats get() = SkeletalMesh.SkeletalMeshStruct.floats
+    override fun texture(quad: Int) = textures[slots[quad]]
 
     init {
         for (quad in slots.indices) ids[slots[quad]] = data[textureOffset(quad * 4)].toRawBits()
@@ -155,6 +167,7 @@ internal class TextureTrackingMesh(
         }
         val previous = buffer
         buffer = replacement
+        current = data
         this.ids = ids
         this.ends = ends
         previous.unload()

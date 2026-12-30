@@ -13,9 +13,8 @@
 
 package org.libreblock.gui.rendering.post
 
-import de.bixilon.kutil.stream.InputStreamUtil.readAsString
-import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.shader.pack.*
 
 /**
  * Resource pack shader source: `assets/<namespace>/shaders/<path>.<extension>`, with `#moj_import <namespace:path>` (from `shaders/include/`) and `#moj_import "path"` (relative to the importing file),
@@ -27,9 +26,27 @@ object PostShaderSource {
 
     private fun include(path: String) = ResourceLocation.of(path.trim()).let { ResourceLocation(it.namespace, "shaders/include/${it.path}") }
 
-    fun load(assets: AssetsManager, id: ResourceLocation, extension: String): String {
-        val file = ResourceLocation(id.namespace, "shaders/${id.path}.$extension")
-        return resolve(file, HashSet()) { assets.getOrNull(it)?.readAsString() }
+    /** The files of the vertex and the fragment stage of [pass] */
+    fun stages(pass: PostPass) = listOf(ResourceLocation(pass.vertex.namespace, "shaders/${pass.vertex.path}.vsh"), ResourceLocation(pass.fragment.namespace, "shaders/${pass.fragment.path}.fsh"))
+
+    /** The two stages of [pass], whose interface is all that the files of a pack can use. A stage with older imports states no locations: its values are matched by name. */
+    fun load(pass: PostPass, defines: Map<String, String>, read: (ResourceLocation) -> PackShaderSource.File?): PackProgramSource {
+        val (vertex, fragment) = stages(pass)
+        val samplers = pass.inputs.map { it.sampler + "Sampler" }
+        val variant = PackShaderVariant(pass.fragment.path, emptyMap(), emptyList(), listOf(PackBlock.GLOBALS), samplers, otherBlocks = pass.uniforms.keys + PostChain.SAMPLER_INFO)
+        val family = PackShaderFamily(pass.fragment.path, vertex, fragment, 0, listOf(variant))
+        try {
+            return PackProgramSource(family, variant, stage(vertex, defines, read), stage(fragment, defines, read))
+        } catch (error: PackShaderException) {
+            throw PostShaderException((if (error.pipeline == null && !error.missing) PackProgramSource.failure(variant, error.message!!) else error).message!!)
+        }
+    }
+
+    private fun stage(file: ResourceLocation, defines: Map<String, String>, read: (ResourceLocation) -> PackShaderSource.File?): PackShaderSource {
+        if (read(file)?.text?.lineSequence()?.any(IMPORT::matches) != true) return PackShaderSource.resolve(file, defines, read = read)
+        var pack = false
+        val text = resolve(file, HashSet()) { path -> read(path)?.also { pack = pack || it.pack }?.text }
+        return PackShaderSource.resolve(file, defines, older = true) { if (it == file) PackShaderSource.File(text, pack) else read(it) }
     }
 
     fun resolve(file: ResourceLocation, imported: MutableSet<ResourceLocation>, read: (ResourceLocation) -> String?): String {

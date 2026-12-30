@@ -12,11 +12,18 @@
  */
 
 #version 330 core
+#extension GL_ARB_separate_shader_objects : require
 
-out vec2 texCoord;
+#include <minecraft:fullscreen_triangle.glsl>
+
+layout(location = 0) out vec2 texCoord;
 
 void main() {
-    vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
-    texCoord = uv;
+    vec2 position = fullscreen_triangle_position();
+#ifdef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE
+    gl_Position = vec4(position, 0.0, 1.0);
+#else
+    gl_Position = vec4(position, -1.0, 1.0);
+#endif
+    texCoord = position * 0.5 + 0.5;
 }

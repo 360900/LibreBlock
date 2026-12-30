@@ -19,6 +19,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import kotlin.io.path.div
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.AssetsManager
@@ -29,6 +30,7 @@ import org.libreblock.assets.pack.DirectoryPackResources
 import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.assets.pack.PackPosition
+import org.libreblock.assets.pack.PackReloads
 import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackStackAssetsManager
@@ -46,7 +48,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.WorldView
-import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
@@ -55,9 +56,11 @@ import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
+import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FarmSkins
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
@@ -73,11 +76,12 @@ import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.post.PostEffectManager
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.prepareReload
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake
+import org.libreblock.gui.rendering.shader.pack.PackShaders
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -92,12 +96,14 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.testng.Assert.*
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
+import org.testng.SkipException
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -115,7 +121,6 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
-import kotlin.io.path.div
 
 /** data/resource-packs 37, 38 and 40: a live pack reload rebakes block and item models like a cold join of the same stack. */
 @Test(groups = ["rendering"], singleThreaded = true)
@@ -357,6 +362,34 @@ class ModelPackReloadTest {
             PackService.repository.select(base)
             PackService.reloads.reload()
             assertTrue(uploaded().none { it == "hud/first" || it == "container/second" })
+        }
+    }
+
+    /** Nothing can tell what a file has that can not be read, so its pack is dropped as with any shader that does not compile */
+    fun `a shader file that can not be read drops the pack`() = run { client, folder, toasts ->
+        val root = folder / "locked"
+        val file = root / "assets/minecraft/shaders/core/stars.fsh"
+        Files.createDirectories(file.parent)
+        Files.writeString(root / "pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
+        Files.writeString(file, PackShaders.builtin(minecraft("shaders/core/stars.fsh"))!!.text!!)
+        PackService.refresh()
+        val with = base + "file/locked"
+        fun selected() = PackService.repository.selected.map { it.id }.filter { it.startsWith("file/") }
+        client.play(base) { scene ->
+            val shaders = PackShaders(scene.context, PackBackendFake())
+            scene.context::packShaders.forceSet(shaders)
+            PackService.repository.select(with)
+            PackService.reloads.reload()
+            assertEquals(selected(), with)
+            assertNotNull(scene.context.packSky)
+
+            Files.setPosixFilePermissions(file, emptySet())
+            if (Files.isReadable(file)) throw SkipException("Every file can be read")
+            PackService.reloads.reload()
+            assertEquals(selected(), emptyList<String>())
+            assertEquals(toasts, listOf(PackReloads.LOAD_FAIL))
+            assertNull(scene.context.packSky)
+            assertFalse(shaders.supplied)
         }
     }
 

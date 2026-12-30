@@ -15,8 +15,15 @@ package org.libreblock.gui.rendering.chunk.entities
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.shader.pack.*
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake.Companion.packFrame
+import org.libreblock.gui.rendering.shader.pack.model.ModelVertices
+import org.libreblock.gui.rendering.shader.pack.model.PackModels
 import org.libreblock.gui.rendering.skeletal.SkeletalBatch
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
@@ -196,6 +203,69 @@ class BlockEntitySkeletalBatchTest {
         assertEquals(state, listOf(Triple(false, true, true), Triple(true, true, false)))
         assertEquals(cutouts, listOf(0.0f, 0.0f))
         assertEquals(perFace, listOf(false, false))
+    }
+
+    private class Pack : PackBackendFake() {
+        class Draw(val name: String, val quads: Int, val vertices: IntArray)
+
+        private lateinit var uploaded: List<PackVertices>
+        val draws = ArrayList<Draw>()
+        override fun upload(vertices: List<PackVertices>) = vertices.map { PackPart(0, 0, it.quads) }.also { uploaded = vertices }
+        override fun draw(program: PackProgram, texture: PackSampled?, part: PackPart, order: IntArray?, start: Int, quads: Int, others: Map<String, PackSampled>) =
+            true.also { draws += Draw((program as Program).name, quads, uploaded.single().data.copyOf(quads * 4 * 9)) }
+    }
+
+    /** One quad whose corners are on the x axis */
+    private class Quad(system: DummyRenderSystem) : Mesh(DummyVertexBuffer(system, PositionOnlyMeshStruct)), ModelVertices {
+        override val floats get() = 6
+        override val vertices = FloatArray(4 * 6) { if (it % 6 == 0) (it / 6).toFloat() else 0.0f }
+        private val model = BakedSkeletalModel(this, BakedSkeletalTransform(0, Vec3f.EMPTY, emptyMap()), 1, emptyMap())
+        init { load() }
+        fun instance(context: RenderContext) = model.createInstance(context).apply { load() }
+        val drawn get() = (buffer as DummyVertexBuffer).instanced
+    }
+
+    fun `with the shaders of a pack a batch is one draw of them and none of the client's own`() {
+        val scene = Scene()
+        val backend = Pack()
+        var broken: String? = null
+        scene.context.packModels = PackModels(scene.context, backend, scene.context.packFrame(backend)) { if (it.name == broken) null else PackBackendFake.Program(it) }
+        val (solid, flag) = List(2) { Quad(scene.system) }
+        val batch = scene.context.skeletal.blockEntityBatch
+        val light = LightLevel(3, 12)
+        val tint = RGBColor(10, 200, 255)
+        fun draw() {
+            batch.begin()
+            for (index in 0 until 3) {
+                val body = solid.instance(scene.context)
+                body.transform.matrix.translateAssign(Vec3f(10.0f * index, 1.0f, 2.0f))
+                batch.submit(BlockEntitySkeletalBatch.material(body, solid = true), body, PackedInstance(), light, tint)
+                val pattern = flag.instance(scene.context)
+                batch.submit(BlockEntitySkeletalBatch.material(pattern, pattern = true), pattern, PackedInstance(), light, tint, order = 1)
+            }
+            batch.end()
+        }
+        draw()
+        assertEquals(backend.draws.map { it.name to it.quads }, listOf("entity_solid" to 3, "entity_banner_pattern" to 3))
+        assertEquals(solid.drawn + flag.drawn, emptyList<Int>())
+        val vertices = backend.draws.first().vertices
+        val camera = scene.context.camera.matrix.position
+        for (index in 0 until 3) for (corner in 0 until 4) {
+            val start = (index * 4 + corner) * 9
+            assertEquals(List(3) { Float.fromBits(vertices[start + it]) }, listOf(10.0f * index + corner - camera.x, 1.0f - camera.y, 2.0f - camera.z))
+            assertEquals(vertices[start + 3], PackVertices.color(0x0AC8FFFF.toInt()))
+            assertEquals(vertices[start + 6], OverlayTexture.NO_OVERLAY)
+            assertEquals(vertices[start + 7], PackFrame.light(light))
+        }
+
+        // what the pack can not draw is drawn once by the client's own shader, as a whole
+        backend.draws.clear()
+        broken = "entity_banner_pattern"
+        draw()
+        assertEquals(backend.draws.map { it.name to it.quads }, listOf("entity_solid" to 3))
+        assertEquals(solid.drawn, emptyList<Int>())
+        assertEquals(flag.drawn, listOf(3))
+        assertEquals(backend.skipped.sumOf { it.second }, 3 * 4)
     }
 
     fun `pending is only set while draws are queued`() {

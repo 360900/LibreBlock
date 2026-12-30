@@ -30,7 +30,7 @@ import org.lwjgl.opengl.GL31.glDrawArraysInstanced
 import org.lwjgl.opengl.GL31.glDrawElementsInstanced
 
 class OpenGlVertexBuffer(
-    system: OpenGlRenderSystem,
+    private val system: OpenGlRenderSystem,
     override val primitive: PrimitiveTypes,
     override val struct: MeshStruct,
     val data: FloatOpenGlBuffer,
@@ -117,6 +117,14 @@ class OpenGlVertexBuffer(
         vao.bind()
         index.update(indices)
         vao.unbind()
+    }
+
+    override fun read(): FloatArray? {
+        if (state != GpuBufferStates.INITIALIZED) return null
+        return system.keepBuffer(GL_ARRAY_BUFFER) {
+            data.bind()
+            FloatArray(gl { glGetBufferParameteri(GL_ARRAY_BUFFER, GL_BUFFER_SIZE) } / Float.SIZE_BYTES).also { gl { glGetBufferSubData(GL_ARRAY_BUFFER, 0L, it) } }
+        }
     }
 
     /** Frees whatever exists, also after a failed upload. */

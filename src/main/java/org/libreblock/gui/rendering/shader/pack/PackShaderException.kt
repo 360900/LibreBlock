@@ -13,8 +13,8 @@
 
 package org.libreblock.gui.rendering.shader.pack
 
-/** A shader of a resource pack that can not be used, with its file, line and variant as far as they are known */
-class PackShaderException(message: String) : Exception(message) {
+/** A shader of a resource pack that can not be used in [pipeline], with its file and line as far as they are known */
+class PackShaderException(message: String, val pipeline: String? = null, val missing: Boolean = false) : Exception(message) {
     /** The packs it was found with outside of a reload */
     var packs: List<String>? = null
 }

@@ -420,8 +420,8 @@ class GLSLShaderCompileTest {
 
     @Test
     fun `depth integration shader writes nonzero source depth and discards zero`() {
-        val file = ResourceLocation("minecraft", "rendering/shader/post/integrate_depth.fsh")
-        val shipped = PostShaderSource.resolve(ResourceLocation("minecraft", "shaders/post/integrate_depth.fsh"), HashSet()) { path ->
+        val file = ResourceLocation("minecraft", "rendering/shader/core/integrate_depth.fsh")
+        val shipped = PostShaderSource.resolve(ResourceLocation("minecraft", "shaders/core/integrate_depth.fsh"), HashSet()) { path ->
             javaClass.getResourceAsStream("/assets/${path.namespace}/${path.path}")?.reader()?.readText()
         }
         assertNull(compile(file, shipped))

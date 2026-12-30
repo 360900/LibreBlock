@@ -244,14 +244,17 @@ class ItemFrameRenderer<E : ItemFrame>(
             if (iMesh != null && activeItem != null) {
                 if (iMesh.state == MeshStates.PREPARING) iMesh.load()
                 context.system.set(ItemFeature.settings(itemBlended, itemCulled))
-                val shader = frameRenderer.renderer.features.block.item
-                val itemLight = if (frameRenderer.isGlow) MapGeometry.FULL_BRIGHT_LIGHT else entityLight
-                shader.use()
-                shader.matrix = if (itemZOffset) ItemFeature.layered(context, contentMatrix.unsafe) else contentMatrix.unsafe
-                shader.light = LightLevel((itemLight ushr 4) and 0xF, (itemLight ushr 20) and 0xF).index
-                shader.diffuse = itemDiffuse
-                shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
-                ItemStackDrawer.drawMesh(iMesh, context, contentMatrix.unsafe)
+                val itemLight = (if (frameRenderer.isGlow) MapGeometry.FULL_BRIGHT_LIGHT else entityLight).let { LightLevel((it ushr 4) and 0xF, (it ushr 20) and 0xF) }
+                val matrix = if (itemZOffset) ItemFeature.layered(context, contentMatrix.unsafe) else contentMatrix.unsafe
+                if (!ItemStackDrawer.drawPack(context, iMesh, matrix, contentMatrix.unsafe, itemLight, itemBlended, itemCulled, resolved = itemDiffuse)) {
+                    val shader = frameRenderer.renderer.features.block.item
+                    shader.use()
+                    shader.matrix = matrix
+                    shader.light = itemLight.index
+                    shader.diffuse = itemDiffuse
+                    shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
+                    ItemStackDrawer.drawMesh(iMesh, context, contentMatrix.unsafe)
+                }
                 EndCubeRenderer.drawItems(context, contentMatrix.unsafe, itemEndCubes)
             }
         }

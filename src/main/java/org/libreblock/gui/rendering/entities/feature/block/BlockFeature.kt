@@ -20,6 +20,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
@@ -180,7 +181,10 @@ open class BlockFeature(
         val state = state ?: return
         val cube = BlockStateForms.endCube(state) ?: return
         val system = BlockEntityRenderSystem.of(renderer.renderer.context).apply { load() }
-        EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe, state.block.identifier.path == "end_gateway", RenderSettings.DEFAULT.copy(faceCulling = settings.faceCulling))
+        EndCubeRenderer.draw(
+            system, system.endCube, (matrix * cube).unsafe, state.block.identifier.path == "end_gateway", RenderSettings.DEFAULT.copy(faceCulling = settings.faceCulling),
+            BlockEntityRenderLogic.END_CUBE_FACES.keys,
+        )
     }
 
     override fun drawOutline(shader: OutlineBlockShader) {

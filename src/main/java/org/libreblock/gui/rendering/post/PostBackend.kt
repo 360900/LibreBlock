@@ -66,7 +66,8 @@ class PostSampler(
     val bilinear: Boolean,
 )
 
-class PostShaderException(message: String) : Exception(message)
+/** [skipped] if nothing is wrong with the shader and its effect is only left out */
+class PostShaderException(message: String, val skipped: Boolean = false) : Exception(message)
 
 enum class PostBlend(val sourceRGB: BlendingFunctions, val destinationRGB: BlendingFunctions, val sourceAlpha: BlendingFunctions, val destinationAlpha: BlendingFunctions) {
     NONE(BlendingFunctions.ONE, BlendingFunctions.ZERO, BlendingFunctions.ONE, BlendingFunctions.ZERO),

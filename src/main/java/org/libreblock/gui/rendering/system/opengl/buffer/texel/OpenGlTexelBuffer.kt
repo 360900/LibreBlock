@@ -23,6 +23,7 @@ import org.lwjgl.opengl.GL11.glBindTexture
 import org.lwjgl.opengl.GL11.glDeleteTextures
 import org.lwjgl.opengl.GL15.GL_DYNAMIC_DRAW
 import org.lwjgl.opengl.GL15.glBufferData
+import org.lwjgl.opengl.GL15.glGetBufferSubData
 import org.lwjgl.opengl.GL15C
 import org.lwjgl.opengl.GL30.GL_RGBA32UI
 import org.lwjgl.opengl.GL31.GL_TEXTURE_BUFFER
@@ -58,6 +59,11 @@ class OpenGlTexelBuffer(
     override fun update(offset: Int, data: IntArray, from: Int, to: Int) {
         bind()
         system.bufferSubData(glType, offset.toLong() * TexelBuffer.BYTES, IntBuffer.wrap(data, from, to - from))
+    }
+
+    override fun read(offset: Int, ints: Int): IntArray {
+        bind()
+        return IntArray(ints).also { gl { glGetBufferSubData(glType, offset.toLong() * TexelBuffer.BYTES, it) } }
     }
 
     override fun bind(unit: Int) {

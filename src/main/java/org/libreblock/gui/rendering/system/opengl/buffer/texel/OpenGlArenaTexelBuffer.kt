@@ -60,6 +60,11 @@ class OpenGlArenaTexelBuffer(
         arena.upload(page!!, start + offset, IntBuffer.wrap(data, from, to - from))
     }
 
+    override fun read(offset: Int, ints: Int): IntArray {
+        check(state == GpuBufferStates.INITIALIZED) { "Not uploaded: $state" }
+        return own?.read(offset, ints) ?: page!!.read(start + offset, ints)
+    }
+
     override fun bind(unit: Int) {
         check(state == GpuBufferStates.INITIALIZED) { "Not uploaded: $state" }
         page?.bind(unit) ?: own!!.bind(unit)

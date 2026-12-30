@@ -27,6 +27,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
@@ -42,7 +43,9 @@ import java.nio.ByteBuffer
  * Runs post effects of a frame: entity outline, the post effect list and the menu blur.
  */
 class PostEffectManager(private val context: RenderContext) {
-    private val backend: PostBackend? = (context.system as? OpenGlRenderSystem)?.let { OpenGlPostBackend(it) }
+    private val backend: PostBackend? = (context.system as? OpenGlRenderSystem)?.let { system ->
+        OpenGlPostBackend(system, { context.packShaders.files(context.environment.assets) }) { context.packShaders.program(PackShaderFamilies.INTEGRATE_DEPTH.variants.single()) }
+    }
     private val gl get() = backend as? OpenGlPostBackend
     val effects = backend?.let { PostEffects(it, ::read) { error -> PackService.run { PackService.reloads.runtimeFailure(error) } } }
     private var assets: Any? = null
@@ -75,6 +78,7 @@ class PostEffectManager(private val context: RenderContext) {
         outline = null
         composite?.delete()
         composite = null
+        gl?.reload()
         unload()
     }
 

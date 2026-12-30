@@ -34,8 +34,12 @@ class RaysFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) {
     /** A vertex in camera-relative world space with its ARGB [color]. */
     class Vertex(val position: Vec3f, val color: Int)
 
+    /** What the mesh is made of, for the shaders of a resource pack */
+    private var vertices: List<Vertex> = emptyList()
+
     /** Replaces the frame's triangles, three [vertices] each; none draws nothing. */
     fun commit(vertices: List<Vertex>) {
+        this.vertices = vertices
         if (vertices.isEmpty()) {
             if (mesh != null) mesh = null
             return
@@ -53,6 +57,7 @@ class RaysFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) {
 
     override fun draw(mesh: Mesh) {
         renderer.renderer.context.system.set(LightningBoltRenderer.SETTINGS)
+        if (renderer.renderer.context.packEffects?.rays(vertices) == true) return
         renderer.renderer.features.beam.rays.use()
         super.draw(mesh)
     }

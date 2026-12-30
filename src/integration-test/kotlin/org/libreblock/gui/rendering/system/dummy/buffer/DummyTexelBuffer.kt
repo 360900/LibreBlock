@@ -44,6 +44,11 @@ class DummyTexelBuffer(val data: IntArray) : TexelBuffer {
         updates += offset * TexelBuffer.INTS until offset * TexelBuffer.INTS + to - from
     }
 
+    override fun read(offset: Int, ints: Int): IntArray {
+        check(state == GpuBufferStates.INITIALIZED) { "Not uploaded: $state" }
+        return data.copyOfRange(offset * TexelBuffer.INTS, offset * TexelBuffer.INTS + ints)
+    }
+
     override fun bind(unit: Int) {
         check(state == GpuBufferStates.INITIALIZED) { "Not uploaded: $state" }
         this.unit = unit

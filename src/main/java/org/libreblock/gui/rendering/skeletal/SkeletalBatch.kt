@@ -84,18 +84,24 @@ class SkeletalBatch(private val context: RenderContext) {
     class Instance(val instance: SkeletalInstance, val light: LightLevel, val tint: RGBColor, val alpha: Float, val overlay: Int, val data: FloatArray)
 
     fun draw(material: Material, instances: List<Instance>) {
+        state(material)
+        if (context.packModels?.draw(material, instances) == true) return
         val size = prepare(material)
         draw(material.mesh, size, instances) { instance, start -> buffer.data.put(start * Mat4f.LENGTH, instance.data, 0, size * Mat4f.LENGTH) }
     }
 
     /** Draws already packed instances, reused across frames. */
     fun drawPacked(material: Material, packed: List<FloatArray>) {
+        state(material)
+        if (context.packModels?.drawPacked(material, packed) == true) return
         val size = prepare(material)
         draw(material.mesh, size, packed) { data, start -> buffer.data.put(start * Mat4f.LENGTH, data, 0, size * Mat4f.LENGTH) }
     }
 
-    private fun prepare(material: Material): Int {
+    private fun state(material: Material) =
         context.system.model(material.blending, material.glint, material.decal, material.eyes, material.emissive, material.culled, pattern = material.pattern, solid = material.solid)
+
+    private fun prepare(material: Material): Int {
         val texture = material.texture?.shaderId
         val unit = if (single == null || material.glint != 0) -1 else texture?.let(ShaderTextureIds::array) ?: (material.mesh as? TextureTrackingMesh)?.textureUnit() ?: -1
         val shader = if (unit < 0) shader else single!!

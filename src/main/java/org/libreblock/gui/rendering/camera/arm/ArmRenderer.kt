@@ -27,6 +27,7 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext.FirstPersonState
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.entities.entities.swing.SwingTypes
@@ -36,6 +37,7 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
@@ -59,6 +61,7 @@ import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
+import org.libreblock.gui.rendering.shader.pack.model.PackModels
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -279,13 +282,22 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val model = getModel(arm, skin.model) ?: return
 
         context.system.set(PlayerModel.BODY)
+        val parts = player.skinParts.pack() or PlayerModelMeshBuilder.BASE_BIT
+        val layer = texture?.shaderId ?: context.textures.debugTexture.shaderId
+        HandTransforms.armRoll(matrix, if (arm == Arms.RIGHT) 1.0f else -1.0f)
+        context.packModels?.let { models ->
+            models.begin()
+            val added = models.player(
+                model.mesh, null, matrix.unsafe, layer, light.index, RGBAColor(0xFF, 0xFF, 0xFF, 0xFF), OverlayTexture.NO_OVERLAY, PackModels.PlayerPart.BODY, false,
+                PlayerModel.BODY, hand = projection,
+            ) { PlayerModelMeshBuilder.shown(it, parts) }
+            if (added && models.flush()) return
+        }
         shader.use()
-        shader.skinParts = player.skinParts.pack() or PlayerModelMeshBuilder.BASE_BIT
-        shader.texture = texture?.shaderId ?: context.textures.debugTexture.shaderId
+        shader.skinParts = parts
+        shader.texture = layer
         shader.tint = context.light.map.buffer[light.index]
         context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
-
-        HandTransforms.armRoll(matrix, if (arm == Arms.RIGHT) 1.0f else -1.0f)
 
         shader.transform = projection * matrix.unsafe
         shader.fogTransform = matrix.unsafe
@@ -317,13 +329,16 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         } ?: return
 
         context.system.set(ItemFeature.settings(blending, culled))
-        itemShader.use()
-        itemShader.projection = projection
-        itemShader.matrix = if (zOffset) ItemFeature.layered(matrix.unsafe) else matrix.unsafe
-        itemShader.light = light.index
-        itemShader.diffuse = models.loaded
-        context.session?.world?.dimension?.let { itemShader.lights = CardinalLights.of(it) }
-        ItemStackDrawer.drawMesh(mesh, matrix.unsafe)
+        val layered = if (zOffset) ItemFeature.layered(matrix.unsafe) else matrix.unsafe
+        if (!ItemStackDrawer.drawPack(context, mesh, layered, matrix.unsafe, light, blending, culled, projection, resolved = models.loaded)) {
+            itemShader.use()
+            itemShader.projection = projection
+            itemShader.matrix = layered
+            itemShader.light = light.index
+            itemShader.diffuse = models.loaded
+            context.session?.world?.dimension?.let { itemShader.lights = CardinalLights.of(it) }
+            ItemStackDrawer.drawMesh(mesh, matrix.unsafe)
+        }
         val cubes = endCubes[hand.ordinal]?.takeIf { it.isNotEmpty() } ?: return
         EndCubeRenderer.drawItems(context, matrix.unsafe, cubes, projection)
     }

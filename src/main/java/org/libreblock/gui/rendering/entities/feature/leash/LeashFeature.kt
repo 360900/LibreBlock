@@ -34,6 +34,9 @@ import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
+import org.libreblock.gui.rendering.shader.pack.PackFrame
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
+import org.libreblock.gui.rendering.shader.pack.PackVertices
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
@@ -65,7 +68,11 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
         private set
     var placements: List<List<Pair<Vec3f, Vec3f>>> = emptyList()
         private set
+    /** The vertices for the shaders of a resource pack */
+    private var pack: PackVertices? = null
+
     override fun compute() {
+        pack = null
         ropes = emptyList()
         lights = emptyList()
         placements = emptyList()
@@ -88,16 +95,21 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
         val copies = renderer.copyOffsets
         val renderShift = (renderer.positionOverride ?: entity.renderInfo.position) - Leash.position(entity, partial) + Vec3d(renderer.renderOffset)
         val builder = object : MeshBuilder(context, LeashMeshStruct, PrimitiveTypes.TRIANGLE_STRIP, copies.size * pairs.size * LeashMesh.VERTICES) {}
+        val pack = if (context.packEffects != null) PackVertices(PackShaderFamilies.COLOR_LIGHT.stride, copies.size * pairs.size * LeashMesh.VERTICES / 4) else null
         placements = copies.map { copy ->
             pairs.map { (start, end) ->
                 val shift = renderShift + Vec3d(copy)
                 val origin = Vec3f(start + shift - offset)
                 LeashMesh.vertices(start, end, pairs.size == 4, startLight, endLight) { point, color, light ->
                     builder.data.add(origin.x + point.x, origin.y + point.y, origin.z + point.z, color.rgba.buffer(), light.index.buffer())
+                    pack?.add(origin.x + point.x, origin.y + point.y, origin.z + point.z)
+                    pack?.add(PackVertices.color(color.rgba))
+                    pack?.add(PackFrame.light(light))
                 }
                 origin to Vec3f(end + shift - offset)
             }
         }
+        this.pack = pack
         mesh = if (builder._data == null) null else builder.bake()
     }
 
@@ -107,6 +119,7 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
 
     override fun draw(mesh: Mesh) {
         renderer.renderer.context.system.set(SETTINGS)
+        pack?.let { if (renderer.renderer.context.packEffects?.leash(it, LeashMesh.VERTICES) == true) return }
         renderer.renderer.features.leash.shader.use()
         for (first in 0 until mesh.buffer.vertices step LeashMesh.VERTICES) {
             mesh.buffer.draw(first, LeashMesh.VERTICES)

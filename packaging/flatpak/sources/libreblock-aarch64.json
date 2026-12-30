@@ -3905,6 +3905,22 @@
   },
   {
     "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-shaderc/3.4.1/lwjgl-shaderc-3.4.1-natives-linux-arm64.jar",
+    "sha512": "572d2ce7a932a1f502e94305dfbf588b9e7b58458bdbb6b45c4043b23f8cdd85c77e0b44ce5ab3d3ab2866d94c5fc2db81be0be42f94c6cea9dc845f4677dc88",
+    "dest": "offline-repository/org/lwjgl/lwjgl-shaderc/3.4.1",
+    "dest-filename": "lwjgl-shaderc-3.4.1-natives-linux-arm64.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-shaderc/3.4.1/lwjgl-shaderc-3.4.1.jar",
+    "sha512": "b0df5fc298a322cf8251dcf6685ff1cb78879cf6ceef728544b706c61b1f7a9e4339a6b35c21eb8449f951aa1f1af6c5f4fedbe4cc3f97b4433df1b679c9ee3a",
+    "dest": "offline-repository/org/lwjgl/lwjgl-shaderc/3.4.1",
+    "dest-filename": "lwjgl-shaderc-3.4.1.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
     "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-shaderc/3.4.1/lwjgl-shaderc-3.4.1.pom",
     "sha512": "c1a30f71b09a9639e96dd13c30ed6c50cebd457ff2377361d4aab47f29873669af9f10c3b22b97c8357e1895e45645e0945b5a3fcd2846d6aff92035f6f1499c",
     "dest": "offline-repository/org/lwjgl/lwjgl-shaderc/3.4.1",
@@ -3917,6 +3933,22 @@
     "sha512": "1e7a48ad2085df140b8ef070774ad3f535bfffcea12518d02489cad8c662f9eac10d1f0b255e9fdf6febdb6119d9f79849b378e3a9562841b8e392b7f40c6ddc",
     "dest": "offline-repository/org/lwjgl/lwjgl-spng/3.4.1",
     "dest-filename": "lwjgl-spng-3.4.1.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-spvc/3.4.1/lwjgl-spvc-3.4.1-natives-linux-arm64.jar",
+    "sha512": "d7075ac87f4e135c6953c171231815c5e489b40cbde60edb483cf8d845b535e2ffbe16cfb0a33760cda593e10ec76e17b59931a73f223ce2c275dadeabf5015b",
+    "dest": "offline-repository/org/lwjgl/lwjgl-spvc/3.4.1",
+    "dest-filename": "lwjgl-spvc-3.4.1-natives-linux-arm64.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-spvc/3.4.1/lwjgl-spvc-3.4.1.jar",
+    "sha512": "50e093a7c5841fa85c4c32c03567baecccfd9145a40eb3ff85b41c617a021f366d94233e561e2ee8f022b9209b7cf5ec4381ac9b09215092d8b0c53c849b9b30",
+    "dest": "offline-repository/org/lwjgl/lwjgl-spvc/3.4.1",
+    "dest-filename": "lwjgl-spvc-3.4.1.jar",
     "only-arches": ["aarch64"]
   },
   {

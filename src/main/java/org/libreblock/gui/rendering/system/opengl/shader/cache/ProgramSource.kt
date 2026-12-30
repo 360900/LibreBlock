@@ -15,8 +15,8 @@ package org.libreblock.gui.rendering.system.opengl.shader.cache
 
 import java.security.MessageDigest
 
-/** The final code of each stage of a program, keyed by its hash: any change of a shader file, an include or a define is another key */
-class ProgramSource(val stages: List<Stage>) {
+/** The final code of each stage of a program, keyed by its hash: any change of a shader file, an include or a define is another key. Only [stored] ones are kept on disk. */
+class ProgramSource(val stages: List<Stage>, val stored: Boolean = true) {
     val key: String by lazy { hash(stages.joinToString("\u0000") { "${it.type}\u0000${it.code}" }) }
 
     data class Stage(val type: Int, val code: String)

@@ -14,8 +14,11 @@
 package org.libreblock.gui.rendering.light.updater
 
 import org.libreblock.gui.rendering.light.LightmapBuffer
+import org.libreblock.gui.rendering.light.updater.normal.LightTexture
 
 interface LightmapUpdater {
+    /** What the lightmap was last built from, null if that is not the light of the world */
+    val inputs: LightTexture.Inputs? get() = null
 
     fun update(force: Boolean, buffer: LightmapBuffer)
 }

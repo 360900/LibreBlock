@@ -107,6 +107,8 @@ class ShadowRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
     private fun drawBatch() {
         val mesh = mesh ?: return
         renderer.context.system.set(EntityLayer.Shadow.settings)
+        if (texture.state != TextureStates.LOADED) return
+        if (renderer.context.packEffects?.shadows(built, texture) == true) return
         if (!use()) return
         mesh.draw()
     }

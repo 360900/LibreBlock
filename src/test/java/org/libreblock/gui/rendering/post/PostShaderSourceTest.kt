@@ -16,6 +16,11 @@ package org.libreblock.gui.rendering.post
 import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.shader.pack.PackProgramSource
+import org.libreblock.gui.rendering.shader.pack.PackShaderException
+import org.libreblock.gui.rendering.shader.pack.PackShaderSource
+import org.libreblock.gui.rendering.shader.pack.PackShaders
+import org.libreblock.gui.rendering.shader.pack.check.PackShaderCheck
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -50,10 +55,61 @@ class PostShaderSourceTest {
 
     @Test
     fun `shipped shaders exist`() {
-        for (name in listOf("core/screentriangle.vsh", "post/rotscale.vsh", "post/box_blur.fsh", "post/entity_outline_box_blur.fsh", "post/entity_sobel.fsh", "post/blit.fsh", "post/color_convolve.fsh", "post/bits.fsh", "post/invert.fsh", "post/spiderclip.fsh", "post/integrate_depth.fsh")) {
+        for (name in listOf("core/screentriangle.vsh", "post/rotscale.vsh", "post/box_blur.fsh", "post/entity_outline_box_blur.fsh", "post/entity_sobel.fsh", "post/blit.fsh", "post/color_convolve.fsh", "post/bits.fsh", "post/invert.fsh", "post/spiderclip.fsh", "core/integrate_depth.fsh")) {
             val source = PostShaderSource.resolve(minecraft("shaders/$name"), HashSet()) { PostShaderSourceTest::class.java.getResourceAsStream("/assets/${it.namespace}/${it.path}")?.reader()?.readText() }
             assertTrue("#version 330 core" in source, name)
             assertTrue("#moj_import" !in source, name)
         }
+    }
+
+    private fun pass(uniforms: Map<String, List<UniformValue>> = emptyMap(), fragment: String = "post/test") = PostPass(minecraft("core/screentriangle"), minecraft(fragment), listOf(PostInput.Target("In", PostEffectDefinition.MAIN)), PostEffectDefinition.MAIN, uniforms)
+
+    private fun load(pass: PostPass, fragment: String?): PackProgramSource = PostShaderSource.load(pass, emptyMap()) {
+        if (fragment != null && it.path == "shaders/post/test.fsh") PackShaderSource.File(fragment, true) else PackShaders.builtin(it)
+    }
+
+    private fun fragment(declarations: String) = "#version 330 core\n#extension GL_ARB_separate_shader_objects : require\nlayout(location = 0) in vec2 texCoord;\nuniform sampler2D InSampler;\n$declarations\nlayout(location = 0) out vec4 fragColor;\nvoid main() { fragColor = texture(InSampler, texCoord); }"
+
+    @Test
+    fun `the files of a pack are checked against the interface of the pass`() {
+        val block = "layout(std140) uniform TintConfig { vec4 Tint; };"
+        val tint = mapOf("TintConfig" to listOf(UniformValue(UniformType.VEC4, DoubleArray(4))))
+        load(pass(tint), fragment("$block\nlayout(std140) uniform SamplerInfo { vec2 OutSize; vec2 InSize; };")).code
+        for ((declaration, name) in listOf(block to "TintConfig", "uniform sampler2D OtherSampler;" to "OtherSampler", "layout(std140) uniform Projection { mat4 ProjMat; };" to "Projection")) {
+            val error = assertFailsWith<PackShaderException> { load(pass(), fragment(declaration)).code }
+            assertTrue("Unable to find shader defined uniform ($name)" in error.message!!, error.message)
+        }
+    }
+
+    @Test
+    fun `the vertex id of the shared full screen file is translated`() {
+        val source = load(pass(), fragment(""))
+        val vertex = source.code.first
+        assertTrue("gl_VertexID" in vertex && "gl_VertexIndex" !in vertex, vertex)
+    }
+
+    @Test
+    fun `files with the older imports are matched by name and checked too`() {
+        fun older(body: String, declarations: String = "") = "#version 330 core\n#moj_import <minecraft:globals.glsl>\nin vec2 texCoord;\nuniform sampler2D InSampler;\n${declarations}out vec4 fragColor;\nvoid main() { $body }"
+        val source = load(pass(), older("fragColor = texture(InSampler, texCoord) * GameTime;"))
+        val (vertex, fragment) = source.code
+        assertTrue("uniform Globals" in fragment, fragment)
+        val value = Regex("(?m)^out vec2 (\\w+);").find(vertex)!!.groupValues[1]
+        assertTrue("in vec2 $value;" in fragment, fragment)
+
+        val name = assertFailsWith<PackShaderException> { load(pass(), older("fragColor = vec4(other, 0.0, 1.0);", "in vec2 other;\n")).code }.message!!
+        assertTrue("missing output other" in name, name)
+        val block = assertFailsWith<PackShaderException> { load(pass(), older("fragColor = Tint;", "layout(std140) uniform TintConfig { vec4 Tint; };\n")).code }.message!!
+        assertTrue("Unable to find shader defined uniform (TintConfig)" in block, block)
+    }
+
+    @Test
+    fun `the client's own files fit their passes`() {
+        fun size(name: String) = mapOf(name to listOf(UniformValue(UniformType.VEC4, DoubleArray(4))))
+        for ((name, block) in listOf("box_blur" to "BlurConfig", "entity_outline_box_blur" to "BlurConfig", "entity_sobel" to null, "blit" to "BlitConfig", "color_convolve" to "ColorConfig", "bits" to "BitsConfig", "invert" to "InvertConfig")) {
+            PackShaderCheck.check(PostShaderSource.load(pass(block?.let { size(it) } ?: emptyMap(), "post/$name"), emptyMap(), PackShaders::builtin))
+        }
+        val spider = PostPass(minecraft("post/rotscale"), minecraft("post/spiderclip"), listOf("In", "Blur").map { PostInput.Target(it, PostEffectDefinition.MAIN) }, PostEffectDefinition.MAIN, size("SpiderConfig") + size("RotScaleConfig"))
+        PackShaderCheck.check(PostShaderSource.load(spider, emptyMap(), PackShaders::builtin))
     }
 }

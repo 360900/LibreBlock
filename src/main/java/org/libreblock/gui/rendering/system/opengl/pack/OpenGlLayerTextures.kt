@@ -18,11 +18,13 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.lwjgl.opengl.GL33.*
+import kotlin.math.roundToInt
 
 /** Two-dimensional copies of the texture array layers that shaders of resource packs draw with, made again once their layer changed. */
 class OpenGlLayerTextures(private val system: OpenGlRenderSystem) {
     private class Copy(val handle: Int) {
-        var size = 0
+        var width = 0
+        var height = 0
         var revision = -1L
     }
 
@@ -30,7 +32,7 @@ class OpenGlLayerTextures(private val system: OpenGlRenderSystem) {
     private val copies = LinkedHashMap<PackTexture, Copy>(16, 0.75f, true)
     private var fbo = -1
 
-    /** The copy for [texture], -1 if there is no such array; the active texture unit can change */
+    /** The copy for [texture], -1 if there is no such array or it can not be read; the active texture unit can change */
     operator fun get(texture: PackTexture): Int {
         val key = texture.copy(id = texture.id and KEY)
         val unit = ShaderTextureIds.array(key.id)
@@ -38,7 +40,7 @@ class OpenGlLayerTextures(private val system: OpenGlRenderSystem) {
         val revision = system.layerRevisions[unit, layer]
         val copy = copies[key] ?: create(key).also { copies[key] = it; evict() }
         if (copy.revision != revision) {
-            if (!copy(copy, unit, layer)) return -1
+            if (!copy(copy, key, unit, layer)) return -1
             copy.revision = revision
         }
         return copy.handle
@@ -50,8 +52,9 @@ class OpenGlLayerTextures(private val system: OpenGlRenderSystem) {
         val filter = if (texture.id and ShaderTextureIds.LINEAR != 0) GL_LINEAR else GL_NEAREST
         gl { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter) }
         gl { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter) }
-        gl { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE) }
-        gl { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE) }
+        val wrap = if (texture.repeat) GL_REPEAT else GL_CLAMP_TO_EDGE
+        gl { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap) }
+        gl { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap) }
         gl { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0) }
         if (texture.intensity) gl { glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, intArrayOf(GL_RED, GL_ZERO, GL_ZERO, GL_ONE)) }
         return Copy(handle)
@@ -63,7 +66,7 @@ class OpenGlLayerTextures(private val system: OpenGlRenderSystem) {
         system.boundTexture = -1
     }
 
-    private fun copy(copy: Copy, unit: Int, layer: Int): Boolean {
+    private fun copy(copy: Copy, texture: PackTexture, unit: Int, layer: Int): Boolean {
         system.activeTexture(unit)
         val array = gl { glGetInteger(GL_TEXTURE_BINDING_2D_ARRAY) }
         if (array <= 0) return false
@@ -74,15 +77,19 @@ class OpenGlLayerTextures(private val system: OpenGlRenderSystem) {
         gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo) }
         try {
             gl { glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, array, 0, layer) }
+            if (gl { glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) } != GL_FRAMEBUFFER_COMPLETE) return false
             bind(copy.handle)
-            if (copy.size != size) {
-                gl { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, size, size, 0) }
-                copy.size = size
+            val width = (size * texture.width).roundToInt().coerceIn(1, size)
+            val height = (size * texture.height).roundToInt().coerceIn(1, size)
+            if (copy.width != width || copy.height != height) {
+                gl { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, width, height, 0) }
+                copy.width = width
+                copy.height = height
             } else {
-                gl { glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, size, size) }
+                gl { glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height) }
             }
-            gl { glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0) }
         } finally {
+            gl { glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0) }
             gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, previous) }
         }
         return true
@@ -97,6 +104,8 @@ class OpenGlLayerTextures(private val system: OpenGlRenderSystem) {
     fun clear() {
         for (copy in copies.values) gl { glDeleteTextures(copy.handle) }
         copies.clear()
+        if (fbo >= 0) gl { glDeleteFramebuffers(fbo) }
+        fbo = -1
         system.boundTexture = -1
     }
 

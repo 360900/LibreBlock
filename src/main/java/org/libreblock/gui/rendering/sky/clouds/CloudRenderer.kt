@@ -26,6 +26,8 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.shader.pack.PackBytes
+import org.libreblock.gui.rendering.shader.pack.world.PackSky
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
@@ -76,6 +78,13 @@ class CloudRenderer(
         private var unload: Mesh? = null
         var origin = CloudGrid.Origin(0, 0, 0.0f, 0.0f)
         var bottom = 0.0f
+        private var faces: Pair<Key, PackBytes>? = null
+
+        /** The faces of the mesh for the shaders of a resource pack */
+        fun faces(texture: CloudGrid.CloudTexture, key: Key): PackBytes {
+            faces?.let { if (it.first == key) return it.second }
+            return PackSky.faces(texture, key.cellX, key.cellZ, key.radius, key.relation, key.fancy).also { faces = Pair(key, it) }
+        }
 
         fun swap() {
             unload?.unload()
@@ -96,6 +105,7 @@ class CloudRenderer(
             building?.drop()
             building = null
             key = null
+            faces = null
         }
     }
 
@@ -252,7 +262,21 @@ class CloudRenderer(
         val mesh = layer.mesh ?: return
         shader.origin = Vec3f(-layer.origin.offsetX, (layer.bottom - cameraY).toFloat(), -layer.origin.offsetZ)
         if (layer.key?.fancy == true) context.system.enable(RenderingCapabilities.FACE_CULLING) else context.system.disable(RenderingCapabilities.FACE_CULLING)
-        mesh.draw()
+        if (!drawPack(layer, cameraY)) mesh.draw()
+    }
+
+    private fun drawPack(layer: Layer, cameraY: Double): Boolean {
+        val pack = context.packSky ?: return false
+        val key = layer.key ?: return false
+        if (key.radius > PackSky.MAX_CLOUD_RADIUS) return false
+        val eye = context.camera.view.view.eyePosition
+        val origin = context.camera.offset.offset
+        return pack.clouds(layer.faces(texture ?: return false, key), key.fancy, color) { camera ->
+            Vec3f(
+                (eye.x - origin.x).toFloat() - camera.x - layer.origin.offsetX, (layer.bottom - cameraY).toFloat() + (eye.y - origin.y).toFloat() - camera.y,
+                (eye.z - origin.z).toFloat() - camera.z - layer.origin.offsetZ,
+            )
+        }
     }
 
     private data class CloudMeshStruct(val position: Vec3f, val brightness: Float) {

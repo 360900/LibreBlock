@@ -129,8 +129,11 @@ class ImprovedTransparency(private val context: RenderContext) {
         targets.finishClouds(framebuffer)
     }
 
+    /** The targets while clouds are drawn into one of them, which improved terrain fog reads */
+    val clouds: TransparencyTargets? get() = targets?.takeIf { enabled && ready }
+
     fun fog(shader: NativeShader) {
-        val clouds = targets?.takeIf { enabled && ready }
+        val clouds = clouds
         val color = clouds?.cloudUnit ?: -1
         val depth = clouds?.cloudDepthUnit ?: -1
         shader.setUInt("uFogClouds", color)
@@ -278,8 +281,11 @@ class WaterMask(private val context: RenderContext) {
         drawn = true; target.begin(framebuffer); for (draw in draws) draw(); if (models.isNotEmpty()) context.skeletal.batch.drawWaterMask(models); clear(); target.finish(framebuffer)
     }
 
+    /** The texture unit of the target if something was drawn into it in this frame, else -1 */
+    val unit get() = if (drawn) target?.unit ?: -1 else -1
+
     fun apply(shader: NativeShader) {
-        val unit = if (drawn) target?.unit ?: -1 else -1
+        val unit = unit
         shader.setUInt("uWaterMask", unit)
         if (unit >= 0) shader.setTexture("uTextures[$unit]", unit)
     }

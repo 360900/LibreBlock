@@ -72,6 +72,8 @@ import org.lwjgl.opengl.EXTTextureFilterAnisotropic
 import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL20
 import org.lwjgl.opengl.GL30.*
+import org.lwjgl.opengl.GL31.GL_UNIFORM_BUFFER
+import org.lwjgl.opengl.GL31.GL_UNIFORM_BUFFER_BINDING
 import org.lwjgl.opengl.GL31.GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT
 import org.lwjgl.opengl.GL32
 import org.lwjgl.opengl.GL33
@@ -123,7 +125,8 @@ class OpenGlRenderSystem(
     var boundBuffer = Int2IntOpenHashMap(3).apply { defaultReturnValue(-1) }
 
     var boundTexture = -1
-    private var activeTextureUnit = -1
+    var activeTextureUnit = -1
+        private set
     val bufferNames = GlNamePool { gl { glGenBuffers(it) } }
     val textureNames = GlNamePool { gl { glGenTextures(it) } }
     val vertexArrayNames = GlNamePool { gl { glGenVertexArrays(it) } }
@@ -457,6 +460,25 @@ class OpenGlRenderSystem(
         boundBuffer.put(target, buffer)
     }
 
+    /** The buffer that is bound to [target] */
+    fun bound(target: Int) = boundBuffer[target].takeIf { it >= 0 } ?: gl {
+        glGetInteger(when (target) {
+            GL_ARRAY_BUFFER -> GL_ARRAY_BUFFER_BINDING
+            GL_UNIFORM_BUFFER -> GL_UNIFORM_BUFFER_BINDING
+            else -> target // of a texture buffer it has no other name
+        })
+    }.also { boundBuffer.put(target, it) }
+
+    /** Runs [action], after which the buffer the caller had bound to [target] is bound again */
+    inline fun <T> keepBuffer(target: Int, action: () -> T): T {
+        val previous = bound(target)
+        try {
+            return action()
+        } finally {
+            bindBuffer(target, previous)
+        }
+    }
+
     private val staging by lazy { memAllocInt(RenderSystem.UPLOAD_INTS) }
 
     /** Uploads [data] from its position to its limit to [offset] bytes of the buffer bound to [target], [RenderSystem.UPLOAD_INTS] at a time */
@@ -470,6 +492,8 @@ class OpenGlRenderSystem(
             position += ints
         }
     }
+
+    fun takeUniformBinding() = freeUniformBindings.pollFirst() ?: nextUniformBufferIndex++
 
     /** Binding points of unloaded uniform buffers are given to the next ones */
     fun releaseUniformBinding(index: Int) {
@@ -543,7 +567,7 @@ class OpenGlRenderSystem(
     }
 
     override fun createFloatUniformBuffer(data: FloatBuffer): FloatOpenGlUniformBuffer {
-        return FloatOpenGlUniformBuffer(this, freeUniformBindings.pollFirst() ?: nextUniformBufferIndex++, data)
+        return FloatOpenGlUniformBuffer(this, takeUniformBinding(), data)
     }
 
     override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?, depthTexture: Boolean, sharedColor: Framebuffer?): OpenGlFramebuffer {

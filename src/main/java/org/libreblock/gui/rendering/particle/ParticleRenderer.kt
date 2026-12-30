@@ -102,13 +102,14 @@ class ParticleRenderer(
     val partial: Float get() = session.world.environment.partial
 
     override fun registerLayers() {
-        for (layer in OPAQUE_LAYERS) layers.register(OpaqueLayer, null, renderer = { draw(layer) }, skip = { meshes[layer] == null })
-        for (layer in TRANSLUCENT_LAYERS) layers.register(PARTICLE_TRANSLUCENT, null, renderer = { draw(layer) }, skip = { meshes[layer] == null })
+        for (layer in OPAQUE_LAYERS) layers.register(OpaqueLayer, null, renderer = { draw(layer, false) }, skip = { meshes[layer] == null })
+        for (layer in TRANSLUCENT_LAYERS) layers.register(PARTICLE_TRANSLUCENT, null, renderer = { draw(layer, true) }, skip = { meshes[layer] == null })
         layers.register(GUARDIANS, null, renderer = ::drawGuardians, skip = { guardians.isEmpty() })
     }
 
-    private fun draw(layer: ParticleMeshLayer) {
+    private fun draw(layer: ParticleMeshLayer, translucent: Boolean) {
         val mesh = meshes[layer] ?: return
+        if (context.packParticles?.draw(data.getValue(layer), translucent) == true) return
         if (single != null && mesh.textureUnit >= 0) {
             single.use()
             single.native.setTexture("uImage", mesh.textureUnit)

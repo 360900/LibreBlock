@@ -19,6 +19,13 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.exceptions.ShaderLinkingException
 import org.libreblock.gui.rendering.exceptions.ShaderLoadingException
 import org.libreblock.gui.rendering.post.*
+import org.libreblock.gui.rendering.shader.pack.PackProgram
+import org.libreblock.gui.rendering.shader.pack.PackProgramSource
+import org.libreblock.gui.rendering.shader.pack.PackShaderException
+import org.libreblock.gui.rendering.shader.pack.PackShaderFiles
+import org.libreblock.gui.rendering.shader.pack.PackShaderSource
+import org.libreblock.gui.rendering.shader.pack.PackShaders
+import org.libreblock.gui.rendering.shader.pack.check.SpirvCompiler
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
@@ -27,14 +34,21 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.g
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlFramebuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.depth.OpenGlDepthAttachment
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.texture.OpenGlTextureAttachment
+import org.libreblock.gui.rendering.system.opengl.pack.OpenGlPackProgram
 import org.libreblock.gui.rendering.system.opengl.shader.cache.ProgramSource
 import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL33.*
 import java.nio.ByteBuffer
 
-class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
+/** Runs post effects. [load] has the shader files as the last reload read them, [integration] the program of a resource pack for [integrateDepth], null if no pack has one. */
+class OpenGlPostBackend(private val system: OpenGlRenderSystem, private val load: () -> PackShaderFiles, private val integration: () -> PackProgram?) : PostBackend {
     private val assets get() = system.context.environment.assets
+    private var loaded: PackShaderFiles? = null
+    private val files get() = loaded ?: load().also { loaded = it }
     private var vao = -1
     private var nearest = -1
     private var linear = -1
@@ -70,7 +84,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
     private fun binding(index: Int): Int {
         while (bindings.size <= index) {
-            bindings += system.nextUniformBufferIndex++
+            bindings += system.takeUniformBinding()
             buffers += gl { glGenBuffers() }
         }
         return bindings[index]
@@ -139,30 +153,59 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
     override fun start(passes: List<PostPass>) {
         val seen = HashSet<Interface>()
         for (pass in passes) {
-            val source = preloadSource(pass.vertex, pass.fragment) ?: continue
+            val source = preloadSource(pass) ?: continue
             val key = bindings(source, pass)
             if (seen.add(key) && key !in programs) system.programs.preload(source)
         }
     }
 
     fun startIntegration() {
-        if (integrate < 0) preloadSource(SCREEN, INTEGRATE)?.let { system.programs.preload(it) }
+        if (integrate == null && integration() == null) preloadSource(INTEGRATE, PackShaders::builtin)?.let { system.programs.preload(it) }
     }
 
-    private fun preloadSource(vertex: ResourceLocation, fragment: ResourceLocation) = try {
-        source(vertex, fragment)
+    private fun preloadSource(pass: PostPass, read: (ResourceLocation) -> PackShaderSource.File? = files) = try {
+        source(pass, read).stages()
     } catch (_: PostShaderException) {
         null // compiling reports it
     }
 
-    private fun source(vertex: ResourceLocation, fragment: ResourceLocation) = ProgramSource(listOf(
-        ProgramSource.Stage(GL_VERTEX_SHADER, PostShaderSource.load(assets, vertex, "vsh")),
-        ProgramSource.Stage(GL_FRAGMENT_SHADER, PostShaderSource.load(assets, fragment, "fsh")),
-    ))
+    private val defines get() = if (system.zeroToOneDepth) mapOf("RENDERPEARL_DEPTH_IS_ZERO_TO_ONE" to "") else emptyMap()
 
-    private fun link(source: ProgramSource, vertex: ResourceLocation, fragment: ResourceLocation): Int {
+    private fun source(pass: PostPass, read: (ResourceLocation) -> PackShaderSource.File? = files) = PostShaderSource.load(pass, defines, read)
+
+    private fun PackProgramSource.stages(): ProgramSource {
+        val (vertex, fragment) = try {
+            code
+        } catch (error: PackShaderException) {
+            throw PostShaderException(error.message!!)
+        }
+        return ProgramSource(listOf(ProgramSource.Stage(GL_VERTEX_SHADER, vertex), ProgramSource.Stage(GL_FRAGMENT_SHADER, fragment)), stored = !pack)
+    }
+
+    private val programs = HashMap<Interface, Program>()
+
+    private fun bindings(source: ProgramSource, pass: PostPass) = Interface(source.key, pass.uniforms.keys.toList(), pass.inputs.map { it.sampler })
+
+    private fun link(source: PackProgramSource, pass: PostPass): Program {
+        val stages = source.stages()
+        // Passes such as the horizontal and vertical blur bind the same inputs and upload their own values.
+        val key = bindings(stages, pass)
+        programs[key]?.let {
+            it.references++
+            return it
+        }
+        val program = link(stages, pass)
         try {
-            return system.programs.link(source, listOf(vertex, fragment), "$vertex with $fragment")
+            return reflect(program, pass, key).also { programs[key] = it }
+        } catch (error: Throwable) {
+            delete(program)
+            throw error
+        }
+    }
+
+    private fun link(source: ProgramSource, pass: PostPass): Int {
+        try {
+            return system.programs.link(source, listOf(pass.vertex, pass.fragment), "${pass.vertex} with ${pass.fragment}")
         } catch (error: ShaderLoadingException) {
             throw PostShaderException("${error.message?.substringBefore("\n\n\n")}") // without the listing of the code
         } catch (error: ShaderLinkingException) {
@@ -175,27 +218,50 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         gl { glDeleteProgram(program) }
     }
 
-    private val programs = HashMap<Interface, Program>()
-
-    private fun bindings(source: ProgramSource, pass: PostPass) = Interface(source.key, pass.uniforms.keys.toList(), pass.inputs.map { it.sampler })
-
+    /** What the files of a pack can not do, the client's own ones do; the ones of the pack are tried again at every use */
     override fun compile(pass: PostPass): PostProgram {
         init()
-        val source = source(pass.vertex, pass.fragment)
-        // Passes such as the horizontal and vertical blur bind the same inputs and upload their own values.
-        val key = bindings(source, pass)
-        programs[key]?.let {
-            it.references++
-            return it
+        if (files.supplied && SpirvCompiler.missing != null) { // only packs need its libraries, which take long to load
+            PostShaderSource.stages(pass).firstOrNull { PackShaders.builtin(it) == null && files(it) != null }?.let { throw PostShaderException("There is no shader compiler on this system for $it", skipped = true) }
+            return link(source(pass, PackShaders::builtin), pass)
         }
-        val program = link(source, pass.vertex, pass.fragment)
         try {
-            return reflect(program, pass, key).also { programs[key] = it }
-        } catch (error: Throwable) {
-            delete(program)
-            throw error
+            return link(source(pass), pass)
+        } catch (error: PostShaderException) {
+            val own = try {
+                link(source(pass, PackShaders::builtin), pass)
+            } catch (_: PostShaderException) {
+                throw error
+            }
+            fallback(error)
+            return Fallback(pass, own)
         }
     }
+
+    private fun fallback(error: PostShaderException) = Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "${error.message}\nUsing the client's own shader for it" }
+
+    /** The client's [own] program for a [pass] whose files of a pack failed */
+    private inner class Fallback(val pass: PostPass, val own: Program) : PostProgram {
+        private var pack: Program? = null
+
+        /** The program for a draw */
+        fun use(): Program {
+            pack?.let { return it }
+            try {
+                return link(source(pass), pass).also { pack = it }
+            } catch (error: PostShaderException) {
+                fallback(error)
+                return own
+            }
+        }
+
+        override fun delete() {
+            own.delete()
+            pack?.delete()
+        }
+    }
+
+    private fun use(program: PostProgram) = if (program is Fallback) program.use() else program as Program
 
     private fun reflect(handle: Int, pass: PostPass, key: Interface): Program {
         val blocksAllowed = listOf(PostChain.GLOBALS, PostChain.SAMPLER_INFO) + pass.uniforms.keys
@@ -228,11 +294,12 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
             for (index in 0 until uniformCount) {
                 gl { glGetActiveUniformsiv(handle, intArrayOf(index), GL_UNIFORM_BLOCK_INDEX, block) }
                 if (block[0] >= 0) continue
-                val name = gl { glGetActiveUniform(handle, index, size, type) }
+                val name = gl { glGetActiveUniform(handle, index, size, type) }.removeSuffix("[0]")
                 val sampler = samplersAllowed.indexOf(name)
-                if (sampler < 0 || type[0] != GL_SAMPLER_2D) throw PostShaderException("Uniform $name is not part of the pass interface")
-                samplers[sampler] = unit(sampler)
-                gl { glUniform1i(glGetUniformLocation(handle, name), samplers[sampler]) }
+                if (sampler < 0) throw PostShaderException("Uniform $name is not part of the pass interface")
+                val unit = unit(sampler)
+                gl { glUniform1iv(glGetUniformLocation(handle, name), IntArray(size[0]) { unit }) } // an array reads the same texture in all elements
+                samplers[sampler] = unit
             }
         } finally {
             gl { glUseProgram(0) }
@@ -241,7 +308,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
     }
 
     override fun draw(program: PostProgram, output: PostRenderTarget, samplers: List<PostSampler>, blocks: Map<String, ByteBuffer>, blend: PostBlend) {
-        program as Program
+        val program = use(program)
         system.shader.shader = null
         system.reset(depthTest = false, blending = blend != PostBlend.NONE, sourceRGB = blend.sourceRGB, destinationRGB = blend.destinationRGB, sourceAlpha = blend.sourceAlpha, destinationAlpha = blend.destinationAlpha)
         system.polygonMode = PolygonModes.FILL
@@ -274,30 +341,35 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         gl { glUseProgram(0) }
     }
 
-    private var integrate = -1
+    private var integrate: Program? = null
 
-    private fun integrateProgram(): Int {
-        if (integrate >= 0) return integrate
-        val program = link(source(SCREEN, INTEGRATE), SCREEN, INTEGRATE)
-        system.shader.shader = null
-        gl { glUseProgram(program) }
-        gl { glUniform1i(glGetUniformLocation(program, "InSampler"), 0) }
-        gl { glUseProgram(0) }
-        integrate = program
-        return program
+    /** The program for [integrateDepth] */
+    private fun integrate(): Int {
+        integration()?.let { return (it as OpenGlPackProgram).handle }
+        return (integrate ?: link(source(INTEGRATE, PackShaders::builtin), INTEGRATE).also { integrate = it }).handle
     }
 
     fun loadIntegration() {
-        integrateProgram()
+        integrate()
+    }
+
+    /** The shader files can be others now; the programs are deleted before, those of a pack can have had more blocks */
+    fun reload() {
+        loaded = null
+        for (buffer in buffers) gl { glDeleteBuffers(buffer) }
+        buffers.clear()
+        bindings.forEach(system::releaseUniformBinding)
+        bindings.clear()
+        system.boundBuffer -= GL_UNIFORM_BUFFER // its name can be given again
     }
 
     override fun integrateDepth(target: Framebuffer, source: Framebuffer) {
         init()
         val depth = (source.depth as? OpenGlDepthAttachment)?.takeIf { it.asTexture }?.id ?: return
         val destination = target as? OpenGlFramebuffer ?: return
+        val program = integrate()
         system.shader.shader = null
         destination.bind()
-        val program = integrateProgram()
         gl { glUseProgram(program) }
         system.reset(depthTest = true, depth = DepthFunctions.ALWAYS, depthMask = true, blending = false)
         system.polygonMode = PolygonModes.FILL
@@ -396,7 +468,6 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
     }
 
     private companion object {
-        val SCREEN = minecraft("core/screentriangle")
-        val INTEGRATE = minecraft("post/integrate_depth")
+        val INTEGRATE = PostPass(minecraft("core/screentriangle"), minecraft("core/integrate_depth"), listOf(PostInput.Target("In", PostEffectDefinition.MAIN)), PostEffectDefinition.MAIN)
     }
 }

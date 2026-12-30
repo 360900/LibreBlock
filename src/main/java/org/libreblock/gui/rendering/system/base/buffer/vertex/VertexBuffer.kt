@@ -32,5 +32,8 @@ interface VertexBuffer : GpuBuffer {
     /** Replaces the index buffer of an indexed buffer, keeping the vertex data. */
     fun updateIndices(indices: IntArray)
 
+    /** The floats of all vertices, read back from the GPU; null if this can not */
+    fun read(): FloatArray? = null
+
     fun drop()
 }

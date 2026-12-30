@@ -15,7 +15,11 @@ package org.libreblock.gui.rendering.shader.pack
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.gui.rendering.camera.fog.FogState
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.post.UniformType
 import org.libreblock.gui.rendering.post.UniformValue
 import java.nio.ByteBuffer
@@ -34,12 +38,16 @@ object PackShaderBlocks {
 
     fun projection(matrix: Mat4f): ByteBuffer = UniformValue.pack(listOf(matrix(matrix)))
 
-    fun transforms(modelView: Mat4f): ByteBuffer = UniformValue.pack(listOf(
+    fun lighting(lights: CardinalLights): ByteBuffer = UniformValue.pack(listOf(lights.light0, lights.light1).map { UniformValue.vec3(it.x, it.y, it.z) })
+
+    fun transforms(modelView: Mat4f, textures: Mat4f = IDENTITY, color: EnvColor = EnvColor.WHITE, offset: Vec3f = Vec3f.EMPTY): ByteBuffer = UniformValue.pack(listOf(
         matrix(modelView),
-        matrix(IDENTITY),
-        UniformValue(UniformType.VEC4, doubleArrayOf(1.0, 1.0, 1.0, 1.0)),
-        UniformValue.vec3(0.0f, 0.0f, 0.0f),
+        matrix(textures),
+        UniformValue(UniformType.VEC4, doubleArrayOf(color.r.toDouble(), color.g.toDouble(), color.b.toDouble(), color.a.toDouble())),
+        UniformValue.vec3(offset.x, offset.y, offset.z),
     ))
+
+    fun terrain(modelView: Mat4f, size: Vec2i): ByteBuffer = UniformValue.pack(listOf(matrix(modelView), UniformValue(UniformType.IVEC2, doubleArrayOf(size.x.toDouble(), size.y.toDouble()))))
 
     fun fog(fog: FogState): ByteBuffer {
         val color = fog.uniformColor

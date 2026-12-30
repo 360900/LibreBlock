@@ -24,7 +24,7 @@ class PackShaderBlocksTest {
 
     @Test
     fun `block sizes`() {
-        assertEquals(listOf(48, 64, 160, 48), PackBlock.entries.map { it.size })
+        assertEquals(listOf(48, 64, 160, 48, 32, 80, 32, 48, 16, 96, 144), PackBlock.entries.map { it.size })
     }
 
     @Test
@@ -62,5 +62,10 @@ class PackShaderBlocksTest {
             check(Vec4f(320.0f, 240.0f, 0.0f, 1.0f), 1.0f, -1.0f, far)
             check(Vec4f(160.0f, 120.0f, 10000.0f, 1.0f), 0.0f, 0.0f, 1.0f)
         }
+    }
+
+    @Test
+    fun `light as bytes, also before there is any`() {
+        assertEquals(listOf(0, 0, 128, 255, 255, 0), listOf(-1.0f, 0.0f, 0.5f, 1.0f, 3.0f, Float.NaN).map { PackFrame.channel(it).toInt() and 0xFF })
     }
 }

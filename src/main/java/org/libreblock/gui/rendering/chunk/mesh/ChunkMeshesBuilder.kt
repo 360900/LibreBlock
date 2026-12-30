@@ -38,9 +38,10 @@ class ChunkMeshesBuilder(
     val details: IntInlineSet,
 ) : BlockVertexConsumer { // TODO: Don't inherit
     val position = SectionPosition.of(section)
-    var opaque = TerrainMeshBuilder(context, position)
-    var cutout = TerrainMeshBuilder(context, position)
-    var translucent = TerrainMeshBuilder(context, position, sorted = true)
+    private val pack = context.packTerrain
+    var opaque = TerrainMeshBuilder(context, position, pack = pack)
+    var cutout = TerrainMeshBuilder(context, position, pack = pack)
+    var translucent = TerrainMeshBuilder(context, position, sorted = true, pack = pack)
     var text = TerrainMeshBuilder(context, position)
     var entities: ArrayList<BlockEntityRenderer> = ArrayList(if (ChunkMeshDetails.ENTITIES in details) section.entities.count else 0)
 

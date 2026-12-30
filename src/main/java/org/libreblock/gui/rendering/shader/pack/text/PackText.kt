@@ -16,51 +16,26 @@ package org.libreblock.gui.rendering.shader.pack.text
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.camera.arm.HandFog
 import org.libreblock.gui.rendering.shader.pack.*
-import org.lwjgl.BufferUtils
 import java.nio.ByteBuffer
-import kotlin.math.roundToInt
 
 /** Draws text with the text shader of a resource pack. It exists while the selected packs supply a file of that shader, everything draws with the client's own shaders otherwise. */
-class PackText(private val context: RenderContext, private val backend: PackShaderBackend, private val programs: (PackShaderVariant) -> PackProgram?) {
-    private var globals: ByteBuffer? = null
-    private var fog: ByteBuffer? = null
-    private var worldProjection: ByteBuffer? = null
-    private var worldView: ByteBuffer? = null
+class PackText(private val context: RenderContext, private val backend: PackShaderBackend, private val frame: PackFrame, private val programs: (PackShaderVariant) -> PackProgram?) {
     private var interfaceProjection: ByteBuffer? = null
     private var interfaceSize = Vec2f.EMPTY
-    private var light = false
     private val scratch = PackTextVertices(256)
-    private val lightmap = BufferUtils.createByteBuffer(LightLevel.LEVELS * LightLevel.LEVELS * 4)
-    private var lit: ByteArray? = null
-
-    /** A new frame starts: its camera, fog, time and light are other ones */
-    fun frame() {
-        globals = null
-        fog = null
-        worldProjection = null
-        worldView = null
-        light = false
-    }
 
     private fun texture(page: Int) = PackTexture(page, context.textures.font.intensity(page))
-
-    private fun globals() {
-        val session = context.session != null && context.cameraOrNull != null
-        backend.set(PackBlock.GLOBALS, globals ?: context.framebuffer.post.globals(session).also { globals = it })
-    }
 
     /** Draws [quads] quads of [vertices], which are in GUI pixels, on an interface of [size] GUI pixels; false if they can not be drawn this way */
     fun draw(vertices: IntArray, first: Int, quads: Int, page: Int, size: Vec2f, scissor: PackScissor?): Boolean {
         val texture = texture(page)
         val program = programs(if (texture.intensity) INTERFACE_INTENSITY else INTERFACE) ?: return false
-        globals()
+        frame.globals()
+        backend.batch = PackBatch.INTERFACE
         var projection = interfaceProjection
         if (projection == null || size != interfaceSize) {
             projection = PackShaderBlocks.projection(PackShaderBlocks.ortho(size, context.system.zeroToOneDepth))
@@ -78,36 +53,33 @@ class PackText(private val context: RenderContext, private val backend: PackShad
      */
     fun draw(texts: List<PackTextQuads>, page: Int?, matrix: Mat4f, light: Int, seeThrough: Boolean, tint: RGBColor? = null, hand: Mat4f? = null): Boolean {
         val stage = backend.stage
-        if (stage != 0 && (seeThrough || WORLD.any { programs(it.transparent[stage - 1]) == null })) return false
-        val camera = context.camera.matrix
-        globals()
-        val rotation = HandFog.rotation(camera.viewMatrix)
-        backend.set(PackBlock.PROJECTION, if (hand != null) PackShaderBlocks.projection(hand * rotation.transpose()) else worldProjection ?: PackShaderBlocks.projection(camera.projectionMatrix).also { worldProjection = it })
-        backend.set(PackBlock.TRANSFORMS, worldView ?: PackShaderBlocks.transforms(rotation).also { worldView = it })
+        if (stage != 0 && seeThrough) return false
+        val runs = texts.flatMap { text -> text.runs.filter { page == null || it.page == page }.map { Pair(text.data, it) } }
+        if (runs.isEmpty()) return true
+        val origin = frame.world(hand)
         if (!seeThrough) {
-            backend.set(PackBlock.FOG, fog ?: PackShaderBlocks.fog(context.camera.fog.state).also { fog = it })
-            lightmap()
+            frame.fog()
+            frame.lightmap()
         }
-        val origin = if (hand != null) Vec3f.EMPTY else camera.position
-        var drawn = true
-        var current = -1
-        scratch.clear()
-        for (text in texts) for (run in text.runs) {
-            if (page != null && run.page != page) continue
-            if (run.page != current && scratch.quads > 0) drawn = flush(current, stage, seeThrough) && drawn
-            current = run.page
-            pose(text.data, run, matrix, origin, light, tint)
+        val textures = runs.map { (_, run) -> run.page }.distinct().associateWith(::texture)
+        val programs = textures.values.map { it.intensity }.distinct().associateWith { programs(variant(it, stage, seeThrough)) }
+        if (textures.values.any { texture -> programs[texture.intensity].let { it == null || !backend.ready(it, texture) } }) {
+            backend.skip(runs.sumOf { (_, run) -> run.quads } * 4, PackTextVertices.STRIDE)
+            return false
         }
-        return (scratch.quads == 0 || flush(current, stage, seeThrough)) && drawn
+        val pages = ArrayList<MutableList<Pair<FloatArray, PackTextQuads.Run>>>() // neighbours on one page are one draw
+        for (run in runs) if (pages.lastOrNull()?.last()?.second?.page == run.second.page) pages.last() += run else pages += arrayListOf(run)
+        return pages.drawn { page ->
+            scratch.clear()
+            for ((data, run) in page) pose(data, run, matrix, origin, light, tint)
+            val texture = textures.getValue(page.first().second.page)
+            backend.draw(programs[texture.intensity]!!, texture, scratch.data, 0, scratch.quads)
+        }
     }
 
-    /** Draws the quads that are posed, which are on [page] */
-    private fun flush(page: Int, stage: Int, seeThrough: Boolean): Boolean {
-        val texture = texture(page)
-        val variant = if (seeThrough) if (texture.intensity) INTERFACE_INTENSITY else INTERFACE else WORLD[if (texture.intensity) 1 else 0].let { if (stage == 0) it.solid else it.transparent[stage - 1] }
-        val drawn = programs(variant)?.let { backend.draw(it, texture, scratch.data, 0, scratch.quads) } == true
-        scratch.clear()
-        return drawn
+    private fun variant(intensity: Boolean, stage: Int, seeThrough: Boolean): PackShaderVariant {
+        if (seeThrough) return if (intensity) INTERFACE_INTENSITY else INTERFACE
+        return WORLD[if (intensity) 1 else 0].let { if (stage == 0) it.solid else it.transparent[stage - 1] }
     }
 
     private fun pose(data: FloatArray, run: PackTextQuads.Run, matrix: Mat4f, origin: Vec3f, light: Int, tint: RGBColor?) {
@@ -127,16 +99,6 @@ class PackText(private val context: RenderContext, private val backend: PackShad
         }
     }
 
-    private fun lightmap() {
-        if (light) return
-        light = true
-        val source = context.light.map.buffer.buffer.data
-        val pixels = ByteArray(LightLevel.LEVELS * LightLevel.LEVELS * 4) { if (it % 4 == 3) -1 else (source.get(it).coerceIn(0.0f, 1.0f) * 255.0f).roundToInt().toByte() }
-        if (lit?.contentEquals(pixels) == true) return
-        lit = pixels
-        backend.lightmap(lightmap.clear().put(pixels).flip())
-    }
-
     /** A variant in the world and what it is in the three stages of the improved transparency pass */
     class WorldVariant(val solid: PackShaderVariant) {
         val transparent = List(TRANSPARENCY_STAGES) { solid.transparent(it + 1) }
@@ -151,23 +113,21 @@ class PackText(private val context: RenderContext, private val backend: PackShad
         private val INTERFACE_VIEW = PackShaderBlocks.transforms(Mat4f().translate(0.0f, 0.0f, PackShaderBlocks.INTERFACE_DEPTH))
 
         /** The interface and text seen through blocks */
-        val INTERFACE = PackShaderVariant("interface", emptyMap(), INPUTS, BLOCKS, listOf("Sampler0"))
-        val INTERFACE_INTENSITY = PackShaderVariant("interface, intensity", INTENSITY, INPUTS, BLOCKS, listOf("Sampler0"))
+        val INTERFACE = PackShaderVariant("text_interface", emptyMap(), INPUTS, BLOCKS, listOf("Sampler0"), pipelines = 2)
+        val INTERFACE_INTENSITY = PackShaderVariant("text_interface_intensity", INTENSITY, INPUTS, BLOCKS, listOf("Sampler0"), pipelines = 2)
+
+        /** What menus draw without a world */
+        val MENU = setOf(INTERFACE, INTERFACE_INTENSITY)
 
         /** Text in the world, colour then intensity */
-        val WORLD = listOf("world" to AFFECTED, "world, intensity" to AFFECTED + INTENSITY).map { (name, defines) ->
-            WorldVariant(PackShaderVariant(name, defines, INPUTS + PackTextVertices.LIGHT, BLOCKS + PackBlock.FOG, listOf("Sampler0", "Sampler2")))
+        val WORLD = listOf("text_world" to AFFECTED, "text_world_intensity" to AFFECTED + INTENSITY).map { (name, defines) ->
+            WorldVariant(PackShaderVariant(name, defines, INPUTS + PackTextVertices.LIGHT, BLOCKS + PackBlock.FOG, listOf("Sampler0", "Sampler2"), pipelines = 2))
         }
 
         val FAMILY = PackShaderFamily(
             "text",
-            minecraft("shaders/core/text.vsh"),
-            minecraft("shaders/core/text.fsh"),
             PackTextVertices.STRIDE,
             listOf(INTERFACE, INTERFACE_INTENSITY) + WORLD.map { it.solid } + WORLD.flatMap { it.transparent },
         )
-
-        /** The `UV2` of [light] */
-        fun light(light: LightLevel) = (light.block shl 4) or (light.sky shl 20)
     }
 }

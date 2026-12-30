@@ -89,7 +89,9 @@ class WorldBorderRenderer(
         shader.textureSize = Vec2f(texture.size.x.toFloat(), texture.size.y.toFloat())
         shader.maxLevel = WorldBorderWall.maxMipLevel(texture.size.x, texture.size.y)
 
-        for (side in WorldBorderWall.sides(border, camera.x, camera.z, range, partial)) {
+        val sides = WorldBorderWall.sides(border, camera.x, camera.z, range, partial)
+        if (context.packEffects?.border(this.geometry!!, sides, texture, shader.tint, shader.offset, shader.textureOffset) == true) return
+        for (side in sides) {
             meshes[side].draw()
         }
     }

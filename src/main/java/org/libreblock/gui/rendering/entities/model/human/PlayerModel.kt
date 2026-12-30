@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.entities.model.human
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
@@ -31,6 +32,8 @@ import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelM
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.WINGS_BIT
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.light.CardinalLights
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
+import org.libreblock.gui.rendering.shader.pack.model.PackModels
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
@@ -108,6 +111,7 @@ class PlayerModel(
         pose(frame)
         val passes = frame.passes
         if (passes.isEmpty()) return
+        if (drawPack(frame, passes, textures)) return
         shader.use()
         shader.texture = textures.skin
         shader.cape = textures.cape
@@ -137,6 +141,31 @@ class PlayerModel(
         }
     }
 
+    /** With the shaders of a resource pack, each part as the kind of model it is; false without such a pack */
+    private fun drawPack(frame: Frame, passes: List<Pass>, textures: OutlinedFeature.Avatar): Boolean {
+        val context = manager.context
+        val models = context.packModels ?: return false
+        val mesh = instance.model.mesh
+        models.begin()
+        for (pass in passes) {
+            val ghost = pass.settings === GHOST
+            fun add(kind: PackModels.PlayerPart, texture: Int, overlay: Int, settings: RenderSettings, glint: Int = 0, part: (Int) -> Boolean) =
+                models.player(
+                    mesh, instance.transform, null, texture, renderer.light.index, PackModels.tint(ChatColors.WHITE.rgb(), pass.alpha), overlay, kind, ghost, settings,
+                    glint,
+                ) { part(it) && PlayerModelMeshBuilder.shown(it, pass.mask) }
+
+            if (!pass.wings) {
+                if (!add(PackModels.PlayerPart.BODY, textures.skin, frame.overlay, pass.settings) { it != PlayerModelMeshBuilder.EARS && !PlayerModelMeshBuilder.cape(it) }) return false
+                if (pass.mask and EARS_BIT != 0 && !add(PackModels.PlayerPart.EARS, textures.skin, frame.overlay, ears(pass.settings)) { it == PlayerModelMeshBuilder.EARS }) return false
+            }
+            val layers = if (ghost || models.staged) pass.settings else LAYERS
+            if (!add(PackModels.PlayerPart.CAPE, textures.cape, OverlayTexture.NO_OVERLAY, layers) { PlayerModelMeshBuilder.cape(it) && it != PlayerModelMeshBuilder.WINGS }) return false
+            if (!add(PackModels.PlayerPart.WINGS, textures.cape, OverlayTexture.NO_OVERLAY, layers, frame.glint) { it == PlayerModelMeshBuilder.WINGS }) return false
+        }
+        return models.flush()
+    }
+
     override fun unload() {
         super.unload()
         if (instance.state == SkeletalModelStates.PREPARING) instance.drop() else if (instance.state == SkeletalModelStates.LOADED) instance.unload()
@@ -148,6 +177,9 @@ class PlayerModel(
 
         /** The body pipeline: blended without culling. */
         val BODY = DefaultSettings.TRANSLUCENT.copy(faceCulling = false)
+
+        /** The cape and the elytra have no blending of their own */
+        private val LAYERS = DefaultSettings.OPAQUE.copy(faceCulling = false)
 
         /** The extra ears, drawn after the body and before the cape in the entity solid pipeline: no blending, culling on. */
         val EARS = DefaultSettings.OPAQUE

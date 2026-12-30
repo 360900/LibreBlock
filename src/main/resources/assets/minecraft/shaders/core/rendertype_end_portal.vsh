@@ -12,14 +12,21 @@
  */
 
 #version 330 core
+#extension GL_ARB_separate_shader_objects : require
 
-uniform sampler2D InSampler;
+#include <minecraft:projection.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:fog.glsl>
 
-out vec4 fragColor;
+layout(location = 0) in vec3 Position;
+
+layout(location = 0) out vec4 screenPosition;
+layout(location = 1) out float sphericalDistance;
+layout(location = 2) out float cylindricalDistance;
 
 void main() {
-    float depth = texelFetch(InSampler, ivec2(gl_FragCoord.xy), 0).r;
-    if (depth == 0.0f) discard;
-    gl_FragDepth = depth;
-    fragColor = vec4(0.0f);
+    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+    screenPosition = projection_from_position(gl_Position);
+    sphericalDistance = fog_spherical_distance(Position);
+    cylindricalDistance = fog_cylindrical_distance(Position);
 }

@@ -65,7 +65,13 @@ import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.shader.ShaderManager
 import org.libreblock.gui.rendering.shader.pack.PackShaders
+import org.libreblock.gui.rendering.shader.pack.model.PackModels
 import org.libreblock.gui.rendering.shader.pack.text.PackText
+import org.libreblock.gui.rendering.shader.pack.world.PackEffects
+import org.libreblock.gui.rendering.shader.pack.world.PackLines
+import org.libreblock.gui.rendering.shader.pack.world.PackParticles
+import org.libreblock.gui.rendering.shader.pack.world.PackSky
+import org.libreblock.gui.rendering.shader.pack.world.PackTerrain
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.stats.AbstractRenderStats
 import org.libreblock.gui.rendering.stats.ExperimentalRenderStats
@@ -256,6 +262,30 @@ class RenderContext(
     /** Draws text with the shader of a resource pack; null while no selected pack has a file of it */
     @Volatile
     var packText: PackText? = null
+
+    /** Draws models and items with the shaders of a resource pack; null while no selected pack has a file of them */
+    @Volatile
+    var packModels: PackModels? = null
+
+    /** Draws the sky, clouds and lightmap with the shaders of a resource pack; null while no selected pack has a file of them */
+    @Volatile
+    var packSky: PackSky? = null
+
+    /** Draws the world border, beams, shadows and other effects with the shaders of a resource pack; null while no selected pack has a file of them */
+    @Volatile
+    var packEffects: PackEffects? = null
+
+    /** Draws the block outline with the shaders of a resource pack; null while no selected pack has a file of them */
+    @Volatile
+    var packLines: PackLines? = null
+
+    /** Draws terrain with the shaders of a resource pack; null while no selected pack has a file of them */
+    @Volatile
+    var packTerrain: PackTerrain? = null
+
+    /** Draws particles and weather with the shaders of a resource pack; null while no selected pack has a file of them */
+    @Volatile
+    var packParticles: PackParticles? = null
     val renderer = RendererManager(this)
     val models = ModelLoader(this)
 

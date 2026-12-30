@@ -23,16 +23,19 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.glint.GlintTexture
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
@@ -199,8 +202,24 @@ object ItemStackDrawer {
             val orderedPositions = FloatArray(12) { positions[order[it / 3] * 3 + it % 3] }
             val orderedUV = PackedUVArray(FloatArray(4) { uv.raw[order[it]] })
             val quadTint = shaded.with(alpha = tint ushr 24)
+            (consumer as? BlockMeshBuilder)?.special = own
             consumer.glint(glint).addQuad(offset, orderedPositions, orderedUV, texture, 0xFF, quadTint, AmbientOcclusionUtil.EMPTY, emission, glintUV, renderType == ItemLayerRenderType.TRANSLUCENT)
         }
+    }
+
+    /** With the shaders of a resource pack: a world [mesh] at [matrix], sorted for [view]; with [hand], its view and projection, both are relative to the eye. False without such a pack and for a mesh that is not of a [resolved] model; the ids of the next ones go on behind it then. */
+    fun drawPack(context: RenderContext, mesh: Mesh, matrix: Mat4f, view: Mat4f, light: LightLevel, blending: Boolean, culled: Boolean, hand: Mat4f? = null, lights: CardinalLights? = null, resolved: Boolean = true): Boolean {
+        val models = context.packModels ?: return false
+        if (!resolved) {
+            models.skip(mesh, hand != null)
+            return false
+        }
+        val order = when {
+            mesh !is SortedItemMesh -> null
+            hand != null -> mesh.order(view)
+            else -> context.camera.matrix.position.let { mesh.order(view, it.x, it.y, it.z) }
+        }
+        return models.item(mesh, matrix, light.index, blending, culled, order, hand, lights)
     }
 
     /** Draws [mesh], ordering translucent quads for [view] when it is a sorted item mesh; [view] maps item space into camera space. */

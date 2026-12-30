@@ -204,16 +204,21 @@ open class ItemFeature(
     }
 
     override fun draw(mesh: Mesh) {
-        renderer.renderer.context.system.set(settings(blended, culled))
+        val context = renderer.renderer.context
+        context.system.set(settings(blended, culled))
+        val view = if (zOffset) layered(context, matrix.unsafe) else matrix.unsafe
+        if (!ItemStackDrawer.drawPack(context, mesh, view, view, light ?: renderer.light, blended, culled, resolved = resolved)) draw(mesh, view)
+        EndCubeRenderer.drawItems(context, matrix.unsafe, endCubes)
+    }
+
+    private fun draw(mesh: Mesh, view: Mat4f) {
         val shader = renderer.renderer.features.block.item
         shader.use()
-        val view = if (zOffset) layered(renderer.renderer.context, matrix.unsafe) else matrix.unsafe
         shader.matrix = view
         shader.light = (light ?: renderer.light).index
         shader.diffuse = resolved
         shader.lights = CardinalLights.of(renderer.entity.session.world.dimension)
         ItemStackDrawer.drawMesh(mesh, renderer.renderer.context, view)
-        EndCubeRenderer.drawItems(renderer.renderer.context, matrix.unsafe, endCubes)
     }
 
     override fun drawOutline(shader: OutlineBlockShader) {

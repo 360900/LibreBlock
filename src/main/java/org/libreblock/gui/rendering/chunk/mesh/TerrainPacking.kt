@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
 /**
  * The terrain texel buffer of rendering/shaders-core (Packed texel buffer layouts): a 2 texel record per face, then the baked-quad table of 8 texels per quad, 2 per corner.
  * LibreBlock samples texture arrays instead of one block atlas: each corner keeps its shader texture id (array and layer) in word 5 (bytes 20..23), which the spec leaves unused.
+ * With places in the block atlas, for the shaders of resource packs, it keeps its coordinates in the layer in words 6 and 7: [unpack] puts them back.
  */
 object TerrainPacking {
     const val FACE_TEXELS = 2
@@ -30,6 +31,17 @@ object TerrainPacking {
     fun pack(value: Float) = ((value * 15.0f).roundToInt() + 7) and 0xFF
 
     fun unpack(packed: Int) = ((packed and 0xFF) - 7) / 15.0f
+
+    /** Keeps [u] and [v] of [corner] in the layer, whose coordinates are those in the block atlas */
+    fun layer(data: IntArray, corner: Int, u: Float, v: Float) {
+        data[corner * CORNER_INTS + 6] = u.toRawBits()
+        data[corner * CORNER_INTS + 7] = v.toRawBits()
+    }
+
+    /** Gives all corners in [quads] their coordinates in the [layer] again */
+    fun unpack(quads: IntArray) {
+        for (corner in quads.indices step CORNER_INTS) for (axis in 0 until 2) quads[corner + 3 + axis] = quads[corner + 6 + axis]
+    }
 
     /** A corner light, block × 16 in the low byte and sky × 16 in the third byte (rendering/terrain rule 57), as block byte | sky byte << 8 */
     fun light(light: Int) = (light and 0xFF) or ((light shr 8) and 0xFF00)

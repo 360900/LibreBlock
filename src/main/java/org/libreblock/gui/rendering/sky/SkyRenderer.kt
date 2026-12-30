@@ -78,6 +78,7 @@ class SkyRenderer(
     private var solidTextPrepared = false
     var matrix = Mat4f()
         private set
+    private var projection = Mat4f()
 
     private lateinit var white: ShaderTexture
     private lateinit var sun: Texture
@@ -157,7 +158,8 @@ class SkyRenderer(
         buildMeshes()
 
         context.events.listen<CameraMatrixChangeEvent> {
-            matrix = SkyGeometry.depthRange(it.projectionMatrix, NEAR, FAR, context.system.zeroToOneDepth) * Mat4f(Mat3f(it.viewMatrix))
+            projection = SkyGeometry.depthRange(it.projectionMatrix, NEAR, FAR, context.system.zeroToOneDepth)
+            matrix = projection * Mat4f(Mat3f(it.viewMatrix))
         }
     }
 
@@ -311,42 +313,55 @@ class SkyRenderer(
     private fun drawSky() {
         val fog = context.camera.fog.state
         val partial = environment.partial
+        val pack = context.packSky
         context.system.reset(depthTest = false, depthMask = false, faceCulling = true)
         val skybox = session.world.dimension.environment.skybox
 
         if (skybox == SkyBox.END) {
             translucent()
-            draw(endMesh, tint = END_SKY, texture = endSky)
+            if (pack?.end(projection, endSky) != true) draw(endMesh, tint = END_SKY, texture = endSky)
             val intensity = environment.endFlash.intensity(partial)
             if (intensity > 0.00001f) {
                 overlay()
-                draw(flashMesh, SkyGeometry.endFlashModel(environment.endFlash.xAngle, environment.endFlash.yAngle), EnvColor(intensity, intensity, intensity, intensity), texture = endFlash)
+                val model = SkyGeometry.endFlashModel(environment.endFlash.xAngle, environment.endFlash.yAngle)
+                val color = EnvColor(intensity, intensity, intensity, intensity)
+                if (pack?.celestial(projection, model, color, SkyGeometry.END_FLASH_SIZE, endFlash, SkyGeometry.CORNER_UV) != true) draw(flashMesh, model, color, texture = endFlash)
             }
             return
         }
 
         context.system.disable(RenderingCapabilities.BLENDING)
-        draw(dome, tint = environment[EnvironmentAttributes.SKY_COLOR, partial].copy(a = 1.0f), flags = FLAG_FOG)
+        val sky = environment[EnvironmentAttributes.SKY_COLOR, partial].copy(a = 1.0f)
+        if (pack?.disc(projection, sky) != true) draw(dome, tint = sky, flags = FLAG_FOG)
 
         val sunAngle = environment[EnvironmentAttributes.SUN_ANGLE, partial]
         val sunrise = environment[EnvironmentAttributes.SUNRISE_SUNSET_COLOR, partial]
         if (sunrise.a > 0.001f) {
             translucent()
-            draw(fan, SkyGeometry.sunriseFanModel(sunrise.a, sunAngle), sunrise, FLAG_DISCARD_CLEAR)
+            val model = SkyGeometry.sunriseFanModel(sunrise.a, sunAngle)
+            if (pack?.sunrise(projection, model, sunrise) != true) draw(fan, model, sunrise, FLAG_DISCARD_CLEAR)
         }
 
         overlay()
         val bodies = SkyGeometry.celestialColor(session.world.weather.rain)
-        draw(sunMesh, SkyGeometry.celestialModel(sunAngle), bodies, texture = sun)
+        val sunModel = SkyGeometry.celestialModel(sunAngle)
+        if (pack?.celestial(projection, sunModel, bodies, SkyGeometry.SUN_SIZE, sun, SkyGeometry.CORNER_UV) != true) draw(sunMesh, sunModel, bodies, texture = sun)
         val phase = environment[EnvironmentAttributes.MOON_PHASE, partial]
-        draw(moonMeshes[phase.ordinal], SkyGeometry.celestialModel(environment[EnvironmentAttributes.MOON_ANGLE, partial]), bodies, texture = moon[phase.ordinal].first)
+        val moonModel = SkyGeometry.celestialModel(environment[EnvironmentAttributes.MOON_ANGLE, partial])
+        val (moonTexture, moonUV) = moon[phase.ordinal]
+        if (pack?.celestial(projection, moonModel, bodies, SkyGeometry.MOON_SIZE, moonTexture, moonUV, phase.ordinal) != true) draw(moonMeshes[phase.ordinal], moonModel, bodies, texture = moonTexture)
         val brightness = environment[EnvironmentAttributes.STAR_BRIGHTNESS, partial]
-        if (brightness > 0.0f) draw(stars, SkyGeometry.celestialModel(environment[EnvironmentAttributes.STAR_ANGLE, partial]), EnvColor(brightness, brightness, brightness, brightness))
+        if (brightness > 0.0f) {
+            val model = SkyGeometry.celestialModel(environment[EnvironmentAttributes.STAR_ANGLE, partial])
+            val color = EnvColor(brightness, brightness, brightness, brightness)
+            if (pack?.stars(projection, model, color) != true) draw(stars, model, color)
+        }
 
         if (environment[EnvironmentAttributes.HAS_SKY_OCCLUDER, partial]) {
             translucent()
             val eye = session.player.renderInfo.eyePosition.y < session.world.dimension.minY
-            screen(fog.color, SkyGeometry.occluder(eye, fog.type == FogType.WATER))
+            val angles = SkyGeometry.occluder(eye, fog.type == FogType.WATER)
+            if (pack?.occluder(projection, fog.color, angles) != true) screen(fog.color, angles)
         }
     }
 

@@ -65,6 +65,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     private val retrieve = LinkedHashMap<Int, String>()
     private val linked = HashSet<String>()
     private val requested = HashMap<String, Int>()
+    private val unstored = HashSet<String>()
     private var remembered: Map<String, Int> = emptyMap()
 
     private var target: OpenGlFramebuffer? = null
@@ -89,10 +90,13 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         DefaultThreadPool += { loaded = store.readManifest().mapNotNull { key -> store.readSource(key)?.let { Entry(it, if (formats > 0) store.readBinary(key) else null) } } }
     }
 
+    /** The [store] if it keeps [source] */
+    private fun store(source: ProgramSource) = store?.takeIf { source.stored }
+
     /** A linked program of [source], warmed or from a stored binary if there is one; [files] name the stages and [name] the program in errors */
     fun link(source: ProgramSource, files: List<Any>, name: String): Int {
         val key = source.key
-        linked += key
+        if (store(source) != null) linked += key
         requested.computeIfPresent(key) { _, count -> if (count > 1) count - 1 else null }
         warmed[key]?.removeFirstOrNull()?.let { return it }
         var started = compiling.firstOrNull { it.source.key == key }?.also { compiling -= it }
@@ -100,7 +104,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
             compiler?.take(job)?.let { return it }
             started = null
         }
-        if (started == null && formats > 0) store?.readBinary(key)?.let { binary -> load(binary)?.let { return it } }
+        if (started == null && formats > 0) store(source)?.readBinary(key)?.let { binary -> load(binary)?.let { return it } }
 
         val pending = started ?: start(source)
         for ((index, shader) in pending.shaders.withIndex()) {
@@ -121,8 +125,8 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         val info = gl { glGetProgramInfoLog(pending.program) }.trim()
         if (info.isNotEmpty()) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Shaders $name linked with messages:\n$info" }
         for (shader in pending.shaders) gl { glDeleteShader(shader) }
-        store?.let { DefaultThreadPool += { it.writeSource(source) } }
-        if (formats > 0) retrieve[pending.program] = key
+        store(source)?.let { DefaultThreadPool += { it.writeSource(source) } }
+        if (formats > 0 && source.stored) retrieve[pending.program] = key
         return pending.program
     }
 
@@ -131,10 +135,11 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         if (software || (!parallel && compiler == null)) return
         val key = source.key
         if (started(key) <= (requested[key] ?: 0)) {
-            if (compiler == null && formats > 0 && store?.hasBinary(key) == true) return
+            if (compiler == null && formats > 0 && store(source)?.hasBinary(key) == true) return
             queue.indexOfFirst { it.source.key == key }.let { if (it >= 0) queue.removeAt(it) }
             compiling += begin(source).also { it.draw = draw }
         }
+        if (!source.stored) unstored += key
         requested.merge(key, 1, Int::plus)
     }
 
@@ -145,8 +150,9 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
 
     private fun started(key: String) = (warmed[key]?.size ?: 0) + compiling.count { it.source.key == key }
 
-    /** The [compile]d programs that were not linked are not needed any more, their join was undone. The next one takes them; what neither it nor the warm-up can use is deleted. */
+    /** The [compile]d programs that were not linked are not needed any more, their join was undone. The next one takes them; what neither it nor the warm-up can use is deleted, and those of resource packs, which can be others then. */
     fun cancel() {
+        drop()
         val left = HashMap(remembered)
         for ((key, count) in requested) left.merge(key, count, ::maxOf)
         requested.clear()
@@ -154,6 +160,16 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         for ((key, programs) in warmed) programs.removeIf { program -> unused(key).also { if (it) delete(program) } }
         warmed.values.removeIf { it.isEmpty() }
         compiling.removeIf { pending -> unused(pending.source.key).also { if (it) discard(pending) } }
+    }
+
+    /** Deletes the [compile]d programs that were not linked and are not [stored][ProgramSource.stored]: those of resource packs */
+    fun drop() {
+        for (key in unstored) {
+            requested -= key
+            warmed.remove(key)?.forEach(::delete)
+        }
+        compiling.removeIf { pending -> (pending.source.key in unstored).also { if (it) discard(pending) } }
+        unstored.clear()
     }
 
     /** Whether a program of [compile] is not ready to [link] yet; readies those the driver finished */
@@ -180,6 +196,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         warmed.clear()
         compiling.clear()
         requested.clear()
+        unstored.clear()
         queue.clear()
         reading = false
         loaded = null
@@ -309,7 +326,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
 
     /** Compiler thread: the finished program of [source], from its stored binary if there is one */
     private fun build(source: ProgramSource): Int? {
-        if (formats > 0) store?.readBinary(source.key)?.let { load(it) }?.let { glFinish(); return it }
+        if (formats > 0) store(source)?.readBinary(source.key)?.let { load(it) }?.let { glFinish(); return it }
         val pending = start(source)
         val linked = glGetProgrami(pending.program, GL_LINK_STATUS) == GL_TRUE
         for (shader in pending.shaders) glDeleteShader(shader)
@@ -318,7 +335,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
             return null
         }
         glFinish() // the other contexts see the program once this one is done with it
-        store?.takeIf { formats > 0 }?.let { store -> binary(pending.program)?.let { store.writeBinary(source.key, it) } }
+        store(source)?.takeIf { formats > 0 }?.let { store -> binary(pending.program)?.let { store.writeBinary(source.key, it) } }
         return pending.program
     }
 
@@ -341,7 +358,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         }
         for (shader in pending.shaders) gl { glDeleteShader(shader) }
         pending.shaders = emptyList()
-        if (formats > 0) retrieve[pending.program] = pending.source.key
+        if (formats > 0 && pending.source.stored) retrieve[pending.program] = pending.source.key
         return pending.program
     }
 

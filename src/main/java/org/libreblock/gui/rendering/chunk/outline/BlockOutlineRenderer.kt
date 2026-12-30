@@ -73,7 +73,10 @@ class BlockOutlineRenderer(
     private val profile = context.environment.profiles.block.outline
     private val shader = context.system.shader.create(libreblock("generic/line"), ::LineShader)
 
-    private class Outline(val key: Any, val mesh: Mesh, val collision: Mesh?, val translucent: Boolean, val highContrast: Boolean)
+    private class Outline(val key: Any, val mesh: Mesh, val collision: Mesh?, lines: () -> FloatArray, val translucent: Boolean, val highContrast: Boolean) {
+        /** The ends of its lines, for the shaders of a resource pack */
+        val lines by lazy(LazyThreadSafetyMode.NONE, lines)
+    }
 
     private var outline: Outline? = null
     private var next: Outline? = null
@@ -126,7 +129,7 @@ class BlockOutlineRenderer(
             if (profile.showThroughWalls) context.system.depth = DepthFunctions.ALWAYS
             shader.color = if (profile.debugColors && !outline.highContrast) profile.outlineColor.rgba() else color(pass.color)
             shader.lineWidth = pass.width
-            outline.mesh.draw()
+            if (context.packLines?.draw(outline.lines, shader.color, pass.width, pass.opaque, pass.depthBias) != true) outline.mesh.draw()
         }
         val collision = outline.collision ?: return
         if (phase != Phase.SHAPE_OUTLINES) return
@@ -175,9 +178,18 @@ class BlockOutlineRenderer(
             state.block.getCollisionShape(session, context, target.blockPosition, state, session.world.getBlockEntityOrNull(target.blockPosition))
         } else null
 
-        next = Outline(key, mesh(shape, base), collision?.let { mesh(it, base) }, BreakingOverlayLogic.translucent(state), highContrast)
+        next = Outline(key, mesh(shape, base), collision?.let { mesh(it, base) }, { lines(shape, base) }, BreakingOverlayLogic.translucent(state), highContrast)
         unload = false
         reload = false
+    }
+
+    private fun lines(shape: Shape, base: Vec3d): FloatArray {
+        val lines = ArrayList<Float>()
+        for (edge in BlockOutlineLogic.edges(shape)) {
+            lines += (base.x + edge.x1).toFloat(); lines += (base.y + edge.y1).toFloat(); lines += (base.z + edge.z1).toFloat()
+            lines += (base.x + edge.x2).toFloat(); lines += (base.y + edge.y2).toFloat(); lines += (base.z + edge.z2).toFloat()
+        }
+        return lines.toFloatArray()
     }
 
     private fun mesh(shape: Shape, base: Vec3d): Mesh {

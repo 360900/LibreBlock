@@ -51,6 +51,10 @@ import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.shader.pack.*
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake.Companion.packFrame
+import org.libreblock.gui.rendering.shader.pack.text.PackText
+import org.libreblock.gui.rendering.shader.pack.text.PackTextVertices
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
@@ -58,6 +62,7 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyDynamicTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
@@ -404,6 +409,53 @@ class SignTextRendererTest {
         } finally {
             system.onDraw = null
             renderer.unload()
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
+
+    fun `with the text shader of a pack a side is one draw of it, or one of the client's own`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
+        context::thread.forceSet(Thread.currentThread())
+        val session = context.requireSession()
+        session::ticker.forceSet(SessionTicker(session))
+        val drawn = ArrayList<Pair<String, IntArray>>()
+        val backend = object : PackBackendFake() {
+            override fun draw(program: PackProgram, texture: PackSampled?, vertices: IntArray, first: Int, quads: Int, scissor: PackScissor?, others: Map<String, PackSampled>) =
+                true.also { drawn += (program as Program).name to vertices.copyOfRange(first * 4 * PackTextVertices.INTS, (first + quads) * 4 * PackTextVertices.INTS) }
+        }
+        var works = true
+        val frame = context.packFrame(backend)
+        context::renderer.forceSet(RendererManager(context))
+        context.font = GuiRenderTestUtil.font()
+        val text = PackText(context, backend, frame) { if (works) PackBackendFake.Program(it) else null }
+        context.packText = text
+        val signs = List(2) { index ->
+            SignBlockEntity(session, BlockPosition(3 * index, 0, 0), session.registries.block[minecraft("oak_wall_sign")]!!.states.default).apply {
+                for (line in 0 until SignBlockEntity.LINES) front.text[line] = TextComponent("Line ${line + 1}").also { front.filtered[line] = it }
+            }
+        }
+        session.player.startInit()
+        val renderers = signs.map { SignTextRenderer(it, context) }
+        var draws = 0
+        val system = context.system as DummyRenderSystem
+        system.onDraw = { draws++ }
+        try {
+            for (renderer in renderers) renderer.draw()
+            assertEquals(draws, 0)
+            assertEquals(drawn.map { it.first }.distinct().size, 1)
+            assertEquals(drawn.size, 2, "one draw for each sign")
+            val (first, second) = drawn.map { it.second }
+            assertEquals(first.size, second.size)
+            for (vertex in first.indices step PackTextVertices.INTS) assertEquals(Float.fromBits(second[vertex]) - Float.fromBits(first[vertex]), 3.0f, 0.0001f) // one mesh at two places
+            works = false
+            drawn.clear()
+            for (renderer in renderers) renderer.draw()
+            assertTrue(drawn.isEmpty())
+            assertEquals(draws, 2)
+        } finally {
+            system.onDraw = null
+            for (renderer in renderers) renderer.unload()
             BlockEntityRenderSystem.unload(context)
         }
     }

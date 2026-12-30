@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.player
 
+import org.libreblock.gui.rendering.shader.pack.model.ModelVertices
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -25,7 +26,10 @@ class PlayerMesh(
     buffer: VertexBuffer,
     val ears: Int,
     val layers: Int,
-) : Mesh(buffer) {
+) : Mesh(buffer), ModelVertices {
+    /** Only the shaders of resource packs need them */
+    override val vertices by lazy(LazyThreadSafetyMode.NONE) { buffer.read() }
+    override val floats get() = PlayerModelMeshBuilder.PlayerMeshStruct.floats
 
     /** Draws the body parts. */
     fun drawBody() = draw(0, ears)

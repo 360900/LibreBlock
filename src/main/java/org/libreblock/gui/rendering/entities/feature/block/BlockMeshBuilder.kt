@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.glint.GlintTexture
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.SortedItemMesh
+import org.libreblock.gui.rendering.shader.pack.model.PackItemVertices
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
@@ -51,6 +52,10 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
     private var sortCentres: FloatArray? = null
     private var sortTranslucent: BooleanArray? = null
     private var sortCount = 0
+    private val pack = if (context.packModels != null) PackItemVertices.Builder() else null
+
+    /** Whether the added quads are those of a special model */
+    var special = false
 
     /** While set, the added quads are in their own counter-clockwise winding and the shader shades them by their normal in the level. */
     var diffuse = false
@@ -92,11 +97,13 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         val glint = texture as? GlintTexture
         if (splitOverlay && glint != null && glint.mode and ItemGlint.OVERLAY != 0) {
             (overlay ?: BlockMeshBuilder(context, this.emission, splitOverlay = false).also { overlay = it })
+                .also { it.special = special }
                 .addQuad(offset, positions, uv, texture, light, tint, ao, emission, glintUV)
             return
         }
         if (translucent != null) recordCentre(offset, positions, translucent)
         ensureSize(1)
+        pack?.add(positions, offset, { uv[it].u }, { uv[it].v }, texture, tint.rgba, emission, glintUV, !diffuse, special)
         val color = when {
             this.emission -> emissive(tint.rgb(), emission)
             diffuse -> RGBColor((tint.rgb().rgb and 0xFFFFFF) or DIFFUSE)
@@ -157,6 +164,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         val indices = if (sorted) _index?.let { index -> IntArray(index.size) { index[it] } } else null
         val base = super.bake()
         val overlay = overlay
+        base.item = pack?.build(overlay?.pack?.build(null))
         val mesh = if (overlay != null) GlintOverlayMesh(base, overlay.bake(), context) else base
         if (!sorted) return mesh
         check(indices != null) { "Item mesh has translucent quads but no indices" }
@@ -204,6 +212,10 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
     }
 
     private class GlintOverlayMesh(base: Mesh, private val overlay: Mesh, private val context: RenderContext) : Mesh(base.buffer) {
+        init {
+            item = base.item
+        }
+
         override fun load() {
             super.load()
             overlay.load()

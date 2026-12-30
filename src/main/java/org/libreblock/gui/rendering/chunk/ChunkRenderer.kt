@@ -44,6 +44,7 @@ import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkCacheManager
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.shader.pack.world.PackTerrain
 import org.libreblock.gui.rendering.chunk.mesher.ChunkMesher
 import org.libreblock.gui.rendering.chunk.queue.loading.MeshLoadingQueue
 import org.libreblock.gui.rendering.chunk.queue.loading.MeshUnloadingQueue
@@ -129,10 +130,16 @@ class ChunkRenderer(
         val fade = profile.rendering.chunkFade
         val units = context.textures.static.arrayIndices()
         val textures = context.environment.profiles.rendering.textures
-        if (shader.sampling) context.system.terrainSampler(units, anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy))
+        val anisotropy = anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy)
         if (type == ChunkMeshTypes.TRANSLUCENT) sections.uploadSorted()
         meshes.lock.locked {
-            val visible = meshes.meshes[type.ordinal]
+            var visible: List<ChunkMesh> = meshes.meshes[type.ordinal]
+            if (visible.any { it.packed }) { // both kinds of meshes are there for a moment after the packs changed
+                val (packed, own) = visible.partition { it.packed }
+                visible = if (drawPacked(type, packed, time, fade, anisotropy)) own else visible.filter { it.unpack() }
+                if (visible.isEmpty()) return@locked
+            }
+            if (shader.sampling) context.system.terrainSampler(units, anisotropy)
             uniforms.sections(type, visible, context.camera.offset.offset, time, fade)
             fun bind(program: TerrainShader) {
                 program.use()
@@ -155,6 +162,19 @@ class ChunkRenderer(
             }
         }
         if (shader.sampling) context.system.terrainSampler(units, null)
+    }
+
+    /** Draws [meshes] with the shaders of a resource pack; false if the client's own shader has to, as there are none any more or they can not */
+    private fun drawPacked(type: ChunkMeshTypes, meshes: List<ChunkMesh>, time: Long, fade: Float, anisotropy: Float): Boolean {
+        val pack = context.packTerrain ?: return false
+        context.system.terrainSampler(PackTerrain.UNITS, anisotropy)
+        val drawn = try {
+            pack.draw(type, meshes, time, fade)
+        } finally {
+            context.system.terrainSampler(PackTerrain.UNITS, null)
+        }
+        if (!drawn) context.queue += { context.packShaders.dropTerrain(pack) }
+        return drawn
     }
 
     /** Visibility of the section of [position], see [ChunkFade] */

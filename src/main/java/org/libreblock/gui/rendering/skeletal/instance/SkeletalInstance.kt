@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.pack.model.PackModels
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.skeletal.shader.AbstractLightmapSkeletalShader
@@ -77,6 +78,7 @@ class SkeletalInstance(
 
     fun draw(light: LightLevel) {
         context.system.reset(faceCulling = false)
+        if (context.packModels?.draw(this, light.raw.toInt() and 0xFF, WHITE, OverlayTexture.NO_OVERLAY, PLAIN) == true) return
         val shader = context.skeletal.lightmapShader
         shader.use()
         shader.light = light.raw.toInt()
@@ -107,6 +109,10 @@ class SkeletalInstance(
      */
     fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false, perFace: Boolean = !culled, pattern: Boolean = false, solid: Boolean = false) {
         context.system.model(blending, glint, decal, eyes, emissive, culled, swirl != null, pattern, solid)
+        context.packModels?.let {
+            val style = PackModels.Style(blending, glint, texture, decal, dissolve, swirl, scroll, eyes, emissive, culled, pattern, solid)
+            if (it.draw(this, effectiveLight(light, eyes, emissive, swirl != null) and 0xFF, PackModels.tint(tint, alpha), if (eyes || swirl != null) OverlayTexture.NO_OVERLAY else overlay, style)) return
+        }
         val shader = if (swirl != null) context.skeletal.swirlShader else context.skeletal.lightmapShader
         shader.use()
         shader.light = effectiveLight(light, eyes, emissive, swirl != null)
@@ -181,6 +187,8 @@ class SkeletalInstance(
     }
 
     companion object {
+        private val WHITE = RGBAColor(0xFF, 0xFF, 0xFF, 0xFF)
+        private val PLAIN = PackModels.Style()
         private val BLOCK_PIVOT = Vec3f(0.0f, 0.5f, 0.0f)
         private val OPAQUE = RenderSettings(faceCulling = false)
         private val CULLED = RenderSettings(faceCulling = true)

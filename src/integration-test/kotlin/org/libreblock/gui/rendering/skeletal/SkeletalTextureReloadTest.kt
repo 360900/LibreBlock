@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.glint.ItemGlint
+import org.libreblock.gui.rendering.shader.pack.model.ModelVertices
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.mesh.SkeletalMesh.SkeletalMeshStruct
 import org.libreblock.gui.rendering.skeletal.shader.InstancedSkeletalShader
@@ -224,6 +225,19 @@ class SkeletalTextureReloadTest {
             scene.second.renderData = OpenGlTextureData(5, 38, Vec2f(0.75f, 0.75f), scene.second.sampler.flags(12, 12, 16))
             assertEquals(scene.draw { instance.draw(ChatColors.WHITE.rgb()) }.data, before)
             instance.unload()
+        }
+    }
+
+    fun `the shaders of a resource pack get the places of a texture of another size`() {
+        Scene().use { scene ->
+            val mesh = scene.loader[modelId]!!.mesh as ModelVertices
+            val before = mesh.vertices!!.copyOf()
+            scene.second.renderData = OpenGlTextureData(5, 9, Vec2f(0.5f, 0.25f), scene.second.sampler.flags(12, 12, 16))
+            val after = mesh.vertices!! // before anything draws the buffer
+            for (vertex in 0 until 8) for ((axis, scale) in listOf(3 to 0.5f / 0.75f, 4 to 0.25f / 0.75f)) {
+                val index = vertex * mesh.floats + axis
+                assertEquals(after[index], before[index] * if (vertex < 4) 1.0f else scale, 0.00001f, "vertex $vertex")
+            }
         }
     }
 

@@ -64,8 +64,13 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
 
         context.framebuffer.post.drawHand {
             context.system.set(ItemFeature.settings(translucent = true, culled = false))
+            val projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size)
+            if (ItemStackDrawer.drawPack(context, mesh, matrix, matrix, LightLevel.MAX, blending = true, culled = false, projection, CardinalLights.ITEMS)) {
+                EndCubeRenderer.drawItems(context, matrix, endCubes, projection)
+                return@drawHand
+            }
             shader.use()
-            shader.projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size)
+            shader.projection = projection
             shader.matrix = matrix
             shader.lights = CardinalLights.ITEMS
             shader.tint = context.light.map.buffer[LightLevel.MAX.index]

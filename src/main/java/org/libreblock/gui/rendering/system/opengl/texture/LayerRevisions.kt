@@ -20,15 +20,21 @@ class LayerRevisions {
     private val units = IntArray(ShaderTextureIds.MAX_ARRAYS)
     private val layers = arrayOfNulls<IntArray>(ShaderTextureIds.MAX_ARRAYS)
 
+    /** The number of all changes */
+    var count = 0
+        private set
+
     /** One [layer] of the array on [unit] changed */
     fun changed(unit: Int, layer: Int) {
         val layers = layers[unit] ?: IntArray(ShaderTextureIds.MAX_LAYERS).also { layers[unit] = it }
         layers[layer]++
+        count++
     }
 
     /** Any layer of the array on [unit] can have changed */
     fun changed(unit: Int) {
         units[unit]++
+        count++
     }
 
     /** Another number after every change of the [layer] */

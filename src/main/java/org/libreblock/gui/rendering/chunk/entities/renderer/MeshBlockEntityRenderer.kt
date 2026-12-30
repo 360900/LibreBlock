@@ -146,13 +146,16 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
     /** Draws [item] with the item shader: blended only when it has translucent layers or patterns, its light raised by each quad's emission and, for resolved models, shaded by the level lights. */
     protected fun drawItem(item: ItemMesh, matrix: Mat4f, light: LightLevel) {
         context.system.set(ItemFeature.settings(item.blended, item.culled))
-        val shader = system.item
-        shader.use()
-        shader.matrix = if (item.zOffset) ItemFeature.layered(context, matrix) else matrix
-        shader.light = light.index
-        shader.diffuse = item.diffuse
-        context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
-        ItemStackDrawer.drawMesh(item.mesh, context, matrix)
+        val layered = if (item.zOffset) ItemFeature.layered(context, matrix) else matrix
+        if (!ItemStackDrawer.drawPack(context, item.mesh, layered, matrix, light, item.blended, item.culled, resolved = item.diffuse)) {
+            val shader = system.item
+            shader.use()
+            shader.matrix = layered
+            shader.light = light.index
+            shader.diffuse = item.diffuse
+            context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
+            ItemStackDrawer.drawMesh(item.mesh, context, matrix)
+        }
         EndCubeRenderer.drawItems(context, matrix, item.endCubes)
     }
 

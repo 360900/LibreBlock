@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.feature.item
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
@@ -67,7 +68,17 @@ import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBArray
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.ItemRender
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.item.ItemModelResolver
 import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.loader.SkeletalLoader
@@ -76,6 +87,14 @@ import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake.Companion.packFrame
+import org.libreblock.gui.rendering.shader.pack.PackBatch
+import org.libreblock.gui.rendering.shader.pack.PackPart
+import org.libreblock.gui.rendering.shader.pack.PackProgram
+import org.libreblock.gui.rendering.shader.pack.PackSampled
+import org.libreblock.gui.rendering.shader.pack.PackVertices
+import org.libreblock.gui.rendering.shader.pack.model.PackModels
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
@@ -88,7 +107,9 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -282,10 +303,13 @@ class SpecialItemRenderingTest {
     }
 
     private fun armDraw(entities: EntitiesRenderer, stack: ItemStack, matrix: MMat4f): Pair<Mat4f, RenderSettings> {
+        return drawCapture(entities.context) { arm(entities, stack, matrix) }
+    }
+
+    private fun arm(entities: EntitiesRenderer, stack: ItemStack, matrix: MMat4f) {
         val context = entities.context
-        val renderer = ArmRenderer(context)
         val method = ArmRenderer::class.java.declaredMethods.single { it.name.startsWith("drawItem") && it.parameterCount == 7 }.apply { isAccessible = true }
-        return drawCapture(context) { method.invoke(renderer, context.requireSession().player, Hands.MAIN, Arms.RIGHT, stack, matrix._0, Mat4f.EMPTY._0, LightLevel.MAX.raw) }
+        method.invoke(ArmRenderer(context), context.requireSession().player, Hands.MAIN, Arms.RIGHT, stack, matrix._0, Mat4f.EMPTY._0, LightLevel.MAX.raw)
     }
 
     fun `first person head items layer and cull`() {
@@ -399,6 +423,78 @@ class SpecialItemRenderingTest {
         val shader = EntityRendererTestUtil.create().features.block.item
         shader.load()
         assertEquals((shader.native as DummyNativeShader).vec4s["uColorModulator"], Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
+    }
+
+    /** Counts the ids as the real one does */
+    private class PackBackend : PackBackendFake() {
+        private val used = IntArray(PackBatch.entries.size)
+        val parts = ArrayList<Pair<PackBatch, Int>>()
+        var fails = false
+        var draws = 0
+
+        private fun id(vertices: Int, stride: Int): Int {
+            val first = (used[batch.ordinal] + stride - 1) / stride
+            used[batch.ordinal] = (first + vertices) * stride
+            return first
+        }
+
+        override fun skip(vertices: Int, stride: Int) { id(vertices, stride) }
+        override fun upload(vertices: List<PackVertices>) = vertices.map { PackPart(0, id(it.quads * 4, it.stride), it.quads).also { part -> parts += Pair(batch, part.id) } }
+        override fun draw(program: PackProgram, texture: PackSampled?, part: PackPart, order: IntArray?, start: Int, quads: Int, others: Map<String, PackSampled>): Boolean {
+            draws++
+            return !fails
+        }
+    }
+
+    private fun RenderContext.pack() = PackBackend().also { backend -> packModels = PackModels(this, backend, packFrame(backend)) { PackBackendFake.Program(it) } }
+
+    /** [quads] quads with [texture] */
+    private class QuadModel(val texture: Texture, val quads: Int) : ItemRender {
+        override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) = Unit
+        override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = repeat(quads) { consumer.addQuad(offset, FloatArray(12) { it.toFloat() }, PackedUVArray(FloatArray(4)), texture, 0xFF, ChatColors.WHITE.rgb(), AmbientOcclusionUtil.EMPTY) }
+    }
+
+    /** What the client's own shader draws of [stack] on the ground, or in the hand */
+    private fun stock(entities: EntitiesRenderer, stack: ItemStack, hand: Boolean): Int {
+        val system = entities.context.system as DummyRenderSystem
+        val feature = if (hand) null else ItemFeature(entities.create(ItemFrame), stack, DisplayPositions.GROUND).apply { update(Duration.ZERO); prepare() }
+        var draws = 0
+        system.onDraw = { draws++ }
+        try {
+            if (feature != null) feature.draw() else arm(entities, stack, MMat4f())
+        } finally {
+            system.onDraw = null
+        }
+        return draws
+    }
+
+    /** rendering/pack-shaders: things in one batch share a buffer, whoever draws them */
+    fun `the ids of a resource pack's shaders go on behind an item that the client draws without its models`() {
+        for (hand in listOf(false, true)) {
+            val entities = create()
+            val context = entities.context
+            context::tints.forceSet(TintManager(context))
+            @Suppress("UNCHECKED_CAST")
+            (context.models.item.models.field("definitions") as MutableMap<ResourceLocation, *>).clear()
+            val backend = context.pack()
+            val texture = context.textures.static[ResourceLocation.of("minecraft:textures/entity/bell/bell_body.png")]!!
+            val stack = stack("apple").apply { item.model = QuadModel(texture, 3) }
+            assertEquals(stock(entities, stack, hand), 1)
+            assertEquals(backend.draws, 0)
+            val mesh = BlockMeshBuilder(context).also { QuadModel(texture, 1).render(Vec3f.EMPTY, it, stack, null) }.bake()
+            assertTrue(ItemStackDrawer.drawPack(context, mesh, Mat4f(), Mat4f(), LightLevel.MAX, blending = false, culled = false, hand = if (hand) Mat4f() else null))
+            assertEquals(backend.parts, listOf(Pair(if (hand) PackBatch.HAND else PackBatch.WORLD, 3 * 4)))
+        }
+    }
+
+    fun `an item whose first draw with a resource pack fails is drawn once by the client`() {
+        for (hand in listOf(false, true)) for (fails in listOf(false, true)) {
+            val entities = create()
+            val backend = entities.context.pack()
+            backend.fails = fails
+            assertEquals(stock(entities, stack("bell"), hand), if (fails) 1 else 0, "hand: $hand, fails: $fails")
+            if (fails) assertEquals(backend.draws, 1) else assertTrue(backend.draws > 0)
+        }
     }
 
     fun `block state forms propagate special model culling`() {

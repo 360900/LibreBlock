@@ -178,6 +178,7 @@ class Rendering(
                 step { loop?.destroyGpuQueries() }
                 step { context.unload() }
                 step { context.screenshotTaker.cancel() }
+                step { context.packShaders.unload() }
                 step { context.framebuffer.unloadMain() }
                 step { (context.font as FontManager?)?.close() }
                 step { context.system.destroy() }

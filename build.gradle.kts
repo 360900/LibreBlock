@@ -24,6 +24,8 @@ import de.bixilon.kutil.stream.InputStreamUtil.copy
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
 import de.bixilon.kutil.string.WhitespaceUtil.removeMultipleWhitespaces
 import de.bixilon.kutil.string.WhitespaceUtil.trimWhitespaces
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.jvm.tasks.Jar
@@ -198,7 +200,6 @@ testing {
                 implementation("org.jetbrains.kotlin:kotlin-test:2.4.0")
                 implementation("com.github.ajalt.clikt:clikt:5.1.0")
                 implementation("org.lwjgl:lwjgl-shaderc:$lwjglVersion")
-                runtimeOnly("org.lwjgl:lwjgl-shaderc:$lwjglVersion:natives-$lwjglNatives")
             }
 
             targets {
@@ -475,6 +476,8 @@ dependencies {
     lwjgl("openal")
     lwjgl("stb")
     lwjgl("freetype")
+    lwjgl("shaderc")
+    lwjgl("spvc")
 
     val glfw = Rendering.OPENGL in renderings
     lwjgl("glfw", classpath = glfw)
@@ -611,6 +614,8 @@ tasks.named<Copy>("processResources") {
         into("assets/libreblock/texts")
         rename { "credits.md" }
     }
+    from("LICENSE.md") { into("META-INF/libreblock") }
+    from("licenses") { into("META-INF/libreblock/licenses") }
     from(versionJsonTask) { into("assets/libreblock") }
     // ToDo: verify and minify jsons
 }
@@ -674,12 +679,65 @@ tasks.startScripts {
     }
 }
 
+// Every distributed library needs its entry in licenses/components.json, for exactly the version that its license was read of.
+val checkLicenses = tasks.register("checkLicenses") {
+    group = "verification"
+    description = "Verify that licenses/ has the license texts of every distributed library."
+    val folder = file("licenses")
+    val libraries = configurations.runtimeClasspath.flatMap { it.incoming.artifacts.resolvedArtifacts }.map { artifacts ->
+        artifacts.map { artifact ->
+            when (val id = artifact.id.componentIdentifier) {
+                is ModuleComponentIdentifier -> "${id.group}:${id.module}:${id.version}"
+                is ProjectComponentIdentifier -> id.projectName
+                else -> id.displayName
+            }
+        }.distinct().sorted()
+    }
+    inputs.property("libraries", libraries)
+    inputs.dir(folder)
+    inputs.file("LICENSE.md")
+    val output = layout.buildDirectory.file("tmp/checkLicenses.txt")
+    outputs.file(output)
+    doLast {
+        @Suppress("UNCHECKED_CAST")
+        val components = groovy.json.JsonSlurper().parse(folder.resolve("components.json")) as List<Map<String, Any?>>
+        fun Map<String, Any?>.list(key: String) = (this[key] as List<*>?)?.map { it.toString() } ?: emptyList()
+        val distributed = libraries.get()
+        val names = distributed.associateBy { it.substringBeforeLast(':') }
+        val listed = components.flatMap { it.list("libraries") }.toSet()
+        val used = components.flatMap { it.list("files") }.toSet()
+
+        val errors = distributed.filter { it !in listed }.map { "$it has no entry" }.toMutableList()
+        for (component in components) {
+            for (library in component.list("inside")) {
+                val other = names[library.substringBeforeLast(':')] ?: continue
+                if (other != library) errors += "${component["name"]} is listed inside $library, but $other is distributed"
+            }
+            if (component.list("files").isEmpty() || component["license"] == null || component["copyright"] == null) errors += "${component["name"]} needs its license, copyright and files"
+        }
+        used.filter { !folder.resolve(it).isFile }.forEach { errors += "the text $it is missing" }
+        folder.list()!!.filter { it != "components.json" && it !in used }.forEach { errors += "the text $it belongs to no component" }
+        if (errors.isNotEmpty()) throw GradleException("licenses/components.json does not match what is distributed, see doc/contributing/Development.md:\n" + errors.joinToString("\n") { "- $it" })
+        output.get().asFile.writeText(distributed.joinToString("\n"))
+    }
+}
+tasks.check { dependsOn(checkLicenses) }
+tasks.assemble { dependsOn(checkLicenses) }
+
+distributions.main {
+    contents {
+        from("LICENSE.md")
+        from("licenses") { into("licenses") }
+    }
+}
+
 // Sync rewrites files in place: a client still running from the install would read its jars at stale offsets (NoClassDefFoundError), unlinked ones stay intact
-tasks.installDist { doFirst { destinationDir.deleteRecursively() } }
+tasks.installDist { dependsOn(checkLicenses); doFirst { destinationDir.deleteRecursively() } }
 
 var destination: File? = null
 
 val fatJar = tasks.register("fatJar", fun Jar.() {
+    dependsOn(checkLicenses)
     destination = destinationDirectory.get().asFile
     archiveBaseName.set("${project.name}-fat-${os.name.lowercase()}-${architecture.name.lowercase()}")
     manifest {
@@ -791,10 +849,11 @@ val testBundledRuntime = tasks.register<Exec>("testBundledRuntime") {
 // installDist with the runtime in runtime/; packaging/ wraps it into distro packages
 tasks.register<Sync>("runtimeImage") {
     group = "distribution"
-    dependsOn(testBundledRuntime)
+    dependsOn(testBundledRuntime, checkLicenses)
     with(distributions.main.get().contents)
     from(jlinkRuntime) { into("runtime") }
     doFirst { destinationDir.walk().forEach { it.setWritable(true) }; destinationDir.deleteRecursively() } // jlink marks legal files read-only; see installDist
+    doLast { if (!destinationDir.resolve("runtime/legal/java.base/LICENSE").isFile) throw GradleException("The Java runtime has no license texts: use a JDK whose modules have a legal folder") }
     into(layout.buildDirectory.dir("image/${project.name}"))
 }
 

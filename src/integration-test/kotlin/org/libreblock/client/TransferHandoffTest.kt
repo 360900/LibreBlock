@@ -185,7 +185,7 @@ class TransferHandoffTest {
         val preloads = ArrayList<SessionPreload>()
         client::preload.forceSet(JoinPreload { profiles, version ->
             val assets = { SessionAssetsManager(AssetsLoader.createIntegrated(profiles.resources, version).properties).apply { this += Counted(loaded, dropped) } }
-            SessionPreload(profiles, version, { throw UnsupportedOperationException() }, assets, loadLanguage = { _, _ -> throw UnsupportedOperationException() }).start { it() }.also { preloads += it }
+            SessionPreload(profiles, version, { throw UnsupportedOperationException() }, assets, loadLanguage = { _, _ -> throw UnsupportedOperationException() }).also { preloads += it }.start { it() } // listed before it counts
         })
         handoff(client, gui, ProtocolStates.PLAY) { source, destination, first ->
             source.send(STORE[ProtocolStates.PLAY]!!) { store(byteArrayOf(2)) }

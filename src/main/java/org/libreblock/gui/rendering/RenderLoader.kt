@@ -268,6 +268,7 @@ object RenderLoader {
         steps += "renderers post init" to { mapDrawer?.postInit() }
         for (pending in renderer.pendingPostInit()) steps += "renderers post init" to { renderer.postInit(pending, latch) }
         steps += "framebuffer post init" to { framebuffer.postInitWorld() }
+        for (step in packShaders.steps()) steps += "pack shaders" to step
         for (step in framebuffer.post.steps()) steps += "post effects" to { ignoreAll { step() } } // the first use reports the error
         steps += "block entities" to { ignoreAll { BlockEntityRenderSystem.of(this).load() } }
         spread(steps.asSequence(), timings, gl)
@@ -325,10 +326,9 @@ object RenderLoader {
         }
         var targets: TransparencyTargets? = null
         val shaders = earlyShaders + startShaders(timings, gl)
-        gl {
-            joinStep(timings, "shader start") { ignoreAll { framebuffer.post.start() } }
-            targets = transparency.allocate()
-        }
+        val starts = listOf({ ignoreAll { framebuffer.post.start() }; Unit }) + packShaders.starts()
+        spread(starts.asSequence().map { "shader start" to it }, timings, gl)
+        gl { targets = transparency.allocate() }
         val stages = joinStep(timings, "shader code") { targets?.let { system.shader.startStages(shaders, it) } } ?: return
         spread(stages.asSequence().map { "shader start" to it }, timings, gl)
     }
@@ -371,6 +371,7 @@ object RenderLoader {
         cleanup.step { shaders.unloadPlay() }
 
         cleanup.step { framebuffer.unloadWorld() }
+        cleanup.step { if (packShaders.supplied) framebuffer.post.reload() }
         cleanup.step { free(models.release().iterator()) }
         cleanup.step { skeletalOrNull?.unload() }
         cleanup.step { light.unload() }
@@ -383,6 +384,7 @@ object RenderLoader {
                 it.backend = null
             }
         }
+        cleanup.step { packShaders.leave() }
         cleanup.step { textures.static.unloadSession() }
         cleanup.step { textures.atlases = null }
         // the context outlives its sessions: what still references the session would keep its whole world alive on the menus

@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.shader.pack.world.PackTerrain
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
@@ -32,6 +33,7 @@ class TerrainMeshBuilder(
     val context: RenderContext,
     val section: SectionPosition,
     val sorted: Boolean = false,
+    private val pack: PackTerrain? = null,
 ) {
     private val scratch = Scratch.take()
     private var faces = scratch.faces
@@ -66,10 +68,15 @@ class TerrainMeshBuilder(
         val dx = residual(offset.x, x)
         val dy = residual(offset.y, y)
         val dz = residual(offset.z, z)
+        val place = pack?.place(texture)
         for (corner in 0 until 4) {
             val index = BakedFace.corner(corner)
             val packed = PackedUV(uv.raw[index])
-            TerrainPacking.corner(entry, 0, corner, positions[index * 3] + dx, positions[index * 3 + 1] + dy, positions[index * 3 + 2] + dz, packed.u, packed.v, texture)
+            TerrainPacking.corner(
+                entry, 0, corner, positions[index * 3] + dx, positions[index * 3 + 1] + dy, positions[index * 3 + 2] + dz,
+                if (place == null) packed.u else place.u(packed.u), if (place == null) packed.v else place.v(packed.v), texture,
+            )
+            if (pack != null) TerrainPacking.layer(entry, corner, packed.u, packed.v)
             this.brightness[corner] = brightness[index]
             this.light[corner] = light[index]
         }
@@ -135,15 +142,18 @@ class TerrainMeshBuilder(
         try {
             // gone once the world is left: a build that still runs then is dropped
             val view = context.cameraOrNull
-            if (records != null && centres != null && view != null) {
+            val sort = if (records == null || centres == null || view == null) null else {
                 val camera = view.matrix.position
                 val origin = BlockPosition.of(section) - view.offset.offset
-                data.put(TranslucentSorting.sort(centres, records, camera.x - origin.x, camera.y - origin.y, camera.z - origin.z))
-            } else {
-                data.put(faces, 0, size * TerrainPacking.FACE_INTS)
+                Vec3f(camera.x - origin.x, camera.y - origin.y, camera.z - origin.z)
             }
+            if (sort != null && pack == null) data.put(TranslucentSorting.sort(centres!!, records!!, sort.x, sort.y, sort.z)) else data.put(faces, 0, size * TerrainPacking.FACE_INTS)
             data.put(quads, 0, unique * TerrainPacking.QUAD_INTS).flip()
-            return ChunkMesh(context.system.createTexelBuffer(data, shared = true), section, size, records, centres, textureUnit).also { drop() }
+            val order = if (sort != null && pack != null) memory.large(centres!!.size.toLong()) { TranslucentSorting.order(centres, sort.x, sort.y, sort.z) } else null
+            val mesh = ChunkMesh(context.system.createTexelBuffer(data, shared = true), section, size, records, centres, textureUnit, pack != null)
+            order?.let(mesh::upload)
+            drop()
+            return mesh
         } catch (error: Throwable) {
             MemoryOptions.free(data)
             throw error

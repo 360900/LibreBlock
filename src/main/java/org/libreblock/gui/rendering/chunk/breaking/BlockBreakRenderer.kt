@@ -58,7 +58,10 @@ class BlockBreakRenderer(
     override val layers = LayerSettings()
     private val lock = Lock.lock()
 
-    private class Part(val mesh: Mesh, val translucent: Boolean)
+    private class Part(val mesh: Mesh, val translucent: Boolean) {
+        /** Its vertices, for the shaders of a resource pack */
+        val vertices by lazy(LazyThreadSafetyMode.NONE) { mesh.buffer.read() }
+    }
     private class Instance(val key: Any, val parts: List<Part>) {
         var stage = 0
     }
@@ -146,6 +149,7 @@ class BlockBreakRenderer(
             for (part in instance.parts) {
                 if (part.translucent != translucent || part.mesh.state != MeshStates.LOADED) continue
                 val texture = animation[instance.stage, oit, part.translucent]?.takeIf { it.uploaded } ?: continue
+                if (context.packEffects?.let { pack -> part.vertices?.let { pack.crumbling(it, texture) } } == true) continue
                 shader.texture = texture.shaderId
                 shader.textureEnd = texture.transformUV(Vec2f(1.0f, 1.0f))
                 part.mesh.draw()

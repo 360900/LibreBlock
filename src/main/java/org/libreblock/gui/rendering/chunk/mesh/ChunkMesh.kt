@@ -28,7 +28,12 @@ class ChunkMesh(
     val centres: FloatArray? = null,
     /** Texture array shared by every face, or -1 for a mesh using several. */
     val textureUnit: Int = -1,
+    packed: Boolean = false,
 ) {
+    /** Whether the corners have their places in the block atlas, as the shaders of resource packs need them */
+    @Volatile
+    var packed = packed
+        private set
     var state = MeshStates.PREPARING
         private set
     var pointOfView: SectionPosition? = null
@@ -39,17 +44,54 @@ class ChunkMesh(
     /** Texel offset of the baked-quad table */
     val quads get() = faces * TerrainPacking.FACE_TEXELS
 
-    /** The translucent face records back to front for a camera at [x], [y], [z] relative to the section origin */
+    /** The order the faces of a [packed] mesh are drawn in, null for their own: shaders of resource packs can read the number of a face, so its record stays where it is */
+    var order: IntArray? = null
+        private set
+
+    /** Whether [unpack] had no memory, each try of which collects garbage */
+    private var stuck = false
+
+    /** What [upload] needs to draw the translucent faces back to front for a camera at [x], [y], [z] relative to the section origin: their sorted records, or only their order if this is [packed] */
     fun sort(x: Float, y: Float, z: Float): IntArray? {
         val centres = centres ?: return null
         val records = records ?: return null
-        return TranslucentSorting.sort(centres, records, x, y, z)
+        if (!packed) return TranslucentSorting.sort(centres, records, x, y, z)
+        return TerrainMemory.heap.large(centres.size.toLong()) { TranslucentSorting.order(centres, x, y, z) }
     }
 
-    /** Writes face records from [sort], unless the mesh is no longer loaded */
-    fun upload(records: IntArray) {
+    /** Takes what [sort] returned, unless the mesh is no longer loaded */
+    fun upload(sorted: IntArray) {
+        if (packed) {
+            if (state != MeshStates.UNLOADED) order = sorted
+            return
+        }
         if (state != MeshStates.LOADED) return
-        buffer.update(0, records)
+        buffer.update(0, sorted)
+    }
+
+    /**
+     * Render thread: from now on the client's own shader can draw this, which reads the places in the layers and the faces in the order they are drawn in.
+     * False if [memory] has no room for that: it is not drawn until its section is built again, which the end of the pack's shaders causes.
+     */
+    fun unpack(memory: TerrainMemory = TerrainMemory.heap): Boolean {
+        if (!packed) return true
+        if (stuck) return false
+        val size = (buffer.texels - quads) * TexelBuffer.INTS
+        val order = order
+        val (table, sorted) = try {
+            memory.large(size.toLong() + if (order == null) 0 else records!!.size) { Pair(buffer.read(quads, size), order?.let { TranslucentSorting.records(it, records!!) }) }
+        } catch (_: TerrainMemoryError) {
+            stuck = true
+            return false
+        }
+        TerrainPacking.unpack(table)
+        buffer.update(quads, table)
+        sorted?.let { buffer.update(0, it) }
+        this.order = null
+        packed = false
+        sortTicket++ // a resort that still runs has the order alone
+        pointOfView = null
+        return true
     }
 
     fun load() {

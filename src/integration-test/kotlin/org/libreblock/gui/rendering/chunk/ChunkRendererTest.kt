@@ -26,6 +26,8 @@ import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.time.TimeUtil.sleep
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
@@ -105,6 +107,7 @@ import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.chunk.shader.TerrainShader
 import org.libreblock.gui.rendering.chunk.sections.ChunkUpdatePriority
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
@@ -130,6 +133,10 @@ import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.shader.ShaderManager
+import org.libreblock.gui.rendering.shader.pack.*
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake.Companion.packFrame
+import org.libreblock.gui.rendering.shader.pack.world.PackEffects
+import org.libreblock.gui.rendering.shader.pack.world.PackTerrain
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
@@ -157,6 +164,9 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -185,7 +195,9 @@ import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.util.BitSet
 import java.util.concurrent.CompletableFuture
@@ -324,6 +336,62 @@ class ChunkRendererTest {
             assertEquals(textures.first(), 0)
             assertEquals(textures.last(), 1)
         } finally { fluid.model = previous }
+    }
+
+    fun `terrain that the shaders of a resource pack can not draw or that outlived them is drawn by the client's own in the same frame`() {
+        for (software in listOf(false, true)) for (removed in listOf(false, true)) for (type in listOf(ChunkMeshTypes.OPAQUE, ChunkMeshTypes.CUTOUT, ChunkMeshTypes.TRANSLUCENT)) {
+            val renderer = create()
+            val context = renderer.context
+            context::framebuffer.forceSet(FramebufferManager::class.java.allocate().apply {
+                this::world.forceSet(WorldFramebuffer::class.java.allocate().apply { polygonMode = PolygonModes.FILL })
+            })
+            context::thread.forceSet(Thread.currentThread())
+            val renderers = RendererManager::class.java.allocate()
+            RendererManager::class.java.getDeclaredField("renderers").apply { isAccessible = true }.set(renderers, linkedMapOf<Any, Any>())
+            context::renderer.forceSet(renderers)
+            val backend = PackBackendFake()
+            context::packShaders.forceSet(PackShaders(context, backend))
+            context.packTerrain = if (removed) null else PackTerrain(context, backend, PackFrame(context, backend)) { null }
+            val shader = ChunkRenderer::class.java.getDeclaredField(when (type) {
+                ChunkMeshTypes.OPAQUE -> "solidShader"
+                ChunkMeshTypes.CUTOUT -> "cutoutShader"
+                else -> "translucentShader"
+            }).apply { isAccessible = true }.get(renderer)
+            val records = IntArray(2 * TerrainPacking.FACE_INTS).apply { this[TerrainPacking.FACE_INTS + 5] = 1 }
+            fun mesh(packed: Boolean) = ChunkMesh(DummyTexelBuffer(IntArray((2 * TerrainPacking.FACE_TEXELS + 2 * TerrainPacking.QUAD_TEXELS) * 4)), SectionPosition(0, 0, 0), 2, records, floatArrayOf(3f, 0f, 0f, 5f, 0f, 0f), textureUnit = if (packed) 1 else -1, packed = packed).apply { load() }
+            val meshes = listOf(mesh(true), mesh(false))
+            val single = if (software) TerrainShader.Single(DummyNativeShader(context)) else null // one texture array for each draw
+            renderer.meshes.meshes[type.ordinal] += meshes
+            val system = context.system as DummyRenderSystem
+            val draw = ChunkRenderer::class.java.declaredMethods.single { it.name == "drawMeshes" }.apply { isAccessible = true }
+            repeat(2) {
+                val before = system.drawnQuads
+                draw.invoke(renderer, shader, type, single)
+                assertEquals(system.drawnQuads - before, 4L, "$type, removed: $removed, software: $software")
+                assertTrue(meshes.none { it.packed })
+            }
+            context.queue.work()
+            assertNull(context.packTerrain)
+        }
+    }
+
+    fun `the sampler of terrain is given back when the shaders of a resource pack throw`() {
+        val renderer = create()
+        val context = renderer.context
+        val sampled = HashSet<Int>()
+        context::system.forceSet(object : RenderSystem by context.system {
+            override fun terrainSampler(units: Collection<Int>, anisotropy: Float?) { if (anisotropy == null) sampled -= units.toSet() else sampled += units }
+        })
+        val backend = PackBackendFake()
+        val pack = PackTerrain(context, backend, PackFrame(context, backend)) { throw IllegalStateException("broken").also { assertEquals(sampled, PackTerrain.UNITS.toSet()) } }
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate())
+        context::renderer.forceSet(RendererManager::class.java.allocate().apply { RendererManager::class.java.getDeclaredField("renderers").apply { isAccessible = true }.set(this, linkedMapOf<Any, Any>()) })
+        context.textures.atlases = TextureAtlasRegistry(mapOf(TextureAtlasType.BLOCKS to BuiltTextureAtlas::class.java.allocate()))
+        context.packTerrain = pack
+        val draw = ChunkRenderer::class.java.declaredMethods.single { it.name == "drawPacked" }.apply { isAccessible = true }
+        val error = expectThrows(InvocationTargetException::class.java) { draw.invoke(renderer, ChunkMeshTypes.OPAQUE, emptyList<ChunkMesh>(), 0L, 0.0f, 1.0f) }
+        assertEquals(error.cause!!.message, "broken")
+        assertTrue(sampled.isEmpty())
     }
 
     /** rendering/terrain 78–80, 87: failure to reserve all four units must leave the classic sort and samplers usable. */
@@ -1280,7 +1348,25 @@ class ChunkRendererTest {
         assertTrue(renderer.global.isEmpty)
     }
 
-    fun `active beacons upload one solid mesh and reuse one glow mesh across transparency passes`() {
+    fun `active beacons are drawn together by the shaders of a pack, or by the client's own`() {
+        for (broken in listOf(null, "beacon_beam__translucent", "beacon_beam__opaque")) beacons { renderer, _, _, draws ->
+            val context = renderer.context
+            renderer.session::ticker.forceSet(SessionTicker(renderer.session))
+            val shapes = ArrayList<Pair<String, Int>>()
+            val backend = object : PackBackendFake() {
+                override fun shape(program: PackProgram, texture: PackSampled?, vertices: IntArray, count: Int, shape: PackShape, id: Int?, others: Map<String, PackSampled>) = true.also { shapes += (program as Program).name to count }
+            }
+            context.packEffects = PackEffects(backend, context.packFrame(backend)) { if (it.name == broken) null else PackBackendFake.Program(it) }
+            renderer.global.draw(Vec3d(0.5, 64.5, 0.5), 10)
+            BlockEntityRenderSystem.of(context).glows.single()()
+            val names = listOf("beacon_beam__opaque", "beacon_beam__translucent")
+            assertEquals(shapes, names.filter { it != broken }.map { it to 32 })
+            assertEquals(draws.size, if (broken == null) 0 else 1, "$broken")
+        }
+    }
+
+    /** Two active beacons, whose uploads and draws are noted */
+    private fun beacons(test: (renderer: ChunkRenderer, positions: List<BlockPosition>, uploads: List<DummyVertexBuffer>, draws: List<DummyVertexBuffer>) -> Unit) {
         val renderer = create()
         val context = renderer.context
         context::thread.forceSet(Thread.currentThread())
@@ -1306,30 +1392,34 @@ class ChunkRendererTest {
         val render = context.system as DummyRenderSystem
         val uploads = ArrayList<DummyVertexBuffer>()
         val draws = ArrayList<DummyVertexBuffer>()
-        val system = BlockEntityRenderSystem.of(context)
         render.onUpload = { if (it.struct == BeamDrawer.BeamMeshStruct) uploads += it }
         render.onDraw = { if (it.struct == BeamDrawer.BeamMeshStruct) draws += it as DummyVertexBuffer }
         try {
-            renderer.global.draw(Vec3d(0.5, 64.5, 0.5), 10)
-            assertEquals(draws.size, 1, "one opaque draw for both beacons")
-            val stride = BeamDrawer.BeamMeshStruct.floats
-            val solid = draws.single().data.asList().chunked(stride)
-            assertEquals(solid.size, 32)
-            val centers = solid.chunked(16).map { vertices -> vertices.map { it[0] }.average() }.sorted()
-            for ((index, position) in positions.withIndex()) assertEquals(centers[index], system.camera(position).x + 0.5, 0.00001)
-            assertEquals(system.glows.size, 1)
-            repeat(2) { system.glows.single()() }
-            assertEquals(uploads.size, 2)
-            assertEquals(draws.size, 3)
-            assertSame(draws[1], draws[2])
-            assertEquals(draws[1].data.size, draws[0].data.size)
-            assertTrue(draws[1].data.asList().chunked(stride).all { it[3].toRawBits() and 0xFF == 32 })
-            system.beginFrame()
-            assertTrue(system.glows.isEmpty())
+            test(renderer, positions, uploads, draws)
         } finally {
             renderer.global.close()
             BlockEntityRenderSystem.unload(context)
         }
+    }
+
+    fun `active beacons upload one solid mesh and reuse one glow mesh across transparency passes`() = beacons { renderer, positions, uploads, draws ->
+        val system = BlockEntityRenderSystem.of(renderer.context)
+        renderer.global.draw(Vec3d(0.5, 64.5, 0.5), 10)
+        assertEquals(draws.size, 1, "one opaque draw for both beacons")
+        val stride = BeamDrawer.BeamMeshStruct.floats
+        val solid = draws.single().data.asList().chunked(stride)
+        assertEquals(solid.size, 32)
+        val centers = solid.chunked(16).map { vertices -> vertices.map { it[0] }.average() }.sorted()
+        for ((index, position) in positions.withIndex()) assertEquals(centers[index], system.camera(position).x + 0.5, 0.00001)
+        assertEquals(system.glows.size, 1)
+        repeat(2) { system.glows.single()() }
+        assertEquals(uploads.size, 2)
+        assertEquals(draws.size, 3)
+        assertSame(draws[1], draws[2])
+        assertEquals(draws[1].data.size, draws[0].data.size)
+        assertTrue(draws[1].data.asList().chunked(stride).all { it[3].toRawBits() and 0xFF == 32 })
+        system.beginFrame()
+        assertTrue(system.glows.isEmpty())
     }
 
     fun `block change in a section that stays non empty reaches the level wide set`() {

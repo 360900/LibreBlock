@@ -56,8 +56,7 @@ class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) :
             this.seed = seed
             val origin = Vec3f(renderer.entity.renderInfo.position - offset)
             val quads = Lightning.quads(seed)
-            val color = RGBAColor(Lightning.COLOUR[0], Lightning.COLOUR[1], Lightning.COLOUR[2], Lightning.COLOUR[3])
-            val packed = color.rgba.buffer()
+            val packed = COLOR.rgba.buffer()
             val mesh = object : MeshBuilder(renderer.renderer.context, GenericColorMeshBuilder.GenericColorMeshStruct, PrimitiveTypes.TRIANGLE, quads.size * 6) {}
             for (quad in quads) for (index in QUAD_TRIANGLES) {
                 val vertex = quad[index]
@@ -69,6 +68,9 @@ class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) :
         override fun draw(mesh: Mesh) {
             val context = renderer.renderer.context
             context.system.set(SETTINGS)
+            val offset = offset
+            val seed = seed
+            if (offset != null && seed != null && context.packEffects?.lightning(Lightning.quads(seed), Vec3f(renderer.entity.renderInfo.position - offset), COLOR) == true) return
             val shader = renderer.renderer.features.lightning.shader
             shader.use()
             super.draw(mesh)
@@ -78,6 +80,8 @@ class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) :
     companion object : RegisteredEntityModelFactory<LightningBolt> {
         /** Each quad lists bottom right, top right, top left, bottom left, which faces outwards. */
         val QUAD_TRIANGLES = intArrayOf(0, 1, 2, 2, 3, 0)
+
+        private val COLOR = RGBAColor(Lightning.COLOUR[0], Lightning.COLOUR[1], Lightning.COLOUR[2], Lightning.COLOUR[3])
 
         /** Additive blending with source alpha on colour and alpha, back-face culling, normal depth test and write (rendering/sky rule 56 and its draw state table). */
         val SETTINGS = RenderSettings(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE)

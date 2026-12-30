@@ -12,19 +12,20 @@
  */
 
 #version 330 core
+#extension GL_ARB_separate_shader_objects : require
 
 #include <minecraft:projection.glsl>
 #include <minecraft:dynamictransforms.glsl>
 
-in vec3 Position;
-in vec4 Color;
-in vec2 UV0;
+layout(location = 0) in vec3 Position;
+layout(location = 1) in vec4 Color;
+layout(location = 2) in vec2 UV0;
 
 #ifdef AFFECTED_BY_FOG_AND_LIGHT
 #include <minecraft:fog.glsl>
 #include <minecraft:sample_lightmap.glsl>
 
-in ivec2 UV2;
+layout(location = 3) in ivec2 UV2;
 
 uniform sampler2D Sampler2;
 

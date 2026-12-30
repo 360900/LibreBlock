@@ -18,7 +18,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
-import org.libreblock.gui.rendering.shader.pack.text.PackText
+import org.libreblock.gui.rendering.shader.pack.PackFrame
 import org.libreblock.gui.rendering.shader.pack.text.PackTextQuads
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -55,7 +55,7 @@ class WorldTextMesh(buffer: VertexBuffer, private val runs: List<Run>, private v
     /** Draws the quads, only those of [page] if it is set, with the text shader of a resource pack under [matrix]; false if there is none and the caller has to draw them */
     fun draw(context: RenderContext, page: Int?, matrix: Mat4f, light: LightLevel, seeThrough: Boolean, tint: RGBColor? = null): Boolean {
         val pack = pack ?: return false
-        return context.packText?.draw(listOf(pack), page, matrix, PackText.light(light), seeThrough, tint) == true
+        return context.packText?.draw(listOf(pack), page, matrix, PackFrame.light(light), seeThrough, tint) == true
     }
 
     /** [count] indices from [first] on */
