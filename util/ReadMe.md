@@ -37,7 +37,7 @@ Test with `python3 util/data/test_generate.py`.
 
 Galmuri7: `python3 util/fonts/generate_galmuri7.py` builds the integrated bitmap sheets and `default.json`.
 
-Unifont: `python3 util/fonts/generate_unifont.py` builds `font/unifont.zip` and `font/include/unifont.json` from the pinned GNU Unifont release, and writes the OFL license next to them.
+Unifont: `python3 util/fonts/generate_unifont.py` builds `font/unifont.zip`, `font/unifont_jp.zip` (the Japanese variants) and `font/include/unifont.json` from the pinned GNU Unifont release, and writes the OFL license next to them.
 
 Other fonts: `python3 util/pack/art/fonts.py` builds the Standard Galactic Alphabet, illageralt, accented Latin and non-Latin European sheets and their font definitions in the integrated assets.
 

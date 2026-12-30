@@ -3,7 +3,7 @@
 
 Unifont ships the BMP and upper planes as precompiled unihex files, the native
 1 bpp 16px strike the client's unihex provider reads. Both are packed into one
-deterministic zip.
+deterministic zip, and what the Japanese version draws differently into another.
 """
 
 import argparse
@@ -26,6 +26,7 @@ HEX_FILES = {
     "unifont.hex": f"unifont-{VERSION}/font/precompiled/unifont-{VERSION}.hex",
     "unifont_upper.hex": f"unifont-{VERSION}/font/precompiled/unifont_upper-{VERSION}.hex",
 }
+JAPANESE = f"unifont-{VERSION}/font/precompiled/unifont_jp-{VERSION}.hex"
 LICENSE = f"unifont-{VERSION}/OFL-1.1.txt"
 
 LINE = re.compile(r"^([0-9A-Fa-f]{4,6}):((?:[0-9A-Fa-f]{2}){16,32})$")
@@ -64,11 +65,20 @@ def fetch(cache: Path) -> Path:
     return cache
 
 
-def extract(archive: Path) -> tuple[dict[str, bytes], bytes]:
+def extract(archive: Path) -> tuple[dict[str, bytes], bytes, bytes]:
     with tarfile.open(archive, "r:gz") as source:
         files = {name: source.extractfile(path).read() for name, path in HEX_FILES.items()}
+        japanese = source.extractfile(JAPANESE).read()
         license_text = source.extractfile(LICENSE).read()
-    return files, license_text
+    return files, japanese, license_text
+
+
+def variants(japanese: bytes, files: dict[str, bytes]) -> bytes:
+    """The glyphs of the Japanese version that are not in the other files"""
+    known = {line for data in files.values() for line in data.splitlines()}
+    lines = [line for line in japanese.splitlines(keepends=True) if line.rstrip() not in known]
+    assert lines and all(LINE.match(line.decode("ascii").rstrip()) for line in lines)
+    return b"".join(lines)
 
 
 def build_zip(files: dict[str, bytes]) -> bytes:
@@ -94,18 +104,22 @@ def main() -> None:
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         assert digest == SHA256, f"sha256 mismatch: {digest}"
 
-    files, license_text = extract(archive)
+    files, japanese, license_text = extract(archive)
     for name, data in files.items():
         validate(name, data)
 
     FONT_OUTPUT.mkdir(parents=True, exist_ok=True)
     INCLUDE_OUTPUT.mkdir(parents=True, exist_ok=True)
     (FONT_OUTPUT / "unifont.zip").write_bytes(build_zip(files))
+    (FONT_OUTPUT / "unifont_jp.zip").write_bytes(build_zip({"unifont_jp.hex": variants(japanese, files)}))
     (FONT_OUTPUT / "Unifont-LICENSE.txt").unlink(missing_ok=True)
     (FONT_OUTPUT / "unifont-license.txt").write_bytes(license_text)
 
     # UnihexFontType measures the ink of every glyph, so no size_override is needed.
-    provider = {"providers": [{"type": "unihex", "hex_file": "minecraft:font/unifont.zip"}]}
+    provider = {"providers": [
+        {"type": "unihex", "hex_file": "minecraft:font/unifont_jp.zip", "filter": {"jp": True}},
+        {"type": "unihex", "hex_file": "minecraft:font/unifont.zip"},
+    ]}
     (INCLUDE_OUTPUT / "unifont.json").write_text(json.dumps(provider, ensure_ascii=True, indent=2) + "\n")
 
     glyphs = sum(len(data.splitlines()) for data in files.values())

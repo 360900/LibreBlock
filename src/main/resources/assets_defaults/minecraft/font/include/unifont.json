@@ -2,6 +2,13 @@
   "providers": [
     {
       "type": "unihex",
+      "hex_file": "minecraft:font/unifont_jp.zip",
+      "filter": {
+        "jp": true
+      }
+    },
+    {
+      "type": "unihex",
       "hex_file": "minecraft:font/unifont.zip"
     }
   ]

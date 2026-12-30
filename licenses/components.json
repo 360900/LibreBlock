@@ -291,6 +291,7 @@
     "name": "GNU Unifont 18.0.02",
     "inside": [
       "assets_defaults/minecraft/font/unifont.zip",
+      "assets_defaults/minecraft/font/unifont_jp.zip",
       "assets_defaults/minecraft/textures/font/unifont_european.png",
       "assets_defaults/minecraft/textures/font/unifont_latin.png"
     ],
@@ -301,7 +302,7 @@
       "OFL-1.1.txt"
     ],
     "source": "https://unifoundry.com/unifont/",
-    "note": "Its glyphs are unchanged in unifont.zip and fitted to a smaller grid in the pictures."
+    "note": "Its glyphs are unchanged in unifont.zip and unifont_jp.zip and fitted to a smaller grid in the pictures."
   },
   {
     "name": "Gradle start scripts",

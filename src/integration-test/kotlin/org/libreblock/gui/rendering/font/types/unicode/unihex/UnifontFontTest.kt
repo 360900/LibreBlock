@@ -25,11 +25,13 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.font.types.font.FontOptions
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.toResourceLocation
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -74,6 +76,22 @@ class UnifontFontTest {
 
     fun `upper planes are included`() {
         assertUnifont(load(), "𠀀")
+    }
+
+    fun `kanji change to their japanese shape with the option`() {
+        val font = load()
+        fun changed(char: String, vararg options: FontOptions): Boolean {
+            font.options = options.toSet()
+            val before = font.default[char.codePointAt(0)]
+            font.options = options.toSet() + FontOptions.JAPANESE_VARIANTS
+            return font.default[char.codePointAt(0)] !== before
+        }
+        assertTrue(changed("昱"))
+        assertUnifont(font, "昱")
+        assertFalse(changed("直"), "the bundled sheets come first")
+        assertTrue(changed("直", FontOptions.UNIFORM))
+        assertUnifont(font, "直")
+        assertFalse(changed("あ", FontOptions.UNIFORM), "the same in both")
     }
 
     fun `latin stays in galmuri`() {
