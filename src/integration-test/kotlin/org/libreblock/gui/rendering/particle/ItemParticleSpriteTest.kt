@@ -88,4 +88,44 @@ class ItemParticleSpriteTest {
         }
     }
 
+    fun `a selected item layer without a particle sprite uses the items atlas fallback`() {
+        val context = EntityRendererTestUtil.createContext()
+        val session = context.requireSession()
+        context.prepare(mapOf(
+            minecraft("textures/item/a.png") to png(16, 16, 0xFFFFFFFF.toInt()),
+            minecraft("items/apple.json") to """
+                {"model":{"type":"minecraft:composite","models":[
+                    {"type":"minecraft:model","model":"minecraft:item/a"},
+                    {"type":"minecraft:model","model":"minecraft:item/no_particle"},
+                    {"type":"minecraft:model","model":"minecraft:item/missing_particle"},
+                    {"type":"minecraft:model","model":"minecraft:item/missing_model"}
+                ]}}
+            """.trimIndent().toByteArray(),
+            minecraft("models/item/a.json") to model("item/a"),
+            minecraft("models/item/no_particle.json") to """{"elements":[]}""".toByteArray(),
+            minecraft("models/item/missing_particle.json") to """{"elements":[],"textures":{"particle":"item/unavailable"}}""".toByteArray(),
+        ), mutableMapOf())
+        context.textures.static.sprite(TextureAtlasType.ITEMS, MissingTexture.ID)
+        val models = context.models.item.models
+        models.load(session.assets, listOf(minecraft("apple")))
+        context.upload()
+        models.bake()
+
+        val stack = ItemStack(session.registries.item[minecraft("apple")]!!)
+        val previous = Rendering.current
+        try {
+            setRenderingCurrent(context)
+            val missing = context.textures.atlases!![TextureAtlasType.ITEMS]!!.missingSprite
+            for (layer in 1..3) {
+                val engine = ParticleTestUtil.Scripted(layer)
+                val texture = ParticleWorld.itemSprite(session, stack.item, stack, engine) as Texture
+                assertEquals(engine.draws, 1, "layer $layer")
+                assertEquals(texture.atlas, TextureAtlasType.ITEMS, "layer $layer")
+                assertEquals(texture.sprite, missing, "layer $layer")
+            }
+        } finally {
+            setRenderingCurrent(previous)
+        }
+    }
+
 }

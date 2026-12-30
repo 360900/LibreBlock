@@ -151,10 +151,12 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
             val frames = layers.map { texture -> texture.load(context); GeneratedItemModel.frames(texture) }
             val faces = layers.mapIndexed { index, texture -> GeneratedItemModel.faces(index, texture.size.x, texture.size.y, frames[index]) }
             val translucent = layers.withIndex().any { (index, texture) -> GeneratedItemModel.translucent(texture.size.x, texture.size.y, frames[index]) }
-            return Unbaked(model, true, layers, null, model.getTexture(BlockModel.PARTICLE, textures), faces, translucent)
+            val particle = model.getTexture(BlockModel.PARTICLE, textures)
+            return Unbaked(model, true, layers, null, particle.takeUnless { layers.isNotEmpty() && it === textures.debugTextureOrNull }, faces, translucent)
         }
+        val particle = model.getTexture(BlockModel.PARTICLE, textures).takeUnless { it === textures.debugTextureOrNull }
         val apply = SingleBlockStateApply(model, blockAtlasOnly = false).apply { load(textures) }
-        return Unbaked(model, false, emptyList(), apply, model.getTexture(BlockModel.PARTICLE, textures))
+        return Unbaked(model, false, emptyList(), apply, particle)
     }
 
     /** A parent that cannot be found is the missing model, its children keep what they set themselves; null without a model [id] or for a loop. */
@@ -258,7 +260,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         val quads = Directions.VALUES.map { direction ->
             ItemQuad(CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f.ONE), atlas(FaceUV(0.0f, 0.0f, 1.0f, 1.0f).toArray(direction, 0).raw, texture), direction, -1, 0, texture)
         }
-        return BakedItemModel(quads, null, GUILights.SIDE, texture, id = ItemModelResolver.MISSING)
+        return BakedItemModel(quads, null, GUILights.SIDE, null, id = ItemModelResolver.MISSING)
     }
 
     fun clear() {
