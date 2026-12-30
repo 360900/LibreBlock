@@ -35,6 +35,9 @@ contents:
   - { dst: /usr/share/licenses/libreblock, type: dir } # else an rpm leaves it behind
   - src: LICENSE.md
     dst: /usr/share/licenses/libreblock/LICENSE.md
+  - src: licenses
+    dst: /usr/share/licenses/libreblock/licenses
+    type: tree
 
 overrides:
   deb:

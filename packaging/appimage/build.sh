@@ -15,6 +15,7 @@ cp packaging/linux/$id.desktop "$app/usr/share/applications/"
 ln -s usr/share/applications/$id.desktop "$app/$id.desktop"
 cp packaging/linux/$id.metainfo.xml "$app/usr/share/metainfo/"
 install -Dm644 LICENSE.md "$app/usr/share/licenses/libreblock/LICENSE.md"
+cp -r licenses "$app/usr/share/licenses/libreblock/"
 for s in 16 32 48 64 128 256 512; do install -Dm644 packaging/linux/icons/$s.png "$app/usr/share/icons/hicolor/${s}x$s/apps/$id.png"; done
 install -Dm644 packaging/linux/icons/scalable.svg "$app/usr/share/icons/hicolor/scalable/apps/$id.svg"
 ln -s usr/share/icons/hicolor/256x256/apps/$id.png "$app/$id.png"

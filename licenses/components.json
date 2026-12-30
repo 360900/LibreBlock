@@ -1,0 +1,1070 @@
+[
+  {
+    "name": "Apache Batik",
+    "libraries": [
+      "org.apache.xmlgraphics:batik-anim:1.17",
+      "org.apache.xmlgraphics:batik-awt-util:1.17",
+      "org.apache.xmlgraphics:batik-bridge:1.17",
+      "org.apache.xmlgraphics:batik-constants:1.17",
+      "org.apache.xmlgraphics:batik-css:1.17",
+      "org.apache.xmlgraphics:batik-dom:1.17",
+      "org.apache.xmlgraphics:batik-ext:1.17",
+      "org.apache.xmlgraphics:batik-gvt:1.17",
+      "org.apache.xmlgraphics:batik-i18n:1.17",
+      "org.apache.xmlgraphics:batik-parser:1.17",
+      "org.apache.xmlgraphics:batik-script:1.17",
+      "org.apache.xmlgraphics:batik-shared-resources:1.17",
+      "org.apache.xmlgraphics:batik-svg-dom:1.17",
+      "org.apache.xmlgraphics:batik-util:1.17",
+      "org.apache.xmlgraphics:batik-xml:1.17"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 1999-2023 The Apache Software Foundation",
+    "files": [
+      "Apache-2.0.txt",
+      "Batik-NOTICE.txt"
+    ],
+    "source": "https://github.com/apache/xmlgraphics-batik"
+  },
+  {
+    "name": "Apache Commons IO",
+    "libraries": [
+      "commons-io:commons-io:2.11.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2002-2021 The Apache Software Foundation",
+    "files": [
+      "Apache-2.0.txt",
+      "Commons-IO-NOTICE.txt"
+    ],
+    "source": "https://github.com/apache/commons-io"
+  },
+  {
+    "name": "Apache Commons Logging",
+    "libraries": [
+      "commons-logging:commons-logging:1.0.4"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2001-2004 The Apache Software Foundation",
+    "files": [
+      "Apache-2.0.txt",
+      "Commons-Logging-NOTICE.txt"
+    ],
+    "source": "https://github.com/apache/commons-logging"
+  },
+  {
+    "name": "Apache Xerces Java",
+    "libraries": [
+      "xerces:xercesImpl:2.12.2"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 1999-2022 The Apache Software Foundation",
+    "files": [
+      "Apache-2.0.txt",
+      "Xerces-NOTICE.txt"
+    ],
+    "source": "https://github.com/apache/xerces-j"
+  },
+  {
+    "name": "Apache XML Commons External",
+    "libraries": [
+      "xml-apis:xml-apis:1.4.01"
+    ],
+    "license": "Apache-2.0 AND W3C AND SAX-PD",
+    "copyright": "Copyright 1999-2009 The Apache Software Foundation; Copyright (c) 2004 World Wide Web Consortium",
+    "files": [
+      "Apache-2.0.txt",
+      "XML-APIs-NOTICE.txt",
+      "W3C-DOM.txt",
+      "SAX.txt"
+    ],
+    "source": "https://github.com/apache/xerces-xml-commons"
+  },
+  {
+    "name": "Apache XML Commons External Extensions",
+    "libraries": [
+      "xml-apis:xml-apis-ext:1.3.04"
+    ],
+    "license": "Apache-2.0 AND W3C",
+    "copyright": "Copyright 2006 The Apache Software Foundation; Copyright (c) 1994-2002 World Wide Web Consortium",
+    "files": [
+      "Apache-2.0.txt",
+      "XML-APIs-ext-NOTICE.txt",
+      "W3C-DOM-ext.txt",
+      "W3C-SAC.html"
+    ],
+    "source": "https://github.com/apache/xerces-xml-commons"
+  },
+  {
+    "name": "Apache XML Graphics Commons",
+    "libraries": [
+      "org.apache.xmlgraphics:xmlgraphics-commons:2.9"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2006-2023 The Apache Software Foundation",
+    "files": [
+      "Apache-2.0.txt",
+      "XMLGraphics-Commons-NOTICE.txt"
+    ],
+    "source": "https://github.com/apache/xmlgraphics-commons"
+  },
+  {
+    "name": "AppImage runtime",
+    "inside": [
+      "AppImage"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2004-23 probonopd",
+    "files": [
+      "AppImage-runtime.txt"
+    ],
+    "source": "https://github.com/AppImage/type2-runtime",
+    "note": "Only at the start of the AppImage file."
+  },
+  {
+    "name": "Boost special math functions",
+    "inside": [
+      "org.jetbrains.kotlin:kotlin-stdlib:2.4.0"
+    ],
+    "license": "BSL-1.0",
+    "copyright": "Copyright Eric Ford & Hubert Holin 2001",
+    "files": [
+      "Boost.txt"
+    ],
+    "source": "https://github.com/JetBrains/kotlin/tree/v2.4.0/license/third_party"
+  },
+  {
+    "name": "Clikt",
+    "libraries": [
+      "com.github.ajalt.clikt:clikt-core-jvm:5.1.0",
+      "com.github.ajalt.clikt:clikt-jvm:5.1.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2018 AJ Alt",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/ajalt/clikt/tree/5.1.0"
+  },
+  {
+    "name": "Colormath",
+    "libraries": [
+      "com.github.ajalt.colormath:colormath-jvm:3.6.0"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright 2021 AJ Alt",
+    "files": [
+      "Colormath.txt"
+    ],
+    "source": "https://github.com/ajalt/colormath/tree/3.6.0"
+  },
+  {
+    "name": "dnsjava",
+    "libraries": [
+      "dnsjava:dnsjava:3.6.5"
+    ],
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright (c) 1998-2019, Brian Wellington; Copyright (c) 2005 VeriSign; Copyright (c) 2019-2023, dnsjava authors",
+    "files": [
+      "dnsjava.txt"
+    ],
+    "source": "https://github.com/dnsjava/dnsjava"
+  },
+  {
+    "name": "Error Prone annotations",
+    "libraries": [
+      "com.google.errorprone:error_prone_annotations:2.41.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2015 The Error Prone Authors",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/google/error-prone/tree/v2.41.0"
+  },
+  {
+    "name": "FastDoubleParser",
+    "inside": [
+      "com.fasterxml.jackson.core:jackson-core:2.22.0"
+    ],
+    "license": "MIT AND BSL-1.0 AND BSD-2-Clause",
+    "copyright": "Copyright (c) 2024 Werner Randelshofer, Switzerland; Copyright (c) Daniel Lemire; and others, named in the text",
+    "files": [
+      "FastDoubleParser.txt",
+      "FastDoubleParser-third-party.txt"
+    ],
+    "source": "https://github.com/wrandelshofer/FastDoubleParser"
+  },
+  {
+    "name": "fastutil",
+    "libraries": [
+      "it.unimi.dsi:fastutil-core:8.5.18"
+    ],
+    "inside": [
+      "com.viaversion:viaversion-common:5.13.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright (C) 2002-2024 Sebastiano Vigna",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/vigna/fastutil"
+  },
+  {
+    "name": "fmt",
+    "inside": [
+      "org.lwjgl:lwjgl-openal:3.4.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2012 - present, Victor Zverovich and {fmt} contributors",
+    "files": [
+      "fmt.txt"
+    ],
+    "source": "https://github.com/kcat/openal-soft/tree/c41d64c6a35f6174bf4a27010aeac52a8d3bb2c6/fmt-11.2.0"
+  },
+  {
+    "name": "Font Awesome Free 5.15.3",
+    "inside": [
+      "org.kordamp.ikonli:ikonli-fontawesome5-pack:12.4.0"
+    ],
+    "license": "OFL-1.1 AND CC-BY-4.0 AND MIT",
+    "copyright": "Copyright (c) Font Awesome (https://fontawesome.com)",
+    "files": [
+      "FontAwesome.txt",
+      "OFL-1.1.txt"
+    ],
+    "source": "https://github.com/FortAwesome/Font-Awesome/tree/5.15.3"
+  },
+  {
+    "name": "FreeType",
+    "inside": [
+      "org.lwjgl:lwjgl-freetype:3.4.1"
+    ],
+    "license": "FTL",
+    "copyright": "Portions of this software are copyright © 2025 The FreeType Project (https://freetype.org). All rights reserved.",
+    "files": [
+      "FreeType.txt",
+      "FreeType-FTL.txt",
+      "FreeType-BDF.txt",
+      "FreeType-PCF.txt"
+    ],
+    "source": "https://github.com/freetype/freetype/tree/526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b"
+  },
+  {
+    "name": "Galmuri7",
+    "inside": [
+      "assets_defaults/minecraft/textures/font/galmuri7_*.png"
+    ],
+    "license": "OFL-1.1",
+    "copyright": "Copyright (c) 2019–2025 Lee Minseo (quiple@quiple.dev)",
+    "files": [
+      "OFL-1.1.txt"
+    ],
+    "source": "https://github.com/quiple/galmuri/tree/v2.40.4",
+    "note": "Converted to pictures."
+  },
+  {
+    "name": "GLFW",
+    "inside": [
+      "org.lwjgl:lwjgl-glfw:3.4.1"
+    ],
+    "license": "Zlib",
+    "copyright": "Copyright (c) 2002-2006 Marcus Geelnard; Copyright (c) 2006-2019 Camilla Löwy",
+    "files": [
+      "GLFW.txt"
+    ],
+    "source": "https://github.com/glfw/glfw/tree/9352d8fe93cd443be18157abe81f16500549aec0"
+  },
+  {
+    "name": "glslang",
+    "inside": [
+      "org.lwjgl:lwjgl-shaderc:3.4.1"
+    ],
+    "license": "BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 AND LicenseRef-NVIDIA",
+    "copyright": "Copyright (C) 2015-2018 Google, Inc.; Copyright 2020 The Khronos Group Inc; Copyright (c) 2002, NVIDIA Corporation; and others, named in the text",
+    "files": [
+      "glslang.txt"
+    ],
+    "source": "https://github.com/KhronosGroup/glslang/tree/f0bd0257c308b9a26562c1a30c4748a0219cc951"
+  },
+  {
+    "name": "GNU Unifont 18.0.02",
+    "inside": [
+      "assets_defaults/minecraft/font/unifont.zip",
+      "assets_defaults/minecraft/textures/font/unifont_european.png",
+      "assets_defaults/minecraft/textures/font/unifont_latin.png"
+    ],
+    "license": "OFL-1.1 OR GPL-2.0-or-later WITH Font-exception-2.0",
+    "copyright": "Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.",
+    "files": [
+      "Unifont.txt",
+      "OFL-1.1.txt"
+    ],
+    "source": "https://unifoundry.com/unifont/",
+    "note": "Its glyphs are unchanged in unifont.zip and fitted to a smaller grid in the pictures."
+  },
+  {
+    "name": "Gradle start scripts",
+    "inside": [
+      "bin/libreblock",
+      "bin/libreblock.bat"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright © 2015 the original authors",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/gradle/gradle"
+  },
+  {
+    "name": "Gson",
+    "inside": [
+      "com.viaversion:viaversion-common:5.13.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright (C) 2008 Google Inc.",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/google/gson/tree/gson-parent-2.15.0"
+  },
+  {
+    "name": "Guava",
+    "libraries": [
+      "com.google.guava:guava:33.5.0-jre",
+      "com.google.guava:failureaccess:1.0.3",
+      "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright (C) 2007 The Guava Authors",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/google/guava/tree/v33.5.0"
+  },
+  {
+    "name": "Guidelines Support Library",
+    "inside": [
+      "org.lwjgl:lwjgl-openal:3.4.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2015 Microsoft Corporation",
+    "files": [
+      "GSL.txt"
+    ],
+    "source": "https://github.com/kcat/openal-soft/tree/c41d64c6a35f6174bf4a27010aeac52a8d3bb2c6/gsl"
+  },
+  {
+    "name": "HarfBuzz",
+    "inside": [
+      "org.lwjgl:lwjgl-freetype:3.4.1"
+    ],
+    "license": "MIT-Modern-Variant",
+    "copyright": "Copyright © 2010-2022 Google, Inc. and others, named in the text",
+    "files": [
+      "HarfBuzz.txt"
+    ],
+    "source": "https://github.com/harfbuzz/harfbuzz/tree/12.3.2"
+  },
+  {
+    "name": "ICU4J",
+    "libraries": [
+      "com.ibm.icu:icu4j:79.1"
+    ],
+    "license": "Unicode-3.0",
+    "copyright": "Copyright © 1991-2026 Unicode, Inc.; Copyright (c) 1995-2016 International Business Machines Corporation and others",
+    "files": [
+      "ICU.txt"
+    ],
+    "source": "https://github.com/unicode-org/icu/tree/release-79.1"
+  },
+  {
+    "name": "Ikonli",
+    "libraries": [
+      "org.kordamp.ikonli:ikonli-core:12.4.0",
+      "org.kordamp.ikonli:ikonli-javafx:12.4.0",
+      "org.kordamp.ikonli:ikonli-fontawesome5-pack:12.4.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2015-2025 Andres Almiray",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/kordamp/ikonli/tree/v12.4.0"
+  },
+  {
+    "name": "Independent JPEG Group's library",
+    "inside": [
+      "org.openjfx:javafx-graphics:19.0.2.1"
+    ],
+    "license": "IJG",
+    "copyright": "Copyright (C) 1991-2020, Thomas G. Lane, Guido Vollbeding",
+    "files": [
+      "OpenJFX-jpeg.md"
+    ],
+    "source": "https://github.com/openjdk/jfx/tree/19.0.2.1+1/modules/javafx.graphics/src/main/legal",
+    "note": "This software is based in part on the work of the Independent JPEG Group."
+  },
+  {
+    "name": "J2ObjC annotations",
+    "libraries": [
+      "com.google.j2objc:j2objc-annotations:3.1"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2012 Google Inc.",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/google/j2objc/tree/3.1"
+  },
+  {
+    "name": "Jackson",
+    "libraries": [
+      "com.fasterxml.jackson.core:jackson-annotations:2.22",
+      "com.fasterxml.jackson.core:jackson-core:2.22.0",
+      "com.fasterxml.jackson.core:jackson-databind:2.22.0",
+      "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.0",
+      "com.fasterxml.jackson.module:jackson-module-kotlin:2.22.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)",
+    "files": [
+      "Apache-2.0.txt",
+      "Jackson-NOTICE.txt",
+      "Jackson-core-NOTICE.txt",
+      "Jackson-jsr310-NOTICE.txt",
+      "Jackson-kotlin-NOTICE.txt"
+    ],
+    "source": "https://github.com/FasterXML/jackson"
+  },
+  {
+    "name": "Java Native Access (JNA)",
+    "libraries": [
+      "net.java.dev.jna:jna:5.14.0",
+      "net.java.dev.jna:jna-jpms:5.18.1",
+      "net.java.dev.jna:jna-platform-jpms:5.18.1"
+    ],
+    "license": "Apache-2.0 OR LGPL-2.1-or-later",
+    "copyright": "Copyright (c) 2007-2015 Timothy Wall and contributors",
+    "files": [
+      "JNA.txt",
+      "Apache-2.0.txt",
+      "LGPL-2.1.txt"
+    ],
+    "source": "https://github.com/java-native-access/jna/tree/5.18.1"
+  },
+  {
+    "name": "Java runtime (OpenJDK)",
+    "inside": [
+      "runtime"
+    ],
+    "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+    "copyright": "Copyright (c) 1994, 2025, Oracle and/or its affiliates; and others, named in runtime/legal",
+    "files": [
+      "GPL-2.0-Classpath-exception.txt"
+    ],
+    "source": "https://github.com/openjdk/jdk25u",
+    "note": "Only in packages with their own Java. The texts of its parts are in runtime/legal, one folder per module."
+  },
+  {
+    "name": "javafx-svg",
+    "libraries": [
+      "de.bixilon.javafx:javafx-svg:0.3.1"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright Andreas Fester, Moritz Zwerger",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://gitlab.bixilon.de/bixilon/javafx-svg"
+  },
+  {
+    "name": "JCTools",
+    "inside": [
+      "io.netty:netty-common:4.2.15.Final"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "The JCTools authors (its sources name no copyright holder)",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/JCTools/JCTools"
+  },
+  {
+    "name": "JetBrains annotations",
+    "libraries": [
+      "org.jetbrains:annotations:13.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2000-2016 JetBrains s.r.o.",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/JetBrains/java-annotations"
+  },
+  {
+    "name": "Jiibles",
+    "libraries": [
+      "de.bixilon:jiibles:1.2"
+    ],
+    "license": "Apache-2.0 OR GPL-3.0",
+    "copyright": "Copyright (C) Moritz Zwerger",
+    "files": [
+      "Apache-2.0.txt",
+      "../LICENSE.md"
+    ],
+    "source": "https://gitlab.bixilon.de/bixilon/jiibles"
+  },
+  {
+    "name": "JLine",
+    "libraries": [
+      "org.jline:jline:4.1.3"
+    ],
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright (c) 2002-2023, the original author or authors",
+    "files": [
+      "JLine.txt",
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/jline/jline3/tree/4.1.3",
+    "note": "The loader of its native library is under Apache-2.0, from the Apache Software Foundation."
+  },
+  {
+    "name": "JSpecify",
+    "libraries": [
+      "org.jspecify:jspecify:1.0.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2018-2020 The JSpecify Authors",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/jspecify/jspecify/tree/v1.0.0"
+  },
+  {
+    "name": "JSR-166 and Base64 in Netty",
+    "inside": [
+      "io.netty:netty-common:4.2.15.Final",
+      "io.netty:netty-codec-base:4.2.15.Final"
+    ],
+    "license": "Public Domain",
+    "copyright": "Doug Lea and members of the JCP JSR-166 Expert Group; Robert Harder",
+    "files": [
+      "Netty-public-domain.txt"
+    ],
+    "source": "https://github.com/netty/netty/tree/netty-4.2.15.Final/license"
+  },
+  {
+    "name": "JTar",
+    "libraries": [
+      "org.kamranzafar:jtar:2.3"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2012 Kamran Zafar",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/kamranzafar/jtar/tree/jtar-2.3"
+  },
+  {
+    "name": "Kotlin",
+    "libraries": [
+      "org.jetbrains.kotlin:kotlin-stdlib:2.4.0",
+      "org.jetbrains.kotlin:kotlin-reflect:2.4.0",
+      "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.0.0",
+      "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.0.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2010-2024 JetBrains s.r.o. and Kotlin Programming Language contributors",
+    "files": [
+      "Apache-2.0.txt",
+      "Kotlin-NOTICE.txt"
+    ],
+    "source": "https://github.com/JetBrains/kotlin/tree/v2.4.0/license",
+    "note": "With code from GWT, Copyright 2007-2008 Google Inc., and from Guava, Copyright 2011 The Guava Authors, under the same license."
+  },
+  {
+    "name": "Kutil",
+    "libraries": [
+      "kutil"
+    ],
+    "license": "GPL-3.0-or-later",
+    "copyright": "Copyright (C) 2020-2026 Moritz Zwerger",
+    "files": [
+      "../LICENSE.md"
+    ],
+    "source": "https://gitlab.bixilon.de/bixilon/kutil",
+    "note": "Built from libs/kutil, with changes."
+  },
+  {
+    "name": "libffi",
+    "inside": [
+      "org.lwjgl:lwjgl:3.4.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 1996-2020 Anthony Green, Red Hat, Inc and others",
+    "files": [
+      "libffi-LWJGL.txt"
+    ],
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1/modules/lwjgl/core"
+  },
+  {
+    "name": "libffi",
+    "inside": [
+      "net.java.dev.jna:jna:5.14.0",
+      "net.java.dev.jna:jna-jpms:5.18.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 1996-2022 Anthony Green, Red Hat, Inc and others",
+    "files": [
+      "libffi-JNA.txt"
+    ],
+    "source": "https://github.com/java-native-access/jna/tree/5.18.1/native/libffi"
+  },
+  {
+    "name": "libfuse",
+    "inside": [
+      "AppImage"
+    ],
+    "license": "LGPL-2.1-only",
+    "copyright": "Copyright (C) 2001-2007 Miklos Szeredi",
+    "files": [
+      "LGPL-2.1.txt"
+    ],
+    "source": "https://github.com/libfuse/libfuse/tree/fuse-3.15.0"
+  },
+  {
+    "name": "libpng",
+    "inside": [
+      "org.lwjgl:lwjgl-freetype:3.4.1"
+    ],
+    "license": "libpng-2.0",
+    "copyright": "Copyright (c) 1995-2025 The PNG Reference Library Authors; Copyright (c) 2018-2025 Cosmin Truta; Copyright (c) 1998-2018 Glenn Randers-Pehrson; Copyright (c) 1996-1997 Andreas Dilger; Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.",
+    "files": [
+      "libpng.txt"
+    ],
+    "source": "https://github.com/pnggroup/libpng/tree/v1.6.50"
+  },
+  {
+    "name": "liburing",
+    "inside": [
+      "org.lwjgl:lwjgl:3.4.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright 2020 Jens Axboe",
+    "files": [
+      "liburing.txt"
+    ],
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1/modules/lwjgl/core",
+    "note": "Linux only."
+  },
+  {
+    "name": "LWJGL",
+    "libraries": [
+      "org.lwjgl:lwjgl:3.4.1",
+      "org.lwjgl:lwjgl-freetype:3.4.1",
+      "org.lwjgl:lwjgl-glfw:3.4.1",
+      "org.lwjgl:lwjgl-openal:3.4.1",
+      "org.lwjgl:lwjgl-opengl:3.4.1",
+      "org.lwjgl:lwjgl-stb:3.4.1",
+      "org.lwjgl:lwjgl-shaderc:3.4.1",
+      "org.lwjgl:lwjgl-spvc:3.4.1"
+    ],
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright (c) 2012-present Lightweight Java Game Library",
+    "files": [
+      "LWJGL.txt"
+    ],
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1"
+  },
+  {
+    "name": "MBF for Kotlin",
+    "libraries": [
+      "de.bixilon:mbf-kotlin:1.0.3"
+    ],
+    "license": "GPL-3.0-or-later",
+    "copyright": "Copyright (C) Moritz Zwerger",
+    "files": [
+      "../LICENSE.md"
+    ],
+    "source": "https://gitlab.bixilon.de/bixilon/mbf-kotlin"
+  },
+  {
+    "name": "MCStructs",
+    "inside": [
+      "com.viaversion:viaversion-common:5.13.0"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2022 Lenni0451",
+    "files": [
+      "MCStructs.txt"
+    ],
+    "source": "https://github.com/Lenni0451/MCStructs"
+  },
+  {
+    "name": "Mesa 3D headers",
+    "inside": [
+      "org.openjfx:javafx-graphics:19.0.2.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (C) 1999-2007 Brian Paul; Copyright (C) 2009 VMware, Inc.; Copyright (c) 2013-2018 The Khronos Group Inc.",
+    "files": [
+      "OpenJFX-mesa.md"
+    ],
+    "source": "https://github.com/openjdk/jfx/tree/19.0.2.1+1/modules/javafx.graphics/src/main/legal"
+  },
+  {
+    "name": "miniz",
+    "inside": [
+      "org.lwjgl:lwjgl:3.4.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC",
+    "files": [
+      "miniz.txt"
+    ],
+    "source": "https://github.com/richgel999/miniz/tree/3.0.2"
+  },
+  {
+    "name": "Mordant",
+    "libraries": [
+      "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+      "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+      "com.github.ajalt.mordant:mordant-jvm-ffm-jvm:3.0.2",
+      "com.github.ajalt.mordant:mordant-jvm-graal-ffi-jvm:3.0.2",
+      "com.github.ajalt.mordant:mordant-jvm-jna-jvm:3.0.2"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2018 AJ Alt",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/ajalt/mordant/tree/3.0.2"
+  },
+  {
+    "name": "musl",
+    "inside": [
+      "AppImage"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright © 2005-2020 Rich Felker, et al.",
+    "files": [
+      "musl.txt"
+    ],
+    "source": "https://musl.libc.org"
+  },
+  {
+    "name": "Netty",
+    "libraries": [
+      "io.netty:netty-buffer:4.2.15.Final",
+      "io.netty:netty-codec-base:4.2.15.Final",
+      "io.netty:netty-common:4.2.15.Final",
+      "io.netty:netty-handler:4.2.15.Final",
+      "io.netty:netty-resolver:4.2.15.Final",
+      "io.netty:netty-transport:4.2.15.Final",
+      "io.netty:netty-transport-classes-epoll:4.2.15.Final",
+      "io.netty:netty-transport-native-epoll:4.2.15.Final",
+      "io.netty:netty-transport-native-unix-common:4.2.15.Final"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2014 The Netty Project",
+    "files": [
+      "Apache-2.0.txt",
+      "Netty-NOTICE.txt",
+      "Netty-Harmony-NOTICE.txt"
+    ],
+    "source": "https://github.com/netty/netty/tree/netty-4.2.15.Final",
+    "note": "With code from Apache Harmony and Apache Commons Lang under the same license."
+  },
+  {
+    "name": "Objenesis",
+    "libraries": [
+      "org.objenesis:objenesis:3.5"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2006-2026 Joe Walnes, Henri Tremblay, Leonardo Mesquita",
+    "files": [
+      "Apache-2.0.txt",
+      "Objenesis-NOTICE.txt"
+    ],
+    "source": "https://github.com/easymock/objenesis"
+  },
+  {
+    "name": "OpenAL Soft",
+    "inside": [
+      "org.lwjgl:lwjgl-openal:3.4.1"
+    ],
+    "license": "LGPL-2.0-or-later",
+    "copyright": "Copyright (C) 1999-2007 by authors; Copyright (c) 2019-2023, Christopher Robinson; and others, named in the texts",
+    "files": [
+      "LGPL-2.0.txt",
+      "OpenAL-Soft-BSD.txt",
+      "OpenAL-Soft-PFFFT.txt"
+    ],
+    "source": "https://github.com/kcat/openal-soft/tree/c41d64c6a35f6174bf4a27010aeac52a8d3bb2c6"
+  },
+  {
+    "name": "OpenGL headers",
+    "inside": [
+      "org.lwjgl:lwjgl-opengl:3.4.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2013-2014 The Khronos Group Inc.",
+    "files": [
+      "OpenGL-Khronos.txt"
+    ],
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1/modules/lwjgl/opengl"
+  },
+  {
+    "name": "OpenJFX",
+    "libraries": [
+      "org.openjfx:javafx-base:19.0.2.1",
+      "org.openjfx:javafx-controls:19.0.2.1",
+      "org.openjfx:javafx-fxml:19.0.2.1",
+      "org.openjfx:javafx-graphics:19.0.2.1"
+    ],
+    "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+    "copyright": "Copyright (c) 2010, 2022, Oracle and/or its affiliates",
+    "files": [
+      "GPL-2.0-Classpath-exception.txt",
+      "OpenJFX-additional.txt",
+      "OpenJFX-assembly-exception.txt"
+    ],
+    "source": "https://github.com/openjdk/jfx/tree/19.0.2.1+1"
+  },
+  {
+    "name": "OSHI",
+    "libraries": [
+      "com.github.oshi:oshi-common:7.2.1",
+      "com.github.oshi:oshi-core:7.2.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2010-2023 The OSHI Project Contributors",
+    "files": [
+      "OSHI.txt"
+    ],
+    "source": "https://github.com/oshi/oshi/tree/oshi-parent-7.2.1"
+  },
+  {
+    "name": "PNGDecoder",
+    "libraries": [
+      "org.l33tlabs.twl:pngdecoder:1.0"
+    ],
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright (c) 2008-2010, Matthias Mann",
+    "files": [
+      "PNGDecoder.txt"
+    ],
+    "source": "https://github.com/iamtakingiteasy/org.l33tlabs.twl.pngdecoder/tree/pngdecoder-1.0",
+    "note": "Its license also asks to keep the original package and class name."
+  },
+  {
+    "name": "Protocol Buffers",
+    "inside": [
+      "org.jetbrains.kotlin:kotlin-reflect:2.4.0"
+    ],
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright 2008, Google Inc.",
+    "files": [
+      "Protobuf.txt"
+    ],
+    "source": "https://github.com/JetBrains/kotlin/tree/v2.4.0/license/third_party"
+  },
+  {
+    "name": "Schubfach",
+    "inside": [
+      "com.fasterxml.jackson.core:jackson-core:2.22.0"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright 2018-2020 Raffaello Giulietti",
+    "files": [
+      "Schubfach.txt"
+    ],
+    "source": "https://github.com/c4f7fcce9cb06515/Schubfach"
+  },
+  {
+    "name": "Shaderc",
+    "inside": [
+      "org.lwjgl:lwjgl-shaderc:3.4.1"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2015 The Shaderc Authors",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/google/shaderc/tree/301b4ede53d59b68bf55f95bb26412d9233c8187"
+  },
+  {
+    "name": "SLF4J",
+    "libraries": [
+      "org.slf4j:slf4j-api:2.0.18"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)",
+    "files": [
+      "SLF4J.txt"
+    ],
+    "source": "https://github.com/qos-ch/slf4j"
+  },
+  {
+    "name": "SLF4J in Netty",
+    "inside": [
+      "io.netty:netty-common:4.2.15.Final"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2004-2007 QOS.ch",
+    "files": [
+      "Netty-SLF4J.txt"
+    ],
+    "source": "https://github.com/netty/netty/tree/netty-4.2.15.Final/license"
+  },
+  {
+    "name": "SnakeYAML",
+    "inside": [
+      "com.viaversion:viaversion-common:5.13.0"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright (c) 2008, SnakeYAML",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://bitbucket.org/snakeyaml/snakeyaml"
+  },
+  {
+    "name": "SPIRV-Cross",
+    "inside": [
+      "org.lwjgl:lwjgl-spvc:3.4.1"
+    ],
+    "license": "Apache-2.0 OR MIT",
+    "copyright": "Copyright 2015-2021 Arm Limited; Copyright 2019-2021 Hans-Kristian Arntzen",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/KhronosGroup/SPIRV-Cross/tree/a0fba56c34a6700f1724bf9b751da5b488a3775c"
+  },
+  {
+    "name": "SPIRV-Headers",
+    "inside": [
+      "org.lwjgl:lwjgl-shaderc:3.4.1",
+      "org.lwjgl:lwjgl-spvc:3.4.1"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2015-2024 The Khronos Group Inc.",
+    "files": [
+      "SPIRV-Headers.txt"
+    ],
+    "source": "https://github.com/KhronosGroup/SPIRV-Headers/tree/04f10f650d514df88b76d25e83db360142c7b174"
+  },
+  {
+    "name": "SPIRV-Tools",
+    "inside": [
+      "org.lwjgl:lwjgl-shaderc:3.4.1"
+    ],
+    "license": "Apache-2.0",
+    "copyright": "Copyright (c) 2015-2020 The Khronos Group Inc.; Copyright (c) 2016 Google Inc.; Copyright (C) 2020 Advanced Micro Devices, Inc.; and others",
+    "files": [
+      "Apache-2.0.txt"
+    ],
+    "source": "https://github.com/KhronosGroup/SPIRV-Tools/tree/fbe4f3ad913c44fe8700545f8ffe35d1382b7093"
+  },
+  {
+    "name": "squashfuse",
+    "inside": [
+      "AppImage"
+    ],
+    "license": "BSD-2-Clause",
+    "copyright": "Copyright (c) 2012 Dave Vasilevsky",
+    "files": [
+      "squashfuse.txt"
+    ],
+    "source": "https://github.com/vasi/squashfuse/tree/0.5.2"
+  },
+  {
+    "name": "stb",
+    "inside": [
+      "org.lwjgl:lwjgl-stb:3.4.1"
+    ],
+    "license": "MIT OR Unlicense",
+    "copyright": "Copyright (c) 2017 Sean Barrett",
+    "files": [
+      "stb.txt"
+    ],
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1/modules/lwjgl/stb"
+  },
+  {
+    "name": "ThreeTenBP",
+    "inside": [
+      "org.jetbrains.kotlin:kotlin-stdlib:2.4.0"
+    ],
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright (c) 2007-present, Stephen Colebourne & Michael Nascimento Santos",
+    "files": [
+      "ThreeTenBP.txt"
+    ],
+    "source": "https://github.com/JetBrains/kotlin/tree/v2.4.0/license/third_party"
+  },
+  {
+    "name": "ViaNBT",
+    "inside": [
+      "com.viaversion:viaversion-common:5.13.0"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (C) 2013-2017 Steveice10; Copyright (C) 2021-2024 ViaVersion and contributors",
+    "files": [
+      "ViaNBT.txt"
+    ],
+    "source": "https://github.com/ViaVersion/ViaNBT"
+  },
+  {
+    "name": "ViaVersion",
+    "libraries": [
+      "com.viaversion:viaversion-common:5.13.0"
+    ],
+    "license": "GPL-3.0-or-later AND MIT",
+    "copyright": "Copyright (C) 2016-2026 ViaVersion and contributors",
+    "files": [
+      "../LICENSE.md",
+      "ViaVersion-API.txt"
+    ],
+    "source": "https://github.com/ViaVersion/ViaVersion/tree/5.13.0"
+  },
+  {
+    "name": "zlib",
+    "inside": [
+      "org.lwjgl:lwjgl-freetype:3.4.1",
+      "AppImage"
+    ],
+    "license": "Zlib",
+    "copyright": "Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler",
+    "files": [
+      "zlib.txt"
+    ],
+    "source": "https://github.com/madler/zlib/tree/v1.3.1"
+  },
+  {
+    "name": "Zstandard",
+    "inside": [
+      "com.github.luben:zstd-jni:1.5.7-10",
+      "AppImage"
+    ],
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright (c) Meta Platforms, Inc. and affiliates",
+    "files": [
+      "zstd.txt"
+    ],
+    "source": "https://github.com/facebook/zstd/tree/v1.5.7",
+    "note": "Also offered under GPL-2.0; used under the BSD license."
+  },
+  {
+    "name": "zstd-jni",
+    "libraries": [
+      "com.github.luben:zstd-jni:1.5.7-10"
+    ],
+    "license": "BSD-2-Clause",
+    "copyright": "Copyright (c) 2015-present, Luben Karavelov",
+    "files": [
+      "zstd-jni.txt"
+    ],
+    "source": "https://github.com/luben/zstd-jni"
+  }
+]

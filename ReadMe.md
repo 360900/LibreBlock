@@ -72,3 +72,5 @@ From 10 GiB of memory (of the machine, or the limit of its container) they choos
 ## License
 
 [GPLv3](LICENSE.md)
+
+[licenses](licenses) has the license texts of the libraries and other files from others that the packages contain, and [components.json](licenses/components.json) which text belongs to what.

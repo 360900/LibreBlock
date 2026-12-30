@@ -25,6 +25,7 @@ modules:
       - install -Dm644 packaging/linux/$FLATPAK_ID.desktop -t /app/share/applications
       - install -Dm644 packaging/linux/$FLATPAK_ID.metainfo.xml -t /app/share/metainfo
       - install -Dm644 packaging/linux/icons/scalable.svg /app/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg
+      - install -Dm644 LICENSE.md -t /app/share/licenses/$FLATPAK_ID && cp -r licenses /app/share/licenses/$FLATPAK_ID/
       - for s in 16 32 48 64 128 256 512; do install -Dm644 packaging/linux/icons/$s.png /app/share/icons/hicolor/${s}x$s/apps/$FLATPAK_ID.png; done
     sources:
       - type: git

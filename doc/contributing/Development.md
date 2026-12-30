@@ -39,3 +39,13 @@ Generally I'd say TBA, but some basic rules are here. Feel free to contact me fi
 5. Test and check for impacts
 6. Submit **P**ull **R**equest (target branch should be `master`)
 7. Wait for merge
+
+## Libraries
+
+Every package contains the license texts of all that comes from others: the folder [licenses](/licenses), with each text once. `components.json` lists the components:
+
+- `libraries`: the Maven coordinates of the jars, `inside`: the libraries (or files) that contain it, a native statically linked into one for example
+- `license` (an SPDX expression), `copyright` and `source`, where the texts are from
+- `files`: its texts, `../LICENSE.md` is the GPLv3
+
+`./gradlew checkLicenses` fails when a distributed library has no entry for exactly its version. All tasks that package the client run it. After adding or updating a library, read its license at the new version (also of what it contains: look for shaded classes, natives and their release notes), take over changed texts and then write the new version into the entry. The license must be compatible with the GPLv3 or later.

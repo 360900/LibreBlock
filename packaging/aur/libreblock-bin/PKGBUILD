@@ -51,4 +51,5 @@ package() {
     install -Dm644 "$_pkgname-$pkgver-$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x$size/apps/$_id.png"
   done
   install -Dm644 "$_pkgname-$pkgver-LICENSE.md" "$pkgdir/usr/share/licenses/$_pkgname/LICENSE.md"
+  bsdtar -xf "$_pkgname-$pkgver-$CARCH.jar" -C "$pkgdir/usr/share/licenses/$_pkgname" --strip-components 2 META-INF/libreblock/licenses
 }

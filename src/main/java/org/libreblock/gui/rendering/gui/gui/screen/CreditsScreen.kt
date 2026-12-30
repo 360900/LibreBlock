@@ -158,6 +158,7 @@ class CreditsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
             Entry("LibreBlock is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version."),
             Entry("This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details."),
             Entry("You should have received a copy of the GNU General Public License along with this program. If not, see https://www.gnu.org/licenses/."),
+            Entry("The license texts of the libraries, fonts and other files from others are in the folder \"licenses\" next to LICENSE.md, and inside the client's jar in META-INF/libreblock/licenses."),
         )
 
         fun cleanMarkdown(text: String): String = LINK.replace(text, "$1").replace("`", "").trim()
