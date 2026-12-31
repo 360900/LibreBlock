@@ -215,6 +215,7 @@ class LocalPlayerEntity(
         sleepTimer.tick(isSleeping)
         items.cooldown.tick()
         items.inventory.tick()
+        items.opened?.tickWaiting()
         session.camera.interactions.use.tickUsing()
         tickCloak()
         super.tick()

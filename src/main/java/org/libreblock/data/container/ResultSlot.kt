@@ -18,7 +18,7 @@ import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemStack
 
-/** A result slot: accepts nothing (Slot restrictions); [holderless] items draw without a holder, the crafter's has no hover highlight; [whole] takes always remove the whole result, whatever count was asked; [take] uses the menu's inputs. */
+/** A result slot: accepts nothing (Slot restrictions); [holderless] items draw without a holder, the crafter's has no hover highlight; [whole] takes always remove the whole result, whatever count was asked; [take] uses the menu's inputs; [repeated] ones are made again from what is left. */
 open class ResultSlot(
     items: ContainerItems,
     storage: Int,
@@ -27,14 +27,15 @@ open class ResultSlot(
     override val holderless: Boolean = false,
     override val hoverHighlight: Boolean = true,
     private val whole: Boolean = true,
-    private val take: () -> Unit = {},
+    val repeated: Boolean = false,
+    private val take: (taken: ItemStack) -> Unit = {},
 ) : MenuSlot(items, storage, x, y, SlotSection.RESULT) {
     override fun mayPlace(stack: ItemStack) = false
 
     override fun remove(count: Int) = if (whole) stack!!.also { stack = null } else super.remove(count)
 
     override fun onTake(stack: ItemStack): ItemStack {
-        take()
+        take(stack)
         return stack
     }
 }

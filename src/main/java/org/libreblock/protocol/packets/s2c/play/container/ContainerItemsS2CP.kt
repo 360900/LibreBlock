@@ -32,9 +32,7 @@ class ContainerItemsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val container = session.player.items.menu(containerId) ?: return
         container.lock.locked {
             require(items.size <= container.size) { "${items.size} stacks for a menu of ${container.size} slots" }
-            for ((slotId, stack) in this@ContainerItemsS2CP.items.withIndex()) {
-                container.setItem(slotId, stack)
-            }
+            container.setItems(items)
             container.serverRevision = revision
             session.player.items.carry(container, floatingItem)
         }

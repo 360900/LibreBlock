@@ -40,8 +40,11 @@ import com.viaversion.viaversion.protocols.v1_11_1to1_12.Protocol1_11_1To1_12
 import com.viaversion.viaversion.protocols.v1_11_1to1_12.packet.ClientboundPackets1_12
 import com.viaversion.viaversion.protocols.v1_14_4to1_15.packet.ClientboundPackets1_15
 import com.viaversion.viaversion.protocols.v1_15_2to1_16.Protocol1_15_2To1_16
+import com.viaversion.viaversion.protocols.v1_16_1to1_16_2.packet.ClientboundPackets1_16_2
 import com.viaversion.viaversion.protocols.v1_16_4to1_17.Protocol1_16_4To1_17
+import com.viaversion.viaversion.protocols.v1_16_4to1_17.packet.ClientboundPackets1_17
 import com.viaversion.viaversion.protocols.v1_16_4to1_17.packet.ServerboundPackets1_17
+import com.viaversion.viaversion.protocols.v1_17_1to1_18.Protocol1_17_1To1_18
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
@@ -363,6 +366,8 @@ object ViaTranslation {
         updateAcknowledgedDigging(manager.protocolManager, protocol)
         keepSignLines(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_19_4To1_20::class.java) ?: throw IllegalStateException("No translation from 1.19.4 to 1.20"))
         keepClickedItem(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_16_4To1_17::class.java) ?: throw IllegalStateException("No translation from 1.16.4 to 1.17"))
+        keepClickNumber(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_17_1To1_18::class.java) ?: throw IllegalStateException("No translation from 1.17.1 to 1.18"))
+        keepClickAnswers(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_16_4To1_17::class.java)!!)
         sendRecipes(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_11_1To1_12::class.java) ?: throw IllegalStateException("No translation from 1.11.1 to 1.12"))
         nameHoveredEntities(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_15_2To1_16::class.java) ?: throw IllegalStateException("No translation from 1.15.2 to 1.16"))
         keepFeatures(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_20To1_20_2::class.java) ?: throw IllegalStateException("No translation from 1.20 to 1.20.2"))
@@ -391,7 +396,7 @@ object ViaTranslation {
             packet.passthrough(Types.BYTE) // container
             packet.passthrough(Types.SHORT) // slot
             packet.passthrough(Types.BYTE) // button
-            packet.write(Types.SHORT, 0) // action id, only refusals are answered
+            packet.write(Types.SHORT, packet.user().get(ClickNumber::class.java)?.number ?: 0) // action id
             packet.passthrough(Types.VAR_INT) // mode
             repeat(packet.read(Types.VAR_INT)) {
                 packet.read(Types.SHORT)
@@ -399,6 +404,33 @@ object ViaTranslation {
             }
             packet.write(Types.ITEM1_13_2, protocol.itemRewriter!!.handleItemToServer(packet.user(), packet.read(Types.ITEM1_13_2)))
         }
+    }
+
+    /** The revision of a click is its number for servers before 1.17; the translation drops it one step later. */
+    private fun keepClickNumber(manager: ProtocolManager, protocol: Protocol1_17_1To1_18) {
+        manager.completeMappingDataLoading(protocol.javaClass)
+        protocol.appendServerbound(ServerboundPackets1_17.CONTAINER_CLICK) { packet ->
+            packet.user().put(ClickNumber(packet.get(Types.VAR_INT, 0).toShort()))
+        }
+    }
+
+    /** The answer of servers before 1.17 to a click: a refusal becomes a ping, as the translation does it, so that the client acknowledges it. The translation drops the others, which [ClickAnswer] brings. */
+    private fun keepClickAnswers(manager: ProtocolManager, protocol: Protocol1_16_4To1_17) {
+        manager.completeMappingDataLoading(protocol.javaClass)
+        protocol.registerClientbound(ClientboundPackets1_16_2.CONTAINER_ACK, null, { packet ->
+            val container = packet.read(Types.UNSIGNED_BYTE).toInt()
+            val action = packet.read(Types.SHORT).toInt()
+            val accepted = packet.read(Types.BOOLEAN)
+            packet.cancel()
+            if (accepted) {
+                val type = DefaultPackets.S2C[ProtocolStates.PLAY]!!["container_set_slot"]!!
+                packet.user().channel!!.pipeline().context(ViaDecoder.NAME)?.fireChannelRead(QueuedS2CP(type, ClickAnswer(container, action)))
+            } else {
+                val ping = packet.create(ClientboundPackets1_17.PING)
+                ping.write(Types.INT, (1 shl 30) or (container shl 16) or (action and 0xFFFF))
+                ping.send(protocol.javaClass)
+            }
+        }, true)
     }
 
     /** For servers before 1.12 the translation empties the recipes, which also tell what a furnace takes: an empty recipe book as a 1.12 server sends it brings them. */
@@ -502,6 +534,8 @@ object ViaTranslation {
         pipeline.addBefore(PacketEncoder.NAME, ViaEncoder.NAME, ViaEncoder(user))
         return user
     }
+
+    private class ClickNumber(val number: Short) : StorableObject
 
     class Target(val version: ProtocolVersion, val client: NettyClient?) : StorableObject
 }

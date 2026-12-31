@@ -38,6 +38,7 @@ object ContainerClicks {
         require(slot in Short.MIN_VALUE..Short.MAX_VALUE) { "Click slot $slot out of range" }
         // the off hand key over a slot is newer than 1.15, older servers ignore it without a correction
         if (mode == Container.SWAP && button == Container.OFFHAND_BUTTON && ViaTranslation.older(container.session.connection, ProtocolVersion.v1_16)) return
+        if (container.hitsUntoldResult(slot, mode)) return
         if (mode == Container.QUICK_MOVE || mode == Container.SWAP) deselectBundle(container, slot)
         container.beforeClick(slot, button, mode)
         val snapshot = container.snapshot()
@@ -57,7 +58,7 @@ object ContainerClicks {
             Log.log(LogMessageType.NETWORK_OUT, LogLevels.WARN) { "Container click not sent: $error" }
             return
         }
-        container.session.connection.send(ContainerClickC2SP(container.id, container.serverRevision, slot, mode, button, 0, changes, item))
+        container.session.connection.send(ContainerClickC2SP(container.id, container.numberClick(), slot, mode, button, 0, changes, item))
     }
 
     /** What an old server compares a click with: after another item it ignores further clicks until this client has acknowledged its refusal. */

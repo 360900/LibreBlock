@@ -17,6 +17,7 @@ package org.libreblock.data.container.types
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.ResultSlot
+import org.libreblock.data.container.ToldResult
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
@@ -34,13 +35,15 @@ import org.libreblock.protocol.network.session.play.PlaySession
 /** crafting: result 0, the 3 by 3 grid, the player block. */
 class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id) {
     init {
-        result(0, 124, 35, holderless = true) { useGrid(1, 9) }
+        repeatedResult(0, 124, 35, 1..9, holderless = true) { useGrid(1, 9) }
         for (row in 0 until 3) for (column in 0 until 3) own(1 + column + row * 3, 30 + column * 18, 17 + row * 18, SlotSection.INPUT)
         playerBlock(8, 84)
     }
 
+    override val told = ToldResult(this, 0, 1..9)
+
     override fun quickMove(index: Int): ItemStack? = when (index) {
-        0 -> moveResult(index, 10, 46, inputs = 1..9)
+        0 -> moveResult(index, 10, 46)
         in 10 until 46 -> move(index, 1, 10, false) ?: if (index < 37) move(index, 37, 46, false) else move(index, 10, 37, false)
         else -> move(index, 10, 46, false)
     }
@@ -162,7 +165,7 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
 
     init {
         own(0, 20, 33, SlotSection.INPUT)
-        result(1, 143, 33) {
+        repeatedResult(1, 143, 33, 0..0) {
             val input = slots[0].stack
             slots[0].stack = input?.with(count = input.count - 1)
         }
@@ -209,7 +212,7 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
     override fun quickMove(index: Int): ItemStack? {
         val stack = slots[index].stack ?: return null
         return when {
-            index == 1 -> moveResult(index, 2, 38, inputs = 0..0)
+            index == 1 -> moveResult(index, 2, 38)
             index == 0 -> move(index, 2, 38, false)
             recipes(stack).isNotEmpty() -> move(index, 0, 1, false)
             index in 2 until 29 -> move(index, 29, 38, false)

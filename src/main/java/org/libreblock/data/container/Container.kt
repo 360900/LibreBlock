@@ -15,6 +15,7 @@
 package org.libreblock.data.container
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.Gamemodes
@@ -30,6 +31,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.via.ViaTranslation
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A menu (spec inventory/containers): its slots, data slots, carried stack and the click handler shared with the server. */
 abstract class Container(
@@ -79,7 +81,21 @@ abstract class Container(
 
     protected fun own(index: Int, x: Int, y: Int, section: SlotSection, icon: String? = null, limit: Int = MenuSlot.MAX_STACK, place: (ItemStack) -> Boolean = { true }) = add(MenuSlot(items, index, x, y, section, icon, limit, place))
 
-    protected fun result(index: Int, x: Int, y: Int, holderless: Boolean = false, whole: Boolean = true, take: () -> Unit = {}) = add(ResultSlot(items, index, x, y, holderless, whole = whole, take = take))
+    protected fun result(index: Int, x: Int, y: Int, holderless: Boolean = false, whole: Boolean = true, take: () -> Unit = {}) = add(ResultSlot(items, index, x, y, holderless, whole = whole, take = { take() }))
+
+    /** A result that servers before 1.17 make again from [inputs] without telling: with the same kinds of items left after a take it is there again. */
+    protected fun repeatedResult(index: Int, x: Int, y: Int, inputs: IntRange, holderless: Boolean = false, take: () -> Unit): ResultSlot = add(
+        ResultSlot(items, index, x, y, holderless, repeated = true) { taken ->
+            val before = if (ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) stacks(inputs) else null
+            take()
+            if (before != null && sameKinds(before, stacks(inputs))) slots[index].stack = taken
+        },
+    )
+
+    /** The crafting result as the server told it, for menus with a crafting grid. */
+    protected open val told: ToldResult? get() = null
+
+    internal fun stacks(range: IntRange) = range.map { slots[it].stack }
 
     /** The 27 main slots and the 9 hotbar slots of the player, sharing the player inventory's storage. */
     protected fun playerBlock(x: Int, y: Int, hotbarY: Int = y + 58) {
@@ -97,9 +113,58 @@ abstract class Container(
             bundleSelection -= slot
             target.stack?.bundleSelectedIndex = -1
         }
-        target.stack = stack
+        val told = told?.takeIf { (slot == it.slot || slot in it.inputs) && it.active }
+        when {
+            told == null -> target.stack = stack
+            slot == told.slot -> told.tell(stack)
+            else -> told.changeCell { target.stack = stack }
+        }
         onSlotChanged(slot)
         changed()
+    }
+
+    /** The server's whole contents, also its answer to a click it refused. */
+    fun setItems(stacks: Array<ItemStack?>) {
+        val told = told?.takeIf { it.active }
+        told?.stopWaiting()
+        for ((slot, stack) in stacks.withIndex()) setItem(slot, stack)
+        if (told != null && told.slot in stacks.indices) told.accept(stacks[told.slot])
+    }
+
+    /** What a click is sent with: the revision, or for servers before 1.17 a number that comes back with the answer. */
+    internal fun numberClick(): Int {
+        if (!ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) return serverRevision
+        val number = CLICKS.incrementAndGet() and Short.MAX_VALUE.toInt()
+        lock.locked { told?.clicked(number) }
+        return number
+    }
+
+    /** The server accepted the click [number]; only servers before 1.17 say so. */
+    fun clickAnswered(number: Int) {
+        told?.answered(number)
+        changed()
+    }
+
+    internal fun stopWaiting() {
+        val told = told ?: return
+        lock.locked { told.stopWaiting() }
+    }
+
+    /** Once per player tick while the menu is open. */
+    internal fun tickWaiting() {
+        val told = told?.takeIf { it.active } ?: return
+        lock.locked { told.tick() }
+    }
+
+    /** Whether a click on [slotIndex] would hit a result that is not shown (not yet told, or none) and a server before 1.17 would craft it without telling: before 1.12 it refuses plain and shift clicks then, which tells. */
+    internal fun hitsUntoldResult(slotIndex: Int, mode: Int): Boolean {
+        val slot = slots.getOrNull(slotIndex) as? ResultSlot ?: return false
+        if (!slot.repeated || slot.stack != null || quickCrafting || !ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) return false
+        return when (mode) {
+            PICKUP, QUICK_MOVE -> !ViaTranslation.older(session.connection, ProtocolVersion.v1_12)
+            SWAP, THROW -> true
+            else -> false
+        }
     }
 
     protected open fun onSlotChanged(slot: Int) = Unit
@@ -205,25 +270,21 @@ abstract class Container(
 
     /**
      * One quick-move step from result [index] that takes the result as crafted; with [keep] a partial move keeps the remainder until the server's update and swings the main hand, else the remainder vanishes.
-     * Servers before 1.17 repeat the step as often as [inputs] last and tell nothing of it: with the same inputs left the result is there again, otherwise nothing is.
+     * Servers before 1.17 tell nothing of the remainder: it is gone.
      */
-    protected fun moveResult(index: Int, start: Int, end: Int, keep: Boolean = true, inputs: IntRange? = null): ItemStack? {
+    protected fun moveResult(index: Int, start: Int, end: Int, keep: Boolean = true): ItemStack? {
         val slot = slots[index]
         val stack = slot.stack ?: return null
-        val before = inputs?.takeIf { ViaTranslation.older(session.connection, ProtocolVersion.v1_17) }?.map { slots[it].stack }
         val left = moveTo(stack, start, end, true)
         if (left?.count == stack.count) return null
         slot.stack = null
         slot.onTake(stack)
         if (left != null && keep) {
-            slot.stack = left
+            if (!ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) slot.stack = left
             drop(left)
         }
-        if (before != null) slot.stack = stack.takeIf { inputs.withIndex().all { (cell, input) -> sameKind(before[cell], slots[input].stack) } }
         return stack
     }
-
-    private fun sameKind(a: ItemStack?, b: ItemStack?) = if (a == null || b == null) a == b else ItemRules.same(a, b)
 
     /** Uses one item of every filled cell of the [size] crafting grid slots from [start]; a leftover goes into the cell or the inventory, and one that does not fit is dropped or, with infinite materials, lost. */
     protected fun useGrid(start: Int, size: Int) {
@@ -254,6 +315,7 @@ abstract class Container(
             mode == THROW -> throwItems(slotIndex, button)
             mode == PICKUP_ALL -> pickupAll(slotIndex, button)
         }
+        told?.takeIf { it.active }?.show()
         changed()
     }
 
@@ -364,7 +426,7 @@ abstract class Container(
         val count = if (button == 0) 1 else slot.stack?.count ?: return
         var taken = slot.tryRemove(count, Int.MAX_VALUE) ?: return
         drop(taken)
-        if (button != 1) return
+        if (button != 1 || ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) return // these servers throw a result once
         while (ItemRules.sameItem(slot.stack, taken)) {
             val next = slot.stack?.count ?: return
             taken = slot.tryRemove(next, Int.MAX_VALUE) ?: return
@@ -474,6 +536,10 @@ abstract class Container(
             "water_bucket" to "bucket", "lava_bucket" to "bucket", "milk_bucket" to "bucket",
             "dragon_breath" to "glass_bottle", "honey_bottle" to "glass_bottle",
         ).entries.associate { minecraft(it.key) to minecraft(it.value) }
+
+        private val CLICKS = AtomicInteger()
+
+        internal fun sameKinds(a: List<ItemStack?>, b: List<ItemStack?>) = a.size == b.size && a.zip(b).all { (x, y) -> if (x == null || y == null) x == y else ItemRules.same(x, y) }
 
         fun canQuickReplace(slot: MenuSlot?, stack: ItemStack?, sizeMatters: Boolean): Boolean {
             val existing = slot?.stack ?: return true

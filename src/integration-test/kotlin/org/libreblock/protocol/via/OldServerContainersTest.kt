@@ -36,10 +36,12 @@ import io.netty.channel.embedded.EmbeddedChannel
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ContainerClicks
 import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.ToldResult
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.creative.CreativeTestUtil.id
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.CartographyMenu
 import org.libreblock.data.container.types.CraftingMenu
 import org.libreblock.data.container.types.StonecutterMenu
@@ -85,7 +87,7 @@ import com.viaversion.viaversion.api.minecraft.item.Item as ViaItem
 class OldServerContainersTest {
     private val release by lazy { Versions["26.4"]!! }
 
-    private class Pipe(val channel: EmbeddedChannel, val user: UserConnection, val received: List<ByteArray>)
+    private class Pipe(val channel: EmbeddedChannel, val user: UserConnection, val received: List<ByteArray>, val queued: List<QueuedS2CP<*>>)
 
     private fun ByteArray.message() = ArbitraryByteArray(0, size, this)
 
@@ -93,10 +95,15 @@ class OldServerContainersTest {
     private fun pipe(protocol: Int, client: NettyClient? = null): Pipe {
         ViaTranslation.prepare(protocol)
         val received = ArrayList<ByteArray>()
+        val queued = ArrayList<QueuedS2CP<*>>()
         val channel = EmbeddedChannel()
         if (client == null) {
             channel.pipeline().addLast(PacketDecoder.NAME, object : ChannelInboundHandlerAdapter() {
                 override fun channelRead(context: ChannelHandlerContext, message: Any) {
+                    if (message is QueuedS2CP<*>) {
+                        queued += message
+                        return
+                    }
                     message as ArbitraryByteArray
                     received += message.array.copyOfRange(message.offset, message.offset + message.size)
                 }
@@ -112,7 +119,7 @@ class OldServerContainersTest {
         channel.writeOutbound(handshake.toArray().message())
         while (channel.readOutbound<Any>() != null) Unit
         user.protocolInfo.setState(State.PLAY)
-        return Pipe(channel, user, received)
+        return Pipe(channel, user, received, queued)
     }
 
     private fun session(protocol: Int): PlaySession {
@@ -121,8 +128,8 @@ class OldServerContainersTest {
         return session
     }
 
-    /** Slot, mode, item id and count of each click the client sent, as a server before 1.17 reads them; no item is null. */
-    private fun PlaySession.clicks(pipe: Pipe, items: MutableList<ViaItem?> = ArrayList()): List<List<Int?>> {
+    /** Slot, mode, item id and count of each click the client sent, as a server before 1.17 reads them; no item is null. The [actions] are what its answers name. */
+    private fun PlaySession.clicks(pipe: Pipe, items: MutableList<ViaItem?> = ArrayList(), actions: MutableList<Int> = ArrayList()): List<List<Int?>> {
         val clicks = ArrayList<List<Int?>>()
         while (true) {
             val packet = (connection as TestNetwork).take() as? PlayC2SPacket ?: break
@@ -137,9 +144,9 @@ class OldServerContainersTest {
             read.readByte() // container
             val slot = read.readShort().toInt()
             read.readByte() // button
-            read.readShort() // action
+            actions += read.readShort().toInt()
             val mode = Types.VAR_INT.readPrimitive(read)
-            val item = Types.ITEM1_13_2.read(read)
+            val item = (if (connection.serverProtocol < 393) Types.ITEM1_8 else Types.ITEM1_13_2).read(read) // 1.13
             clicks += listOf(slot, mode, item?.identifier(), item?.amount())
             items += item
             assertEquals(read.readableBytes(), 0)
@@ -205,6 +212,293 @@ class OldServerContainersTest {
         ContainerClicks.click(menu, 20, 0, Container.PICKUP)
         assertEquals(session.clicks(pipe(754)), listOf(listOf(0, 1, null, null), listOf(20, 0, planks, 64)))
         assertEquals(menu.floating!!.count, 64)
+    }
+
+    private fun PlaySession.menu(vararg cells: Pair<Int, Pair<String, Int>>, result: Pair<String, Int>? = null): CraftingMenu {
+        val menu = CraftingMenu(this, ContainerTestUtil.menuType("crafting"), null, 1)
+        player.items.containers[1] = menu
+        player.items.opened = menu
+        for ((slot, item) in cells) menu.setItem(slot, registries.stack(item.first).copy(count = item.second))
+        result?.let { menu.setItem(0, registries.stack(it.first).copy(count = it.second)) }
+        return menu
+    }
+
+    private fun Container.show(slot: Int = 0) = this[slot]?.let { it.id to it.count }
+
+    private fun PlaySession.actions(pipe: Pipe): List<Int> = ArrayList<Int>().also { clicks(pipe, actions = it) }
+
+    /** The server's answer to the click [action], on the way through the translation. */
+    private fun PlaySession.answer(pipe: Pipe, action: Int, container: Int = 1, accepted: Boolean = true) {
+        val buffer = Unpooled.buffer()
+        Types.VAR_INT.writePrimitive(buffer, ClientboundPackets1_16_2.CONTAINER_ACK.id)
+        buffer.writeByte(container)
+        buffer.writeShort(action)
+        buffer.writeBoolean(accepted)
+        val before = pipe.queued.size
+        pipe.channel.writeInbound(ByteBufUtil.getBytes(buffer).message())
+        for (queued in pipe.queued.drop(before)) (queued.packet as PlayS2CPacket).handle(this)
+    }
+
+    /** Measured on 1.12.2 and 1.16.5: a click on the result of the grid before is refused, and the clicks behind it are lost. */
+    fun `a result is gone while the grid does not make it`() {
+        for (protocol in listOf(340, 754)) {
+            val session = session(protocol)
+            val menu = session.menu(1 to ("oak_planks" to 3), 2 to ("oak_planks" to 3), 4 to ("oak_planks" to 3), 5 to ("oak_planks" to 3), 38 to ("dirt" to 7), result = "crafting_table" to 1)
+            ContainerClicks.click(menu, 5, 0, Container.QUICK_MOVE)
+            assertNull(menu[0])
+            ContainerClicks.click(menu, 0, 0, Container.QUICK_MOVE)
+            ContainerClicks.click(menu, 0, 0, Container.PICKUP)
+            ContainerClicks.click(menu, 38, 0, Container.PICKUP)
+            assertEquals(session.clicks(pipe(protocol)).map { it[0] to it[1] }, listOf(5 to 1, 38 to 0), "$protocol")
+            assertEquals((1..5).map { menu.show(it)?.second }, listOf(3, 3, null, 3, null))
+            assertEquals(menu.floating!!.count, 7)
+        }
+    }
+
+    fun `a result is there again with the same grid`() {
+        val session = session(754)
+        val menu = session.menu(1 to ("oak_planks" to 3), 2 to ("oak_planks" to 3), 4 to ("oak_planks" to 3), 5 to ("oak_planks" to 3), result = "crafting_table" to 1)
+        ContainerClicks.click(menu, 5, 0, Container.PICKUP)
+        assertNull(menu[0])
+        ContainerClicks.click(menu, 5, 0, Container.PICKUP)
+        assertEquals(menu.show(), "crafting_table" to 1)
+        ContainerClicks.click(menu, 0, 0, Container.QUICK_MOVE)
+        assertEquals(session.clicks(pipe(754)).last(), listOf(0, 1, table, 1))
+        assertEquals(menu.show(45), "crafting_table" to 3)
+        assertEquals((0..9).mapNotNull { menu[it] }, emptyList<Any>())
+    }
+
+    fun `one more item in the grid hides the result as well`() {
+        val session = session(754)
+        val menu = session.menu(1 to ("oak_log" to 3), 38 to ("dirt" to 7), result = "oak_planks" to 4)
+        ContainerClicks.click(menu, 38, 0, Container.PICKUP)
+        assertEquals(menu.show(), "oak_planks" to 4)
+        ContainerClicks.click(menu, 2, 1, Container.PICKUP)
+        assertNull(menu[0])
+    }
+
+    /** Measured on 1.12.2 and 1.16.5 with 0 and 300 ms: both clicks have to name the four planks. */
+    fun `results are taken by clicks in a row`() {
+        for (protocol in listOf(340, 754)) {
+            val session = session(protocol)
+            val menu = session.menu(1 to ("oak_log" to 2), 38 to ("dirt" to 7), result = "oak_planks" to 4)
+            repeat(3) { ContainerClicks.click(menu, 0, 0, Container.PICKUP) }
+            ContainerClicks.click(menu, 40, 0, Container.PICKUP)
+            ContainerClicks.click(menu, 38, 0, Container.PICKUP)
+            val clicks = session.clicks(pipe(protocol))
+            assertEquals(clicks.map { it[0] to it[3] }, listOf(0 to 4, 0 to 4, 40 to null, 38 to 7), "$protocol")
+            assertEquals(clicks[0], clicks[1])
+            assertEquals(menu.show(40), "oak_planks" to 8)
+            assertNull(menu[0])
+            assertNull(menu[1])
+        }
+    }
+
+    /** Measured on 1.8.9, 1.12.2 and 1.16.5: a key takes one result, and so does dropping the whole stack. */
+    fun `keys take one result each`() {
+        val session = session(754)
+        val menu = session.menu(1 to ("oak_log" to 4), result = "oak_planks" to 4)
+        ContainerClicks.click(menu, 0, 4, Container.SWAP)
+        ContainerClicks.click(menu, 0, 6, Container.SWAP)
+        assertEquals(listOf(41, 43).map { menu.show(it) }, List(2) { "oak_planks" to 4 })
+        ContainerClicks.click(menu, 0, 1, Container.THROW)
+        assertEquals(menu.show(1), "oak_log" to 1)
+        assertEquals(menu.show(), "oak_planks" to 4)
+        ContainerClicks.click(menu, 0, 1, Container.THROW)
+        assertNull(menu[0])
+        ContainerClicks.click(menu, 0, 1, Container.THROW)
+        assertEquals(session.clicks(pipe(754)).size, 4)
+    }
+
+    fun `cuts are taken by clicks in a row`() {
+        val session = session(754)
+        val menu = StonecutterMenu(session, ContainerTestUtil.menuType("stonecutter"), null, 1)
+        menu.setItem(0, session.registries.stack("stone").copy(count = 3))
+        menu.setItem(1, session.registries.stack("stone_bricks"))
+        repeat(2) { ContainerClicks.click(menu, 1, 0, Container.PICKUP) }
+        assertEquals(session.clicks(pipe(754)).map { it[3] }, listOf(1, 1))
+        assertEquals(menu.floating!!.count, 2)
+        assertEquals(menu.show(0), "stone" to 1)
+    }
+
+    /** With 300 ms the results of the single steps come while the grid is already further. */
+    fun `results of an older grid are not shown`() {
+        val session = session(754)
+        val pipe = pipe(754)
+        val menu = session.menu(37 to ("oak_planks" to 8))
+        ContainerClicks.click(menu, 37, 0, Container.PICKUP)
+        for (cell in listOf(1, 2, 4, 5)) ContainerClicks.click(menu, cell, 1, Container.PICKUP)
+        val actions = session.actions(pipe)
+        assertEquals(actions.toSet().size, 5)
+        session.answer(pipe, actions[0])
+        for ((index, told) in listOf("oak_button", "oak_pressure_plate", null).withIndex()) {
+            menu.setItem(0, told?.let { session.registries.stack(it) })
+            assertNull(menu[0], "$told")
+            session.answer(pipe, actions[index + 1])
+            assertNull(menu[0], "$told")
+        }
+        menu.setItem(0, session.registries.stack("crafting_table"))
+        assertNull(menu[0])
+        session.answer(pipe, actions[4])
+        assertEquals(menu.show(), "crafting_table" to 1)
+    }
+
+    /** The server ignores what was sent before this client acknowledges the refusal, so no answers to that come. */
+    fun `a refusal is acknowledged and its contents show the result at once`() {
+        val session = session(754)
+        val pipe = pipe(754)
+        val menu = session.menu(1 to ("oak_log" to 2), result = "oak_planks" to 4)
+        repeat(3) { ContainerClicks.click(menu, 0, 0, Container.PICKUP) }
+        val action = session.actions(pipe).first()
+        val received = pipe.received.size
+        session.answer(pipe, action, accepted = false)
+        val ping = PlayInByteBuffer(pipe.received[received], session)
+        assertEquals(release.s2c[ProtocolStates.PLAY, ping.readVarInt()], DefaultPackets.S2C[ProtocolStates.PLAY]!!["ping"])
+        assertEquals(ping.readInt(), (1 shl 30) or (1 shl 16) or action)
+        assertEquals(pipe.queued.size, 0)
+        val contents = arrayOfNulls<ItemStack>(46)
+        contents[0] = session.registries.stack("stick").copy(count = 4)
+        contents[1] = session.registries.stack("oak_planks")
+        contents[4] = session.registries.stack("oak_planks")
+        menu.setItems(contents)
+        assertEquals(menu.show(), "stick" to 4)
+        menu.setItem(0, session.registries.stack("oak_button"))
+        assertEquals(menu.show(), "oak_button" to 1)
+    }
+
+    /** The player's own inventory, open, with a log taken from the hotbar into its grid. */
+    private fun PlaySession.ownGrid(): Container {
+        val inventory = player.items.inventory
+        player.items.opened = inventory
+        inventory.setItem(36, registries.stack("oak_log").copy(count = 5))
+        ContainerClicks.click(inventory, 36, 0, Container.PICKUP)
+        ContainerClicks.click(inventory, 1, 1, Container.PICKUP)
+        return inventory
+    }
+
+    private fun PlaySession.tell(container: Container, item: String, count: Int = 1) = container.setItem(0, registries.stack(item).copy(count = count))
+
+    /** Measured on 1.12.2: a click that reaches the server while another menu is open there is never answered, neither then nor later. */
+    fun `a menu that opens or closes ends the wait for an answer`() {
+        val ways: Map<String, PlaySession.() -> Unit> = mapOf(
+            "opened by the server" to { player.items.openFromServer(CraftingMenu(this, ContainerTestUtil.menuType("crafting"), null, 1)) },
+            "closed by the server" to { player.items.closeFromServer(0) },
+            "closed by the player" to { player.items.inventory.close() },
+            "respawn" to { player.items.closeForRespawn() },
+        )
+        for ((name, way) in ways) {
+            val session = session(340)
+            val inventory = session.ownGrid()
+            session.tell(inventory, "oak_button")
+            assertNull(inventory[0], name)
+            way(session)
+            session.player.items.opened = inventory
+            assertNull(inventory[0], name)
+            session.tell(inventory, "oak_planks", 4)
+            assertEquals(inventory.show(), "oak_planks" to 4, name)
+        }
+    }
+
+    fun `a late answer does not show the result of another grid`() {
+        val session = session(340)
+        val pipe = pipe(340)
+        val inventory = session.ownGrid()
+        val late = session.actions(pipe)
+        inventory.close()
+        session.player.items.opened = inventory
+        inventory.setItem(36, session.registries.stack("oak_log").copy(count = 4))
+        ContainerClicks.click(inventory, 36, 0, Container.PICKUP)
+        ContainerClicks.click(inventory, 2, 1, Container.PICKUP)
+        val actions = session.actions(pipe)
+        session.tell(inventory, "oak_planks", 4)
+        for (action in late + actions[0]) {
+            session.answer(pipe, action, container = 0)
+            assertNull(inventory[0])
+        }
+        session.tell(inventory, "oak_button")
+        session.answer(pipe, actions[1], container = 0)
+        assertEquals(inventory.show(), "oak_button" to 1)
+    }
+
+    fun `a server that never answers shows its result after a while`() {
+        val session = session(340)
+        val menu = session.menu(37 to ("oak_log" to 2))
+        ContainerClicks.click(menu, 37, 0, Container.PICKUP)
+        ContainerClicks.click(menu, 1, 0, Container.PICKUP)
+        session.tell(menu, "oak_planks", 4)
+        repeat(ToldResult.MAX_WAIT - 1) { menu.tickWaiting() }
+        assertNull(menu[0])
+        menu.tickWaiting()
+        assertEquals(menu.show(), "oak_planks" to 4)
+    }
+
+    /** Measured on 1.12.2: the grid of the closed inventory is emptied without a word on the result, also when the click was sent just before. */
+    fun `a closed inventory forgets its result`() {
+        val session = session(340)
+        val pipe = pipe(340)
+        val inventory = session.ownGrid()
+        session.tell(inventory, "oak_planks", 4)
+        session.answer(pipe, session.actions(pipe).last(), container = 0)
+        assertEquals(inventory.show(), "oak_planks" to 4)
+        inventory.close()
+        session.player.items.opened = inventory
+        ContainerClicks.click(inventory, 40, 0, Container.PICKUP)
+        assertNull(inventory[0])
+
+        session.player.items.opened = null
+        session.tell(inventory, "oak_planks", 4) // of the click sent just before
+        inventory.setItem(1, null)
+        assertNull(inventory[0])
+        session.player.items.opened = inventory
+        inventory.setItem(36, session.registries.stack("oak_log"))
+        ContainerClicks.click(inventory, 36, 0, Container.PICKUP)
+        ContainerClicks.click(inventory, 1, 0, Container.PICKUP)
+        assertNull(inventory[0])
+    }
+
+    fun `new cells do not keep a result whose replacement waits`() {
+        val session = session(340)
+        val pipe = pipe(340)
+        val menu = session.menu(1 to ("oak_log" to 1), 38 to ("dirt" to 7), result = "oak_planks" to 4)
+        ContainerClicks.click(menu, 38, 0, Container.PICKUP)
+        session.tell(menu, "stick", 4)
+        menu.setItem(1, session.registries.stack("oak_planks"))
+        assertNull(menu[0])
+        menu.setItem(4, session.registries.stack("oak_planks"))
+        assertNull(menu[0])
+        session.answer(pipe, session.actions(pipe).single())
+        assertEquals(menu.show(), "stick" to 4)
+    }
+
+    /** The recipe book fills the grid on the server, which tells the result before the cells. */
+    fun `a grid the server changes keeps the result told before`() {
+        val session = session(754)
+        val menu = session.menu()
+        menu.setItem(0, session.registries.stack("oak_planks").copy(count = 4))
+        menu.setItem(1, session.registries.stack("oak_log"))
+        assertEquals(menu.show(), "oak_planks" to 4)
+    }
+
+    /** Measured: the result is only told with the contents behind a refusal, so the first click is refused; keys would be accepted without a word. */
+    fun `servers before 1_12 tell the result once and it is named from then on`() {
+        val session = session(47)
+        val menu = session.menu(1 to ("oak_log" to 5))
+        ContainerClicks.click(menu, 0, 4, Container.SWAP)
+        ContainerClicks.click(menu, 0, 0, Container.THROW)
+        ContainerClicks.click(menu, 0, 0, Container.PICKUP)
+        assertEquals(session.clicks(pipe(47)), listOf(listOf(0, 0, null, null)))
+        val contents = arrayOfNulls<ItemStack>(46)
+        contents[0] = session.registries.stack("oak_planks").copy(count = 4)
+        contents[1] = session.registries.stack("oak_log").copy(count = 4)
+        menu.setItems(contents)
+        menu.floating = contents[0]
+        ContainerClicks.click(menu, 0, 0, Container.PICKUP)
+        ContainerClicks.click(menu, 40, 0, Container.PICKUP)
+        ContainerClicks.click(menu, 0, 0, Container.QUICK_MOVE)
+        assertEquals(session.clicks(pipe(47)).map { it[1] to it[3] }, listOf(0 to 4, 0 to null, 1 to 4))
+        assertEquals(menu.show(40), "oak_planks" to 20)
+        assertNull(menu[0])
+        assertNull(menu[1])
     }
 
     /** The server marks what the table does to the map: it gets back exactly the item it sent. */

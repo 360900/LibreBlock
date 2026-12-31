@@ -26,6 +26,7 @@ import org.libreblock.data.container.Container
 import org.libreblock.data.container.ContainerItems
 import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.PlayerSlots
+import org.libreblock.data.container.ToldResult
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
@@ -59,7 +60,7 @@ class PlayerInventory(
     internal var picked: ItemStack? = null
 
     init {
-        result(0, 154, 28, holderless = true) { useGrid(1, 4) }.owner = SlotOwner.CraftResult
+        repeatedResult(0, 154, 28, 1..4, holderless = true) { useGrid(1, 4) }.owner = SlotOwner.CraftResult
         for (index in 0 until 4) own(1 + index, 98 + (index % 2) * 18, 18 + (index / 2) * 18, SlotSection.INPUT).owner = SlotOwner.CraftGrid
         for ((index, armor) in ARMOR.withIndex()) add(EquipmentSlot(this, items, ARMOR_OFFSET + index, 8, 8 + index * 18, armor, "container/slot/${ARMOR_ICONS[index]}")).narrationName = "narration.slot.name.$armor"
         playerBlock(8, 84)
@@ -84,6 +85,8 @@ class PlayerInventory(
         }
     }
 
+    override val told = ToldResult(this, 0, 1..4)
+
     /** Servers before 1.17 do not correct a click with a stack they do not know, so it would stay in the slot. */
     override fun onOpen() {
         if (floating != null && floating === picked && ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) floating = null
@@ -91,7 +94,7 @@ class PlayerInventory(
     }
 
     override fun onClose() {
-        slots[0].stack = null
+        lock.locked { told.forget() }
     }
 
     override val inventory get() = this
@@ -102,7 +105,7 @@ class PlayerInventory(
         val equipment = ItemRules.equipmentSlot(session, stack)
         val armor = ARMOR.indexOf(equipment)
         return when {
-            index == 0 -> moveResult(index, 9, 45, inputs = 1..4)
+            index == 0 -> moveResult(index, 9, 45)
             index in 1 until 9 -> move(index, 9, 45, false)
             armor >= 0 && slots[ARMOR_OFFSET + armor].stack == null -> move(index, ARMOR_OFFSET + armor, ARMOR_OFFSET + armor + 1, false)
             equipment == "offhand" && slots[OFFHAND_SLOT].stack == null -> move(index, OFFHAND_SLOT, OFFHAND_SLOT + 1, false)

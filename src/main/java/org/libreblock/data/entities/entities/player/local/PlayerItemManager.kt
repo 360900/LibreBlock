@@ -139,6 +139,9 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
     }
 
     init {
-        this::opened.observe(this) { it?.onOpen() }
+        this::opened.observe(this) {
+            inventory.stopWaiting() // a click that crosses with an opened or closed menu stays unanswered
+            it?.onOpen()
+        }
     }
 }
