@@ -529,7 +529,7 @@ class GlfwWindow(
     /** Without it (an old library) a hidden window stops the game and pasting falls back to GLFW, which waits for the owner. */
     private fun openWayland() {
         try {
-            wayland = WaylandClient(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window), cursor::pointer)
+            wayland = WaylandClient(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window), ::onWaylandPointer, ::onWaylandKeyboard, ::onWaylandKey)
         } catch (error: Throwable) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not use Wayland directly: $error" }
         }
@@ -743,6 +743,46 @@ class GlfwWindow(
 
     override var focused by observed(true)
 
+    private data class HeldInput(val key: Int, val scancode: Int)
+
+    private val heldInputs = LinkedHashMap<Int, HeldInput>()
+    /** Scancodes the library still treats as held after their keyboard went, until a real event or release clears them. */
+    private val staleKeys = LinkedHashSet<Int>()
+    private val realPressKeys = HashSet<Int>()
+    private var keyboardPresent = true
+    private var suppressNextChar = false
+
+    private fun isButton(key: Int) = key in GLFW_MOUSE_BUTTON_1..GLFW_MOUSE_BUTTON_LAST
+
+    private fun inputId(key: Int, scancode: Int) = if (key == GLFW_KEY_UNKNOWN) -scancode - 2 else key
+
+    private fun onWaylandPointer(present: Boolean) {
+        cursor.pointer(present)
+        if (!present) releaseHeld(buttons = true)
+    }
+
+    private fun onWaylandKeyboard(present: Boolean) {
+        if (present) {
+            keyboardPresent = true
+            return
+        }
+        val held = heldInputs.values.filter { !isButton(it.key) }.toList()
+        for (input in held) onKeyInput(window, input.key, input.scancode, GLFW_RELEASE, 0)
+        for (input in held) staleKeys += input.scancode
+        realPressKeys.clear()
+        keyboardPresent = false
+    }
+
+    private fun onWaylandKey(scancode: Int, pressed: Boolean) {
+        if (pressed && scancode in staleKeys) realPressKeys += scancode
+    }
+
+    private fun releaseHeld(buttons: Boolean) {
+        for (input in heldInputs.values.filter { isButton(it.key) == buttons }.toList()) {
+            onKeyInput(window, input.key, input.scancode, GLFW_RELEASE, 0)
+        }
+    }
+
     private fun onFocusChange(window: Long, focused: Boolean) {
         log { "Focus (window=$window, focused=$focused)" }
         if (window != this.window) return
@@ -820,13 +860,14 @@ class GlfwWindow(
         onKeyInput(windowId, button, 0, action, modifierKey)
     }
 
-    private fun onKeyInput(window: Long, key: Int, char: Int, action: Int, modifierKey: Int) {
-        log { "Key input (window=$window, key=$key, char=$char, action=$action)" }
+    private fun onKeyInput(window: Long, key: Int, scancode: Int, action: Int, modifierKey: Int) {
+        log { "Key input (window=$window, key=$key, char=$scancode, action=$action)" }
         if (window != this.window) return
 
         val code = KEY_CODE_MAPPING[key] ?: KeyCodes.UNKNOWN
+        val button = isButton(key)
 
-        val action = when (action) {
+        var change = when (action) {
             GLFW_PRESS -> KeyChangeTypes.PRESS
             GLFW_RELEASE -> KeyChangeTypes.RELEASE
             GLFW_REPEAT -> KeyChangeTypes.REPEAT
@@ -835,15 +876,60 @@ class GlfwWindow(
                 return
             }
         }
+        val id = inputId(key, scancode)
 
-        if (action == KeyChangeTypes.PRESS) followRestored() // the monitor may have come back in the same poll
-        if (key >= GLFW_KEY_SPACE && composing(code, action, char, modifierKey)) return // lower numbers are mouse buttons
-        fire(KeyInputEvent(context, code = code, change = action))
+        if (!button) {
+            if (!keyboardPresent) {
+                when (change) {
+                    KeyChangeTypes.PRESS, KeyChangeTypes.REPEAT -> {
+                        staleKeys += scancode
+                        suppressNextChar = true
+                        return
+                    }
+                    KeyChangeTypes.RELEASE -> {
+                        staleKeys -= scancode
+                        realPressKeys -= scancode
+                        return
+                    }
+                }
+            }
+            if (scancode in staleKeys) {
+                if (change == KeyChangeTypes.REPEAT && scancode !in realPressKeys) {
+                    suppressNextChar = true
+                    return
+                }
+                if (change == KeyChangeTypes.REPEAT) change = KeyChangeTypes.PRESS // the library still has the key from before its keyboard went
+                staleKeys -= scancode
+                realPressKeys -= scancode
+            }
+        }
+
+        when (change) {
+            KeyChangeTypes.PRESS, KeyChangeTypes.REPEAT -> {
+                suppressNextChar = false
+                heldInputs[id] = HeldInput(key, scancode)
+            }
+            KeyChangeTypes.RELEASE -> {
+                val existed = heldInputs.remove(id) != null
+                if (!button) {
+                    staleKeys -= scancode
+                    realPressKeys -= scancode
+                }
+                if (!existed) return
+            }
+        }
+        if (change == KeyChangeTypes.PRESS) followRestored() // the monitor may have come back in the same poll
+        if (!button && composing(code, change, scancode, modifierKey)) return
+        fire(KeyInputEvent(context, code = code, change = change))
     }
 
     private fun onCharInput(windowId: Long, char: Int) {
         log { "Char input (window=$window, char=${char.toHex()})" }
         if (windowId != window) return
+        if (suppressNextChar) {
+            suppressNextChar = false
+            return
+        }
         composingKeys?.char(char)
         preeditRepeats?.char()
         fire(CharInputEvent(context, char = char))

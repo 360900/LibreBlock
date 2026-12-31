@@ -86,6 +86,8 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         private var surface = 0
         private var frame = 0
         private var toplevel = 0
+        private val seats = LinkedHashSet<Int>()
+        private val keyboards = LinkedHashSet<Int>()
         private var focused = false
         private var silent = false
         private var selection = 0
@@ -193,7 +195,15 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
                 "xdg_surface" to 1 -> toplevel = make("xdg_toplevel")
                 "xdg_toplevel" to 0 -> { toplevel = 0; image = null; focused = false }
                 "wl_seat" to 0 -> make("wl_pointer")
-                "wl_seat" to 1 -> keymap(make("wl_keyboard"))
+                "wl_seat" to 1 -> {
+                    val keyboard = make("wl_keyboard")
+                    keyboards += keyboard
+                    keymap(keyboard)
+                }
+                "wl_keyboard" to 0 -> {
+                    keyboards -= target
+                    types -= target
+                }
                 "wl_data_device_manager" to 0 -> offers[make("wl_data_source")] = ArrayList()
                 "wl_data_device_manager" to 1 -> make("wl_data_device")
                 "wl_data_source" to 0 -> offers.getValue(target) += arguments.string()
@@ -215,7 +225,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         private fun announce(registry: Int) {
             for ((index, global) in GLOBALS.withIndex()) {
                 if (global == "wl_shm" && toplevel != 0 && !memory) continue // GLFW has it before there is a window
-                send(registry, 0) { putInt(index).string(global).putInt(3) }
+                send(registry, 0) { putInt(index).string(global).putInt(if (global == "wl_seat") 4 else 3) }
             }
         }
 
@@ -225,7 +235,10 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
             arguments.getInt()
             val id = arguments.getInt()
             types[id] = type
-            if (type == "wl_seat") send(id, 0) { putInt(3) } // a pointer and a keyboard
+            if (type == "wl_seat") {
+                seats += id
+                send(id, 0) { putInt(3) } // a pointer and a keyboard
+            }
             if (type == "wl_shm") for (format in 0..1) send(id, 0) { putInt(format) }
         }
 
@@ -236,6 +249,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
             call("write", file, memory, NativeLong(text.size.toLong()))
             send(keyboard, 0, file) { putInt(1).putInt(text.size) }
             call("close", file)
+            send(keyboard, 5) { putInt(25).putInt(500) }
             if (focused) focus(keyboard)
         }
 
@@ -263,7 +277,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
             send(attached, 0)
             if (focused) return
             focused = true
-            each("wl_keyboard", ::focus)
+            keyboards.forEach(::focus)
         }
 
         private fun read(buffer: Buffer): BufferedImage {
@@ -321,12 +335,36 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         fun button(pressed: Boolean) = each("wl_pointer") { send(it, 3) { putInt(++serial).putInt(time()).putInt(LEFT).putInt(if (pressed) 1 else 0) } }
 
         @Synchronized
-        fun key(key: Int, pressed: Boolean, modifiers: Int) = each("wl_keyboard") {
+        fun key(key: Int, pressed: Boolean, modifiers: Int) = keyboards.toList().forEach {
             send(it, 3) { putInt(++serial).putInt(time()).putInt(key).putInt(if (pressed) 1 else 0) }
             send(it, 4) { putInt(serial).putInt(modifiers).putInt(0).putInt(0).putInt(0) }
         }
 
+        @Synchronized
+        fun capabilities(present: Boolean, leave: Boolean) {
+            if (leave) keyboards.forEach { send(it, 2) { putInt(++serial).putInt(surface) } }
+            for (seat in seats.toList()) send(seat, 0) { putInt(if (present) 3 else 1) }
+            if (!present) keyboards.clear()
+        }
+
+        @Synchronized
+        fun keyboardReady() = keyboards.isNotEmpty()
+
         // endregion
+    }
+
+    /** The keyboard goes away (or comes back), optionally after a leave event first. */
+    @Synchronized
+    fun keyboard(present: Boolean, leave: Boolean = false) {
+        client?.capabilities(present, leave)
+    }
+
+    fun keyboardReady() = synchronized(this) { client?.keyboardReady() == true }
+
+    /** A key of the keyboard: a Linux key code and whether it went down. */
+    @Synchronized
+    fun keyboardKey(key: Int, pressed: Boolean, modifiers: Int = 0) {
+        client?.key(key, pressed, modifiers)
     }
 
     private fun time() = (System.nanoTime() / 1_000_000).toInt()

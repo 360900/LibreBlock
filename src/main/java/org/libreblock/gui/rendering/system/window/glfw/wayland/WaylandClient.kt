@@ -18,7 +18,13 @@ import org.libreblock.gui.rendering.system.window.glfw.wayland.LibWayland.uint
 import org.libreblock.util.system.clipboard.WaylandClipboard
 
 /** What GLFW does not offer for a window on Wayland: frame callbacks, the output it is on and a clipboard that never makes the window thread wait. */
-class WaylandClient(display: Long, private val surface: Long, private val pointer: (present: Boolean) -> Unit) : AutoCloseable {
+class WaylandClient(
+    display: Long,
+    private val surface: Long,
+    private val pointer: (present: Boolean) -> Unit,
+    private val keyboard: (present: Boolean) -> Unit = {},
+    private val realKey: (scancode: Int, pressed: Boolean) -> Unit = { _, _ -> },
+) : AutoCloseable {
     private val connection = WaylandConnection(display)
     private val queued: Long
     private val presentation: Long
@@ -29,6 +35,10 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
     private var pointerPresent = false
     private var pointerLost = false
     private var pointerReported = true
+    private var keyboardPresent = false
+    private var keyboardLost = false
+    private var keyboardReported = true
+    private var keyboardDevice = 0L
     private var clipboard: WaylandClipboard? = null
 
     /** See [WaylandConnection.lost]. GLFW must not look for events then: it can do so for ever. */
@@ -52,6 +62,7 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
             if (presentation != 0L) connection.listen(presentation) { _, _ -> }
             connection.flush()
             reportPointer(false)
+            reportKeyboard(false)
         } catch (error: Throwable) {
             close()
             throw error
@@ -66,13 +77,38 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
             if (seat == 0L) return
             connection.listen(seat) { opcode, arguments ->
                 if (opcode == SEAT_CAPABILITIES) {
-                    pointerPresent = arguments.uint(0) and POINTER != 0
+                    val capabilities = arguments.uint(0)
+                    pointerPresent = capabilities and POINTER != 0
                     if (!pointerPresent) pointerLost = true
+                    keyboardPresent = capabilities and KEYBOARD != 0
+                    if (!keyboardPresent) keyboardLost = true
+                    followKeyboard()
                 }
             }
         }
         if (clipboard != null) return
         clipboard = WaylandClipboard.open(connection, seat)?.also { WaylandClipboard.current = it }
+    }
+
+    /** Watches the real key events of the seat, which tell a new press from a repeat the library still has from a keyboard that went. */
+    private fun followKeyboard() {
+        if (lost || seat == 0L) return
+        if (!keyboardPresent) {
+            if (keyboardDevice != 0L) {
+                connection.drop(keyboardDevice)
+                keyboardDevice = 0L
+            }
+            return
+        }
+        if (keyboardDevice != 0L) return
+        keyboardDevice = connection.create(seat, SEAT_GET_KEYBOARD, "keyboard", 1, 0)
+        connection.listen(keyboardDevice) { opcode, arguments ->
+            when (opcode) {
+                KEYBOARD_KEYMAP -> LibC.close(arguments.uint(1))
+                KEYBOARD_KEY -> realKey(arguments.uint(2), arguments.uint(3) == KEY_PRESSED)
+            }
+        }
+        connection.flush()
     }
 
     private fun reportPointer(present: Boolean) {
@@ -81,10 +117,21 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
         pointer(present)
     }
 
+    private fun reportKeyboard(present: Boolean) {
+        if (present == keyboardReported) return
+        keyboardReported = present
+        keyboard(present)
+    }
+
     private fun reportLoss() {
-        if (!pointerLost) return
-        pointerLost = false
-        reportPointer(false)
+        if (pointerLost) {
+            pointerLost = false
+            reportPointer(false)
+        }
+        if (keyboardLost) {
+            keyboardLost = false
+            reportKeyboard(false)
+        }
     }
 
     private fun requestFrame() {
@@ -140,6 +187,7 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
         if (lost) return
         reportLoss()
         reportPointer(pointerPresent)
+        reportKeyboard(keyboardPresent)
     }
 
     override fun close() {
@@ -152,7 +200,12 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
         // opcodes, in the order of the public protocol files
         private const val SURFACE_FRAME = 3
         private const val SEAT_CAPABILITIES = 0
+        private const val SEAT_GET_KEYBOARD = 1
         private const val POINTER = 1
+        private const val KEYBOARD = 2
+        private const val KEYBOARD_KEYMAP = 0
+        private const val KEYBOARD_KEY = 3
+        private const val KEY_PRESSED = 1
         private const val PRESENTATION_FEEDBACK = 1
         private const val FEEDBACK_OUTPUT = 0
         private const val FEEDBACK_PRESENTED = 1
