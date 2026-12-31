@@ -185,6 +185,14 @@ class RespawnDataTest {
     fun `byte 4 is byte 0`() = session().run { old(); respawn(4); assertReset(20.0) }
     fun `byte 0xFF is byte 3`() = session().run { old(); respawn(0xFF); assertKept(24.0) }
 
+    fun `the new player waits at the origin for its position`() = session().run {
+        old()
+        player.forceTeleport(Vec3d(100.0, 70.0, 100.0))
+        respawn(0)
+        assertEquals(player.physics.position, Vec3d.EMPTY)
+        assertEquals(player.renderInfo.eyePosition, Vec3d(0.0, player.eyeHeight.toDouble(), 0.0))
+    }
+
     fun `kept entity data copies the current sprint flag as last sent`() = session().run {
         old()
         assertFalse(player.physics().sender.sprinting)

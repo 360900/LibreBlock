@@ -52,12 +52,10 @@ class DynamicBorderArea(
         get() = WorldBorderShape(minX(0.0f), maxX(0.0f), minZ(0.0f), maxZ(0.0f))
 
     override fun tick(): BorderArea {
+        if (remaining <= 1L) return StaticBorderArea(border, to) // also a duration that never was above 0
         remaining--
         previousSize = size
         size = computeSize(remaining)
-        if (remaining <= 0L) {
-            return StaticBorderArea(border, to)
-        }
         return this
     }
 }

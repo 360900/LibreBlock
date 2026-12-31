@@ -285,7 +285,7 @@ class ChunkRenderer(
     }
 
     override fun prepareDrawAsync() {
-        loading = session.load.tracker?.frame()
+        loading = if (context.withoutWorld) null else session.load.tracker?.frame()
         checkTags()
         invalidateMarked()
         sections.extract(selectMeshes = !minimized)

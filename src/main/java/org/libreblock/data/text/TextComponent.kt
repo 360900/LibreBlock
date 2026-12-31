@@ -54,6 +54,9 @@ open class TextComponent(
     /** The style line wrapping reads this piece in, set when its source text has a reset code */
     var wrap: WrapStyle? = null
 
+    /** The flags set to false instead of being absent, as [flag]s; one that is in [formatting] again does not count. */
+    var cleared = 0
+
     /** Set on a piece decoded inside an argument of a translatable text, null elsewhere. */
     var argument: TranslationArgument? = null
 
@@ -166,7 +169,7 @@ open class TextComponent(
         hoverEvent = hoverEvent,
         shadowColor = shadowColor,
         insertion = insertion,
-    ).also { it.continuation = continuation; it.wrap = wrap }
+    ).also { it.continuation = continuation; it.wrap = wrap; it.cleared = cleared }
 
     override val length: Int
         get() = message.length
@@ -204,7 +207,7 @@ open class TextComponent(
         if (other !is TextComponent) {
             return false
         }
-        return message == other.message && color == other.color && formatting == other.formatting && font == other.font && clickEvent == other.clickEvent && hoverEvent == other.hoverEvent && shadowColor == other.shadowColor && insertion == other.insertion
+        return message == other.message && color == other.color && formatting == other.formatting && sameCleared(other) && font == other.font && clickEvent == other.clickEvent && hoverEvent == other.hoverEvent && shadowColor == other.shadowColor && insertion == other.insertion
     }
 
     /** Whether both components render with the same style, ignoring their message. */
@@ -212,7 +215,12 @@ open class TextComponent(
         if (other == null) return false
         if (this is ObjectComponent || other is ObjectComponent) return false // each occurrence is a glyph of its own, also of one instance
         if (this === other) return true
-        return color == other.color && formatting == other.formatting && font == other.font && clickEvent == other.clickEvent && hoverEvent == other.hoverEvent && shadowColor == other.shadowColor && insertion == other.insertion
+        return color == other.color && formatting == other.formatting && sameCleared(other) && font == other.font && clickEvent == other.clickEvent && hoverEvent == other.hoverEvent && shadowColor == other.shadowColor && insertion == other.insertion
+    }
+
+    private fun sameCleared(other: TextComponent): Boolean {
+        val different = cleared xor other.cleared
+        return different == 0 || FLAGS.none { different and it.flag != 0 && it !in formatting }
     }
 
     override fun trim(): ChatComponent? {
@@ -222,6 +230,14 @@ open class TextComponent(
 
     /** This style as the parent of a translatable argument: the argument inherits it, but only click events set inside the argument become its own. */
     fun asArgumentParent(): TextComponent = (copy() as TextComponent).also { it.argument = TranslationArgument(argument?.clickEvent) }
+
+    companion object {
+        private val FLAGS = FormattingCodes.VALUES.filter { it != FormattingCodes.RESET }
+        val FormattingCodes.flag get() = 1 shl ordinal
+
+        /** Every flag, as a legacy color code clears them */
+        val ALL_CLEARED = FLAGS.sumOf { it.flag }
+    }
 }
 
 /** Where a piece inside a translatable argument came from: [clickEvent] is the one set inside the argument, not one inherited from the text around it. */
@@ -229,7 +245,7 @@ class TranslationArgument(val clickEvent: ClickEvent?)
 
 /** Explicit empty primitive argument piece: emits one empty piece and consumes visit budget. */
 class EmptyPiece(color: RGBAColor? = null, formatting: BitEnumSet<FormattingCodes> = FormattingCodes.set(), font: ResourceLocation? = null, clickEvent: ClickEvent? = null, hoverEvent: HoverEvent? = null, shadowColor: Int? = null, insertion: String? = null) : TextComponent("", color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion) {
-    override fun copy(): ChatComponent = EmptyPiece(color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion).also { it.argument = argument }
+    override fun copy(): ChatComponent = EmptyPiece(color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion).also { it.argument = argument; it.cleared = cleared }
     override fun trim(): ChatComponent? = this
-    companion object { fun of(parent: TextComponent?): EmptyPiece = EmptyPiece(parent?.color, parent?.formatting?.copy() ?: FormattingCodes.set(), parent?.font, parent?.clickEvent, parent?.hoverEvent, parent?.shadowColor, parent?.insertion).also { it.argument = parent?.argument } }
+    companion object { fun of(parent: TextComponent?): EmptyPiece = EmptyPiece(parent?.color, parent?.formatting?.copy() ?: FormattingCodes.set(), parent?.font, parent?.clickEvent, parent?.hoverEvent, parent?.shadowColor, parent?.insertion).also { it.argument = parent?.argument; it.cleared = parent?.cleared ?: 0 } }
 }

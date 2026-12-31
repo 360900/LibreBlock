@@ -68,6 +68,7 @@ class SessionTicker(private val session: PlaySession) {
 
 
     fun init() {
+        session.world.environment.sampler.reset()
         addDefault()
         session::state.observe(this) {
             if (!it.ticking) {
@@ -146,6 +147,7 @@ class SessionTicker(private val session: PlaySession) {
             tasks += skipPaused(Runnable { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) })
         }
         tasks += skipPaused(level(named("environment") {
+            if (!session.world.loaded) return@named // the attributes keep their defaults
             session.world.environment.tick()
             profiler()("ambient") { AmbientDisplay.tick(session) }
         }))

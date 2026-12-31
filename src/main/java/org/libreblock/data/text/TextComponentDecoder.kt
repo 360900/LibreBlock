@@ -19,6 +19,8 @@ import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.datafixer.stack.ComponentFixer
+import org.libreblock.datafixer.stack.EntityDataFixer
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
@@ -53,7 +55,8 @@ object TextComponentDecoder {
 
     fun decode(value: Any?, registries: Boolean = true): Any = decode(value, registries, null)
 
-    fun decode(value: Any?, registryAccess: Boolean, registries: Registries?, lookup: DialogCodec.DialogLookup? = null): Any = Decoder(registryAccess, registries, lookup).component(value, 0)
+    /** With [renamed], item and entity type ids of older releases in hover events are read as today's: a proxy that translates for an older server leaves them as they are. */
+    fun decode(value: Any?, registryAccess: Boolean, registries: Registries?, lookup: DialogCodec.DialogLookup? = null, renamed: Boolean = false): Any = Decoder(registryAccess, registries, lookup, renamed = renamed).component(value, 0)
 
     /**
      * Decodes and checks registry references in the same pass. With [reference], every registry-bound id is reported to it instead of being looked up;
@@ -131,6 +134,7 @@ object TextComponentDecoder {
         val reference: ((String, String) -> Unit)? = null,
         val checkReferences: Boolean = false,
         val dialog: ((Any) -> Unit)? = null,
+        val renamed: Boolean = false,
     ) {
 
         fun component(value: Any?, depth: Int): Any {
@@ -431,7 +435,7 @@ object TextComponentDecoder {
             when (action) {
                 "show_text" -> out["value"] = component(event["value"] ?: fail("Missing hover text"), depth + 1)
                 "show_item" -> {
-                    val id = identifier(event["id"])
+                    val id = identifier(event["id"]).let { if (renamed) ComponentFixer.item(it) else it }
                     if (id == "minecraft:air") fail("show_item can not show air")
                     val count = event["count"]?.let { (it as? Number)?.toInt() ?: fail("Invalid count") } ?: 1
                     if (count !in 1..99) fail("Item count out of range $count")
@@ -453,11 +457,12 @@ object TextComponentDecoder {
                 }
 
                 "show_entity" -> {
-                    out["id"] = identifier(event["id"])
+                    val id = identifier(event["id"]).let { if (renamed) EntityDataFixer.type(it) else it }
+                    out["id"] = id
                     if (checkReferences) {
                         NbtComponents.entityReference(event["id"], registries, reference, registryAccess)
                     } else {
-                        known("entity type", identifier(event["id"])) { it in EntityTypeTable.entries || registries?.entityType?.get(it) != null }
+                        known("entity type", id) { it in EntityTypeTable.entries || registries?.entityType?.get(it) != null }
                     }
                     out["uuid"] = uuid(event["uuid"], true)
                     event["name"]?.let { out["name"] = component(it, depth + 1) }

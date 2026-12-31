@@ -321,6 +321,42 @@ class SessionTickerTest {
         }
     }
 
+    /** Without a level the attributes have their defaults, before the first login as well as while the session is configured again. */
+    fun `environment attributes keep their defaults until a tick with a level`() {
+        val session = createSession()
+        session::util.forceSet(SessionUtil(session))
+        val environment = session.world.environment
+        val fog = EnvironmentAttributes.FOG_START
+        environment.camera = { Vec3d.EMPTY }
+        fun level() {
+            session.world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(fog to AttributeModifier.Override(10.0f))))
+        }
+        level()
+        session.world.loaded = false
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        fun assertStarts() {
+            repeat(3) {
+                assertEquals(environment[fog, 0.5f], fog.default)
+                tick(ticker)
+            }
+            assertEquals(environment[fog, 0.5f], fog.default)
+            session.world.create()
+            level()
+            assertEquals(environment[fog, 0.5f], fog.default)
+            tick(ticker)
+            assertEquals(environment[fog, 0.5f], 10.0f)
+        }
+        try {
+            TickTimer.GAME.paused = false
+            assertStarts()
+            read(session, "", ::ReconfigureS2CP).handle(session)
+            assertStarts()
+        } finally {
+            TickTimer.GAME.paused = previous
+        }
+    }
+
     /** While the session is configured again there is no local player: nothing moves and no play movement is sent. */
     fun `local player does not tick during reconfiguration`() {
         val player = create(floor = true)

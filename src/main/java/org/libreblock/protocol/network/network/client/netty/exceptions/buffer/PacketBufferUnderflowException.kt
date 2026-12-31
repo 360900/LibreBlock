@@ -20,6 +20,8 @@ data class PacketBufferUnderflowException(
     val type: PacketType,
     val size: Int,
     val read: Int,
+    /** The class the packet was read into. */
+    val packet: String? = null,
 ) : NetworkException() {
     override val message: String = "type=$type, size=$size, read=$read"
 }

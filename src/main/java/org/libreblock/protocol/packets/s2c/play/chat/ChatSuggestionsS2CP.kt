@@ -22,7 +22,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ChatSuggestionsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val action = Actions[buffer.readVarInt()]
+    val action = Actions.getOrNull(buffer.readVarInt()) ?: Actions.ADD
     val entries = buffer.readArray { buffer.readString() }
 
     override fun handle(session: PlaySession) {

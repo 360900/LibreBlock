@@ -22,6 +22,7 @@ import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponent.Companion.flag
 import org.libreblock.data.text.events.click.ClickEvents
 import org.libreblock.data.text.events.hover.HoverEvents
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -309,9 +310,12 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
 
         private fun style(json: Map<String, Any>, parent: TextComponent?, translator: Translator?, restricted: Boolean): TextComponent {
             val formatting = parent?.formatting?.copy() ?: FormattingCodes.set()
+            var cleared = parent?.cleared ?: 0
             for (code in FormattingCodes.VALUES) {
                 if (code == FormattingCodes.RESET) continue
-                json[code.json]?.toBoolean()?.let { formatting[code] = it }
+                val value = json[code.json]?.toBoolean() ?: continue
+                formatting[code] = value
+                if (!value) cleared = cleared or code.flag
             }
             val click = json["click_event", "clickEvent"]?.toJsonObject()?.let { ClickEvents.build(it, restricted) }
             return TextComponent(
@@ -322,7 +326,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
                 hoverEvent = json["hover_event", "hoverEvent"]?.toJsonObject()?.let { HoverEvents.build(it, restricted, translator) } ?: parent?.hoverEvent,
                 shadowColor = json["shadow_color"]?.let { runCatching { TextComponentDecoder.shadowColor(it) }.getOrNull() } ?: parent?.shadowColor,
                 insertion = json["insertion"]?.nullCast<String>() ?: parent?.insertion,
-            ).also { style -> style.argument = parent?.argument?.let { TranslationArgument(click ?: it.clickEvent) } }
+            ).also { style -> style.cleared = cleared; style.argument = parent?.argument?.let { TranslationArgument(click ?: it.clickEvent) } }
         }
 
         private fun arguments(raw: Any, translator: Translator?, restricted: Boolean): Array<Any?> {

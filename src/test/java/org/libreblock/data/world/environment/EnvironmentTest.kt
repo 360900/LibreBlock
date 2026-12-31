@@ -263,14 +263,15 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `invalidated sampler keeps its samples until the next tick drops them`() {
+    fun `a reset sampler has the default values until the next tick`() {
         var value = 10.0f
         val sampler = EnvironmentSampler { value }
         assertEquals(10.0f, sampler[A.FOG_START, 0.5f])
-        sampler.invalidate()
+        sampler.reset()
         value = 20.0f
-        assertEquals(10.0f, sampler[A.FOG_START, 0.5f])
-        assertEquals(10.0f, sampler.cached(A.FOG_START))
+        assertEquals(A.FOG_START.default, sampler[A.FOG_START, 0.5f])
+        assertEquals(A.FOG_START.default, sampler.current(A.FOG_START))
+        assertNull(sampler.cached(A.FOG_START))
         sampler.tick()
         assertNull(sampler.cached(A.FOG_START))
         assertEquals(20.0f, sampler[A.FOG_START, 0.5f])
@@ -402,6 +403,37 @@ class EnvironmentTest {
         assertEquals(1.0f, sky(0L).r, 0.001f)
         assertEquals(0.75f, sky(5L).r, 0.001f) // halfway to 0.5
         assertEquals(1.0f, sky(10L).r, 0.001f)
+    }
+
+    private fun track(attribute: EnvironmentAttribute<*>, modifier: String, from: Any, to: Any): TimelineTrack<*> {
+        val keyframes = listOf(mapOf("ticks" to 0, "value" to from), mapOf("ticks" to 8, "value" to to))
+        val data = mapOf("clock" to "minecraft:overworld", "tracks" to mapOf(attribute.identifier.toString() to mapOf("modifier" to modifier, "keyframes" to keyframes)))
+        return Timelines.decode(minecraft("test"), data).tracks.single()
+    }
+
+    private fun TimelineTrack<*>.modifier(time: Long) = Timeline(minecraft("test"), null, listOf(this)).modifier(attribute, time)!!
+
+    @Test
+    fun `both numbers of a blend interpolate before it is applied once`() {
+        val blend = track(A.FOG_START, "alpha_blend", mapOf("value" to 0.0f, "alpha" to 0.0f), mapOf("value" to 10.0f, "alpha" to 1.0f)).modifier(4L)
+        assertEquals(AttributeModifier.FloatAlphaBlend(5.0f, 0.5f), blend)
+        assertEquals(4.5f, blend.apply(4.0f))
+        val gray = track(A.SKY_COLOR, "blend_to_gray", mapOf("brightness" to 0.2f, "factor" to 0.0f), mapOf("brightness" to 0.6f, "factor" to 1.0f)).modifier(2L) as AttributeModifier.BlendToGray
+        assertEquals(0.3f, gray.brightness, 1.0E-6f)
+        assertEquals(0.25f, gray.factor)
+    }
+
+    @Test
+    fun `a bare number blends with alpha 1`() {
+        assertEquals(AttributeModifier.FloatAlphaBlend(5.0f, 0.5f), track(A.FOG_START, "alpha_blend", mapOf("value" to 0.0f, "alpha" to 0.0f), 10.0f).modifier(4L))
+        assertEquals(AttributeModifier.FloatAlphaBlend(7.0f, 1.0f), AttributeModifier.parse(A.FOG_START, mapOf("modifier" to "alpha_blend", "argument" to 7)))
+    }
+
+    @Test
+    fun `the color of a blend interpolates every channel and its alpha`() {
+        val blend = track(A.SKY_COLOR, "alpha_blend", "#00ff0000", "#ff0000ff").modifier(4L) as AttributeModifier.AlphaBlend
+        assertEquals(EnvColor(0.5f, 0.0f, 0.5f, 0.5f), blend.source)
+        assertEquals(EnvColor(0.25f, 0.5f, 0.75f), blend.apply(EnvColor(0.0f, 1.0f, 1.0f)))
     }
 
     @Test

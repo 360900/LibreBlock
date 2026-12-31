@@ -19,13 +19,16 @@ import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent.Companion.chat
+import org.libreblock.data.text.TextComponent.Companion.flag
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.data.text.events.click.OpenURLClickEvent
 import org.libreblock.data.text.events.click.SendMessageClickEvent
 import org.libreblock.data.text.events.click.SuggestChatClickEvent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
+import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -35,6 +38,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 
 internal class ChatComponentTest {
+
+    /** A piece behind a legacy color code, which sets every flag to false. */
+    private fun coded(message: String, color: RGBAColor) = TextComponent(message).color(color).apply { cleared = TextComponent.ALL_CLEARED }
 
     @Test
     fun testEmpty() {
@@ -50,21 +56,21 @@ internal class ChatComponentTest {
 
     @Test
     fun testSimpleColor() {
-        val expected = TextComponent("Test").color(ChatColors.RED)
+        val expected = coded("Test", ChatColors.RED)
         val actual = "§cTest".chat()
         assertEquals(expected, actual)
     }
 
     @Test
     fun testSimpleColoredFormatting() {
-        val expected = TextComponent("Test").color(ChatColors.RED).strikethrough()
+        val expected = coded("Test", ChatColors.RED).strikethrough()
         val actual = "§c§mTest".chat()
         assertEquals(expected, actual)
     }
 
     @Test
     fun testSwappedSimpleColoredFormatting() {
-        val expected = TextComponent("Test").color(ChatColors.RED) // a color code clears the formatting before it
+        val expected = coded("Test", ChatColors.RED) // a color code clears the formatting before it
         val actual = "§m§cTest".chat()
         assertEquals(expected, actual)
     }
@@ -72,8 +78,8 @@ internal class ChatComponentTest {
     @Test
     fun test2Texts() {
         val expected = BaseComponent(
-            TextComponent("Test").color(ChatColors.RED),
-            TextComponent("Next").color(ChatColors.GREEN),
+            coded("Test", ChatColors.RED),
+            coded("Next", ChatColors.GREEN),
         )
         val actual = "§cTest§aNext".chat()
         assertEquals(expected, actual)
@@ -83,8 +89,8 @@ internal class ChatComponentTest {
     @Test
     fun url1() {
         val expected = BaseComponent(
-            TextComponent("Test").color(ChatColors.RED),
-            TextComponent("https://bixilon.de").color(ChatColors.GREEN).clickEvent(OpenURLClickEvent("https://bixilon.de")),
+            coded("Test", ChatColors.RED),
+            coded("https://bixilon.de", ChatColors.GREEN).clickEvent(OpenURLClickEvent("https://bixilon.de")),
         )
         val actual = "§cTest§ahttps://bixilon.de".chat()
         assertEquals(expected, actual)
@@ -93,8 +99,8 @@ internal class ChatComponentTest {
     @Test
     fun url2() {
         val expected = BaseComponent(
-            TextComponent("Test ").color(ChatColors.RED),
-            TextComponent("file:/home/moritz").color(ChatColors.GREEN).clickEvent(OpenFileClickEvent("/home/moritz")),
+            coded("Test ", ChatColors.RED),
+            coded("file:/home/moritz", ChatColors.GREEN).clickEvent(OpenFileClickEvent("/home/moritz")),
         )
         val actual = ChatComponent.of("§cTest §afile:/home/moritz")
         assertEquals(expected, actual)
@@ -113,8 +119,8 @@ internal class ChatComponentTest {
     @Test
     fun restrictedMode() {
         val expected = BaseComponent(
-            TextComponent("Test ").color(ChatColors.RED),
-            TextComponent("file:/home/moritz").color(ChatColors.GREEN),
+            coded("Test ", ChatColors.RED),
+            coded("file:/home/moritz", ChatColors.GREEN),
         )
         val actual = ChatComponent.of("§cTest §afile:/home/moritz", restricted = true)
         assertEquals(expected, actual)
@@ -123,8 +129,8 @@ internal class ChatComponentTest {
     @Test
     fun test2FormattedTexts() {
         val expected = BaseComponent(
-            TextComponent("Test").color(ChatColors.RED).italic(),
-            TextComponent("Next").color(ChatColors.GREEN).italic(),
+            coded("Test", ChatColors.RED).italic(),
+            coded("Next", ChatColors.GREEN).italic(),
         )
         val actual = "§c§oTest§a§oNext".chat()
         assertEquals(expected, actual)
@@ -266,12 +272,12 @@ internal class ChatComponentTest {
 
         val expected = BaseComponent(
             "                ",
-            TextComponent("Hypixel Network ").color(ChatColors.GREEN),
-            TextComponent("[1.8-1.19]\n   ").color(ChatColors.RED),
-            TextComponent("LUNAR MAPS ").color(ChatColors.RED).bold(),
-            TextComponent("COSMETICS ").color(ChatColors.GOLD).bold(),
-            TextComponent("| ").color(ChatColors.GRAY),
-            TextComponent("SKYBLOCK 0.17.3").color(ChatColors.LIGHT_PURPLE).bold(),
+            coded("Hypixel Network ", ChatColors.GREEN),
+            coded("[1.8-1.19]\n   ", ChatColors.RED),
+            coded("LUNAR MAPS ", ChatColors.RED).bold(),
+            coded("COSMETICS ", ChatColors.GOLD).bold(),
+            coded("| ", ChatColors.GRAY),
+            coded("SKYBLOCK 0.17.3", ChatColors.LIGHT_PURPLE).bold(),
         )
 
 
@@ -284,14 +290,13 @@ internal class ChatComponentTest {
         val string = """{"text":"§eClick here to view it!","strikethrough":false,"clickEvent":{"action":"run_command","value":"/rewards"},"hoverEvent":{"action":"show_text","value":{"text":"Click to open the §3Hypixel Leveling §emenu","color":"yellow","strikethrough":false}}}"""
         val component = ChatComponent.of(string)
 
-        val expected = TextComponent("Click here to view it!")
-            .color(ChatColors.YELLOW)
+        val expected = coded("Click here to view it!", ChatColors.YELLOW)
             .clickEvent(SendMessageClickEvent("/rewards"))
             .hoverEvent(
                 TextHoverEvent(BaseComponent(
-                    TextComponent("Click to open the ").color(ChatColors.YELLOW),
-                    TextComponent("Hypixel Leveling ").color(ChatColors.DARK_AQUA),
-                    TextComponent("menu").color(ChatColors.YELLOW),
+                    TextComponent("Click to open the ").color(ChatColors.YELLOW).apply { cleared = FormattingCodes.STRIKETHROUGH.flag },
+                    coded("Hypixel Leveling ", ChatColors.DARK_AQUA),
+                    coded("menu", ChatColors.YELLOW),
                 )))
 
 
@@ -393,9 +398,9 @@ internal class ChatComponentTest {
         val legacy = """"§2Join the Other Server? Find it at §6Port 25566§2!""""
         assertEquals(
             BaseComponent(
-                TextComponent("Join the Other Server? Find it at ").color(ChatColors.DARK_GREEN),
-                TextComponent("Port 25566").color(ChatColors.GOLD),
-                TextComponent("!").color(ChatColors.DARK_GREEN),
+                coded("Join the Other Server? Find it at ", ChatColors.DARK_GREEN),
+                coded("Port 25566", ChatColors.GOLD),
+                coded("!", ChatColors.DARK_GREEN),
             ),
             ChatComponent.of(legacy, restricted = true),
         )

@@ -245,6 +245,127 @@ class ServerPackManagerTest {
         replies(a to ACCEPTED, b to ACCEPTED, a to DOWNLOAD_FAILED, b to DISCARDED)
     }
 
+    private fun pushAll(vararg ids: UUID) {
+        for (id in ids) handler.push(id, "https://example.invalid/$id.zip", "", false, null)
+        drain()
+    }
+
+    @Test
+    fun `packs pushed together answer step by step in push order`() {
+        setup(ServerPackStatus.ENABLED)
+        pushAll(a, b, c)
+        replies(a to ACCEPTED, b to ACCEPTED, c to ACCEPTED, a to DOWNLOADED, b to DOWNLOADED, c to DOWNLOADED, a to APPLIED, b to APPLIED, c to APPLIED)
+    }
+
+    @Test
+    fun `one failed download of a batch answers in push order`() {
+        setup(ServerPackStatus.ENABLED)
+        failing += b
+        pushAll(a, b, c)
+        replies(a to ACCEPTED, b to ACCEPTED, c to ACCEPTED, a to DISCARDED, b to DOWNLOAD_FAILED, c to DISCARDED)
+    }
+
+    /** Batches end by [finish], reloads by [reload]. */
+    private inner class Steps {
+        val batches = ArrayDeque<Pair<List<UUID>, (BatchResult) -> Unit>>()
+        var reloads = 0
+        val stored = object : ServerPackDownloads {
+            override fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit) {
+                batches += requests.map { it.id } to callback
+            }
+        }
+
+        init {
+            manager = ServerPackManager(stored, ServerPackReloads(source) { reloads++ }) { tasks += it }
+            handler = ServerPackHandler(manager, ui)
+            handler.connect({ id, response -> replies += Pair(id, response) }, ServerPackStatus.ENABLED)
+        }
+
+        fun finish(vararg failed: UUID) {
+            val (ids, callback) = batches.removeFirst()
+            callback(BatchResult(ids.filter { it !in failed }.associateWith { TestPacks.zip(root / "$it.zip", mapOf("pack.mcmeta" to TestPacks.META)) }, failed.toSet()))
+            drain()
+        }
+
+        fun reload(expected: Int) {
+            assertEquals(expected, reloads)
+            manager.reloadSucceeded()
+            drain()
+        }
+    }
+
+    @Test
+    fun `a pack pushed during a download joins the next batch and the reload waits for both`() {
+        val steps = Steps()
+        pushAll(a)
+        pushAll(b)
+        replies(a to ACCEPTED, b to ACCEPTED)
+        steps.finish()
+        replies(a to DOWNLOADED)
+        assertEquals(0, steps.reloads)
+        steps.finish()
+        replies(b to DOWNLOADED)
+        steps.reload(1)
+        replies(a to APPLIED, b to APPLIED)
+    }
+
+    @Test
+    fun `a pack pushed during a reload is loaded by a second one`() {
+        val steps = Steps()
+        pushAll(a)
+        steps.finish()
+        replies(a to ACCEPTED, a to DOWNLOADED)
+        pushAll(b)
+        steps.finish()
+        replies(b to ACCEPTED, b to DOWNLOADED)
+        steps.reload(1)
+        replies(a to APPLIED)
+        steps.reload(2)
+        replies(a to APPLIED, b to APPLIED)
+    }
+
+    @Test
+    fun `a failed later batch discards a pack that was already downloaded`() {
+        val steps = Steps()
+        pushAll(a)
+        pushAll(b)
+        steps.finish()
+        steps.finish(b)
+        replies(a to ACCEPTED, b to ACCEPTED, a to DOWNLOADED, a to DISCARDED, b to DOWNLOAD_FAILED)
+    }
+
+    @Test
+    fun `a failed reload keeps the active packs and answers for the others`() {
+        val steps = Steps()
+        pushAll(a)
+        steps.finish()
+        steps.reload(1)
+        pushAll(b)
+        steps.finish()
+        pushAll(c)
+        replies.clear()
+        manager.recover()
+        drain()
+        replies(b to ACTIVATION_FAILED, c to DISCARDED)
+        manager.reloadSucceeded()
+        drain()
+        replies(a to APPLIED)
+    }
+
+    @Test
+    fun `a removed or replaced pack sends nothing more`() {
+        val steps = Steps()
+        pushAll(a, b)
+        handler.pop(b)
+        pushAll(a)
+        replies(a to ACCEPTED, b to ACCEPTED, a to ACCEPTED)
+        steps.finish()
+        replies()
+        steps.finish()
+        steps.reload(1)
+        replies(a to DOWNLOADED, a to APPLIED)
+    }
+
     @Test
     fun `a pack without pack mcmeta fails activation`() {
         setup(ServerPackStatus.PROMPT)

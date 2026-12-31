@@ -65,6 +65,12 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
         cacheUpToDate = false
     }
 
+    /** Closed before it was drawn: the next frame shows the world. */
+    override fun onClose() {
+        super.onClose()
+        guiRenderer.context.withoutWorld = false
+    }
+
     override fun layout(width: Int, height: Int) = Unit
 
     override fun drawBackground(canvas: HudCanvas) {
@@ -105,21 +111,23 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
     companion object {
         private val NETHER_PORTAL = minecraft("nether_portal")
 
+        private fun create(guiRenderer: GUIRenderer, session: PlaySession) = TerrainScreen(guiRenderer, session).also { guiRenderer.context.withoutWorld = true }
+
         /** Opens the screen in place of the open ones, an open one is updated in place. While [session] still joins, its connecting screen stays instead. */
         private fun open(guiRenderer: GUIRenderer, session: PlaySession) {
             if (guiRenderer.joining || reconfiguring(session)) return
             val top = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
             if (top is TerrainScreen) return top.update()
-            if (guiRenderer.gui.screens.any { it is ReconfigureScreen }) return guiRenderer.gui.replace(TerrainScreen(guiRenderer, session))
+            if (guiRenderer.gui.screens.any { it is ReconfigureScreen }) return guiRenderer.gui.replace(create(guiRenderer, session))
             guiRenderer.gui.clear(preserveChat = true)
-            guiRenderer.gui.push(TerrainScreen(guiRenderer, session))
+            guiRenderer.gui.push(create(guiRenderer, session))
         }
 
         /** Covers the world of a [session] attached before it plays, below what the server opened meanwhile; not while the connecting screen covers it or the server reconfigures the session. */
         fun cover(guiRenderer: GUIRenderer, session: PlaySession) {
             val screens = guiRenderer.gui.screens
             if (session.state != PlaySessionStates.SPAWNING || guiRenderer.joining || reconfiguring(session) || screens.any { it is TerrainScreen }) return
-            guiRenderer.gui.insert(screens.size, TerrainScreen(guiRenderer, session))
+            guiRenderer.gui.insert(screens.size, create(guiRenderer, session))
         }
 
         private fun reconfiguring(session: PlaySession) = (session.connection as? NetworkConnection)?.state == ProtocolStates.CONFIGURATION

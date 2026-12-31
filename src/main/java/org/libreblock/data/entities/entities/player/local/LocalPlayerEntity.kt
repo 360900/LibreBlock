@@ -247,6 +247,11 @@ class LocalPlayerEntity(
         distortion.tickSpin(effectBlend(VisionEffect.Nausea, 1.0f))
     }
 
+    override fun onDismount(vehicle: Entity) {
+        super.onDismount(vehicle)
+        handsBusy = false
+    }
+
     override fun stopSleeping() {
         super.stopSleeping()
         sleepTimer.reset()
@@ -298,10 +303,9 @@ class LocalPlayerEntity(
     }
 
     internal fun applyEntityData(index: Int, value: Any?) {
-        val wasFlying = isFlyingWithElytra
         data[index] = value
         if (index == session.registries.getEntityDataIndex(Entity.POSE_DATA)) refreshDimensions()
-        sounds.flagsChanged(wasFlying)
+        if (index == session.registries.getEntityDataIndex(Entity.FLAGS_DATA)) sounds.flagsSet()
     }
 
     fun respawn(modifiers: Boolean, entityData: Boolean): LocalPlayerEntity {
@@ -340,6 +344,7 @@ class LocalPlayerEntity(
             next.forceRotate(EntityRotation(-180.0f, 0.0f)); next.physics.resetOld()
             next.physics().sender.respawn(false, 0)
         }
+        next.renderInfo.reset()
         attributes.copyTo(next.attributes, modifiers); session.player = next
         if (inWorld || oldId != null) session.world.entities.add(oldId, oldUuid, next)
         session.world.particle?.removeAll(); session.camera.set(next); session.notifyPlayerChanged()
@@ -350,7 +355,7 @@ class LocalPlayerEntity(
         items.opened?.close(force = true); items.reset(); items.creative.unload(); sounds.removed = true; session.world.entities.remove(this)
         val nextProfile = PlayerAdditional(profile.name, ping = 0, properties = profile.properties, scoreboard = session.scoreboard)
         val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile)
-        next.random = random; next.startInit()
+        next.random = random; next.startInit(); next.renderInfo.reset()
         session.player = next; session.camera.set(next); session.notifyPlayerChanged()
         return next
     }

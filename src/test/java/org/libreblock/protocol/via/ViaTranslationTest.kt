@@ -114,6 +114,41 @@ class ViaTranslationTest {
         for (release in releases - ProtocolVersion.v1_9_1) assertNotNull(Via.getManager().protocolManager.getProtocolPath(ViaTranslation.CLIENT, release), "No path to ${release.name}")
     }
 
+    /** The bytes of a new objective with this style of its numbers from a server of [release], as they are handed on. */
+    private fun objective(release: ProtocolVersion, style: CompoundTag): String {
+        ViaTranslation.prepare(release.version)
+        val user = UserConnectionImpl(EmbeddedChannel(), true)
+        val steps = Via.getManager().protocolManager.getProtocolPath(ViaTranslation.CLIENT, release)!!.asReversed().map { it.protocol() }
+        for (step in steps) step.init(user)
+        val buffer = Unpooled.buffer()
+        Types.STRING.write(buffer, "o")
+        buffer.writeByte(0)
+        Types.TRUSTED_TAG.write(buffer, StringTag("Obj"))
+        Types.VAR_INT.writePrimitive(buffer, 0)
+        buffer.writeBoolean(true)
+        Types.VAR_INT.writePrimitive(buffer, 1)
+        Types.TRUSTED_COMPOUND_TAG.write(buffer, style)
+        val packet = PacketWrapper.create(steps.first().packetTypesProvider.unmappedClientboundType(State.PLAY, "SET_OBJECTIVE"), buffer, user)
+        for (step in steps) {
+            packet.resetReader()
+            step.transform(Direction.CLIENTBOUND, State.PLAY, packet)
+        }
+        val out = Unpooled.buffer()
+        packet.writeToBuffer(out)
+        return out.toString(Charsets.ISO_8859_1)
+    }
+
+    /** The client has to cope with them: they are no ids of its own any more. */
+    @Test
+    fun `ids in the style of a number format stay those of the older server`() {
+        fun hover(event: String, id: String) = CompoundTag().apply {
+            put(event, CompoundTag().apply { putString("action", "show_item"); putString(id, "minecraft:chain") })
+        }
+        for ((release, style) in listOf(ProtocolVersion.v1_21_4 to hover("hoverEvent", "contents"), ProtocolVersion.v1_21_7 to hover("hover_event", "id"))) {
+            assertTrue("minecraft:chain" in objective(release, style), release.name)
+        }
+    }
+
     @Test
     fun `releases are found by name`() {
         assertEquals(47, ViaTranslation.protocol("1.8.9"))

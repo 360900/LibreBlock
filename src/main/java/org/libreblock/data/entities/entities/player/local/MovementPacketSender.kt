@@ -15,10 +15,10 @@ package org.libreblock.data.entities.entities.player.local
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.config.profile.SelectedProfiles
-import org.libreblock.data.Tickable
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
+import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.GroundChangeC2SP
@@ -31,7 +31,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.player.ToggleFlyC2SP
 
 class MovementPacketSender(
     private val physics: LocalPlayerPhysics,
-) : Tickable {
+) {
     private val player = physics.entity
     private val session = player.session
 
@@ -63,8 +63,8 @@ class MovementPacketSender(
         this.sprinting = sprinting
     }
 
-    private fun sendInput() {
-        val flags = VehicleInputC2SP.flagsOf(player.input)
+    private fun sendInput(keys: PlayerMovementInput) {
+        val flags = VehicleInputC2SP.flagsOf(keys)
         if (flags == inputFlags) {
             return
         }
@@ -138,8 +138,9 @@ class MovementPacketSender(
         session.connection.send(PositionRotationC2SP(physics.position, physics.eyeY, physics.rotation, physics.onGround, physics.horizontalCollision))
     }
 
-    override fun tick() {
-        sendInput()
+    /** [keys] are the pressed ones, with the jump of an automatic one in the tick that makes it. */
+    fun tick(keys: PlayerMovementInput) {
+        sendInput(keys)
         val vehicle = player.attachment.getRootVehicle()
         if (vehicle != null) {
             sendVehicle(vehicle)

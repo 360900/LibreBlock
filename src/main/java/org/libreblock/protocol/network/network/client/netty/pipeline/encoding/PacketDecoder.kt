@@ -15,15 +15,18 @@ package org.libreblock.protocol.network.network.client.netty.pipeline.encoding
 
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.NetworkAllocator
 import org.libreblock.protocol.network.network.client.netty.exceptions.NetworkException
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketDecodeException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.network.network.client.netty.exceptions.type.UnknownPacketIdException
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.QueuedS2CP
 import org.libreblock.protocol.packets.registry.PacketType
 import org.libreblock.protocol.packets.s2c.S2CPacket
 import org.libreblock.protocol.protocol.DefaultPacketMapping
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.versions.Version
 import io.netty.channel.ChannelHandlerContext
@@ -47,18 +50,19 @@ class PacketDecoder(
         val type = version?.s2c?.get(state, packetId) ?: DefaultPacketMapping.S2C_PACKET_MAPPING[state, packetId]
         if (type == null) {
             NetworkAllocator.free(data.array)
-            throw UnknownPacketIdException(packetId, state, version)
+            val error = UnknownPacketIdException(packetId, state, version)
+            throw if (state == ProtocolStates.PLAY) PacketDecodeException.unknown(packetId, error) else error
         }
 
         val length = data.size - (buffer.offset - data.offset)
         try {
-            return decode(type, ArbitraryByteArray(buffer.offset, length, data.array))
+            return decode(type, state, ArbitraryByteArray(buffer.offset, length, data.array))
         } finally {
             NetworkAllocator.free(data.array)
         }
     }
 
-    private fun decode(type: PacketType, buffer: ArbitraryByteArray): QueuedS2CP<S2CPacket>? {
+    private fun decode(type: PacketType, state: ProtocolStates, buffer: ArbitraryByteArray): QueuedS2CP<S2CPacket>? {
         if (type.extra != null && type.extra.skip(client.session)) {
             return null
         }
@@ -68,8 +72,9 @@ class PacketDecoder(
         } catch (error: Throwable) {
             if (!client.receiver.beforeReadFailure()) return null
             val real = (error as? InvocationTargetException)?.cause ?: error
-            type.extra?.onError(real, client.session)
-            throw if (error is NetworkException) error else PacketReadException(real)
+            val failure = if (state == ProtocolStates.PLAY && !ClientCrashes.fatalKind(real)) PacketDecodeException.failed(type.name, real) else null
+            type.extra?.onError(failure ?: real, client.session)
+            throw failure ?: if (error is NetworkException) error else PacketReadException(real)
         }
 
         return QueuedS2CP(type, packet)

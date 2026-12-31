@@ -20,7 +20,10 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.border.area.DynamicBorderArea
 import org.libreblock.data.world.border.area.StaticBorderArea
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.border.world.WorldBorderWall
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -163,6 +166,99 @@ class WorldBorderStateTest {
         border.lerpSize(100.0, Double.NaN, 1L)
         border.tick()
         assertEquals(Double.NaN, border.size)
+    }
+
+    private val infinite = Double.POSITIVE_INFINITY
+
+    private fun WorldBorder.edges() = listOf(minX(), maxX(), minZ(), maxZ())
+    private fun WorldBorder.strength(x: Double) = HudSpec.borderStrength(getDistanceTo(x, 0.0), warningDistance())
+    private val limits = listOf(-29999984.0, 29999984.0, -29999984.0, 29999984.0)
+    private val fifty = listOf(-50.0, 50.0, -50.0, 50.0)
+
+    private fun WorldBorder.assertUndefined() {
+        assertTrue(edges().all { it.isNaN() }, "${edges()}")
+        assertFalse(isInside(0.0, 0.0))
+        assertFalse(isInside(BlockPosition(0, 0, 0)))
+        assertFalse(isClose(0.0, 0.0, AABB(-0.3, 0.0, -0.3, 0.3, 1.8, 0.3)))
+        assertEquals(0.0f, strength(0.0))
+        shape
+    }
+
+    @Test
+    fun `an endless size is a large border without a warning tint`() {
+        val border = WorldBorder().apply { setSize(infinite) }
+        assertEquals(limits, border.edges())
+        assertTrue(border.isInside(0.0, 0.0))
+        assertEquals(0.0f, border.strength(29999983.0))
+        assertEquals(0.0f, border.strength(3.0E7))
+        border.lerpSize(infinite, infinite, 20L)
+        assertIs<StaticBorderArea>(border.area)
+        assertEquals(limits, border.edges())
+    }
+
+    @Test
+    fun `a size of minus infinity fails`() {
+        assertFailsWith<IllegalArgumentException> { WorldBorder().setSize(-infinite) }
+        assertFailsWith<IllegalArgumentException> { WorldBorder().lerpSize(-infinite, -infinite, 5L) }
+        assertFailsWith<IllegalArgumentException> { WorldBorder().initialize(Vec2d.EMPTY, 5.0, -infinite, 0L, 29999984, 5, 15) }
+        val border = WorldBorder().apply { lerpSize(100.0, -infinite, 1L) }
+        border.assertUndefined()
+        assertFailsWith<IllegalArgumentException> { border.tick() }
+    }
+
+    @Test
+    fun `edges are undefined while a size resizes from or to infinity`() {
+        for ((from, to, end) in listOf(Triple(infinite, 100.0, fifty), Triple(-infinite, 100.0, fifty), Triple(100.0, infinite, limits), Triple(-infinite, infinite, limits))) {
+            for ((duration, ticks) in listOf(4L to 4, 1L to 1, 0L to 1, -1L to 1, Long.MIN_VALUE to 1)) {
+                val border = WorldBorder().apply { lerpSize(from, to, duration) }
+                repeat(if (duration == 0L && to == 100.0) 0 else ticks) {
+                    border.assertUndefined()
+                    border.tick()
+                }
+                assertEquals(end, border.edges(), "$from to $to in $duration")
+            }
+        }
+    }
+
+    @Test
+    fun `initialize without a duration ignores the old size`() {
+        for (duration in listOf(0L, -5L)) {
+            val border = WorldBorder().apply { initialize(Vec2d.EMPTY, infinite, 100.0, duration, 29999984, 5, 15) }
+            assertIs<StaticBorderArea>(border.area)
+            assertEquals(fifty, border.edges())
+        }
+    }
+
+    @Test
+    fun `an endless centre leaves no width on its axis`() {
+        for ((center, edge) in listOf(infinite to 29999984.0, -infinite to -29999984.0)) {
+            val border = WorldBorder().apply { setSize(100.0); this.center = Vec2d(center, 0.0) }
+            assertEquals(listOf(edge, edge, -50.0, 50.0), border.edges())
+            assertFalse(border.isInside(0.0, 0.0))
+            assertFalse(border.isInside(edge, 0.0))
+            assertEquals(1.0f, border.strength(0.0))
+            assertFalse(border.isClose(0.0, 0.0, AABB(-0.3, 0.0, -0.3, 0.3, 1.8, 0.3)))
+            assertEquals(0.0f, WorldBorderWall.alpha(border, 0.0, 0.0, 192.0, 0.0f))
+        }
+    }
+
+    @Test
+    fun `an endless centre and size leave one undefined edge`() {
+        val box = AABB(-0.3, 0.0, -0.3, 0.3, 1.8, 0.3)
+        for ((center, lower) in listOf(infinite to true, -infinite to false)) {
+            val border = WorldBorder().apply { setSize(infinite); this.center = Vec2d(center, 0.0) }
+            assertEquals(lower, border.minX().isNaN())
+            assertEquals(!lower, border.maxX().isNaN())
+            assertFalse(border.isInside(0.0, 0.0))
+            assertFalse(border.isClose(0.0, 0.0, box))
+            assertEquals(0.0f, border.strength(0.0))
+
+            assertFailsWith<IllegalArgumentException> { WorldBorder().apply { this.center = Vec2d(center, 0.0); setSize(-infinite) } }
+            val both = WorldBorder().apply { this.center = Vec2d(center, center); setSize(-infinite) }
+            assertEquals(!lower, both.minX().isNaN())
+            assertEquals(lower, both.maxX().isNaN())
+            assertFalse(both.isInside(0.0, 0.0))
+        }
     }
 
     @Test

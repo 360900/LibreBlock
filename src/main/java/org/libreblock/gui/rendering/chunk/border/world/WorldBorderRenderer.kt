@@ -75,7 +75,7 @@ class WorldBorderRenderer(
         val range = session.world.view.viewDistance * ChunkSize.SECTION_WIDTH_X.toDouble()
         val partial = session.world.environment.partial
         val alpha = WorldBorderWall.alpha(border, camera.x, camera.z, range, partial)
-        if (alpha <= 0.0f) return
+        if (!(alpha > 0.0f)) return // not-a-number edges
 
         val geometry = this.geometry
         val meshes = if (geometry == null || !geometry.isValid(border, camera, partial)) rebuild(camera, range, partial) else this.meshes!!

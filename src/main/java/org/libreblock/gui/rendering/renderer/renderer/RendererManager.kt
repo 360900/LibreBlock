@@ -234,6 +234,7 @@ class RendererManager(
         context.profiler("draw") { pipeline.draw() }
         if (context.applyingReload) return
         for (renderer in list) context.profiler(names(renderer).frame) { renderer.postFrameDraw() }
+        context.withoutWorld = false
     }
 
     override fun iterator(): Iterator<Renderer> {

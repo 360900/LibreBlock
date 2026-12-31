@@ -43,22 +43,22 @@ class BundleTest {
 
     fun `bundle limit`() {
         var applied = 0
-        var closed = 0
-        val bundles = PlayPacketBundles(apply = { applied += it.size }, close = { closed++ })
+        val closed = ArrayList<String>()
+        val bundles = PlayPacketBundles(apply = { applied += it.size }, close = { closed += it.message })
         bundles.receive(delimiter, packet)
         repeat(4097) { bundles.receive(packetType, packet) }
         assertEquals(applied, 0)
-        assertEquals(closed, 1)
+        assertEquals(closed, listOf("java.lang.IllegalStateException: Too many packets in a bundle"))
     }
 
     fun `start configuration in bundle`() {
         var applied = 0
-        var closed = 0
-        val bundles = PlayPacketBundles(apply = { applied += it.size }, close = { closed++ })
+        val closed = ArrayList<String>()
+        val bundles = PlayPacketBundles(apply = { applied += it.size }, close = { closed += it.message })
         bundles.receive(delimiter, packet)
         bundles.receive(startConfiguration, packet)
         assertEquals(applied, 0)
-        assertEquals(closed, 1)
+        assertEquals(closed, listOf("Terminal message received in bundle"))
     }
 
     fun `empty bundle`() {

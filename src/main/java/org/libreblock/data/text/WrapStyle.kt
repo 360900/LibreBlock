@@ -48,6 +48,7 @@ class WrapStyle(
             return TextComponent(piece.message, wrap.color ?: color, formatting, inherited?.font, click ?: wrap.link, inherited?.hoverEvent, inherited?.shadowColor, inherited?.insertion).also {
                 it.continuation = piece.continuation
                 it.wrap = wrap
+                it.cleared = if (wrap.color != null || reset && inherited == null && base.color != null) TextComponent.ALL_CLEARED else inherited?.cleared ?: 0
                 it.argument = piece.argument
             }
         }

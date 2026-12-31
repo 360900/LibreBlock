@@ -87,7 +87,7 @@ object LegacyComponentReader {
     fun parse(parent: TextComponent? = null, legacy: String = "", restricted: Boolean = false, links: Boolean = true): ChatComponent {
         val parts: PartList = mutableListOf()
 
-        val sequence = SequenceBuilder(color = parent?.color, formatting = parent?.formatting?.copy() ?: FormattingCodes.set())
+        val sequence = SequenceBuilder(color = parent?.color, formatting = parent?.formatting?.copy() ?: FormattingCodes.set(), cleared = parent?.cleared ?: 0)
 
         var index = 0
         while (index < legacy.length) {
@@ -110,6 +110,7 @@ object LegacyComponentReader {
                 parts.push(sequence, parent, restricted, links)
                 sequence.color = ChatColors[color]
                 sequence.formatting.clear()
+                sequence.cleared = TextComponent.ALL_CLEARED
                 sequence.wrapColor = sequence.color
                 sequence.wrapFormatting.clear()
                 sequence.raw.append(rawCode)
@@ -121,6 +122,7 @@ object LegacyComponentReader {
                 if (formatting == FormattingCodes.RESET) {
                     sequence.color = parent?.color
                     sequence.formatting = parent?.formatting?.copy() ?: FormattingCodes.set()
+                    sequence.cleared = parent?.cleared ?: 0
                     sequence.resets++
                     sequence.wrapColor = null
                     sequence.wrapFormatting.clear()
@@ -157,6 +159,7 @@ object LegacyComponentReader {
         val raw: StringBuilder = StringBuilder(),
         var color: RGBAColor? = null,
         var formatting: BitEnumSet<FormattingCodes> = FormattingCodes.set(),
+        var cleared: Int = 0,
         var resets: Int = 0,
         var wrapColor: RGBAColor? = null,
         val wrapFormatting: BitEnumSet<FormattingCodes> = FormattingCodes.set(),
@@ -167,6 +170,7 @@ object LegacyComponentReader {
             val link = click?.takeIf { it !== parent?.clickEvent }
             return TextComponent(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion).also {
                 it.argument = parent?.argument
+                it.cleared = cleared
                 it.wrap = WrapStyle(source, resets, wrapColor, wrapFormatting.copy(), link)
             }
         }

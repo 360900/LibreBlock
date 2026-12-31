@@ -25,6 +25,8 @@ import org.libreblock.data.container.types.EnchantmentMenu
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextComponent.Companion.flag
+import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -105,7 +107,7 @@ class SyncedDescriptionsTest {
             "extra" to listOf(mapOf("text" to "!", "color" to "red", "italic" to 1.toByte())),
         )
         assertEquals(tooltip(root), listOf(
-            TextComponent("X", ChatColors.AQUA).bold(), TextComponent("Y", ChatColors.GOLD),
+            TextComponent("X", ChatColors.AQUA).bold(), TextComponent("Y", ChatColors.GOLD).apply { cleared = FormattingCodes.BOLD.flag },
             TextComponent("!", ChatColors.RED).bold().italic(),
             TextComponent(" ", ChatColors.AQUA).bold(), TextComponent("II", ChatColors.AQUA).bold(),
         ))

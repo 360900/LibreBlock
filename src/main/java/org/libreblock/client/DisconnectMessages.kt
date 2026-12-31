@@ -17,6 +17,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketDecodeException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.network.session.status.StatusPingException
@@ -75,7 +76,7 @@ object DisconnectMessages {
         return context.translate("disconnect.genericReason", strip(plain(cause.message ?: cause.toString())))
     }
 
-    private fun cause(error: Throwable?) = generateSequence(error) { it.cause }.firstOrNull { it is PacketHandleException || it is ReadTimeoutException || it is SocketTimeoutException || it is TimeoutException || it is EOFException || it is ClosedChannelException } ?: error
+    private fun cause(error: Throwable?) = generateSequence(error) { it.cause }.firstOrNull { it is PacketDecodeException || it is PacketHandleException || it is ReadTimeoutException || it is SocketTimeoutException || it is TimeoutException || it is EOFException || it is ClosedChannelException } ?: error
 
     /** Unwraps decoder/packet-read wrappers; [handle] also unwraps a packet handling wrapper for its description. */
     internal fun unwrap(error: Throwable, handle: Boolean = true): Throwable = when (error) {

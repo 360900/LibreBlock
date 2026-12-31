@@ -152,6 +152,11 @@ class FogCalculatorTest {
         assertEquals(1.0f, FogCalculator.rainFog(0.0f, 1.0f, 15, true, 5.0f))
         assertEquals(0.1f, FogCalculator.rainFog(0.0f, 1.0f, 15, false, 1.0f), 0.00001f)
         assertEquals(0.0f, FogCalculator.rainFog(0.0f, 1.0f, 8, true, 1.0f))
+        for ((ticks, expected) in mapOf(1.0f to 0.2f, 5.0f to 1.0f, 7.5f to 1.5f, 10.0f to 2.0f, 15.0f to 3.0f)) {
+            assertEquals(expected, FogCalculator.rainFog(0.0f, 1.0f, 15, true, ticks), 1.0E-6f)
+        }
+        assertEquals(1.8f, FogCalculator.rainFog(2.0f, 1.0f, 15, true, 1.0f), 1.0E-6f)
+        assertEquals(-1.0f, FogCalculator.rainFog(1.0f, 0.0f, 15, true, 10.0f), 1.0E-6f)
     }
 
     @Test

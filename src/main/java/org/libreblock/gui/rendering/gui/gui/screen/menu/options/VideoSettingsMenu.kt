@@ -238,9 +238,9 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         return slider
     }
 
-    /** Fullscreen Resolution: the monitor's video modes, −1 being the current desktop mode; applied when the screen closes. */
+    /** The exclusive fullscreen mode: the monitor's video modes, −1 being the current desktop mode; applied when the screen closes. */
     private fun resolution(): SliderElement {
-        val caption = tr("options.fullscreen.resolution").message
+        val caption = tr("options.fullscreen.exclusive.mode").message
         fun current(): Int = options.fullscreenResolution.mode()?.let { mode -> modes.indexOfFirst { it.matches(mode) } } ?: -1
         val slider = intSlider(caption, -1, maxOf(modes.size - 1, -1), current(), {
             OptionsSpec.generic(caption, when {

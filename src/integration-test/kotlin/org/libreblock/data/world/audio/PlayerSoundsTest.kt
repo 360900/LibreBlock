@@ -178,12 +178,13 @@ class PlayerSoundsTest {
         val (session, _, audio) = session()
         val player = session.player
         player.isFlyingWithElytra = true
-        player.sounds.flagsChanged(false)
+        player.sounds.flagsSet()
         player.isFlyingWithElytra = false
         player.isFlyingWithElytra = true
-        player.sounds.flagsChanged(false)
+        player.sounds.flagsSet()
         assertEquals(audio.played, listOf(ElytraSound.FLYING, ElytraSound.FLYING))
-        player.sounds.flagsChanged(true)
+        player.sounds.wasFallFlying = true
+        player.sounds.flagsSet()
         assertEquals(audio.played.size, 2)
     }
 }

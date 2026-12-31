@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.camera.CameraTicker
 import org.libreblock.gui.rendering.camera.shaking.CameraShaking
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
@@ -146,6 +147,37 @@ class CameraPartialTickTest {
             assertEquals(zombie.renderInfo.position.x, 0.25, 1.0E-5)
             assertEquals(frozenPosition.x, 1.0)
             assertEquals(frozenRotation.pitch, 40.0f)
+        }
+    }
+
+    fun `the drawn camera of a loading player is at its eyes at once`() {
+        val session = createSession()
+        val context = EntityRendererTestUtil.createContext(session)
+        val player = session.player
+        player.init()
+        session.camera.entity = player
+        val camera = context.camera
+        val view = FirstPersonView(camera)
+        fun drawn(): Double {
+            player._draw()
+            view.draw()
+            return view.eyePosition.y - player.renderInfo.position.y
+        }
+        val height = player.eyeHeight.toDouble()
+        TickTimer.GAME.withResidual(residual) {
+            session.load.start(WorldLoadReasons.OTHER)
+            assertEquals(drawn(), height, 1.0E-6)
+            player.forceTeleport(Vec3d(5.0, 70.0, 5.0))
+            assertEquals(drawn(), height, 1.0E-6)
+            assertEquals(view.eyePosition.y, 70.0 + height, 1.0E-6)
+            camera.ticker.tick(player.eyeHeight, 1.0f)
+            assertEquals(drawn(), height, 1.0E-6)
+
+            session.load.stop()
+            assertEquals(drawn(), height * 0.5 * residual, 1.0E-6)
+            repeat(64) { camera.ticker.tick(player.eyeHeight, 1.0f) }
+            camera.ticker.tick(player.eyeHeight - 0.4f, 1.0f)
+            assertEquals(drawn(), height - 0.2 * residual, 1.0E-5)
         }
     }
 

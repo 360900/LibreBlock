@@ -47,6 +47,7 @@ import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderOr
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValue
 import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
 import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.recipes.Ingredient
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
@@ -129,13 +130,19 @@ class PlayInByteBuffer : InByteBuffer {
         return readNbtChatComponent(readNbt(Int.MAX_VALUE, NBT_MAX_DEPTH, accounted = false), true)
     }
 
+    /** An unknown id in a hover event fails the packet. Texts of an older server can still hold ids of its release that the translation left alone: those only lose the hover event. */
+    fun decodeText(value: Any?, registryAccess: Boolean = true): Any {
+        val decode = { TextComponentDecoder.decode(value, registryAccess, session.registries, renamed = true) }
+        return if (ViaTranslation.older(session.connection, ViaTranslation.CLIENT)) decode() else TextComponentDecoder.strict(decode)
+    }
+
     private fun readNbtChatComponent(nbt: Any?, registryAccess: Boolean): ChatComponent {
         val normalized = ItemNbt.normalize(nbt)
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(normalized)) }
         }
         if (!registryAccess) NbtComponents.validate(normalized, session.registries, registryAccess = false)
-        return ChatComponent.ofTree(TextComponentDecoder.strict { TextComponentDecoder.decode(normalized, registryAccess, session.registries) }, session.languageView, null, restricted = true)
+        return ChatComponent.ofTree(decodeText(normalized, registryAccess), session.languageView, null, restricted = true)
     }
 
     fun readParticleData(): ParticleData {

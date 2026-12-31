@@ -36,7 +36,7 @@ class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val distance: Vec3f = buffer.readVec3f()
     val maxSpeed: Vec3f = buffer.readVec3f()
     val count = buffer.readVarInt()
-    val randomizationType = buffer.readEnum(RandomizationTypes)
+    val randomizationType = RandomizationTypes.getOrNull(buffer.readVarInt()) ?: RandomizationTypes.DEFAULT
 
 
     override fun handle(session: PlaySession) {

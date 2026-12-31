@@ -194,6 +194,7 @@ sealed interface AttributeModifier {
                     }
 
                     is AttributeKind.FloatKind, AttributeKind.Angle -> {
+                        if (argument is Number) return FloatAlphaBlend(argument.toFloat(), 1.0f)
                         val map = argument as? Map<*, *> ?: fail("Invalid alpha_blend argument $argument")
                         val value = map["value"]?.let { parseFloat(it, "value") } ?: 0.0f
                         val alpha = map["alpha"]?.let { parseFloat(it, "alpha") } ?: 1.0f

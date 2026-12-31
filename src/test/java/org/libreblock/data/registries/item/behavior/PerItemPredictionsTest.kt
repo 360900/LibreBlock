@@ -292,6 +292,14 @@ class PerItemPredictionsTest {
         assertEquals(1, snowRng.floatDraws)
         assertEquals(3, handMap[Hands.MAIN]?.count)
 
+        for (name in listOf("egg", "blue_egg", "brown_egg")) {
+            val random = CountingRandom(1L)
+            handMap[Hands.OFF] = ItemStack(TestItem(name), 4)
+            assertEquals(UseResultKind.SUCCESS, PerItemPredictions.useThrowable(minimalCb, Hands.OFF, handMap[Hands.OFF]!!, random).kind, name)
+            assertEquals(1, random.floatDraws, name)
+            assertEquals(3, handMap[Hands.OFF]?.count, name)
+        }
+
         // Fishing rod -> 1 float draw, success
         val rodRng = CountingRandom(2L)
         assertEquals(UseResultKind.SUCCESS, PerItemPredictions.useFishingRod(rodRng).kind)

@@ -194,10 +194,10 @@ class ParticleInsertionTest {
         assertEquals(level.draws, 9)
     }
 
-    private fun packet(session: org.libreblock.protocol.network.session.play.PlaySession, count: Int, randomization: Int, distance: Float, speed: Float): ParticleS2CP {
+    private fun packet(session: org.libreblock.protocol.network.session.play.PlaySession, count: Int, randomization: Int, distance: Float, speed: Float, type: String = "explosion", override: Boolean = false): ParticleS2CP {
         val buffer = ByteBuffer.allocate(64)
-        buffer.put(session.registries.particleType.getId(ParticleTestUtil.type(session, "explosion")).toByte())
-        buffer.put(0).put(0)
+        buffer.put(session.registries.particleType.getId(ParticleTestUtil.type(session, type)).toByte())
+        buffer.put(if (override) 1 else 0).put(0)
         buffer.putDouble(1.0).putDouble(64.0).putDouble(2.0)
         repeat(3) { buffer.putFloat(distance) }
         repeat(3) { buffer.putFloat(speed) }
@@ -226,6 +226,39 @@ class ParticleInsertionTest {
         assertEquals(renderer.requests.size, 1)
         assertEquals(renderer.requests[0].position, Vec3d(1.0, 64.0, 2.0))
         assertTrue(renderer.requests[0].velocity != Vec3d(0.0, 0.0, 0.0))
+    }
+
+    private fun draws(draw: ParticleRandom.() -> Unit): Double {
+        val random = ParticleRandom(5L)
+        random.draw()
+        return random.nextDouble()
+    }
+
+    fun `packet draws for every attempt also when it is dropped`() {
+        val (session, renderer) = setup(camera = Vec3d(34.0, 64.0, 2.0))
+        for ((randomization, expected) in listOf(draws { repeat(30) { nextGaussian() } }, draws { repeat(15) { nextDouble() } }, draws { repeat(30) { nextDouble() } }).withIndex()) {
+            for (override in listOf(false, true)) {
+                renderer.requests.clear()
+                ParticleS2CP.RANDOM.setSeed(5L)
+                packet(session, 5, randomization, 0.0f, 0.0f, "flame", override).handle(session)
+                assertEquals(renderer.requests.size, if (override) 5 else 0)
+                assertEquals(ParticleS2CP.RANDOM.nextDouble(), expected)
+            }
+        }
+    }
+
+    fun `packet with a negative count spawns nothing`() {
+        val (session, renderer) = packetSession()
+        val buffer = ByteBuffer.allocate(96)
+        buffer.put(session.registries.particleType.getId(ParticleTestUtil.type(session, "explosion")).toByte())
+        buffer.put(1).put(0).putDouble(0.0).putDouble(64.0).putDouble(0.0)
+        repeat(6) { buffer.putFloat(0.0f) }
+        repeat(4) { buffer.put(-1) }
+        buffer.put(0x0F).put(0)
+        val packet = ParticleS2CP(PlayInByteBuffer(buffer.array().copyOf(buffer.position()), session))
+        assertEquals(packet.count, -1)
+        packet.handle(session)
+        assertEquals(renderer.requests.size, 0)
     }
 
     fun `packet alternative randomization copies the speeds`() {

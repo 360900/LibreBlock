@@ -29,6 +29,15 @@ internal object EntityDataFixer {
         "piglin_brute" to (16.0 to 12.0), "warden" to (16.0 to 24.0),
     )
 
+    /** Renamed entity types; the old id alone does not say which boat or thrown potion is meant. */
+    private val TYPES = mapOf(
+        "minecraft:boat" to "minecraft:oak_boat", "minecraft:chest_boat" to "minecraft:oak_chest_boat",
+        "minecraft:potion" to "minecraft:splash_potion", "minecraft:zombie_pigman" to "minecraft:zombified_piglin",
+    )
+
+    /** Today's id of an entity type that an older release names [id]. */
+    fun type(id: String) = TYPES[id] ?: id
+
     fun fix(step: Int, data: MutableNbt) {
         val id = identifier(data["id"])?.removePrefix("minecraft:") ?: return
         BlockDataFixer.state(step, state(step, id, data))

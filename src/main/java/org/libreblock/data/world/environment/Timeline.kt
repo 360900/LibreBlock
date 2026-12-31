@@ -324,6 +324,7 @@ object Timelines {
             "alpha_blend" -> when (kind) {
                 is AttributeKind.ColorKind -> AttributeKind.ColorKind(true).parse(value) ?: throw IllegalArgumentException("Invalid color $value")
                 is AttributeKind.FloatKind, AttributeKind.Angle -> {
+                    if (value is Number) return value.toFloat() to 1.0f
                     val map = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid alpha_blend $value")
                     val argument = map["value"]?.let { parseFloat(it, "value") } ?: 0.0f
                     val alpha = map["alpha"]?.let { parseFloat(it, "alpha") } ?: 1.0f

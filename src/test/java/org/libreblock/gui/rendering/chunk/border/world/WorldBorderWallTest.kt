@@ -76,6 +76,13 @@ class WorldBorderWallTest {
     }
 
     @Test
+    fun `not-a-number edges draw no side`() {
+        val border = border().apply { lerpSize(100.0, Double.POSITIVE_INFINITY, 5L) }
+        assertFalse(WorldBorderWall.alpha(border, 0.0, 0.0, range, 0.5f) > 0.0f)
+        assertEquals(0, WorldBorderWall.sides(border, 0.0, 0.0, range, 0.5f).size)
+    }
+
+    @Test
     fun `status tints`() {
         val border = border()
         border.lerpSize(1000.0, 1200.0, 10)

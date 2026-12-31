@@ -264,7 +264,7 @@ object BidiUtil {
         var ended = false
         fun push() {
             val previous = style ?: return
-            output += if (previous is ObjectComponent) previous else VisualTextComponent(builder.toString(), previous.color, previous.formatting, previous.font, previous.clickEvent, previous.hoverEvent, previous.shadowColor, previous.insertion, reversed)
+            output += if (previous is ObjectComponent) previous else VisualTextComponent(builder.toString(), previous.color, previous.formatting, previous.font, previous.clickEvent, previous.hoverEvent, previous.shadowColor, previous.insertion, reversed).also { it.cleared = previous.cleared }
             sources += previous
             builder.clear()
             style = null

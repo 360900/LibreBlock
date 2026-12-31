@@ -15,19 +15,24 @@ package org.libreblock.protocol.packets.s2c.play.scoreboard.format
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
-/** The score number as text in [style], a text component compound without content. */
-class StyledFormat(val style: Map<String, Any?>) : NumberFormat {
+/** The score number as text in [style]. */
+class StyledFormat private constructor(private val style: TextComponent) : NumberFormat {
 
-    init {
-        decode(0)
+    /** [style] is a text component compound without content. */
+    constructor(style: Map<String, Any?>) : this(TextComponentDecoder.decode(content(style)).component())
+
+    constructor(buffer: PlayInByteBuffer) : this(buffer.decodeText(content(buffer.readNBT() as? Map<*, *> ?: throw IllegalArgumentException("Number format style is not a compound"))).component())
+
+    override fun format(value: Int) = style.copy(message = value.toString(), formatting = style.formatting.copy())
+
+    private companion object {
+        /** Only the style counts, also when the compound has more. */
+        fun content(style: Map<*, *>) = style.filterKeys { it != "type" && it != "extra" } + ("text" to "0")
+
+        fun Any.component() = ChatComponent.ofTree(this, null, null, restricted = true).unsafeCast<TextComponent>()
     }
-
-    constructor(buffer: PlayInByteBuffer) : this((buffer.readNBT() as? Map<*, *>)?.unsafeCast<Map<String, Any?>>() ?: throw IllegalArgumentException("Number format style is not a compound"))
-
-    private fun decode(value: Int) = TextComponentDecoder.decode(style + ("text" to value.toString()))
-
-    override fun format(value: Int) = ChatComponent.ofTree(decode(value), null, null, restricted = true)
 }

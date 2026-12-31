@@ -155,6 +155,28 @@ class GlideServerUpdatesIT {
         assertEquals(wind.started, 1)
     }
 
+    fun `each byte with the glide bit before the next tick starts a wind sound`() {
+        val player = falling()
+        val wind = Wind().also { player.session.world.audio = it }
+        player.step()
+        repeat(2) { player.flags(0x80) }
+        assertEquals(wind.started, 2)
+        player.step()
+        player.flags(0x80)
+        assertEquals(wind.started, 2)
+    }
+
+    fun `one tick without the glide bit starts a second wind sound`() {
+        val player = falling()
+        val wind = Wind().also { player.session.world.audio = it }
+        player.flags(0x80)
+        player.step()
+        player.flags(0x00)
+        player.step()
+        player.flags(0x80)
+        assertEquals(wind.started, 2)
+    }
+
     fun `a held jump key never glides again`() {
         val (player, _) = gliding()
         player.step()

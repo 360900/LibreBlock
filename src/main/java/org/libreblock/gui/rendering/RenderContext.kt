@@ -212,6 +212,9 @@ class RenderContext(
     @Volatile
     var applyingReload = false
 
+    /** Set when the terrain loading screen opens, so that its first frame shows at once: that one has no world. */
+    var withoutWorld = false
+
     /** Whether the loop step is advancing game time (false while recovering from an out-of-memory error). */
     @Volatile
     var advancingGameTime = true

@@ -44,6 +44,7 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.FireImmunity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.world.World
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.WorldTestUtil.initialize
@@ -248,6 +249,19 @@ class EntityLightTest {
         assertEquals(minecart.burningTime, 300)
         assertTrue(minecart.showsFire)
         assertEquals(EntityLight.light(minecart, 1.0f, light(0, 0)).block, 15)
+    }
+
+    fun `the shared fire bit alone shows the flame on every kind of entity`() {
+        val session = createSession()
+        session.registries.parent = CreativeTestUtil.vanilla
+        for (name in listOf("minecart", "chest_minecart", "oak_boat", "item_frame", "painting", "arrow", "item_display", "pig")) {
+            val entity = session.spawn<Entity>(name)
+            assertFalse(EntityLight.flame(entity), name)
+            entity.data[session.registries.getEntityDataIndex(Entity.FLAGS_DATA)!!] = 0x01.toByte()
+            assertTrue(EntityLight.flame(entity), name)
+            repeat(3) { entity.forceTick() }
+            assertTrue(EntityLight.flame(entity), name)
+        }
     }
 
     fun `falling block light without flame`() {

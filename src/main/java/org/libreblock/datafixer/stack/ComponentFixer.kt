@@ -58,6 +58,9 @@ internal object ComponentFixer {
         "fireworks", "instrument", "map_id", "painting/variant", "pot_decorations", "potion_contents", "tropical_fish/pattern", "written_book_content",
     )
 
+    /** Today's id of an item that an older release names [id]. */
+    fun item(id: String) = if (id == CHAIN) IRON_CHAIN else IDS[id] ?: id
+
     fun fix(step: Int, stack: MutableNbt) {
         when (step) {
             4541 -> if (identifier(stack["id"]) == CHAIN) stack["id"] = IRON_CHAIN

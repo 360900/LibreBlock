@@ -17,6 +17,8 @@ import de.bixilon.kmath.vec.vec2.d.Vec2d
 import org.libreblock.data.entities.entities.player.compass.CompassPosition
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
@@ -39,6 +41,13 @@ class WorldBorderSpawnIT {
         session.world.border.center = Vec2d(-0.5, 2.7)
         session.world.border.setSize(20.0)
         assertEquals(session.world.spawnPosition(BlockPosition(50, 70, 0)), BlockPosition(-1, -64, 2))
+    }
+
+    fun spawnWithInfiniteCentre() {
+        val session = createSession(worldSize = 0, dimension = overworld)
+        session.world.border.setSize(100.0)
+        session.world.border.center = Vec2d(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)
+        assertEquals(session.world.spawnPosition(BlockPosition(0, 70, 0)), BlockPosition(Int.MAX_VALUE.clampX(), session.world.seaLevel + 1, Int.MIN_VALUE.clampZ()))
     }
 
     fun spawnInsideIsKept() {

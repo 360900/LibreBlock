@@ -219,7 +219,7 @@ class World(
         if (border.isInside(position)) return position
         val x = floor(border.center.x).toInt()
         val z = floor(border.center.y).toInt()
-        if (x !in -SPAWN_LIMIT until SPAWN_LIMIT || z !in -SPAWN_LIMIT until SPAWN_LIMIT) return BlockPosition(x, seaLevel + 1, z)
+        if (x !in -SPAWN_LIMIT until SPAWN_LIMIT || z !in -SPAWN_LIMIT until SPAWN_LIMIT) return BlockPosition(x.clampX(), seaLevel + 1, z.clampZ())
         val height = chunks[ChunkPosition(x shr 4, z shr 4)]?.heightmaps?.get(MOTION_BLOCKING)?.get(((z and 0x0F) shl 4) or (x and 0x0F)) ?: 0
         return BlockPosition(x, dimension.minY + height, z)
     }

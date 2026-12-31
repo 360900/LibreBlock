@@ -31,7 +31,10 @@ import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -146,7 +149,7 @@ class WorldEnvironmentTest {
         }
     }
 
-    fun `the first camera tick of a new level samples attributes afresh`() {
+    fun `a new level moves on from the values of the old one within its first tick`() {
         val session = createSession()
         val environment = session.world.environment
         environment.camera = { Vec3d.EMPTY }
@@ -160,10 +163,31 @@ class WorldEnvironmentTest {
         fogStart(20.0f)
         assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 10.0f)
         environment.tick()
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 15.0f)
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 1.0f], 20.0f)
+        environment.tick()
         assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 20.0f)
         environment.tick()
         fogStart(30.0f)
         assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 25.0f)
+        environment.tick()
+        environment.tick()
+        fogStart(40.0f)
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 40.0f)
+    }
+
+    fun `a new configuration resets the attributes to their defaults until the next tick`() {
+        val session = createSession()
+        val environment = session.world.environment
+        session::util.forceSet(SessionUtil(session))
+        environment.camera = { Vec3d.EMPTY }
+        session.world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.FOG_START to AttributeModifier.Override(10.0f))))
+        environment.tick()
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 10.0f)
+        ReconfigureS2CP(PlayInByteBuffer(byteArrayOf(), session)).handle(session)
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], EnvironmentAttributes.FOG_START.default)
+        environment.tick()
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 10.0f)
     }
 
     fun `biome supplied attributes refresh on a reconfiguration with the same biome count`() {

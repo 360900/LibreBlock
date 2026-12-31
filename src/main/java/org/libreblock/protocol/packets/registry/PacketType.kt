@@ -48,7 +48,7 @@ class PacketType(
         val read = buffer.offset - data.offset
 
         when {
-            read < data.size -> throw PacketBufferUnderflowException(this, data.size, read)
+            read < data.size -> throw PacketBufferUnderflowException(this, data.size, read, packet::class.java.simpleName)
             read > data.size -> throw PacketBufferOverflowException(this, data.size, read)
         }
 

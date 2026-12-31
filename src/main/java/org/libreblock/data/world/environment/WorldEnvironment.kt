@@ -121,9 +121,8 @@ class WorldEnvironment(private val world: World) {
 
     fun bossDarkening(partial: Float) = boss.at(partial)
 
-    /** Level replacement: the camera's [sampler] keeps the previous level's samples until the next camera tick drops them, and the darkening by boss bars its value. */
+    /** Level replacement: the camera's [sampler] moves on from the previous level's samples, and the darkening by boss bars keeps its value. */
     fun reset() {
-        sampler.invalidate()
         sampledSources = null
         supplied = emptySet()
         suppliedSize = -1

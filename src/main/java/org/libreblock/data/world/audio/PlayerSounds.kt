@@ -33,7 +33,7 @@ import java.util.*
 import kotlin.math.floor
 import kotlin.math.sqrt
 
-/** Sound state of one local player object: underwater, riding, elytra and the ambient handlers (sound/engine 6.5, 6.9 to 6.12 and section 8). */
+/** Sound state of one local player object: underwater, riding, elytra and the ambient handlers. */
 class PlayerSounds(val player: LocalPlayerEntity) {
     /** Set when the player object is replaced or removed, which stops its underwater sounds and elytra. */
     @Volatile
@@ -57,12 +57,12 @@ class PlayerSounds(val player: LocalPlayerEntity) {
         for (sound in RidingSound.create(player, vehicle, counter) { ridingCounter }) world.audio?.play(sound)
     }
 
-    /** Shared flags of the local player changed, from the server or locally (sound/engine 6.9). */
-    fun flagsChanged(wasFlying: Boolean) {
-        if (player.isFlyingWithElytra && !wasFlying && !wasFallFlying) world.audio?.play(ElytraSound(player, this))
+    /** Shared flags of the local player were set, from the server (also to the same value) or locally. */
+    fun flagsSet() {
+        if (player.isFlyingWithElytra && !wasFallFlying) world.audio?.play(ElytraSound(player, this))
     }
 
-    /** The underwater flag changed (sound/engine 6.10). */
+    /** The underwater flag changed. */
     fun underwater(underwater: Boolean) {
         if (spectator) return
         val position = player.physics.position
@@ -137,10 +137,10 @@ class PlayerSounds(val player: LocalPlayerEntity) {
         private val ADDITIONS = minecraft("ambient.underwater.loop.additions")
         private const val SHRINK = 0.4f
 
-        /** Double-precision uniform of particles rule 17 from a 53-bit draw. */
+        /** Double-precision uniform from a 53-bit draw. */
         fun double(random: Random) = LegacyRandom.double((random.nextDouble() * (1L shl 53)).toLong())
 
-        /** Underwater addition for a draw u (sound/engine 8.1). */
+        /** Underwater addition for a draw u. */
         fun addition(u: Float) = when {
             u < 0.0001f -> ULTRA_RARE
             u < 0.001f -> RARE
@@ -148,7 +148,7 @@ class PlayerSounds(val player: LocalPlayerEntity) {
             else -> null
         }
 
-        /** Moodiness step before the threshold check (sound/engine 8.4). */
+        /** Moodiness step before the threshold check. */
         fun mood(moodiness: Float, sky: Int, block: Int, delay: Int) = if (sky > 0) moodiness - sky / 15.0f * 0.001f else moodiness - (block - 1) / delay.toFloat()
 
         fun moodPosition(eye: Vec3d, sample: BlockPosition, offset: Double): Vec3d {
@@ -160,7 +160,7 @@ class PlayerSounds(val player: LocalPlayerEntity) {
             return Vec3d(eye.x + dx * scale, eye.y + dy * scale, eye.z + dz * scale)
         }
 
-        /** First bubble column in the shrunk player box, x fastest, then y, then z (sound/engine 8.2). */
+        /** First bubble column in the shrunk player box, x fastest, then y, then z. */
         fun <T> findBubbleColumn(aabb: AABB, minY: Int, maxY: Int, lookup: (Int, Int, Int) -> T?): T? {
             val bottom = aabb.min.y + SHRINK.toDouble()
             val top = aabb.max.y - SHRINK.toDouble()
@@ -177,7 +177,7 @@ class PlayerSounds(val player: LocalPlayerEntity) {
     }
 }
 
-/** Underwater loop (sound/engine 6.10). */
+/** Underwater loop. */
 class UnderwaterLoopSound(val player: LocalPlayerEntity, val owner: PlayerSounds) : TickableSoundInstance(LOOP, SoundCategories.AMBIENT, looping = true, relative = true) {
     var fade = 0
 
@@ -194,14 +194,14 @@ class UnderwaterLoopSound(val player: LocalPlayerEntity, val owner: PlayerSounds
     }
 }
 
-/** Underwater addition (sound/engine 6.11). */
+/** Underwater addition. */
 class UnderwaterAdditionSound(sound: ResourceLocation, val player: LocalPlayerEntity, val owner: PlayerSounds) : TickableSoundInstance(sound, SoundCategories.AMBIENT, relative = true) {
     override fun tick() {
         if (owner.removed || !player.underWater) stop()
     }
 }
 
-/** Biome ambience loop with its fade (sound/engine 6.12). */
+/** Biome ambience loop with its fade. */
 class BiomeLoopSound(sound: ResourceLocation) : TickableSoundInstance(sound, SoundCategories.AMBIENT, looping = true, relative = true) {
     var fade = 0
     private var direction = 0
@@ -223,7 +223,7 @@ class BiomeLoopSound(sound: ResourceLocation) : TickableSoundInstance(sound, Sou
     }
 }
 
-/** End flash thunder, kept 10 blocks from the camera along the flash direction (sound/engine 6.13, rendering/sky rule 16). */
+/** End flash thunder, kept 10 blocks from the camera along the flash direction. */
 class EndFlashSound(private val direction: Vec3d, random: Random, private val camera: () -> Vec3d?) : TickableSoundInstance(SOUND, SoundCategories.WEATHER, random, attenuation = SoundAttenuation.NONE) {
     override fun tick() {
         val camera = camera() ?: return

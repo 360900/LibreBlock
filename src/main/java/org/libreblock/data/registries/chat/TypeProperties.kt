@@ -22,6 +22,7 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextComponent.Companion.flag
 import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.data.text.events.click.ClickEvents
 import org.libreblock.data.text.events.hover.HoverEvents
@@ -46,7 +47,8 @@ data class TypeProperties(
         if (style.isEmpty()) return null
         val parent = TextComponent("", color = style["color"]?.toString()?.toColor(), font = style["font"]?.toString()?.toResourceLocation())
         for (code in FORMATTING) {
-            if (style[code.json]?.toBoolean() == true) parent.formatting += code
+            val value = style[code.json]?.toBoolean() ?: continue
+            if (value) parent.formatting += code else parent.cleared = parent.cleared or code.flag
         }
         parent.insertion = style["insertion"]?.toString()
         parent.shadowColor = style["shadow_color"]?.let { TextComponentDecoder.shadowColor(it) }
@@ -74,7 +76,8 @@ data class TypeProperties(
                     if (shadowColor == null) shadowColor = parent.shadowColor
                     if (clickEvent == null) clickEvent = parent.clickEvent
                     if (hoverEvent == null) hoverEvent = parent.hoverEvent
-                    formatting += parent.formatting
+                    for (code in parent.formatting) if (cleared and code.flag == 0) formatting += code
+                    cleared = cleared or parent.cleared
                 }
                 is BaseComponent -> parts.forEach { it.inherit(parent) }
             }

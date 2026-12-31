@@ -87,12 +87,12 @@ class TextDrawingTest {
         }
     }
 
-    private fun draw(text: ChatComponent, shadow: Boolean = false, color: Int = 0xFFFFFFFF.toInt(), properties: TextRenderProperties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = shadow, fallbackColor = argb(color))): List<Quad> {
+    private fun draw(text: ChatComponent, shadow: Boolean = false, color: Int = 0xFFFFFFFF.toInt(), x: Float = 10.0f, properties: TextRenderProperties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = shadow, fallbackColor = argb(color))): List<Quad> {
         val info = TextRenderInfo(Vec2f.MAX)
-        ChatComponentRenderer.render(TextOffset(Vec2f(10.0f, 20.0f)), fonts, properties, info, null, null, text)
+        ChatComponentRenderer.render(TextOffset(Vec2f(x, 20.0f)), fonts, properties, info, null, null, text)
         info.rewind()
         val recorder = Recorder()
-        ChatComponentRenderer.render(TextOffset(Vec2f(10.0f, 20.0f)), fonts, properties, info, recorder, null, text)
+        ChatComponentRenderer.render(TextOffset(Vec2f(x, 20.0f)), fonts, properties, info, recorder, null, text)
         return recorder.quads
     }
 
@@ -170,6 +170,45 @@ class TextDrawingTest {
         } finally {
             fonts.language = language
         }
+    }
+
+    /** Where the underline of each glyph starts, the pen of the third at 12 */
+    private fun underlines(text: ChatComponent): List<Float> {
+        val language = fonts.language
+        fonts.language = { object : Translator { override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = null } }
+        try {
+            return draw(text, x = 4.0f).filter { !it.glyph }.map { it.start.x }
+        } finally {
+            fonts.language = language
+        }
+    }
+
+    private fun piece(text: String, vararg style: Pair<String, Any>) = mapOf("text" to text, "underlined" to true, *style)
+
+    @Test
+    fun `a flag set to false is another style than none`() {
+        assertEquals(listOf(3.0f, 9.0f, 12.0f), underlines(ChatComponent.of(listOf("", piece("ab"), piece("c")))))
+        for (flag in listOf("bold", "italic", "strikethrough", "obfuscated")) {
+            assertEquals(listOf(3.0f, 9.0f, 11.0f), underlines(ChatComponent.of(listOf("", piece("ab"), piece("c", flag to false)))), flag)
+            assertEquals(listOf(3.0f, 9.0f, 12.0f), underlines(ChatComponent.of(listOf("", piece("ab", flag to false), piece("c", flag to false)))), flag)
+        }
+        assertEquals(listOf(3.0f, 9.0f, 11.0f), underlines(ChatComponent.of(listOf("", piece("ab"), piece("c", "font" to "minecraft:default")))))
+    }
+
+    @Test
+    fun `an inherited false flag stays and a set one replaces it`() {
+        val inherited = mapOf("text" to "", "bold" to false, "extra" to listOf(piece("ab"), piece("c", "bold" to false)))
+        assertEquals(listOf(3.0f, 9.0f, 12.0f), underlines(ChatComponent.of(inherited)))
+        val set = mapOf("text" to "", "underlined" to false, "extra" to listOf(piece("ab"), piece("c", "underlined" to true)))
+        assertEquals(listOf(3.0f, 9.0f, 12.0f), underlines(ChatComponent.of(set)))
+    }
+
+    @Test
+    fun `a legacy color code sets every flag to false`() {
+        fun red(text: String) = TextComponent(text, ChatColors.RED).underline()
+        assertEquals(listOf(3.0f, 9.0f, 12.0f), underlines(BaseComponent(red("ab"), red("c"))))
+        assertEquals(listOf(3.0f, 9.0f, 11.0f), underlines(BaseComponent(red("ab"), LegacyComponentReader.parse(legacy = "§c§nc"))))
+        assertEquals(listOf(3.0f, 9.0f, 12.0f), underlines(BaseComponent(LegacyComponentReader.parse(legacy = "§c§nab"), LegacyComponentReader.parse(legacy = "§c§nc"))))
     }
 
     @Test

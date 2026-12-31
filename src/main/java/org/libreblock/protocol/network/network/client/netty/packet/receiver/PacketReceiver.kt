@@ -19,6 +19,7 @@ import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.network.network.client.ClientNetwork
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketDecodeException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -236,9 +237,9 @@ class PacketReceiver(
     }
 
     /** A bundle the protocol does not allow closes the connection; a transfer waiting behind it never runs. */
-    private fun reject() {
+    private fun reject(error: PacketDecodeException) {
+        network.handleError(error)
         (session as? PlaySession)?.cancelTransfer()
-        network.disconnect()
     }
 
     /** Whether [packet] goes on to its handler. */

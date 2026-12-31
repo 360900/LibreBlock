@@ -49,6 +49,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
+import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
+import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -59,6 +64,7 @@ import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.util.SessionUtil
@@ -78,6 +84,9 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
@@ -543,6 +552,51 @@ class GuiManagerStackTest {
             runOnRenderThread(client.context) { gui.open(TitleScreen) }
             assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is TitleScreen)
             assertEquals(chat.state, ElementStates.CLOSED)
+        } finally {
+            client.stop()
+        }
+    }
+
+    /** The frame that shows the terrain screen first does not wait for the world, the next ones draw it behind. */
+    @Test(timeOut = 30_000)
+    fun `the first frame of the terrain screen has no world`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val context = client.context
+            val frames = Collections.synchronizedList(ArrayList<String>())
+            val done = CountDownLatch(1)
+            runOnRenderThread(context) {
+                val world = object : WorldRenderer {
+                    override val context = context
+                    override val framebuffer get() = null
+                    override val layers = LayerSettings()
+                    override fun registerLayers() = Unit
+                    override fun postDraw() {
+                        frames += "end"
+                        if (frames.count { it == "end" } == 6) done.countDown()
+                    }
+                }
+                world.layers.register(OpaqueLayer, null, { frames += "world" })
+                context.renderer.register(world)
+                val pipeline = RendererManager::class.java.getDeclaredField("pipeline").apply { isAccessible = true }.get(context.renderer) as RendererPipeline
+                pipeline.world.rebuild()
+                session.state = PlaySessionStates.SPAWNING
+                session.state = PlaySessionStates.PLAYING // closed before a frame
+                assertFalse(context.withoutWorld)
+                frames += "open"
+                session.state = PlaySessionStates.SPAWNING
+                assertTrue(context.withoutWorld)
+                session.load.start(WorldLoadReasons.OTHER)
+                TerrainScreen.cover(context.renderer[GUIRenderer]!!, session) // open already: no other frame without the world
+            }
+            assertTrue(done.await(20, TimeUnit.SECONDS))
+            assertEquals(synchronized(frames) { frames.take(6) }, listOf("open", "end", "world", "end", "world", "end"))
+            assertFalse(context.withoutWorld)
         } finally {
             client.stop()
         }

@@ -18,6 +18,7 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.util.KUtil.toResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -32,6 +33,9 @@ class LanguageFileTest {
 
         return LanguageFile("test", KEY.namespace, data)
     }
+
+    /** A piece behind a legacy color code, which sets every flag to false. */
+    private fun coded(message: String, color: RGBAColor) = TextComponent(message).color(color).apply { cleared = TextComponent.ALL_CLEARED }
 
     @Test
     fun none() {
@@ -102,7 +106,7 @@ class LanguageFileTest {
     @Test
     fun formatting2() {
         val language = create("§eHi %s, welcome!")
-        assertEquals(language.translate(KEY, data = arrayOf("§aMoritz")), BaseComponent(TextComponent("Hi ").color(ChatColors.YELLOW), TextComponent("Moritz").color(ChatColors.GREEN), TextComponent(", welcome!")))
+        assertEquals(language.translate(KEY, data = arrayOf("§aMoritz")), BaseComponent(coded("Hi ", ChatColors.YELLOW), coded("Moritz", ChatColors.GREEN), TextComponent(", welcome!")))
     }
 
     @Test

@@ -22,7 +22,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class BookS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val hand: Hands = Hands[buffer.readVarInt()]
+    val hand: Hands = Hands.getOrNull(buffer.readVarInt()) ?: Hands.MAIN
 
     override fun handle(session: PlaySession) {
         session.events.fire(OpenBookEvent(session, hand, false))

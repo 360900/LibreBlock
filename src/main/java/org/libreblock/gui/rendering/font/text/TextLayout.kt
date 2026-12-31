@@ -235,7 +235,7 @@ object TextLayout {
         if (lines.size <= maxLines) return lines
         val last = lines[maxLines - 1]
         val style = rootStyle(text)
-        val ellipsis = if (style == null) TextComponent(ELLIPSIS) else TextComponent(ELLIPSIS, style.color, style.formatting.copy(), style.font, style.clickEvent, style.hoverEvent, style.shadowColor, style.insertion)
+        val ellipsis = if (style == null) TextComponent(ELLIPSIS) else TextComponent(ELLIPSIS, style.color, style.formatting.copy(), style.font, style.clickEvent, style.hoverEvent, style.shadowColor, style.insertion).also { it.cleared = style.cleared }
         val cut = prefix(last, widthF(last, fonts) - width(ellipsis, fonts), fonts)
         return lines.subList(0, maxLines - 1) + listOf<ChatComponent>(BaseComponent(cut, ellipsis))
     }

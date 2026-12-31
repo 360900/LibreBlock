@@ -47,7 +47,7 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Per-item use durations, animations, and client predictions (spec item/client-behavior statements 13-29b).
+ * Per-item use durations, animations, and client predictions.
  */
 object PerItemPredictions {
     private val SPYGLASS_USE = minecraft("item.spyglass.use")
@@ -60,14 +60,14 @@ object PerItemPredictions {
     private val PLAYER_ENTITY = minecraft("player")
 
     private val THROWABLES = setOf(
-        "ender_pearl", "wind_charge", "snowball", "ice_ball", "egg", "experience_bottle", "splash_potion", "lingering_potion",
+        "ender_pearl", "wind_charge", "snowball", "ice_ball", "egg", "blue_egg", "brown_egg", "experience_bottle", "splash_potion", "lingering_potion",
     )
 
     private val MINECARTS = setOf(
         "minecart", "chest_minecart", "furnace_minecart", "tnt_minecart", "hopper_minecart", "command_block_minecart",
     )
 
-    /** Statement 13: effective use duration in ticks (subclass overrides take precedence over components). */
+    /** Effective use duration in ticks (subclass overrides take precedence over components). */
     fun useDuration(stack: ItemStack, registries: Registries? = null): Int {
         val path = stack.item.identifier.path
         return when {
@@ -81,7 +81,7 @@ object PerItemPredictions {
         }
     }
 
-    /** Statement 13: effective use animation name. */
+    /** Effective use animation name. */
     fun useAnimation(stack: ItemStack): String {
         val path = stack.item.identifier.path
         return when {
@@ -97,7 +97,7 @@ object PerItemPredictions {
         }
     }
 
-    /** Statement 6 & 17: only crossbows report use-on-release. */
+    /** Only crossbows report use-on-release. */
     fun useOnRelease(stack: ItemStack): Boolean = stack.item.identifier.path == "crossbow"
 
     fun isBundle(itemPath: String): Boolean = itemPath == "bundle" || itemPath.endsWith("_bundle")
@@ -108,17 +108,17 @@ object PerItemPredictions {
 
     fun isSpawnEgg(itemPath: String): Boolean = itemPath.endsWith("_spawn_egg")
 
-    /** Statement 29.4 with entity/types (Creation and peaceful): a known type spawns unless the level is peaceful and the type is not allowed in peaceful. */
+    /** A known type spawns unless the level is peaceful and the type is not allowed in peaceful. */
     fun canSpawn(type: EntityType?, peaceful: Boolean): Boolean = type != null && (!peaceful || type.peaceful)
 
-    /** Statement 16: bow release power in single precision. */
+    /** Bow release power in single precision. */
     fun bowPower(heldTicks: Int): Float {
         val f = heldTicks.toFloat() / 20.0f
         val p = (f * f + f * 2.0f) / 3.0f
         return min(p, 1.0f)
     }
 
-    /** Statement 16: bow release prediction. */
+    /** Bow release prediction. */
     fun releaseBow(heldTicks: Int, hasAmmo: Boolean, levelRandom: Random): Boolean {
         if (!hasAmmo) return false
         val power = bowPower(heldTicks)
@@ -127,7 +127,7 @@ object PerItemPredictions {
         return true
     }
 
-    /** Statement 17: crossbow charge duration in ticks from Quick Charge level (0..5+). */
+    /** Crossbow charge duration in ticks from Quick Charge level (0..5+). */
     fun crossbowChargeDuration(quickChargeLevel: Int): Int {
         val chargeTime = max(0.0f, 1.25f - 0.25f * quickChargeLevel)
         return floor(chargeTime * 20.0f).toInt()
@@ -168,7 +168,7 @@ object PerItemPredictions {
     private val ENCHANTMENT = minecraft("enchantment")
     private val BINDING_CURSE = minecraft("binding_curse")
 
-    /** rendering/entity-models 25: the used ticks, clamped to the charge duration, divided by that duration. */
+    /** The used ticks, clamped to the charge duration, divided by that duration. */
     internal fun crossbowChargeProgress(stack: ItemStack, usedTicks: Float, random: Random, registries: Registries? = null): Float {
         val duration = crossbowChargeDuration(stack, random, registries)
         return chargeFraction(usedTicks.coerceIn(0.0f, duration.toFloat()), duration)
@@ -177,7 +177,7 @@ object PerItemPredictions {
     /** A charge that takes no time is at its end from the start. */
     fun chargeFraction(used: Float, duration: Int) = if (duration <= 0) 1.0f else used / duration
 
-    /** Statement 17: crossbow release check. */
+    /** Crossbow release check. */
     fun releaseCrossbow(stack: ItemStack, remainingTicks: Int, random: Random, registries: Registries? = null): Boolean {
         val duration = crossbowChargeDuration(stack, random, registries)
         val elapsed = 72000 - remainingTicks
@@ -186,7 +186,7 @@ object PerItemPredictions {
         return progress >= 1.0f && ItemData.templates(stack, "minecraft:charged_projectiles").isNotEmpty()
     }
 
-    /** Statement 18: trident next-damage-breaks check. */
+    /** Trident next-damage-breaks check. */
     fun nextDamageBreaks(stack: ItemStack): Boolean {
         if (!ItemData.isDamageable(stack)) return false
         val maxDamage = ItemData.maxDamage(stack) ?: return false
@@ -194,7 +194,7 @@ object PerItemPredictions {
         return damage >= maxDamage - 1
     }
 
-    /** Statement 18: riptide spin attack strength (1.5, 2.25, 3.0 for levels 1..3; 0 when absent). */
+    /** Riptide spin attack strength (1.5, 2.25, 3.0 for levels 1..3; 0 when absent). */
     fun riptideSpinStrength(riptideLevel: Int): Float =
         if (riptideLevel <= 0) 0.0f else 1.5f + 0.75f * (riptideLevel - 1)
 
@@ -211,7 +211,7 @@ object PerItemPredictions {
         val groundLiftY: Double = 0.0,
     )
 
-    /** Statement 18: trident release prediction; returns non-null [RiptideLaunch] when riptide launches locally. */
+    /** Trident release prediction; returns non-null [RiptideLaunch] when riptide launches locally. */
     fun releaseTrident(
         stack: ItemStack,
         remainingTicks: Int,
@@ -242,7 +242,7 @@ object PerItemPredictions {
         )
     }
 
-    /** Statement 20: spyglass start / stop sounds. */
+    /** Spyglass start / stop sounds. */
     fun startSpyglass(callbacks: ItemUseCallbacks, hand: Hands, stack: ItemStack): ItemUseOutcome {
         callbacks.playPlayerSound(SPYGLASS_USE, 1.0f, 1.0f)
         callbacks.state.start(hand, stack, 1200)
@@ -253,7 +253,7 @@ object PerItemPredictions {
         callbacks.playPlayerSound(SPYGLASS_STOP, 1.0f, 1.0f)
     }
 
-    /** Statement 21: brush stroke timing check (first at r = 196, then 186, 176, ...). */
+    /** Brush stroke timing check (first at r = 196, then 186, 176, ...). */
     fun isBrushStrokeTick(remainingTicks: Int): Boolean {
         if (remainingTicks < 0) return false
         val elapsed = 200 - remainingTicks + 1
@@ -262,7 +262,7 @@ object PerItemPredictions {
 
     data class BrushDustParticle(val position: Vec3d, val velocity: Vec3d)
 
-    /** Statement 21: compute 7..11 brush dust particles for a brush stroke. */
+    /** Compute 7..11 brush dust particles for a brush stroke. */
     fun brushDustParticles(
         hitPoint: Vec3d,
         face: Directions,
@@ -302,7 +302,7 @@ object PerItemPredictions {
         else -> BRUSH_GENERIC
     }
 
-    /** Statement 22: goat horn instrument fields and duration. */
+    /** Goat horn instrument fields and duration. */
     data class InstrumentInfo(val sound: ResourceLocation?, val useDurationSeconds: Float, val range: Float)
 
     fun instrumentInfo(stack: ItemStack, registries: Registries? = null): InstrumentInfo? {
@@ -336,7 +336,7 @@ object PerItemPredictions {
         return ItemUseOutcome.consume(stack)
     }
 
-    /** Statement 23: mace smash bonus damage (client skips enchantment fall bonus). */
+    /** Mace smash bonus damage (client skips enchantment fall bonus). */
     fun maceSmashBonus(fallDistance: Float, isFallFlying: Boolean): Float {
         if (isFallFlying || fallDistance <= 1.5f) return 0.0f
         return when {
@@ -346,15 +346,15 @@ object PerItemPredictions {
         }
     }
 
-    /** Statement 24: kinetic weapon entity_event id 2 hit feedback throttle (> 10 ticks from initial -2147483648). */
+    /** Kinetic weapon entity_event id 2 hit feedback throttle (> 10 ticks from initial -2147483648). */
     fun shouldPlayKineticHitFeedback(gameTime: Long, lastKineticHitTime: Long): Boolean =
         gameTime - lastKineticHitTime > 10L
 
-    /** Statement 25: bundle tick check (r = 200, then r < 190 and r % 2 == 0). */
+    /** Bundle tick check (r = 200, then r < 190 and r % 2 == 0). */
     fun isBundleDropTick(remainingTicks: Int): Boolean =
         remainingTicks == 200 || (remainingTicks < 190 && remainingTicks % 2 == 0)
 
-    /** Statement 25: bundle per-tick drop prediction. Returns updated stack if a stack was removed, null if nothing removed. */
+    /** Bundle per-tick drop prediction. Returns updated stack if a stack was removed, null if nothing removed. */
     fun tickBundle(
         stack: ItemStack,
         remainingTicks: Int,
@@ -379,13 +379,13 @@ object PerItemPredictions {
         return stack.copy(components = stack.components.copy(added = newAdded))
     }
 
-    /** Statement 26: fishing rod air use prediction. */
+    /** Fishing rod air use prediction. */
     fun useFishingRod(levelRandom: Random): ItemUseOutcome {
         levelRandom.nextFloat()
         return ItemUseOutcome.success()
     }
 
-    /** Statement 27: throwable air use prediction (snowball, ender pearl, wind charge, ice ball, egg, exp bottle, splash/lingering potion). */
+    /** Throwable air use prediction (snowball, ender pearl, wind charge, ice ball, eggs, exp bottle, splash/lingering potion). */
     fun useThrowable(callbacks: ItemUseCallbacks, hand: Hands, stack: ItemStack, levelRandom: Random): ItemUseOutcome {
         if (stack.item.identifier.path !in THROWABLES) return ItemUseOutcome.PASS
         levelRandom.nextFloat()
@@ -396,14 +396,14 @@ object PerItemPredictions {
         return ItemUseOutcome.success(finalStack)
     }
 
-    /** Statement 27: ender eye air use (starts use with r = 0, returns SERVER_SUCCESS) when ray does not hit end_portal_frame. */
+    /** Ender eye air use (starts use with r = 0, returns SERVER_SUCCESS) when ray does not hit end_portal_frame. */
     fun useEnderEyeAir(callbacks: ItemUseCallbacks, hand: Hands, stack: ItemStack, hitsEndPortalFrame: Boolean): ItemUseOutcome {
         if (hitsEndPortalFrame) return ItemUseOutcome.PASS
         callbacks.state.start(hand, stack, 0)
         return ItemUseOutcome.serverSuccess(stack)
     }
 
-    /** Statement 15: water potion on non-bottom face of mud-convertible block. */
+    /** Water potion on non-bottom face of mud-convertible block. */
     fun isWaterPotionWithoutCustomEffects(stack: ItemStack, registries: Registries? = null): Boolean {
         val path = stack.item.identifier.path
         if (path != "potion" && path != "splash_potion" && path != "lingering_potion") return false
@@ -418,7 +418,7 @@ object PerItemPredictions {
         }
     }
 
-    /** Statement 29.5: compass on lodestone local prediction. */
+    /** Compass on lodestone local prediction. */
     fun useCompassOnLodestone(
         stack: ItemStack,
         dimension: ResourceLocation,
@@ -447,14 +447,14 @@ object PerItemPredictions {
         return if (infiniteMaterials) stack else stack.with(count = stack.count - 1)
     }
 
-    /** Statement 29.7: offhand `blocks_attacks` suppresses main-hand `block_transformer` unless sneaking. */
+    /** Offhand `blocks_attacks` suppresses main-hand `block_transformer` unless sneaking. */
     fun isBlockTransformerSuppressed(hand: Hands, offhandStack: ItemStack?, sneaking: Boolean): Boolean =
         hand == Hands.MAIN && !sneaking && ItemData.blocksAttacks(offhandStack) != null
 
-    /** Statement 29a.1: empty map air use -> SUCCESS, no local change. */
+    /** Empty map air use -> SUCCESS, no local change. */
     fun useEmptyMap(): ItemUseOutcome = ItemUseOutcome.success()
 
-    /** Statement 29a.2: boat/raft air use check. */
+    /** Boat/raft air use check. */
     fun useBoatAir(
         stack: ItemStack,
         hitPoint: Vec3d?,
@@ -469,7 +469,7 @@ object PerItemPredictions {
         return ItemUseOutcome.success(stack)
     }
 
-    /** Statement 29a.3: armor stand block use. */
+    /** Armor stand block use. */
     fun useArmorStandOnBlock(
         stack: ItemStack,
         face: Directions,
@@ -480,7 +480,7 @@ object PerItemPredictions {
         return ItemUseOutcome.success(stack.with(count = stack.count - 1))
     }
 
-    /** Statement 29a.4: minecart block use. */
+    /** Minecart block use. */
     fun useMinecartOnBlock(
         stack: ItemStack,
         clickedIsRail: Boolean,
@@ -493,11 +493,11 @@ object PerItemPredictions {
         return ItemUseOutcome.success(stack.with(count = stack.count - 1))
     }
 
-    /** Statement 29a.4: minecart spawn position on rail block. */
+    /** Minecart spawn position on rail block. */
     fun minecartSpawnPosition(railPosition: BlockPosition, ascending: Boolean): Vec3d =
         Vec3d(railPosition.x + 0.5, railPosition.y + 0.0625 + if (ascending) 0.5 else 0.0, railPosition.z + 0.5)
 
-    /** Statement 29a.5: end crystal clearance box `(x, y + 1, z)` to `(x + 1, y + 3, z + 1)`. */
+    /** End crystal clearance box `(x, y + 1, z)` to `(x + 1, y + 3, z + 1)`. */
     fun endCrystalClearanceBox(clickedPosition: BlockPosition): AABB =
         AABB(
             clickedPosition.x.toDouble(),
@@ -508,7 +508,7 @@ object PerItemPredictions {
             (clickedPosition.z + 1).toDouble(),
         )
 
-    /** Statement 29a.5: end crystal block use. */
+    /** End crystal block use. */
     fun useEndCrystalOnBlock(
         stack: ItemStack,
         clickedBlockPath: String,
@@ -521,7 +521,7 @@ object PerItemPredictions {
         return ItemUseOutcome.success(stack.with(count = stack.count - 1))
     }
 
-    /** Statement 29a.6: knowledge book air use consumes 1 first (unless infinite materials), then checks `minecraft:recipes`. */
+    /** Knowledge book air use consumes 1 first (unless infinite materials), then checks `minecraft:recipes`. */
     fun useKnowledgeBookAir(stack: ItemStack, infiniteMaterials: Boolean): ItemUseOutcome {
         val after = if (infiniteMaterials) stack else stack.with(count = stack.count - 1)
         val recipes = ItemData[stack, "minecraft:recipes"] as? List<*>
@@ -582,7 +582,7 @@ object PerItemPredictions {
         }
     }
 
-    /** Statement 29a.8: the blocks that must support a painting with [box] facing [facing]. */
+    /** The blocks that must support a painting with [box] facing [facing]. */
     fun paintingSupport(box: AABB, facing: Directions): List<BlockPosition> {
         val vector = facing.vectord
         val moved = (box + Vec3d(-vector.x * 0.5, -vector.y * 0.5, -vector.z * 0.5)).shrink(1.0E-7)
@@ -591,14 +591,14 @@ object PerItemPredictions {
         return (min.x..max.x).flatMap { x -> (min.y..max.y).flatMap { y -> (min.z..max.z).map { z -> BlockPosition(x, y, z) } } }
     }
 
-    /** Statement 29a.10: debug stick block use. */
+    /** Debug stick block use. */
     fun useDebugStickOnBlock(): ItemUseOutcome = ItemUseOutcome.success()
 
-    /** Statement 29a.11: lily pad / frogspawn air use moves block hit up by 1 for block-item placement. */
+    /** Lily pad / frogspawn air use moves block hit up by 1 for block-item placement. */
     fun waterSurfacePlacementTarget(hit: BucketBehavior.BlockHit): BucketBehavior.BlockHit =
         BucketBehavior.BlockHit(hit.position + Directions.UP, hit.face)
 
-    /** Statement 29b: living-entity interaction by item (when entity's own interaction did not succeed). */
+    /** Living-entity interaction by item (when entity's own interaction did not succeed). */
     fun interactLivingEntity(
         stack: ItemStack,
         targetType: ResourceLocation,
@@ -659,7 +659,7 @@ object PerItemPredictions {
         }
     }
 
-    /** Statement 29.6 & 29.8 & 29.9 sound ids for reuse. */
+    /** Sound ids for reuse. */
     val SOUND_BOTTLE_FILL: ResourceLocation get() = BOTTLE_FILL
     val SOUND_HONEYCOMB_WAX_ON: ResourceLocation get() = HONEYCOMB_WAX_ON
     val SOUND_GROWING_PLANT_CROP: ResourceLocation get() = GROWING_PLANT_CROP

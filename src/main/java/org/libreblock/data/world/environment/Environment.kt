@@ -234,33 +234,27 @@ class EnvironmentSampler(private val evaluate: (EnvironmentAttribute<*>) -> Any)
     private class Entry(var previous: Any, var current: Any, var tick: Long)
 
     private val entries = HashMap<EnvironmentAttribute<*>, Entry>()
-    private var invalidated = false
+    private var unsampled = false
     var tick = 0L
         private set
 
     @Synchronized
     fun tick() {
-        if (invalidated) {
-            invalidated = false
-            entries.clear()
-        } else {
-            val iterator = entries.entries.iterator()
-            while (iterator.hasNext()) {
-                if (iterator.next().value.tick < tick) iterator.remove()
-            }
-        }
+        unsampled = false
+        entries.values.removeIf { it.tick < tick }
         tick++
     }
 
-    /** Keeps the current samples until the next [tick], which drops them all so every attribute is sampled afresh. */
+    /** Drops all samples: the attributes have their default values until the next [tick]. */
     @Synchronized
-    fun invalidate() {
-        invalidated = true
+    fun reset() {
+        entries.clear()
+        unsampled = true
     }
 
     @Synchronized
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> current(attribute: EnvironmentAttribute<T>): T = entry(attribute).current as T
+    fun <T : Any> current(attribute: EnvironmentAttribute<T>): T = if (unsampled) attribute.default else entry(attribute).current as T
 
     /** The current value from the last sample of [attribute] without sampling again, or null if it was never sampled. */
     @Synchronized
@@ -270,6 +264,7 @@ class EnvironmentSampler(private val evaluate: (EnvironmentAttribute<*>) -> Any)
     @Synchronized
     @Suppress("UNCHECKED_CAST")
     operator fun <T : Any> get(attribute: EnvironmentAttribute<T>, partial: Float): T {
+        if (unsampled) return attribute.default
         val entry = entry(attribute)
         return Environment.interpolate(attribute, partial, entry.previous as T, entry.current as T)
     }

@@ -327,6 +327,24 @@ class ClientEntitiesSimulationTest {
         assertEquals(charge.physics.velocity.unsafe, Vec3d(1.25, 0.0, 0.0))
     }
 
+    fun `acceleration power is only the default until its packet`() {
+        val (session, _) = session()
+        PlayPacketTestUtil.read(session, "07 3F C9 99 99 99 99 99 9A", ::ProjectilePowerS2CP).handle(session)
+        val fireball = spawn<Entity>(session, "fireball", entityId = 7)
+        fireball.physics.velocity.put(Vec3d(1.0, 0.0, 0.0))
+        fireball.tick()
+        assertEquals(fireball.physics.velocity.x, 1.045, 1.0E-6)
+        val position = fireball.physics.position
+        PlayPacketTestUtil.read(session, "07 3F C9 99 99 99 99 99 9A", ::ProjectilePowerS2CP).handle(session)
+        assertEquals(fireball.physics.velocity.x, 1.045, 1.0E-6)
+        assertEquals(fireball.physics.position, position)
+        fireball.tick()
+        assertEquals(fireball.physics.velocity.x, 1.18275, 1.0E-6)
+        val pig = spawn<Entity>(session, "pig", entityId = 8)
+        PlayPacketTestUtil.read(session, "08 3F C9 99 99 99 99 99 9A", ::ProjectilePowerS2CP).handle(session)
+        assertEquals(pig.physics.velocity.unsafe, Vec3d.EMPTY)
+    }
+
     fun `vector 20 wolf leash offset`() {
         val (session, _) = session()
         val wolf = spawn<LivingEntity>(session, "wolf")

@@ -37,6 +37,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.FontType
@@ -54,6 +55,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ControlsSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.GUISettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
@@ -169,6 +171,19 @@ class OptionScreenRowsTest {
     private fun saved() = Files.readAllLines(options.file!!)
     private fun reloaded() = GameOptions(options.file).also { it.load() }
     private fun scroll(screen: OptionsListScreen) = OptionsListScreen::class.java.getDeclaredField("scroll").apply { isAccessible = true }.getDouble(screen)
+    fun `the first video option is the exclusive fullscreen mode`() = run { _ ->
+        fun first() = label(open { VideoSettingsMenu(gui) }.widgets.first { it is SliderElement })
+        assertEquals(first(), choice("options.fullscreen.exclusive.mode", "options.fullscreen.unavailable"))
+        fire { (context.window as DummyWindow).videoModes = listOf(WindowStartup.VideoMode(1920, 1080, 8, 8, 8, 60)) }
+        assertEquals(first(), choice("options.fullscreen.exclusive.mode", "options.fullscreen.current"))
+    }
+
+    fun `the hold buttons of the controls carry the key names`() = run { _ ->
+        val hold = listOf("key.sneak", "key.sprint", "key.attack", "key.use").map { choice(it, "options.key.hold") }
+        assertEquals(rows(open { ControlsSettingsMenu(gui) }).filter { it.endsWith(": ${t("options.key.hold")}") }, hold)
+        assertEquals(hold.first(), "Sneak: Hold")
+    }
+
     fun `video settings warning tick relays out on another monitor`() = run { _ ->
         val screen = open { VideoSettingsMenu(gui) }
         fire { screen.onScroll(Vec2f(1.0f, 100.0f), Vec2f(0.0f, -10.0f)) }

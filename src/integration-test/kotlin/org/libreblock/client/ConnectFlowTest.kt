@@ -104,6 +104,7 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
+import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
@@ -124,6 +125,10 @@ import org.libreblock.protocol.versions.Versions
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.test.LogCapture
 import org.libreblock.terminal.cli.CLI
+import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
+import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelInboundHandlerAdapter
+import io.netty.channel.embedded.EmbeddedChannel
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.net.ConnectException
@@ -2681,6 +2686,25 @@ class ConnectFlowTest {
         val disconnected = screen<DisconnectedScreen>(guiRenderer)!!
         assertNotNull(disconnected.report)
         assertNotNull(disconnected.openReports)
+    }
+
+    /** The login packet has an error hook, which ends the session before the network pipeline does. */
+    fun `a login packet that can not be read shows its specified reason`() = withClient { client, guiRenderer ->
+        val session = createPlaySession().networked(ServerData("Broken", "127.0.0.1:25565"))
+        val netty = NettyClient(session.network, session)
+        session.network::client.forceSet(netty)
+        client.connect({ session }, starter = {})
+        until("the session") { client.session === session }
+        session.network.state = ProtocolStates.PLAY
+        val id = (0..0xFF).first { session.version.s2c[ProtocolStates.PLAY, it]?.name == "login" }
+        val channel = EmbeddedChannel(PacketDecoder(netty), object : ChannelInboundHandlerAdapter() {
+            @Deprecated("netty")
+            override fun exceptionCaught(context: ChannelHandlerContext, cause: Throwable) = netty.handleError(cause)
+        })
+        channel.writeInbound(ArbitraryByteArray(0, 2, byteArrayOf(id.toByte(), 0)))
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitFrames(client.context, 2)
+        assertEquals(screen<DisconnectedScreen>(guiRenderer)!!.reasonText.message, "Internal Exception: io.netty.handler.codec.DecoderException: Failed to decode packet 'clientbound/minecraft:login'")
     }
 
     /** A Realm's packet error goes back and still offers the report buttons. */

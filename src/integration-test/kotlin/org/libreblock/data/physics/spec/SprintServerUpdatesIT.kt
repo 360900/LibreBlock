@@ -403,7 +403,7 @@ class SprintServerUpdatesIT {
         val player = keySprint()
         player.attachment.vehicle = player.target("zombie")
         player.session.flags(0x00)
-        player.physics().sender.tick()
+        player.physics().run { sender.tick(keys) }
         assertEquals(player.session.packets().filterIsInstance<EntityActionC2SP>(), emptyList<Any>())
         assertTrue(player.physics().sender.sprinting)
     }

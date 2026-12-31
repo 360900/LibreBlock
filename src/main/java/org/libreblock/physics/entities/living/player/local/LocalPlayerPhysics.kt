@@ -136,8 +136,9 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     /** A rider reports its rotation and vehicle also while the vehicle does not tick. */
     fun sendMovement() {
         if (!ticked && (entity.attachment.vehicle == null || entity.session.load.tracker != null)) return
+        val keys = if (ticked) keys else entity.input // an automatic jump lasts only for the tick that makes it
         ticked = false
-        sender.tick()
+        sender.tick(keys)
     }
 
     fun updateSwimming() {
@@ -351,6 +352,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
         val toggled = updateFlying(previous, autoJumped)
         tickElytra(previous, toggled, vehicle)
+        entity.sounds.wasFallFlying = entity.isFlyingWithElytra
         applyInput()
         sink()
         updateFlyY()
@@ -358,7 +360,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         tickRidingJump(previous)
         super.tickMovement()
         checkFlying()
-        entity.sounds.wasFallFlying = entity.isFlyingWithElytra
     }
 
     override val glides get() = super.glides && !entity.abilities.flying

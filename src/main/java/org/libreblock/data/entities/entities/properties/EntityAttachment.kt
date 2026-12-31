@@ -19,6 +19,7 @@ import de.bixilon.kutil.observer.set.SetObserver.Companion.observedSet
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.Mob
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import java.util.*
 
 class EntityAttachment(
@@ -98,7 +99,7 @@ class EntityAttachment(
     fun eject() {
         for (passenger in passengerList.asReversed()) {
             passenger.attachment.dismount()
-            passenger.attachment.boardingCooldown = BOARDING_COOLDOWN
+            passenger.attachment.boardingCooldown = if (passenger is LocalPlayerEntity) 0 else BOARDING_COOLDOWN
         }
     }
 

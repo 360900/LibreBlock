@@ -34,12 +34,13 @@ interface PersonView : CameraView {
 
     /** Spec rendering/camera rules 8 to 11 and 20: the camera entity's interpolated eye and view rotation. */
     fun place(detached: Boolean): Pair<Vec3d, EntityRotation> {
-        val entity = camera.context.requireSession().camera.entity
+        val session = camera.context.requireSession()
+        val entity = session.camera.entity
         val ticker = camera.ticker
         val frozen = entity.isFrozen
         val partial = CameraPlacement.partial(frozen, ticker.partial)
         val info = entity.renderInfo
-        val eye = ticker.eye(partial).toDouble()
+        val eye = (if (entity is LocalPlayerEntity && session.load.tracker != null) entity.eyeHeight else ticker.eye(partial)).toDouble() // a player that still loads does not grow to its height
         val position = minecart(entity, eye, partial) ?: (if (frozen) info.currentPosition else info.position).plus(y = eye)
         val interpolated = if (frozen) info.currentRotation else info.rotation
         val rotation = when (entity) {
