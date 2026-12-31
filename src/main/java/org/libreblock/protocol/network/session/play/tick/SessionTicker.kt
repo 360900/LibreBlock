@@ -281,8 +281,8 @@ class SessionTicker(private val session: PlaySession) {
         if (!standsStill()) session.connection.send(ClientTickEndC2SP())
     }
 
-    /** The translation tells a 1.8 server with each tick end without a movement that the player stands where it is, also in the air: not for a player that does not tick yet, the server kicks it for flying. */
-    private fun standsStill() = session.load.tracker != null && ViaTranslation.older(session.connection, ProtocolVersion.v1_9)
+    /** The translation tells a 1.8 server with each tick end without a movement that the player stands where it is, also in the air: not for a player that does not tick yet, the server kicks it for flying, and not before the answer to a teleport. */
+    private fun standsStill() = (session.load.tracker != null || teleports.holding) && ViaTranslation.older(session.connection, ProtocolVersion.v1_9)
 
     /** The level tick wrapper of spec other/gaps-9, thrown on the main thread at its next frame. */
     private fun worldTickCrash(error: Throwable) {

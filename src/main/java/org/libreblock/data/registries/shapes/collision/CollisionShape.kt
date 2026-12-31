@@ -49,8 +49,9 @@ import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.physics.parts.EntityPushPhysics
+import org.libreblock.protocol.via.OldShapes
 
-/** The collision boxes in the area [aabb] sweeps by [movement]; with a [path] only those that box can touch. */
+/** The collision boxes in the area [aabb] sweeps by [movement]; with a [path] only those that box can touch. A single box of a shape does not stop one that is already inside of it, the others of the shape do. */
 class CollisionShape(
     val world: World,
     context: CollisionContext,
@@ -140,11 +141,9 @@ class CollisionShape(
             if (faces == 0 && fluidWalker && block is FluidBlock) {
                 val liquidShape = block.getCollisionShape(world, context, position, state)
                 if (liquidShape != null) {
-                    if (!(position in aabb && liquidShape.intersects(aabb, -position))) {
-                        positions[index] = position.raw
-                        shapes[index] = liquidShape
-                        index++
-                    }
+                    positions[index] = position.raw
+                    shapes[index] = liquidShape
+                    index++
                     continue
                 }
             }
@@ -156,9 +155,6 @@ class CollisionShape(
             val shape = if (BlockStateFlags.FULL_COLLISION in state.flags) Shape.FULL else block.getCollisionShape(world.session, context, position, state, entity) ?: continue
             if (faces == 1 && !shape.outside()) continue
 
-            if (position in aabb && shape.intersects(aabb, -position)) {
-                continue
-            }
             positions[index] = position.raw
             shapes[index] = shape
             index++
@@ -269,6 +265,7 @@ class CollisionShape(
 
             val bottom = maxOf(minY, world.dimension.minY)
             val top = minOf(maxY, world.dimension.maxY)
+            val protocol = world.session.connection.serverProtocol
             var chunk: Chunk? = null
             for (blockZ in minZ..maxZ) for (blockX in minX..maxX) {
                 val sides = (if (blockX == minX || blockX == maxX) 1 else 0) + (if (blockZ == minZ || blockZ == maxZ) 1 else 0)
@@ -285,14 +282,14 @@ class CollisionShape(
                         if (faces == 1) continue
                         Shape.FULL
                     } else {
-                        val fixed = state.fixedCollision
+                        val fixed = OldShapes.fixed(protocol, state)
                         if (fixed === FixedCollision.NONE) return false
                         fixed.shape ?: continue
                     }
                     if (!shape.touches(box, x, y, z, blockX, blockY, blockZ)) continue
                     if (faces == 1 && !shape.outside()) continue
                     if (near == null) return false
-                    near.add(box, BlockPosition(blockX, blockY, blockZ), shape)
+                    near.add(BlockPosition(blockX, blockY, blockZ), shape)
                 }
             }
             near?.complete = true
@@ -301,14 +298,13 @@ class CollisionShape(
 
         /** Whether the shape at the block ([blockX], [blockY], [blockZ]) reaches into the area [box] sweeps by ([x], [y], [z]). */
         private fun Shape.touches(box: AABB, x: Double, y: Double, z: Double, blockX: Int, blockY: Int, blockZ: Int): Boolean = when (this) {
-            is AABB -> min.x + blockX <= box.max.x + maxOf(x, 0.0) + TOUCH && max.x + blockX >= box.min.x + minOf(x, 0.0) - TOUCH &&
-                min.y + blockY <= box.max.y + maxOf(y, 0.0) + TOUCH && max.y + blockY >= box.min.y + minOf(y, 0.0) - TOUCH &&
-                min.z + blockZ <= box.max.z + maxOf(z, 0.0) + TOUCH && max.z + blockZ >= box.min.z + minOf(z, 0.0) - TOUCH
+            is AABB -> min.x + blockX <= box.max.x + maxOf(x, 0.0) + AABB.TOUCH && max.x + blockX >= box.min.x + minOf(x, 0.0) - AABB.TOUCH &&
+                min.y + blockY <= box.max.y + maxOf(y, 0.0) + AABB.TOUCH && max.y + blockY >= box.min.y + minOf(y, 0.0) - AABB.TOUCH &&
+                min.z + blockZ <= box.max.z + maxOf(z, 0.0) + AABB.TOUCH && max.z + blockZ >= box.min.z + minOf(z, 0.0) - AABB.TOUCH
             is AABBList -> aabbs.any { it.touches(box, x, y, z, blockX, blockY, blockZ) }
             else -> true
         }
 
-        private const val TOUCH = 1.0E-7
         private const val MAX_CELLS = 1L shl 20
         private const val MAX_MOVEMENT = 6.0E7
         private const val MAX_HALVINGS = 32

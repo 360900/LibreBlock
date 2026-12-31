@@ -53,7 +53,9 @@ class TeleportS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         entity.setOnGround(onGround)
         if (interpolate || !session.player.isPassengerOf(entity)) return
         entity.repositionPlayer()
-        if (entity.isLocallyAuthoritative) session.connection.send(MoveVehicleC2SP(entity.physics.position, entity.physics.rotation, entity.physics.onGround))
+        if (!entity.isLocallyAuthoritative) return
+        val answer = MoveVehicleC2SP(entity.physics.position, entity.physics.rotation, entity.physics.onGround)
+        session.ticker.teleports.follow { answer }
     }
 
     override fun log(reducedLog: Boolean) {

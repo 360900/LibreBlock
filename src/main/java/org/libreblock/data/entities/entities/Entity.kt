@@ -60,6 +60,7 @@ import org.libreblock.gui.rendering.particle.ParticleWorld
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.play.EntityMovement
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.util.Initializable
 import java.util.*
@@ -96,8 +97,9 @@ abstract class Entity(
     override val attachment = EntityAttachment(this)
     open val primaryPassenger: Entity? = null
     open val controllingPassenger: Entity? get() = primaryPassenger
-    open val clientControlled: Boolean get() = primaryPassenger is LocalPlayerEntity
-    open val isLocallyAuthoritative: Boolean get() = clientControlled || controllingPassenger?.isLocallyAuthoritative == true
+    open val clientControlled: Boolean get() = primaryPassenger is LocalPlayerEntity && !movedByServer
+    open val isLocallyAuthoritative: Boolean get() = clientControlled || (controllingPassenger?.isLocallyAuthoritative == true && !movedByServer)
+    private val movedByServer get() = ViaTranslation.movesVehicles(session.connection.serverProtocol)
 
     /** Whether a vehicle of this type takes passengers at all (entity/interpolation-tracking 19c). */
     open val acceptsPassengers: Boolean get() = true

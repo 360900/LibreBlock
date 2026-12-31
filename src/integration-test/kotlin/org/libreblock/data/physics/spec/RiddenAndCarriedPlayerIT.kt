@@ -36,16 +36,23 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.RotationC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.VehicleInputC2SP
+import org.libreblock.protocol.packets.s2c.play.entity.move.MoveVehicleS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.move.TeleportS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityPassengerS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityDestroyS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -122,6 +129,68 @@ class RiddenAndCarriedPlayerIT {
         session.teleport(5, Vec3d(3.0, 212.0, 3.0))
         player.position(3.0, 212.0, 3.0, 0.0)
         assertEquals(session.packets().filterIsInstance<ConfirmTeleportC2SP>().map { it.teleportId }, listOf(3, 4, 5))
+    }
+
+    fun `a rider and its vehicle say nothing before the answer that waits`() {
+        val (player, ghast) = riding()
+        val session = player.session
+        (session.connection as TestNetwork).serverProtocol = 763
+        session.ticker::class.java.getDeclaredField("registered").apply { isAccessible = true }.setBoolean(session.ticker, true)
+        val frozen = MonotonicClock::class.java.getDeclaredField("frozenNanos").apply { isAccessible = true }
+        MonotonicClock.freeze()
+        try {
+            session.teleport(3, Vec3d(1.0, 210.0, 1.0))
+            val moved = listOf(Vec3d(0.5, 201.0, 0.5), Vec3d(900.5, 200.0, 0.5))
+            MoveVehicleS2CP(session.buffer { writeVec3d(moved[0]); writeFloat(0.0f); writeFloat(0.0f) }).handle(session)
+            TeleportS2CP(session.buffer {
+                writeVarInt(50); writeVec3d(moved[1]); writeVec3d(Vec3d.EMPTY)
+                writeFloat(0.0f); writeFloat(0.0f); writeInt(0); writeBoolean(false)
+            }).handle(session)
+            player.ride(ghast)
+            assertEquals(session.packets(), emptyList<C2SPacket>())
+
+            frozen.set(MonotonicClock, MonotonicClock.nanos + 60_000_000L)
+            session.ticker.teleports.tick()
+            val packets = session.packets()
+            assertEquals(packets.map { it::class }, listOf(ConfirmTeleportC2SP::class, MoveVehicleC2SP::class, MoveVehicleC2SP::class))
+            assertEquals((packets[0] as ConfirmTeleportC2SP).teleportId, 3)
+            assertEquals(packets.drop(1).map { (it as MoveVehicleC2SP).position }, moved)
+            player.ride(ghast)
+            assertEquals(session.packets().map { it::class }, listOf(RotationC2SP::class, MoveVehicleC2SP::class))
+        } finally {
+            MonotonicClock.unfreeze()
+        }
+    }
+
+    fun `the answer of a vehicle follows the teleports before and after it`() {
+        val (player, _) = riding()
+        val session = player.session
+        (session.connection as TestNetwork).serverProtocol = 763
+        session.ticker::class.java.getDeclaredField("registered").apply { isAccessible = true }.setBoolean(session.ticker, true)
+        val frozen = MonotonicClock::class.java.getDeclaredField("frozenNanos").apply { isAccessible = true }
+        MonotonicClock.freeze()
+        val start = MonotonicClock.nanos
+        try {
+            session.teleport(3, Vec3d(1.0, 210.0, 1.0))
+            val moved = Vec3d(0.5, 201.0, 0.5)
+            MoveVehicleS2CP(session.buffer { writeVec3d(moved); writeFloat(0.0f); writeFloat(0.0f) }).handle(session)
+            frozen.set(MonotonicClock, start + 40_000_000L)
+            session.teleport(4, Vec3d(2.0, 211.0, 2.0))
+            assertEquals(session.packets(), emptyList<C2SPacket>())
+
+            frozen.set(MonotonicClock, start + 60_000_000L)
+            session.ticker.teleports.tick()
+            assertEquals(session.packets().map { (it as ConfirmTeleportC2SP).teleportId }, listOf(3))
+
+            frozen.set(MonotonicClock, start + 100_000_000L)
+            session.ticker.teleports.tick()
+            val packets = session.packets()
+            assertEquals(packets.map { it::class }, listOf(ConfirmTeleportC2SP::class, MoveVehicleC2SP::class))
+            assertEquals((packets[0] as ConfirmTeleportC2SP).teleportId, 4)
+            assertEquals((packets[1] as MoveVehicleC2SP).position, moved)
+        } finally {
+            MonotonicClock.unfreeze()
+        }
     }
 
     fun `a boat carries nobody who stands on it`() {

@@ -12,12 +12,14 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity.move
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.physics.VanillaMath
@@ -40,7 +42,11 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (entity.attachment.vehicle == null) teleport(entity, position, velocity, rotation, flags)
 
         val answer = ConfirmTeleportC2SP(teleportId, entity.physics.position, entity.physics.rotation)
-        if (ViaTranslation.older(session.connection, ViaTranslation.CLIENT)) session.ticker.teleports.send(answer, session.ticker.driving) else session.connection.send(answer)
+        session.ticker.teleports.confirm(answer, when {
+            !session.ticker.driving || !ViaTranslation.movesToAnswer(session.connection.serverProtocol) -> 0L
+            ViaTranslation.older(session.connection, ProtocolVersion.v1_9) -> TeleportAnswers.LONG_WAIT
+            else -> TeleportAnswers.WAIT
+        })
         session.camera.interactions.breaking.stop()
 
         if (session.state == PlaySessionStates.SPAWNING) {

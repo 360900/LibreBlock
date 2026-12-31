@@ -38,9 +38,7 @@ class NearShapes {
         complete = false
     }
 
-    /** Leaves out a shape [box] is already in, it does not stop the box. */
-    internal fun add(box: AABB, position: BlockPosition, shape: Shape) {
-        if (position in box && shape.intersects(box, -position)) return
+    internal fun add(position: BlockPosition, shape: Shape) {
         positions[count] = position.raw
         shapes[count++] = shape
     }

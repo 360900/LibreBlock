@@ -13,10 +13,8 @@
 
 package org.libreblock.data.registries.blocks.types.properties.shape.collision
 
-import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
-import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.FixedCollision
 import org.libreblock.data.registries.blocks.shapes.Rule
@@ -30,7 +28,7 @@ import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.via.ViaTranslation
+import org.libreblock.protocol.via.OldShapes
 
 interface CollidableBlock {
 
@@ -40,8 +38,7 @@ interface CollidableBlock {
     fun getCollisionShape(state: BlockState): Shape? = collisionShape ?: state.collisionShape
     fun getCollisionShape(session: PlaySession, context: CollisionContext?, position: BlockPosition, state: BlockState): Shape? {
         val block = this as? Block ?: return getCollisionShape(state)
-        if (block.identifier in OLD_ANVILS && ViaTranslation.older(session.connection, ProtocolVersion.v1_9)) return Shape.FULL
-        val fixed = state.fixedCollision
+        val fixed = OldShapes.fixed(session.connection.serverProtocol, state)
         if (fixed !== FixedCollision.NONE) return if ((context as? EntityCollisionContext)?.isMinecartBlocked(position) == true) null else fixed.shape
         val shape = BlockShapes[block.identifier] ?: return getCollisionShape(state)
         val base = context?.let { ShapeContext.of(it) } ?: ShapeContext.EMPTY
@@ -55,9 +52,5 @@ interface CollidableBlock {
     fun getCollisionShape(session: PlaySession, context: CollisionContext?, position: BlockPosition, state: BlockState, entity: BlockEntity?): Shape? {
         if (entity is PistonBlockEntity && this is Block) return BlockShapes[identifier]?.collision(state.shapeProperties(), position, BlockSurvival.context(entity, (context as? EntityCollisionContext)?.physics?.pistonDirection))
         return getCollisionShape(session, context, position, state)
-    }
-
-    companion object {
-        private val OLD_ANVILS = setOf(MinecraftBlocks.ANVIL, MinecraftBlocks.CHIPPED_ANVIL, MinecraftBlocks.DAMAGED_ANVIL)
     }
 }

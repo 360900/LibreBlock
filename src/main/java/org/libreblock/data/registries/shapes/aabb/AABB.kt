@@ -153,7 +153,7 @@ data class AABB(
         val otherMin = other.min[axis] + offset[axis]
         val otherMax = other.max[axis] + offset[axis]
 
-        return intersects(min, max, otherMin, otherMax)
+        return intersects(min, max - TOUCH, otherMin, otherMax - TOUCH)
     }
 
     override fun calculateMaxDistance(other: AABB, offset: Vec3d, maxDistance: Double, axis: Axes): Double {
@@ -165,10 +165,10 @@ data class AABB(
         val otherMin = other.min[axis] + offset[axis]
         val otherMax = other.max[axis] + offset[axis]
 
-        if (maxDistance > 0 && otherMax <= min && otherMax + maxDistance > min) {
+        if (maxDistance > 0 && otherMax - TOUCH <= min && otherMax + maxDistance > min) {
             return (min - otherMax).clamp(0.0, maxDistance)
         }
-        if (maxDistance < 0 && max <= otherMin && otherMin + maxDistance < max) {
+        if (maxDistance < 0 && max - TOUCH <= otherMin && otherMin + maxDistance < max) {
             return (max - otherMin).clamp(maxDistance, 0.0)
         }
 
@@ -253,6 +253,9 @@ data class AABB(
 
     companion object {
         val BLOCK = AABB(Vec3d.EMPTY, Vec3d.ONE)
+
+        /** Boxes that overlap by less only touch: a box put against another one may be a rounding error inside of it. */
+        const val TOUCH = 1.0E-7
 
         fun of(data: JsonObject): AABB? {
             val from = data["from"]!!.toVec3d(Vec3d.EMPTY)

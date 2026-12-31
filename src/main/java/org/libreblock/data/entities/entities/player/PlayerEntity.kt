@@ -44,6 +44,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.via.ViaTranslation
 import java.util.*
 
 abstract class PlayerEntity(
@@ -87,7 +88,8 @@ abstract class PlayerEntity(
     override fun getDimensions(pose: Poses): Vec2f? {
         if (pose == Poses.DYING || pose == Poses.SLEEPING) return DIMENSIONS[pose]
         val size = if (pose == Poses.SNEAKING) SNEAKING else DIMENSIONS[pose] ?: DIMENSIONS[Poses.STANDING]!!
-        return size.times(sizeScale)
+        val height = if (pose == Poses.SNEAKING || pose == Poses.SWIMMING) ViaTranslation.playerHeight(session.connection.serverProtocol, pose == Poses.SNEAKING) else null
+        return (if (height == null) size else Vec2f(size.x, height)).times(sizeScale)
     }
 
     override val eyeHeight: Float

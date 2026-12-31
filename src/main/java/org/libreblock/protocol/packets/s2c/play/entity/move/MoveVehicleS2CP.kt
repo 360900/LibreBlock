@@ -36,7 +36,8 @@ class MoveVehicleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             vehicle.interpolator?.cancel()
             vehicle.clampSnap(position, yaw, pitch, keepOldPosition = true)
         }
-        session.connection.send(MoveVehicleC2SP(vehicle.currentPosition, vehicle.currentRotation, vehicle.physics.onGround))
+        val answer = MoveVehicleC2SP(vehicle.currentPosition, vehicle.currentRotation, vehicle.physics.onGround)
+        session.ticker.teleports.follow { answer }
     }
 
     override fun log(reducedLog: Boolean) {

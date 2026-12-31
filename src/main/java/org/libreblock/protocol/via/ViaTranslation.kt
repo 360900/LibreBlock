@@ -126,6 +126,10 @@ object ViaTranslation {
         "zombie_pigman" to "zombified_piglin",
     )
 
+    /** Servers before 1.13 check an upright player of 1.8 blocks, those from 1.9 to 1.13 a sneaking one of 1.65, and allow 1/16 less. */
+    private const val OLD_HEIGHT = 1.7375f
+    private const val OLD_SNEAKING_HEIGHT = 1.5875f
+
     private val SIGN_SIDES = arrayOf("front_text", "back_text")
     private val SIGN_LINES = arrayOf("messages", "filtered_messages")
     private const val EMPTY_LINE = "{\"text\":\"\"}"
@@ -186,6 +190,20 @@ object ViaTranslation {
 
     /** Whether a server speaking [protocol] leaves picking an item to the client: the pick requests are newer (1.21.4), the translation drops them. */
     fun picksOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
+
+    /** Whether a server speaking [protocol] moves ridden boats and mounts itself, from the player's input: the packets that move them are newer (1.9). */
+    fun movesVehicles(protocol: Int) = older(protocol, ProtocolVersion.v1_9)
+
+    /** Whether the translation adds a movement to the answer to a teleport for a server speaking [protocol]: since 26.3 the answer holds the place itself. */
+    fun movesToAnswer(protocol: Int) = older(protocol, ProtocolVersion.v26_3)
+
+    /** The height of a [sneaking], else of a swimming player that passes below the same ceilings as on a server speaking [protocol]; null for the one of today. Measured on 1.8.9 and 1.12.2, in steps of 1/512 block. */
+    fun playerHeight(protocol: Int, sneaking: Boolean): Float? = when {
+        older(protocol, ProtocolVersion.v1_9) -> OLD_HEIGHT
+        sneaking && older(protocol, ProtocolVersion.v1_14) -> OLD_SNEAKING_HEIGHT
+        !sneaking && older(protocol, ProtocolVersion.v1_13) -> OLD_HEIGHT // swims upright
+        else -> null
+    }
 
     /** Whether a server speaking [protocol] only notes the chosen trade: moving the payment by itself is newer (1.14), before that the client clicks it in. */
     internal fun fillsTradesOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_14)

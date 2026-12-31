@@ -13,39 +13,58 @@
 
 package org.libreblock.protocol.network.session.play.tick
 
+import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
+import org.libreblock.util.MonotonicClock
 
 /**
- * Paces the answers to a server older than 26.4: its translated answer holds a full move, which the server takes for a too quick one until its next tick, and teleports again.
- * Answered at once, that repeats a hundred times in one tick. So the first teleport of a client tick is answered at once, the others with the next tick.
+ * Holds the answers to a server before 26.3 back until it ran a tick of its own. The translation adds a full move to them, and read in the tick that teleported it goes wrong:
+ * the server takes it for too quick a move and teleports again, up to a hundred times in one tick; a 1.8 server unloads the chunks around the old place together with the player, which then gets no chunk and no damage any more, for good.
  */
-class TeleportAnswers(private val sender: (ConfirmTeleportC2SP) -> Unit) {
-    private val waiting = ArrayDeque<ConfirmTeleportC2SP>()
-    private var answered = false
+class TeleportAnswers(private val sender: (PlayC2SPacket) -> Unit) {
+    private class Waiting(val packet: ConfirmTeleportC2SP, val due: Long)
 
-    /** [ticking]: whether a [tick] will follow. */
+    private val waiting = ArrayDeque<Waiting>()
+    private val followers = ArrayDeque<() -> PlayC2SPacket>()
+
+    /** The server must not see another place of the player before the answer that waits: it takes that for the answer. */
+    @Volatile var holding = false
+        private set
+
+    /** Sends [packet] with the first [tick] after [wait] milliseconds; without a wait at once, but never before an earlier one. */
     @Synchronized
-    fun send(packet: ConfirmTeleportC2SP, ticking: Boolean) {
-        waiting += packet
-        if (ticking && answered) return
-        flush()
-        answered = true
+    fun confirm(packet: ConfirmTeleportC2SP, wait: Long) {
+        if (wait <= 0L && waiting.isEmpty()) return sender(packet)
+        waiting += Waiting(packet, MonotonicClock.millis + wait)
+        holding = true
+    }
+
+    /** Sends [packet], as it is by then, once no confirmation waits, also none of a later teleport. */
+    @Synchronized
+    fun follow(packet: () -> PlayC2SPacket) {
+        if (waiting.isEmpty()) return sender(packet())
+        followers += packet
     }
 
     @Synchronized
-    fun tick() {
-        answered = waiting.isNotEmpty()
-        flush()
-    }
+    fun tick() = release(MonotonicClock.millis)
 
-    /** What waits belongs to the phase it was received in. */
+    /** Sends all that waits: the phase it belongs to ends. */
     @Synchronized
-    fun clear() {
-        waiting.clear()
-        answered = false
+    fun flush() = release(Long.MAX_VALUE)
+
+    private fun release(now: Long) {
+        while (waiting.isNotEmpty() && waiting.first().due <= now) sender(waiting.removeFirst().packet)
+        holding = waiting.isNotEmpty()
+        if (holding) return
+        while (followers.isNotEmpty()) sender(followers.removeFirst()())
     }
 
-    private fun flush() {
-        while (true) sender(waiting.removeFirstOrNull() ?: return)
+    companion object {
+        /** Milliseconds, a server tick. */
+        const val WAIT = 50L
+
+        /** Milliseconds, for servers before 1.9. Not enough for one that stalls longer right after the teleport: it loses the player until they join again. */
+        const val LONG_WAIT = 100L
     }
 }

@@ -68,6 +68,34 @@ internal class AABBTest {
         assertEquals(0.0, a.calculateMaxDistance(b, Vec3d(), -0.0784000015258789, Axes.Y))
     }
 
+    @Test
+    fun `a rounding error inside of a wall still stops`() {
+        val wall = AABB(Vec3d(-1.0, 0.0, 0.0), Vec3d(0.0, 1.0, 1.0))
+        val box = AABB(Vec3d(-1.1102230246251565E-16, 0.2, 0.2), Vec3d(0.6, 2.0, 0.8))
+
+        assertEquals(0.0, wall.calculateMaxDistance(box, Vec3d(), -0.1, Axes.X))
+        assertEquals(0.1, wall.calculateMaxDistance(box, Vec3d(), 0.1, Axes.X))
+        assertEquals(-0.5, wall.calculateMaxDistance(box, Vec3d(0.0, 1.0, 0.0), -0.5, Axes.Y))
+    }
+
+    /** Measured on a 26.4 server: what overlaps by up to 1e-7 is beside the block, on every axis. */
+    @Test
+    fun `boxes that overlap by up to 1e-7 only touch`() {
+        fun vec(axis: Axes, along: Double, across: Axes, beside: Double): Vec3d {
+            fun value(of: Axes) = when (of) { axis -> along; across -> beside; else -> 0.0 }
+            return Vec3d(value(Axes.X), value(Axes.Y), value(Axes.Z))
+        }
+        for (axis in Axes.VALUES) for (across in Axes.VALUES) for (side in listOf(-1, 1)) for ((overlap, touches) in listOf(5.0E-8 to true, 9.99E-8 to true, 1.001E-7 to false, 2.0E-7 to false)) {
+            val name = "$axis $across $side $overlap"
+            if (axis == across) { // inside of the block it lets go
+                val at = vec(axis, side * (1.0 - overlap), axis, 0.0)
+                assertEquals(if (touches) 0.0 else -side * 0.5, AABB.BLOCK.calculateMaxDistance(AABB.BLOCK, at, -side * 0.5, axis), 2.0E-7, name)
+            } else {
+                val at = vec(axis, 1.25, across, side * (1.0 - overlap))
+                assertEquals(if (touches) -0.5 else -0.25, AABB.BLOCK.calculateMaxDistance(AABB.BLOCK, at, -0.5, axis), name)
+            }
+        }
+    }
 
     @Test
     fun `raycastX-`() {
