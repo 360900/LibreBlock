@@ -108,6 +108,7 @@ class StateFlags(
         }
 
         fun bounds(shape: Shape?): AABB? {
+            if (shape is AABB) return shape
             val boxes = boxes(shape)
             if (boxes.isEmpty()) return null
             return AABB(

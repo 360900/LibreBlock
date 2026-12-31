@@ -106,8 +106,9 @@ object EntityShadowPieces {
         val z0 = rz + bounds.min.z.toFloat()
         val z1 = rz + bounds.max.z.toFloat()
         val quad = FloatArray(20)
-        for ((index, corner) in arrayOf(x0 to z0, x0 to z1, x1 to z1, x1 to z0).withIndex()) {
-            val (x, z) = corner
+        for (index in 0 until 4) {
+            val x = if (index < 2) x0 else x1
+            val z = if (index == 0 || index == 3) z0 else z1
             quad[index * 5] = x
             quad[index * 5 + 1] = y
             quad[index * 5 + 2] = z

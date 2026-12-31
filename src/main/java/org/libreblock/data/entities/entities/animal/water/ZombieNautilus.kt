@@ -37,11 +37,12 @@ class ZombieNautilus(session: PlaySession, entityType: EntityType, data: EntityD
 
     /** The synced variant (data/synced-registries 5.7); the temperate variant while the id is unknown. */
     val variantEntry: MobVariant?
-        get() = session.registries.zombieNautilusVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("temperate"))
+        get() = session.registries.zombieNautilusVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), DEFAULT_VARIANT)
 
     companion object : EntityFactory<ZombieNautilus> {
         override val identifier = minecraft("zombie_nautilus")
         private val VARIANT_DATA = EntityDataField("ZOMBIE_NAUTILUS_VARIANT")
+        private val DEFAULT_VARIANT = minecraft("temperate")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ZombieNautilus {
             return ZombieNautilus(session, entityType, data, position, rotation)

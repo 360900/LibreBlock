@@ -88,8 +88,6 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         return isSwimmable(fluids.water?.takeIf { it.matches(state) } ?: fluids.lava?.takeIf { it.matches(state) })
     }
 
-    private fun hasFluid(aabb: AABB) = world.hasFluid(AABB(aabb.min.x - 1, aabb.min.y, aabb.min.z - 1, aabb.max.x + 1, aabb.max.y, aabb.max.z + 1))
-
     private fun getFluidUpdate(fluid: Fluid, aabb: AABB, pushable: Boolean): FluidUpdate? {
         var totalHeight = 0.0
         val totalVelocity = MVec3d()
@@ -142,7 +140,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         physics.velocity += velocity
     }
 
-    private fun update(fluid: Fluid?, aabb: AABB, pushable: Boolean, previousHeight: Double, near: Boolean = hasFluid(aabb)) {
+    private fun update(fluid: Fluid?, aabb: AABB, pushable: Boolean, previousHeight: Double, near: Boolean = world.hasFluid(aabb, around = 1.0)) {
         if (fluid == null) return
         val update = if (near) getFluidUpdate(fluid, aabb, pushable) else null
 
@@ -246,7 +244,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         val aabb = clipFluidBox(raw) ?: return
         val pushable = physics.fluidPushable
 
-        val near = hasFluid(aabb)
+        val near = world.hasFluid(aabb, around = 1.0)
         update(physics.entity.session.registries.fluid.water, aabb, pushable, previousWater, near)
         update(physics.entity.session.registries.fluid.lava, aabb, pushable, previousLava, near)
         splash(hadWater, velocity)

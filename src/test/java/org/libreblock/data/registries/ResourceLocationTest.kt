@@ -108,4 +108,12 @@ class ResourceLocationTest {
         assertThrows<IllegalArgumentException> { ResourceLocationUtil.identifier("a:b:") }
         assertThrows<IllegalArgumentException> { ResourceLocationUtil.identifier("A:") }
     }
+
+    @Test
+    fun `only the first colon separates the namespace`() {
+        assertEquals("a" to "b:c", ResourceLocation.of("a:b:c").let { it.namespace to it.path })
+        assertEquals(Namespaces.DEFAULT to "stone", ResourceLocation.of("stone").let { it.namespace to it.path })
+        assertThrows<IllegalArgumentException> { ResourceLocation.of(":stone") }
+        assertEquals("a" to "", ResourceLocation.of("a:").let { it.namespace to it.path })
+    }
 }

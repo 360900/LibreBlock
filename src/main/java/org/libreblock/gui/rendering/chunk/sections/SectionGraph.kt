@@ -96,7 +96,7 @@ class SectionGraph(
             }
             if (!source.isEmpty(node.position)) {
                 if (tree.add(node.position)) added(node.position)
-            } else if (source.visibility(node.position) == null) {
+            } else if (source.visibility(node.position).missing) {
                 source.setEmptyMesh(node.position)
             }
             for (direction in Directions.VALUES) expand(node, direction)
@@ -134,7 +134,8 @@ class SectionGraph(
     }
 
     private fun canSee(node: Node, direction: Directions): Boolean {
-        val visibility = source.visibility(node.position) ?: return false
+        val visibility = source.visibility(node.position)
+        if (visibility.missing) return false
         for (entry in Directions.VALUES) {
             if (node.entry and entry.bit == 0) continue
             if (visibility.canSee(entry.inverted, direction)) return true
@@ -231,8 +232,8 @@ class SectionGraph(
         fun isEmpty(position: SectionPosition): Boolean
         fun inGrid(position: SectionPosition): Boolean
 
-        /** `null` without a mesh; [FaceVisibility.ALL] for the empty mesh. */
-        fun visibility(position: SectionPosition): FaceVisibility?
+        /** [FaceVisibility.MISSING] without a mesh; [FaceVisibility.ALL] for the empty mesh. */
+        fun visibility(position: SectionPosition): FaceVisibility
         fun setEmptyMesh(position: SectionPosition)
     }
 

@@ -373,7 +373,7 @@ abstract class Entity(
     }
 
     /** Whether the client draws this entity burning (A6). */
-    open val showsFire: Boolean get() = !isFireImmune && (isOnFire || burningTime > 0)
+    open val showsFire: Boolean get() = (isOnFire || burningTime > 0) && !isFireImmune
 
     @get:SynchronizedEntityData
     open val isSneaking: Boolean

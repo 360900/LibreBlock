@@ -31,7 +31,7 @@ open class Cow(session: PlaySession, entityType: EntityType, data: EntityData, p
     /** The synced variant (data/synced-registries 5.7); the temperate variant while it is unknown. */
     @get:SynchronizedEntityData
     val cowVariant: MobVariant?
-        get() = session.registries.cowVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("temperate"))
+        get() = session.registries.cowVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), DEFAULT_VARIANT)
 
     @get:SynchronizedEntityData
     val soundVariant: ResourceLocation?
@@ -40,6 +40,7 @@ open class Cow(session: PlaySession, entityType: EntityType, data: EntityData, p
     companion object : EntityFactory<Cow> {
         override val identifier = minecraft("cow")
         private val VARIANT_DATA = EntityDataField("COW_VARIANT")
+        private val DEFAULT_VARIANT = minecraft("temperate")
         private val SOUND_VARIANT_DATA = EntityDataField("COW_SOUND_VARIANT")
         private val SOUND_VARIANT = minecraft("cow_sound_variant")
 

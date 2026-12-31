@@ -50,6 +50,7 @@ internal fun box(x1: Double = 0.0, y1: Double = 0.0, z1: Double = 0.0, x2: Doubl
 internal val FULL_SHAPE = listOf(box())
 
 internal fun List<Box>.shape(): Shape? {
+    if (size == 1) return this[0].let { if (it.empty) null else it.aabb() }
     val boxes = filterNot { it.empty }
     return when (boxes.size) {
         0 -> null

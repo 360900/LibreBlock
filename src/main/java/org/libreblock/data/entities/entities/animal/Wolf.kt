@@ -142,7 +142,7 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
     /** The synced variant (data/synced-registries 5.7); the pale variant while it is unknown. */
     @get:SynchronizedEntityData
     val variant: WolfVariant?
-        get() = session.registries.wolfVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("pale"))
+        get() = session.registries.wolfVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), DEFAULT_VARIANT)
 
     @get:SynchronizedEntityData
     val soundVariant: ResourceLocation?
@@ -158,6 +158,7 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
         private val COLLAR_COLOR_DATA = EntityDataField("WOLF_COLLAR_COLOR")
         private val ANGER_TIME_DATA = EntityDataField("WOLF_ANGER_TIME")
         private val VARIANT_DATA = EntityDataField("WOLF_VARIANT")
+        private val DEFAULT_VARIANT = minecraft("pale")
         private val SOUND_VARIANT_DATA = EntityDataField("WOLF_SOUND_VARIANT")
         private val SOUND_VARIANT = minecraft("wolf_sound_variant")
         private val SPLASH = minecraft("splash")

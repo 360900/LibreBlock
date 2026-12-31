@@ -1866,9 +1866,9 @@ class ChunkRendererTest {
         val rebuilt = SectionMeshManager::class.java.getDeclaredField("rebuilt").apply { isAccessible = true }
         for (i in 0 until 400) if (rebuilt[sections] == null) sleep(5.milliseconds)
         val stale = rebuilt[sections]!!
-        val discovered = stale.javaClass.getDeclaredField("discovered").apply { isAccessible = true }[stale] as Collection<*>
+        val discovered = stale.javaClass.getDeclaredField("discovered").apply { isAccessible = true }[stale] as LongSet
         assertFalse(discovered.isEmpty())
-        val found = discovered.first() as SectionPosition
+        val found = SectionPosition(discovered.toArray().first())
         assertNull(sections.graph)
         assertFalse(sections.hasMesh(found))
         assertNull(renderer.loaded.fadeStart(found))

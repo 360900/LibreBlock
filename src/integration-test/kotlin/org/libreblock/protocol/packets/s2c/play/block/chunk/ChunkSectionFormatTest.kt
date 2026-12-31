@@ -259,6 +259,8 @@ class ChunkSectionFormatTest {
         val fluid = session.world.chunks.update(ChunkPosition(7, 7), ChunkData(sections = arrayOf(read(bytes("10 00 00 00 00 01 00 00")))), false)
         fluid.sections[0]!!.blocks.overrideCounts(1, 1)
         assertEquals(session.world.hasFluid(AABB(111.0, 0.0, 112.0, 112.0, 1.0, 113.0)), false)
+        assertEquals(session.world.hasFluid(AABB(110.0, 0.0, 113.0, 111.0, 1.0, 114.0), around = 1.0), false)
+        assertEquals(session.world.hasFluid(AABB(110.5, 0.0, 113.0, 111.5, 1.0, 114.0), around = 1.0), true)
     }
 
     fun `running out of section bytes is an error`() {

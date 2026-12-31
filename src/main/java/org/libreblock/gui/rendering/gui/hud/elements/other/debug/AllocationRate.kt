@@ -24,8 +24,10 @@ class AllocationRate {
     private var used = 0L
     private var collections = 0L
 
+    private fun due(now: Long) = time < 0 || now - time >= 500
+
     fun sample(now: Long, used: Long, collections: Long) {
-        if (time >= 0 && now - time < 500) return
+        if (!due(now)) return
         if (time >= 0 && collections == this.collections) bytesPerSecond = ((used - this.used) * 1000.0 / (now - time)).roundToLong()
         time = now
         this.used = used
@@ -33,7 +35,9 @@ class AllocationRate {
     }
 
     fun sample() {
+        val now = System.currentTimeMillis()
+        if (!due(now)) return // most ticks: the collectors are not asked
         val runtime = Runtime.getRuntime()
-        sample(System.currentTimeMillis(), runtime.totalMemory() - runtime.freeMemory(), ManagementFactory.getGarbageCollectorMXBeans().sumOf { it.collectionCount.coerceAtLeast(0) })
+        sample(now, runtime.totalMemory() - runtime.freeMemory(), ManagementFactory.getGarbageCollectorMXBeans().sumOf { it.collectionCount.coerceAtLeast(0) })
     }
 }

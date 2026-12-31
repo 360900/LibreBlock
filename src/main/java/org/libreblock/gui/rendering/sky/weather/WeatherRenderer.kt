@@ -148,20 +148,19 @@ class WeatherRenderer(
                 val cz = (z + 0.5 - offset.z).toFloat()
                 val low = (bottom - offset.y).toFloat()
                 val high = (top - offset.y).toFloat()
-                val corners = arrayOf(
-                    Vec3f(cx - hx, high, cz - hz) to Vec2f(u, topV),
-                    Vec3f(cx + hx, high, cz + hz) to Vec2f(u + 1.0f, topV),
-                    Vec3f(cx + hx, low, cz + hz) to Vec2f(u + 1.0f, bottomV),
-                    Vec3f(cx - hx, low, cz - hz) to Vec2f(u, bottomV),
-                )
-                for (index in intArrayOf(0, 1, 2, 2, 3, 0)) {
-                    val (corner, uv) = corners[index]
-                    builder.add(corner, uv, texture, max, color, alpha)
+                for (index in QUAD) {
+                    val right = index == 1 || index == 2
+                    val upper = index < 2
+                    builder.add(if (right) cx + hx else cx - hx, if (upper) high else low, if (right) cz + hz else cz - hz, if (right) u + 1.0f else u, if (upper) topV else bottomV, texture, max, color, alpha)
                 }
-                if (sheets != null) for ((corner, uv) in corners) sheets.add(
-                    corner.x, corner.y, corner.z, uv.x, uv.y, alpha, if (snowing) WeatherSheets.snowLight(block) else block,
-                    if (snowing) WeatherSheets.snowLight(sky) else sky,
-                )
+                if (sheets != null) for (index in 0 until 4) {
+                    val right = index == 1 || index == 2
+                    val upper = index < 2
+                    sheets.add(
+                        if (right) cx + hx else cx - hx, if (upper) high else low, if (right) cz + hz else cz - hz, if (right) u + 1.0f else u, if (upper) topV else bottomV,
+                        alpha, if (snowing) WeatherSheets.snowLight(block) else block, if (snowing) WeatherSheets.snowLight(sky) else sky,
+                    )
+                }
                 count++
             }
         }
@@ -203,8 +202,8 @@ class WeatherRenderer(
     }
 
     private class WeatherMeshBuilder(context: RenderContext, vertices: Int) : MeshBuilder(context, WeatherMeshStruct, PrimitiveTypes.TRIANGLE, vertices / 3 + 1) {
-        fun add(position: Vec3f, uv: Vec2f, texture: ShaderTexture, max: Vec2f, color: FloatArray, alpha: Float) {
-            data.add(position.x, position.y, position.z, uv.x, uv.y, texture.shaderId.buffer())
+        fun add(x: Float, y: Float, z: Float, u: Float, v: Float, texture: ShaderTexture, max: Vec2f, color: FloatArray, alpha: Float) {
+            data.add(x, y, z, u, v, texture.shaderId.buffer())
             data.add(max.x, max.y, color[0], color[1], color[2], alpha)
         }
     }
@@ -228,6 +227,8 @@ class WeatherRenderer(
     }
 
     companion object : RendererBuilder<WeatherRenderer> {
+        private val QUAD = intArrayOf(0, 1, 2, 2, 3, 0)
+
         override fun build(context: RenderContext) = WeatherRenderer(context.requireSession(), context)
 
         /** Light of a weather column sampled over [state] with engine light [light]: block light raised to the emission, both levels 15 when [state] renders emissive. */

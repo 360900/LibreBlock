@@ -43,7 +43,7 @@ class ClientChunksGraphTest {
             return position.x - center.x in -distance..distance && position.z - center.z in -distance..distance
         }
 
-        override fun visibility(position: SectionPosition) = meshes[position]
+        override fun visibility(position: SectionPosition) = meshes[position] ?: FaceVisibility.MISSING
         override fun setEmptyMesh(position: SectionPosition) {
             meshes[position] = FaceVisibility.ALL
         }

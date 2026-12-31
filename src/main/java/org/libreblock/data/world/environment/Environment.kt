@@ -19,12 +19,17 @@ import kotlin.math.floor
 
 typealias AttributeMap = Map<EnvironmentAttribute<*>, AttributeModifier>
 
+/** The attributes of the biome at a block; no plain function type, that would box the coordinates of every lookup. */
+fun interface BiomeAttributes {
+    operator fun invoke(x: Int, y: Int, z: Int): AttributeMap?
+}
+
 /** The inputs of one attribute evaluation: dimension, biomes, clocks, weather and flash (rendering/sky, rules 1 to 6). */
 class EnvironmentInput(
     val dimension: DimensionEnvironment,
     val dimensionKey: ResourceLocation?,
     val hasSkyLight: Boolean = true,
-    val biomes: ((x: Int, y: Int, z: Int) -> AttributeMap?)? = null,
+    val biomes: BiomeAttributes? = null,
     val supplied: Set<EnvironmentAttribute<*>> = emptySet(),
     val clock: Long = 0L,
     val rain: Float = 0.0f,
@@ -84,7 +89,7 @@ object Environment {
     private val PAIRS = floatArrayOf(1.0f, 0.0f, 4.0f, 1.0f, 6.0f, 4.0f, 4.0f, 6.0f, 1.0f, 4.0f, 0.0f, 1.0f)
 
     /** Weighted biome attribute maps grouped by map identity in first-encounter order (world/biome-blending 6.3). */
-    fun sampleSources(position: Vec3d, biomes: (Int, Int, Int) -> AttributeMap?): List<Pair<AttributeMap, Double>> {
+    fun sampleSources(position: Vec3d, biomes: BiomeAttributes): List<Pair<AttributeMap, Double>> {
         val sx = position.x * 0.25 - 0.5
         val sy = position.y * 0.25 - 0.5
         val sz = position.z * 0.25 - 0.5
@@ -115,7 +120,7 @@ object Environment {
     private fun weightsDouble(f: Double) = DoubleArray(6) { PAIRS[it * 2] + f * (PAIRS[it * 2 + 1] - PAIRS[it * 2]) }
 
     /** Weighted biome attribute maps in first-encounter order (rendering/sky, rule 3). */
-    fun sources(position: Vec3d, biomes: (Int, Int, Int) -> AttributeMap?): Map<AttributeMap, Float> {
+    fun sources(position: Vec3d, biomes: BiomeAttributes): Map<AttributeMap, Float> {
         val result = LinkedHashMap<AttributeMap, Float>()
         for ((map, weight) in sampleSources(position, biomes)) {
             result[map] = (result[map] ?: 0.0f) + weight.toFloat()

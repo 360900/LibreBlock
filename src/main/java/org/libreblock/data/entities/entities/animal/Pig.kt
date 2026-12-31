@@ -50,7 +50,7 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
     /** The synced variant (data/synced-registries 5.7); the temperate variant while it is unknown. */
     @get:SynchronizedEntityData
     val variant: MobVariant?
-        get() = session.registries.pigVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("temperate"))
+        get() = session.registries.pigVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), DEFAULT_VARIANT)
 
     @get:SynchronizedEntityData
     val soundVariant: ResourceLocation?
@@ -94,6 +94,7 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
         val SADDLED = EntityDataField("PIG_HAS_SADDLE")
         val BOOST_TIME_DATA = EntityDataField("PIG_BOOST_TIME")
         private val VARIANT_DATA = EntityDataField("PIG_VARIANT")
+        private val DEFAULT_VARIANT = minecraft("temperate")
         private val SOUND_VARIANT_DATA = EntityDataField("PIG_SOUND_VARIANT")
         private val SOUND_VARIANT = minecraft("pig_sound_variant")
 

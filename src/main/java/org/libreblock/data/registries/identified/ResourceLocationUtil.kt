@@ -14,7 +14,6 @@
 package org.libreblock.data.registries.identified
 
 import org.libreblock.config.StaticConfiguration
-import org.libreblock.util.KUtil.toResourceLocation
 
 object ResourceLocationUtil {
 
@@ -55,18 +54,11 @@ object ResourceLocationUtil {
         return ResourceLocation(namespace, path)
     }
     fun ResourceLocation.extend(prefix: String? = null, suffix: String? = null): ResourceLocation {
-        if (prefix == null && suffix == null) return this
-        var path = ""
+        var path = this.path
+        if (prefix != null && !path.startsWith(prefix)) path = prefix + path
+        if (suffix != null && !path.endsWith(suffix)) path += suffix
+        if (path === this.path) return this
 
-        if (prefix != null && !this.path.startsWith(prefix)) {
-            path += prefix
-        }
-        path += this.path
-
-        if (suffix != null && !path.endsWith(suffix)) {
-            path += suffix
-        }
-
-        return "$namespace:$path".toResourceLocation()
+        return ResourceLocation(namespace, path)
     }
 }

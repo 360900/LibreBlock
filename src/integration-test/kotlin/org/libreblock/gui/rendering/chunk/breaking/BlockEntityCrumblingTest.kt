@@ -193,6 +193,17 @@ class BlockEntityCrumblingTest {
         assertTrue(context.system.settings.faceCulling)
     }
 
+    fun `lid poses are kept while the lid does not move`() {
+        for (material in BlockEntityRenderLogic.ChestMaterial.entries) baked(BlockEntityModelRegistry.chest(material, ChestTypes.SINGLE))
+        val chest = ChestBlockEntity(session, BlockPosition(4, 5, 6), session.registries.block[minecraft("chest")]!!.states.default)
+        val renderer = ChestBlockEntityRenderer(chest, context)
+        val closed = renderer.crumbling().single().poses
+        assertSame(renderer.crumbling().single().poses, closed)
+        chest::openness.forceSet(0.5f)
+        chest::previousOpenness.forceSet(0.5f)
+        assertEquals(renderer.crumbling().single().poses.getValue("lid").rotation!!.x, (-0.4375 * PI).toFloat(), 1.0e-6f)
+    }
+
     fun `profiled heads wait for translucency and only successive equal skins join`() {
         val target = EntityRendererTestUtil.createContext()
         val session = target.requireSession()

@@ -83,11 +83,11 @@ data class ResourceLocation(
          * @return The parsed resource location
          */
         fun of(string: String): ResourceLocation {
-            val split = string.split(':', limit = 2)
-            if (split.size == 1) {
+            val separator = string.indexOf(':')
+            if (separator < 0) {
                 return ResourceLocation(Namespaces.DEFAULT, string)
             }
-            return ResourceLocation(split[0], split[1])
+            return ResourceLocation(string.substring(0, separator), string.substring(separator + 1))
         }
     }
 }

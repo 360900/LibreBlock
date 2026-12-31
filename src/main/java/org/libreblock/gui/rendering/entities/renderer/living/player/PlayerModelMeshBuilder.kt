@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
+import java.util.concurrent.ConcurrentHashMap
 
 open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMeshBuilder(context, PlayerMeshStruct, 1) {
     /** The vertices of the extra ears and of the cape and elytra, appended after the other parts on [bake] so each forms its own element range. */
@@ -90,7 +91,7 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
     companion object {
 
         /** The render part of a model part [path]: a skin part's ordinal plus 1, or [EARS], [BASE] or [WINGS], or 0 for parts always shown. */
-        fun part(path: String) = path.getSkinPart()?.ordinal?.inc() ?: path.getRenderPart()
+        fun part(path: String): Int = PARTS[path] ?: (path.getSkinPart()?.ordinal?.inc() ?: path.getRenderPart()).also { PARTS[path] = it }
 
         /** Whether render [part] is shown under the render [mask]. */
         fun shown(part: Int, mask: Int) = part == 0 || (1 shl (part - 1)) and mask != 0
@@ -122,6 +123,7 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
         const val EARS_BIT = 1 shl (EARS - 1)
         const val BASE_BIT = 1 shl (BASE - 1)
         const val WINGS_BIT = 1 shl (WINGS - 1)
+        private val PARTS = ConcurrentHashMap<String, Int>()
         private val CODE_PARTS = mapOf(
             "hat" to SkinParts.HAT,
             "jacket" to SkinParts.JACKET,

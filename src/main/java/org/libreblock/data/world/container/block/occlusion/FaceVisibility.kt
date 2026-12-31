@@ -24,6 +24,7 @@ import org.libreblock.data.world.chunk.ChunkSize
  */
 @JvmInline
 value class FaceVisibility(val bits: Long) {
+    val missing get() = bits == MISSING_BITS
 
     fun canSee(from: Directions, to: Directions): Boolean {
         return ((bits ushr (from.ordinal * 6 + to.ordinal)) and 1L) != 0L
@@ -38,10 +39,14 @@ value class FaceVisibility(val bits: Long) {
 
     companion object {
         const val ALL_BITS = (1L shl 36) - 1L
+        private const val MISSING_BITS = -1L
         const val OPEN_THRESHOLD = 256
 
         val ALL = FaceVisibility(ALL_BITS)
         val NONE = FaceVisibility(0L)
+
+        /** There is no mesh; a null would box every other value. */
+        val MISSING = FaceVisibility(MISSING_BITS)
 
         fun compute(solid: ArrayBitSet, solidCount: Int): FaceVisibility {
             if (solidCount < OPEN_THRESHOLD) return ALL

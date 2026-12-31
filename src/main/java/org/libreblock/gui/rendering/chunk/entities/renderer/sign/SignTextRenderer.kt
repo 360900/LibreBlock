@@ -341,11 +341,12 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         private var key: SignTextMeshKey? = null
         private var lease: SignTextMeshCache.Lease? = null
 
-        fun mesh(cache: SignTextMeshCache, key: SignTextMeshKey?, build: () -> LineMesh?): LineMesh? {
+        /** Inline: only a new mesh needs the object for [build]. */
+        inline fun mesh(cache: SignTextMeshCache, key: SignTextMeshKey?, crossinline build: () -> LineMesh?): LineMesh? {
             if (this.cache === cache && this.key == key) return lease?.mesh
             clear()
             if (key == null) return null
-            lease = cache.acquire(key, build)
+            lease = cache.acquire(key) { build() }
             this.key = key
             this.cache = cache
             return lease?.mesh
@@ -452,8 +453,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
     private val maxWidth get() = if (hanging) 60 else 90
     private val alignment get() = context.environment.profiles.block.rendering.entities.sign.fontAlignment
 
+    private val firstPiece = { line: ChatComponent -> firstPiece(line, maxWidth, context.font) ?: EmptyComponent }
+
     private fun side(text: SignBlockEntity.SignTextProperties, filtering: Boolean, cached: SignSide?): SignSide {
-        val lines = text.drawn(filtering) { firstPiece(it, maxWidth, context.font) ?: EmptyComponent }
+        val lines = text.drawn(filtering, firstPiece)
         if (cached != null && cached.lines === lines && cached.dye == text.dye && cached.glowing == text.glowing) return cached
         return SignSide(lines, text.dye, text.glowing)
     }

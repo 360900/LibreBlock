@@ -33,6 +33,9 @@ class ChestBlockEntityRenderer(
     context: RenderContext,
 ) : CodeModelRenderer<StorageBlockEntity>(entity, context, entity.position, BlockEntityRenderLogic.chestModel(type(entity)), model(context, entity), culled = true) {
 
+    private var angle = Float.NaN
+    private var poses: Map<String, PartPose> = emptyMap()
+
     override fun buildMatrix(matrix: MMat4f) {
         matrix.translateAssign(cameraPosition() + Vec3f(0.5f, 0.0f, 0.5f))
         matrix.rotateYAssign(Math.toRadians(-BlockEntityRenderLogic.chestFacingY(entity.state.getFacing()).toDouble()).toFloat())
@@ -41,9 +44,15 @@ class ChestBlockEntityRenderer(
 
     override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.chestSprite(material(entity, context.models.christmas), type(entity)))
 
-    override fun partPoses() = mapOf(
-        "lid" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.chestAngle(openness(), true), 0.0f, 0.0f)),
-    )
+    /** Kept while the lid does not move. */
+    override fun partPoses(): Map<String, PartPose> {
+        val angle = BlockEntityRenderLogic.chestAngle(openness(), true)
+        if (angle.toRawBits() != this.angle.toRawBits()) {
+            this.angle = angle
+            poses = mapOf("lid" to PartPose(rotation = Vec3f(angle, 0.0f, 0.0f)))
+        }
+        return poses
+    }
 
     override fun draw() {
         val other = neighbour(entity)

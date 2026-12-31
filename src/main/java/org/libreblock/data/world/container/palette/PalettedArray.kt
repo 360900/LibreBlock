@@ -115,6 +115,7 @@ class PalettedArray<T> private constructor(
         internal val INVALID = Any()
         internal val NO_ENTRY = Any()
         private const val LINEAR = 16
+        private val IDS = ThreadLocal.withInitial { IntArray(0) }
 
         fun bits(entries: Int) = when {
             entries <= 1 -> 0
@@ -128,7 +129,8 @@ class PalettedArray<T> private constructor(
         fun <T> empty(size: Int): PalettedArray<T> = PalettedArray(arrayOf(null), 0, size)
 
         fun <T> of(array: Array<T?>): PalettedArray<T> {
-            val ids = IntArray(array.size)
+            var ids = IDS.get() // may be longer than the array
+            if (ids.size < array.size) ids = IntArray(array.size).also { IDS.set(it) }
             val palette = ArrayList<Any?>()
             var lookup: IdentityHashMap<Any?, Int>? = null
             var last: Any? = null
@@ -147,7 +149,7 @@ class PalettedArray<T> private constructor(
                 ids[index] = lastId
             }
             val result = PalettedArray<T>(palette.toTypedArray(), bits(palette.size), array.size)
-            if (result.data != null) for (index in ids.indices) result.write(index, ids[index])
+            if (result.data != null) for (index in array.indices) result.write(index, ids[index])
             return result
         }
 

@@ -34,6 +34,9 @@ class ShulkerBoxBlockEntityRenderer(
     entity, context, entity.position, BlockEntityModels.SHULKER,
     model(context, entity),
 ) {
+    private var progress = Float.NaN
+    private var poses: Map<String, PartPose> = emptyMap()
+
     override fun buildMatrix(matrix: MMat4f) {
         matrix.translateAssign(cameraPosition() + Vec3f(0.5f, 0.5f, 0.5f))
         matrix.scaleAssign(0.9995f)
@@ -47,14 +50,19 @@ class ShulkerBoxBlockEntityRenderer(
 
     override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.shulkerSprite(color(entity)))
 
+    /** Kept while the lid does not move. */
     override fun partPoses(): Map<String, PartPose> {
         val progress = entity.animation.let { BlockEntityRenderLogic.shulkerProgress(it.previousProgress, it.progress, partial) }
-        return mapOf(
-            "lid" to PartPose(
-                rotation = Vec3f(0.0f, Math.toRadians((270.0f * progress).toDouble()).toFloat(), 0.0f),
-                translation = Vec3f(0.0f, -8.0f * progress, 0.0f),
-            ),
-        )
+        if (progress.toRawBits() != this.progress.toRawBits()) {
+            this.progress = progress
+            poses = mapOf(
+                "lid" to PartPose(
+                    rotation = Vec3f(0.0f, Math.toRadians((270.0f * progress).toDouble()).toFloat(), 0.0f),
+                    translation = Vec3f(0.0f, -8.0f * progress, 0.0f),
+                ),
+            )
+        }
+        return poses
     }
 
     companion object {

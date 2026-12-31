@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.model.code
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
@@ -24,6 +25,7 @@ import org.libreblock.data.entities.entities.display.DisplayState
 import org.libreblock.data.entities.entities.display.ItemDisplayEntity
 import org.libreblock.data.entities.entities.monster.Blaze
 import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.projectile.AbstractArrow
@@ -119,6 +121,20 @@ class EntityLightTest {
         piglin.onFire()
         assertFalse(piglin.showsFire)
         assertEquals(piglin.packed(3, 10), 10485808)
+    }
+
+    fun `only a burning entity is asked for its fire immunity`() {
+        val session = createSession()
+        var asked = 0
+        val zombie = object : Zombie(session, session.registries.entityType[Zombie.identifier]!!, EntityData(session), Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY) {
+            override val isFireImmune: Boolean get() = super.isFireImmune.also { asked++ }
+        }.apply { init() }
+        asked = 0
+        assertFalse(zombie.showsFire)
+        assertEquals(asked, 0)
+        zombie.burningTime = 20
+        assertTrue(zombie.showsFire)
+        assertEquals(asked, 1)
     }
 
     fun `blaze fire from its own flags`() {

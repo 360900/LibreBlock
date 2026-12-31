@@ -141,8 +141,8 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
         private var posed: List<Posed> = emptyList()
         private var posedDraws: List<Draw>? = null
 
-        private fun instance(draw: Draw, used: MutableMap<ResourceLocation, Int>): SkeletalInstance? {
-            val index = used.merge(draw.name, 1, Int::plus)!! - 1
+        /** The instance for [draw], the [index]th one of its model this frame. */
+        private fun instance(draw: Draw, index: Int): SkeletalInstance? {
             val list = instances.getOrPut(draw.name) { ArrayList() }
             while (list.size <= index) list += context.models.skeletal[draw.name]?.createInstance(context)?.apply { load() } ?: break
             val instance = list.getOrNull(index) ?: return null
@@ -155,11 +155,13 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
         fun pose(): List<Posed> {
             val draws = draws
             if (posedDraws === draws) return posed
-            val used = HashMap<ResourceLocation, Int>()
             val posed = ArrayList<Posed>(draws.size)
             val outlines = ArrayList<OutlinedFeature.Outline>(draws.size)
-            for (draw in draws) {
-                val instance = instance(draw, used) ?: continue
+            for (position in draws.indices) {
+                val draw = draws[position]
+                var earlier = 0 // an entity has a handful of draws
+                for (other in 0 until position) if (draws[other].name == draw.name) earlier++
+                val instance = instance(draw, earlier) ?: continue
                 posed += Posed(draw, instance, material(draw, instance))
                 if (draw.outline && draw.mode != Mode.DEPTH) outlines += OutlinedFeature.Outline(instance, draw.texture, draw.eyes)
             }

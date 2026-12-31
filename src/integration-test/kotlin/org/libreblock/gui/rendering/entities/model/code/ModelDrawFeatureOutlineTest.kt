@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotSame
 import org.testng.annotations.Test
 
 @Test(groups = ["entity_renderer", "rendering"])
@@ -57,5 +58,6 @@ class ModelDrawFeatureOutlineTest {
         bucket.prepare()
         bucket.draw()
         assertEquals(bucket.outlineInstances.map { it.faceCulling }, listOf(false, true))
+        assertNotSame(bucket.outlineInstances[0].instance, bucket.outlineInstances[1].instance, "each draw of a model has its own pose")
     }
 }

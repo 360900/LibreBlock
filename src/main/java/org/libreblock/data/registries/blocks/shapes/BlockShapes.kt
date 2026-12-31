@@ -191,7 +191,7 @@ class BlockShape internal constructor(
 
 typealias StateProperties = Map<String, Any>
 
-fun BlockState.shapeProperties(): StateProperties = properties.mapKeys { it.key.name }.mapValues { (_, value) -> value }
+fun BlockState.shapeProperties(): StateProperties = if (properties.isEmpty()) emptyMap() else properties.mapKeys { it.key.name }
 
 object BlockShapes {
     private val FILE = libreblock("blocks/shapes.json")

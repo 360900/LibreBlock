@@ -341,12 +341,12 @@ class World(
         return false
     }
 
-    /** Whether a section overlapped by [aabb] has a positive fluid count and every overlapped chunk is loaded. */
-    fun hasFluid(aabb: AABB): Boolean {
-        val minX = aabb.min.x.floor.clampX() shr 4
-        val maxX = (kotlin.math.ceil(aabb.max.x).toInt().clampX() - 1) shr 4
-        val minZ = aabb.min.z.floor.clampZ() shr 4
-        val maxZ = (kotlin.math.ceil(aabb.max.z).toInt().clampZ() - 1) shr 4
+    /** Whether a section overlapped by [aabb] has a positive fluid count and every overlapped chunk is loaded. [around] extends the box to all four sides. */
+    fun hasFluid(aabb: AABB, around: Double = 0.0): Boolean {
+        val minX = (aabb.min.x - around).floor.clampX() shr 4
+        val maxX = (kotlin.math.ceil(aabb.max.x + around).toInt().clampX() - 1) shr 4
+        val minZ = (aabb.min.z - around).floor.clampZ() shr 4
+        val maxZ = (kotlin.math.ceil(aabb.max.z + around).toInt().clampZ() - 1) shr 4
         val minSection = aabb.min.y.floor.clampY() shr 4
         val maxSection = (kotlin.math.ceil(aabb.max.y).toInt().clampY() - 1) shr 4
 

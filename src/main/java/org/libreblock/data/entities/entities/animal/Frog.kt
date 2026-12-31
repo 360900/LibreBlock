@@ -37,7 +37,7 @@ class Frog(session: PlaySession, entityType: EntityType, data: EntityData, posit
 
     @get:SynchronizedEntityData
     val variant: FrogVariant?
-        get() = session.registries.frogVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("temperate"))
+        get() = session.registries.frogVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), DEFAULT_VARIANT)
 
     val target: Int?
         get() = data.get(TARGET_DATA, null)
@@ -64,6 +64,7 @@ class Frog(session: PlaySession, entityType: EntityType, data: EntityData, posit
     companion object : EntityFactory<Frog> {
         override val identifier = minecraft("frog")
         private val VARIANT_DATA = EntityDataField("FROG_VARIANT", "FROG_TYPE")
+        private val DEFAULT_VARIANT = minecraft("temperate")
         private val TARGET_DATA = EntityDataField("FROG_TARGET")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Frog {

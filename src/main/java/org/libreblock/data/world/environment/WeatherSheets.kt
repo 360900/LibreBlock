@@ -68,18 +68,20 @@ object WeatherSheets {
 
     fun snowLight(level: Int) = (3 * level + 15) / 4
 
-    /** Linearly filtered sample coordinate weights of a light level on one texture axis (rule 49). */
-    fun lightWeights(level: Int): Pair<Float, Float> = if (level >= 15) 1.0f to 0.0f else (1.0f - level / 255.0f) to (level / 255.0f)
+    /** The weight of the next texel for a light level on one texture axis, sampled linearly; the level's own texel has the rest. */
+    private fun nextWeight(level: Int) = if (level >= 15) 0.0f else level / 255.0f
 
     /** The light texture sampled at [block] and [sky] with linear filtering: [texel] returns a channel triple. */
     fun light(block: Int, sky: Int, texel: (Int, Int) -> FloatArray): FloatArray {
-        val (b0, b1) = lightWeights(block)
-        val (s0, s1) = lightWeights(sky)
+        val nextBlock = nextWeight(block)
+        val nextSky = nextWeight(sky)
         val result = FloatArray(3)
-        for ((bw, bl) in arrayOf(b0 to block, b1 to minOf(block + 1, 15))) for ((sw, sl) in arrayOf(s0 to sky, s1 to minOf(sky + 1, 15))) {
-            val weight = bw * sw
+        for (index in 0 until 4) {
+            val ownBlock = index < 2
+            val ownSky = index and 1 == 0
+            val weight = (if (ownBlock) 1.0f - nextBlock else nextBlock) * (if (ownSky) 1.0f - nextSky else nextSky)
             if (weight == 0.0f) continue
-            val color = texel(bl, sl)
+            val color = texel(if (ownBlock) block else minOf(block + 1, 15), if (ownSky) sky else minOf(sky + 1, 15))
             for (channel in 0 until 3) result[channel] += weight * color[channel]
         }
         return result
