@@ -42,7 +42,8 @@ class SingleBiomeScreen(guiRenderer: GUIRenderer, current: ResourceLocation, bio
     /** Statement 50: the current overworld's biome, else plains, else any. */
     var remembered: ResourceLocation? = entries.find { it.biome == current }?.biome ?: entries.find { it.biome == FlatSettings.PLAINS }?.biome ?: entries.firstOrNull()?.biome
         private set
-    val search = add(TextBoxElement(guiRenderer, maxLength = 32, onChangeCallback = { searched() }, hint = TextComponent(tr("createWorld.customize.buffet.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
+    private fun searchHint() = TextComponent(tr("createWorld.customize.buffet.search").message, color = ChatColors.GRAY).italic()
+    val search = add(relabelledHint(TextBoxElement(guiRenderer, maxLength = 32, onChangeCallback = { searched() }, hint = searchHint()), ::searchHint).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
     val list = add(RowList(guiRenderer, ROW_WIDTH, { shown.size }, { ROW }, ::drawRow) { output, index -> WorldNarration.biome(output, shown[index].name.plain, shown[index].biome.toString()) }.apply { onSelect = { index -> index?.let { remembered = shown[it].biome }; updateDone() } })
     val doneButton = button(tr("gui.done")) { remembered?.let { done(it) }; close() }
     val cancel = button(tr("gui.cancel")) { close() }

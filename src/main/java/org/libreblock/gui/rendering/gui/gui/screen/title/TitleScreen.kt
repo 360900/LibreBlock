@@ -82,7 +82,7 @@ class TitleScreen(
     override val narrationTitle get() = tr("narrator.screen.title").plain
     val singleplayer = add(TitleButtonElement(guiRenderer, tr("menu.singleplayer")) { SelectWorldScreen.open(guiRenderer) })
     val multiplayer = add(TitleButtonElement(guiRenderer, tr("menu.multiplayer")) { MultiplayerWarningScreen.openMultiplayer(guiRenderer) })
-    val modsPacks = add(TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) { ModsPacksScreen.open(guiRenderer) })
+    val modsPacks = add(TitleButtonElement(guiRenderer, tr("menu.mods_packs")) { ModsPacksScreen.open(guiRenderer) })
     val friends = add(IconButtonElement.friends(guiRenderer))
     val language = add(IconButtonElement(guiRenderer, "icon/language", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.language.tooltip")) { guiRenderer.gui.push(LanguageSettingsMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("options.language.narration") } })
     val accessibility = add(IconButtonElement(guiRenderer, "icon/accessibility", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.accessibility.tooltip")) { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("accessibility.onboarding.accessibility.button.narration") } })
@@ -144,7 +144,7 @@ class TitleScreen(
     /** Statements 13 and 16: the labels follow the game language and the packs, read again when the screen shows and after each resource reload. */
     override fun relabel() {
         super.relabel()
-        for ((button, key) in listOf(singleplayer to "menu.singleplayer", multiplayer to "menu.multiplayer", options to "menu.options", quit to "menu.quit")) button.textElement.text = tr(key)
+        for ((button, key) in listOf(singleplayer to "menu.singleplayer", multiplayer to "menu.multiplayer", modsPacks to "menu.mods_packs", options to "menu.options", quit to "menu.quit")) button.textElement.text = tr(key)
         versionLabel.text = version()
         cacheUpToDate = false
     }

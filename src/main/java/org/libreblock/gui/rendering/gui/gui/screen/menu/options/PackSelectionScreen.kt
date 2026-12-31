@@ -118,13 +118,14 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     }
 
     private val title = tr(target.title)
-    private val hint = TextComponent(tr("pack.dropInfo").message, color = ChatColors.GRAY)
+    private val hint get() = TextComponent(tr("pack.dropInfo").message, color = ChatColors.GRAY)
+    private fun searchHint() = TextComponent(tr("gui.packSelection.search").message, color = ChatColors.GRAY).italic()
     val model = PackScreenModel(PackSelectionModel(target.repository)) { Pair(name(it).plain, description(it).plain) }
-    val search = add(TextBoxElement(guiRenderer, maxLength = PackScreenSpec.SEARCH_LENGTH, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.packSelection.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(PackScreenSpec.SEARCH_WIDTH, PackScreenSpec.SEARCH_HEIGHT) })
+    val search = add(relabelledHint(TextBoxElement(guiRenderer, maxLength = PackScreenSpec.SEARCH_LENGTH, onChangeCallback = { searched() }, hint = searchHint()), ::searchHint).apply { size = Vec2f(PackScreenSpec.SEARCH_WIDTH, PackScreenSpec.SEARCH_HEIGHT) })
     val available = add(ListElement(model.available, "pack.available.title"))
     val selected = add(ListElement(model.selected, "pack.selected.title"))
     val folder = add(DialogButtonElement(guiRenderer, tr("pack.openFolder"), ScreenSpec.BUTTON_WIDTH, tr("pack.folderInfo")) { target.openFolder() })
-    val done = button(tr("gui.done")) { leave() }
+    val done = trButton("gui.done") { leave() }
     private val watcher = PackFolderWatcher(target.folder)
     val countdown = PackScreenSpec.Countdown()
     private val icons = HashMap<String, DynamicTexture?>()
@@ -348,7 +349,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
 
     /** One of the two lists (statements 8 to 12 and 15 to 18); its geometry is in GUI pixels in [state]. */
     inner class ListElement(val state: PackList, titleKey: String) : Element(guiRenderer), NarratableWidget {
-        private val title = TextComponent(tr(titleKey).message).bold().underline()
+        private val title = tr(titleKey).bold().underline()
         val images = HashMap<String, DynamicImageElement>()
         override val canFocus get() = true
 

@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCheckbox
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
@@ -59,7 +60,7 @@ abstract class WorldScreen(guiRenderer: GUIRenderer, background: Backgrounds = B
         for ((index, line) in lines.withIndex()) centred(canvas, line, y + index * ScreenSpec.FONT_HEIGHT, color)
     }
 
-    fun colored(text: ChatComponent, color: Int): ChatComponent = TextComponent(text.message, color = HudCanvas.argb(color))
+    fun colored(text: ChatComponent, color: Int): ChatComponent = ScreenText.styled(text) { it.setFallbackColor(HudCanvas.argb(color)) }
 }
 
 /** The generic message screen (spec ui/screens statement 11); Escape does nothing. */
@@ -235,7 +236,7 @@ class BackupConfirmScreen(
 /** The recovery screen (statements 46 to 50); [report] opens LibreBlock's issue tracker. */
 class RecoveryScreen(guiRenderer: GUIRenderer, private val save: Path, folder: String, report: () -> Unit, private val onRestore: () -> Unit, private val onBack: () -> Unit) : WorldScreen(guiRenderer), EscapeHandler {
     override val narrationTitle get() = WidgetNarration.join(title.plain, message.plain)
-    val title: ChatComponent = TextComponent(tr("recover_world.title").message).bold()
+    val title: ChatComponent = tr("recover_world.title").bold()
     val message = tr("recover_world.message", TextComponent(folder, color = HudCanvas.argb(WorldListSpec.GRAY)))
     val issues: List<ChatComponent> = listOf(issue(WorldFiles.LEVEL), issue(WorldFiles.LEVEL_OLD))
     val restorable = WorldFiles.restorable(save)
@@ -252,7 +253,7 @@ class RecoveryScreen(guiRenderer: GUIRenderer, private val save: Path, folder: S
             null
         }
         val error = WorldFiles.issue(file)
-        return BaseComponent(colored(tr("recover_world.state_entry", time ?: tr("recover_world.state_entry.unknown").message), WorldListSpec.GRAY), TextComponent(" "), if (error == null) colored(tr("recover_world.issue.none"), WorldListSpec.GREEN) else colored(TextComponent(error.toString()), WorldSummary.RED))
+        return BaseComponent(colored(tr("recover_world.state_entry", time ?: tr("recover_world.state_entry.unknown")), WorldListSpec.GRAY), TextComponent(" "), if (error == null) colored(tr("recover_world.issue.none"), WorldListSpec.GREEN) else colored(TextComponent(error.toString()), WorldSummary.RED))
     }
 
     private fun place(width: Int, height: Int): WorldListSpec.Recovery.Column {

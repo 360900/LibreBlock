@@ -40,6 +40,8 @@ import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 
 /** An option sub-screen (spec ui/screens statements 38 and 39): title header, scrolling options list whose rows are clipped to it (ui/widgets statement 73), Done footer. Keep class with the list resize step (spec ui/gaps A4, A5). */
 abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: ChatComponent) : SpecScreen(guiRenderer), NarratorSync {
+    constructor(guiRenderer: GUIRenderer, titleKey: String) : this(guiRenderer, ScreenText.tr(guiRenderer.context, titleKey))
+
     sealed interface Row {
         val elements: List<Element>
     }
@@ -57,7 +59,8 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     private var rowTops = IntArray(0)
     private val rowSelector = NarrationSelector<Element>()
     private val pending = LinkedHashMap<String, Pair<Long, () -> Unit>>()
-    private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }
+    private val rowRelabels = ArrayList<() -> Unit>()
+    private val done = trButton("gui.done", 200) { guiRenderer.gui.pop() }
     private var scroll = 0.0
     private var narratorButton: ButtonElement? = null
     protected val options get() = GameOptionsManager.options
@@ -69,8 +72,23 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     protected open val headerLines get() = 0
     protected val titleY get() = ScreenSpec.HeaderFooter(width, height).headerY(ScreenSpec.FONT_HEIGHT + headerLines * (ScreenSpec.FONT_HEIGHT + 2))
 
-    protected fun header(text: ChatComponent) {
-        rows += Header(add(HeaderElement(guiRenderer, text)))
+    /** Registers a row label that is built again from the current language after a resource reload. */
+    protected fun onRelabel(action: () -> Unit) {
+        rowRelabels += action
+    }
+
+    override fun relabel() {
+        super.relabel()
+        for (action in rowRelabels) action()
+    }
+
+    protected fun header(key: String) {
+        val element = HeaderElement(guiRenderer, tr(key))
+        rows += Header(add(element))
+        onRelabel {
+            element.text = tr(key)
+            element.forceSilentApply()
+        }
     }
 
     protected fun big(element: Element) {
@@ -91,51 +109,55 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     protected fun rebuildList(build: () -> Unit) {
         for (row in rows) for (element in row.elements) remove(element)
         rows.clear()
+        rowRelabels.clear()
         scroll = 0.0
         build()
         initialFocus()
     }
 
-    protected fun toggle(caption: String, get: () -> Boolean, set: (Boolean) -> Unit): ButtonElement {
+    protected fun toggleKey(key: String, get: () -> Boolean, set: (Boolean) -> Unit): ButtonElement = toggle({ tr(key).message }, get, set)
+
+    protected fun toggle(caption: () -> String, get: () -> Boolean, set: (Boolean) -> Unit): ButtonElement {
         lateinit var button: ButtonElement
-        button = ButtonElement(guiRenderer, OptionsSpec.onOff(caption, get(), optionLabels)) {
+        button = ButtonElement(guiRenderer, OptionsSpec.onOff(caption(), get(), optionLabels)) {
             set(!get())
-            button.textElement.text = OptionsSpec.onOff(caption, get(), optionLabels)
+            button.textElement.text = OptionsSpec.onOff(caption(), get(), optionLabels)
         }
-        button.cycle = { CycleNarration(caption, onOff(get()), onOff(!get())) }
+        button.cycle = { CycleNarration(caption(), onOff(get()), onOff(!get())) }
+        onRelabel { button.textElement.text = OptionsSpec.onOff(caption(), get(), optionLabels) }
         return button
     }
 
     protected fun slider(caption: String, min: Double, max: Double, value: Double, format: (Double) -> String, set: (Double) -> Unit) = SliderElement(guiRenderer, caption, min, max, value, format, set)
 
     /** An on/off button on an `options.txt` entry. */
-    protected fun toggleOption(key: String, option: GameOption<Boolean>) = tr(key).message.let { caption -> toggle(caption, { option.value }) { option.set(it) } }
+    protected fun toggleOption(key: String, option: GameOption<Boolean>) = toggleKey(key, { option.value }) { option.set(it) }
 
     /** A cycle button over [values]: pressing moves forward, Shift+press moves backward, wrapping around. */
-    protected fun <T> cycleButton(caption: String, values: List<T>, value: () -> T, set: (T) -> Unit, label: (T) -> String): ButtonElement {
+    protected fun <T> cycleButton(caption: () -> String, values: List<T>, value: () -> T, set: (T) -> Unit, label: (T) -> String): ButtonElement {
         lateinit var button: ButtonElement
         fun move(delta: Int) {
             set(OptionsSpec.cycleValue(values, value(), delta))
-            button.textElement.text = OptionsSpec.generic(caption, label(value()), optionLabels)
+            button.textElement.text = OptionsSpec.generic(caption(), label(value()), optionLabels)
         }
         fun next() = OptionsSpec.cycleValue(values, value(), 1)
-        button = ButtonElement(guiRenderer, OptionsSpec.generic(caption, label(value()), optionLabels)) { move(1) }
+        button = ButtonElement(guiRenderer, OptionsSpec.generic(caption(), label(value()), optionLabels)) { move(1) }
         button.previousStep = { move(-1) }
-        button.cycle = { CycleNarration(caption, label(value()), label(next())) }
+        button.cycle = { CycleNarration(caption(), label(value()), label(next())) }
+        onRelabel { button.textElement.text = OptionsSpec.generic(caption(), label(value()), optionLabels) }
         return button
     }
 
     /** A cycle button on an `options.txt` entry. */
     protected fun <T> cycleOption(key: String, option: GameOption<T>, values: List<T>, label: (T) -> String): ButtonElement =
-        cycleButton(tr(key).message, values, { option.value }, { option.set(it) }, label)
+        cycleButton({ tr(key).message }, values, { option.value }, { option.set(it) }, label)
 
     /** A 0 to 1 slider on an `options.txt` entry; [format] gets the caption and the value. */
-    protected fun unitOption(key: String, option: GameOption<Double>, format: (String, Double) -> String = { caption, value -> OptionsSpec.percentOrOff(caption, value, optionLabels) }): SliderElement =
-        tr(key).message.let { caption ->
-            val control = slider(caption, 0.0, 1.0, option.value, { format(caption, it) }) { option.set(it) }
-            control.onRelease = { control.value = option.value }
-            control
-        }
+    protected fun unitOption(key: String, option: GameOption<Double>, format: (String, Double) -> String = { caption, value -> OptionsSpec.percentOrOff(caption, value, optionLabels) }): SliderElement {
+        val control = slider(tr(key).message, 0.0, 1.0, option.value, { format(tr(key).message, it) }) { option.set(it) }
+        control.onRelease = { control.value = option.value }
+        return control
+    }
 
     /** A slider over the integer steps `[min, max]` of an `options.txt` entry holding step / [divisor]. */
     protected fun steppedOption(option: GameOption<Double>, min: Int, max: Int, divisor: Double, format: (Double) -> String): SliderElement =
@@ -156,9 +178,8 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     }
 
     /** An integer slider on an `options.txt` entry that reads OFF at 0 (Menu Background Blur). */
-    protected fun intOption(key: String, option: GameOption<Int>, min: Int, max: Int) = tr(key).message.let { caption ->
-        intSlider(caption, min, max, option.value, { if (it == 0) OptionsSpec.off(caption, optionLabels) else OptionsSpec.generic(caption, it, optionLabels) }, { option.value }) { option.set(it) }
-    }
+    protected fun intOption(key: String, option: GameOption<Int>, min: Int, max: Int) =
+        intSlider(tr(key).message, min, max, option.value, { if (it == 0) OptionsSpec.off(tr(key).message, optionLabels) else OptionsSpec.generic(tr(key).message, it, optionLabels) }, { option.value }) { option.set(it) }
 
     protected fun percent(caption: String, value: Double) = OptionsSpec.percent(caption, value, optionLabels)
     protected fun chatOpacityOption() = unitOption("options.chat.opacity", options.chatOpacity) { caption, value -> OptionsSpec.percent(caption, 0.9 * value + 0.1, optionLabels) }
@@ -172,7 +193,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     protected fun narratorOption(): ButtonElement {
         val narrator = context.narrator
         fun label(mode: NarratorModes) = OptionsSpec.narrator(mode, narrator.backend.active) { tr(it).message }
-        return cycleButton(tr("options.narrator").message, NarratorModes.VALUES.toList(), { narrator.mode }, { narrator.change(it) }) { label(it) }.also {
+        return cycleButton({ tr("options.narrator").message }, NarratorModes.VALUES.toList(), { narrator.mode }, { narrator.change(it) }) { label(it) }.also {
             narratorButton = it
             syncNarrator()
         }
@@ -321,7 +342,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     }
 
     /** A section header: a focusable text widget, filled black and outlined white only while focused (ui/widgets statements 78 and 90). */
-    class HeaderElement(guiRenderer: GUIRenderer, val text: ChatComponent) : Element(guiRenderer), NarratableWidget {
+    class HeaderElement(guiRenderer: GUIRenderer, var text: ChatComponent) : Element(guiRenderer), NarratableWidget {
         private var focused = false
         override val canFocus get() = true
 

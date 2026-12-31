@@ -22,12 +22,11 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.RestartRequiredScreen
 import org.libreblock.gui.rendering.sound.OpenALBackend
 
 /** Music and Sounds (spec ui/screens statement 42); LibreBlock adds its Vanilla Sounds toggle at the end. */
-class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.sounds.title")) {
+class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, "options.sounds.title") {
     private val resources = guiRenderer.context.environment.profiles.resources
 
     init {
@@ -39,7 +38,7 @@ class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             cycleOption("options.music_frequency", options.musicFrequency, FREQUENCIES) { tr("options.music_frequency.${it.lowercase()}").message },
             cycleOption("options.musicToast", options.musicToast, MusicToasts.VALUES.map { it.option }) { tr("options.musicToast.${MusicToasts.of(it).translation}").message },
         )
-        small(toggle(tr("menu.options.vanilla_sounds").message, { resources.assets.vanillaSounds }) {
+        small(toggleKey("menu.options.vanilla_sounds", { resources.assets.vanillaSounds }) {
             resources.assets.vanillaSounds = it
             RestartRequiredScreen.open(guiRenderer)
         })

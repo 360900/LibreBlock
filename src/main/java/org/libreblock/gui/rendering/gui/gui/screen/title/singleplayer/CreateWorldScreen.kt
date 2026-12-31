@@ -138,6 +138,11 @@ class CreateWorldScreen(
 
     private fun value(name: String, value: ChatComponent) = tr("options.generic_value", tr(name), value)
 
+    override fun relabel() {
+        super.relabel()
+        seed.placeholder = tr("selectWorld.seedInfo").message
+    }
+
     /** Statement 11: every widget follows the effective values. */
     fun refresh() {
         gameMode.update(value("selectWorld.gameMode", tr("selectWorld.gameMode.${state.shownMode}")), state.modeActive)

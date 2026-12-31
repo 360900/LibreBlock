@@ -27,14 +27,13 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 
 /**
  * Accessibility Settings (spec ui/screens statement 46, ui/social-accessibility 2.3 and 3): every row sits on its `options.txt` entry.
  * The Accessibility Guide footer button is left out: no spec names its address.
  */
-class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.accessibility.title")) {
+class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, "options.accessibility.title") {
 
     init {
         small(
@@ -67,27 +66,32 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     }
 
     /** Darkness Pulsing and FOV Effects store the square of the slider position and display the stored value. */
-    private fun quadratic(key: String, option: GameOption<Double>) = tr(key).message.let { caption ->
+    private fun quadratic(key: String, option: GameOption<Double>): SliderElement {
         lateinit var control: SliderElement
-        control = slider(caption, 0.0, 1.0, AccessibilityEffects.quadraticSlider(option.value), { OptionsSpec.percentOrOff(caption, option.value, optionLabels) }) {
+        control = slider(tr(key).message, 0.0, 1.0, AccessibilityEffects.quadraticSlider(option.value), { OptionsSpec.percentOrOff(tr(key).message, option.value, optionLabels) }) {
             option.set(AccessibilityEffects.quadratic(it))
         }
         control.onRelease = { control.value = AccessibilityEffects.quadraticSlider(option.value) }
-        control
+        return control
     }
+
+    private fun highContrastLabel() = OptionsSpec.onOff(tr("options.accessibility.high_contrast").message, options.highContrast.value, optionLabels)
 
     /** High Contrast switches the built-in pack; without that pack the button is inactive and says why (data/resource-packs rule 28). */
     private fun highContrast(): ButtonElement {
-        val caption = tr("options.accessibility.high_contrast").message
         val available = PackService.repository[PackSources.HIGH_CONTRAST] != null
-        lateinit var button: ButtonElement
-        button = TooltipButtonElement(guiRenderer, OptionsSpec.onOff(caption, options.highContrast.value, optionLabels), if (available) null else tr("options.accessibility.high_contrast.error.tooltip")) {
+        lateinit var button: TooltipButtonElement
+        button = TooltipButtonElement(guiRenderer, highContrastLabel(), if (available) null else tr("options.accessibility.high_contrast.error.tooltip")) {
             PackService.highContrast = !options.highContrast.value
-            button.textElement.text = OptionsSpec.onOff(caption, options.highContrast.value, optionLabels)
+            button.textElement.text = highContrastLabel()
         }
         button.disabled = !available
         fun onOff(on: Boolean) = tr(if (on) "options.on" else "options.off").message
-        button.cycle = { CycleNarration(caption, onOff(options.highContrast.value), onOff(!options.highContrast.value)) }
+        button.cycle = { CycleNarration(tr("options.accessibility.high_contrast").message, onOff(options.highContrast.value), onOff(!options.highContrast.value)) }
+        onRelabel {
+            button.textElement.text = highContrastLabel()
+            if (!available) button.tooltip = tr("options.accessibility.high_contrast.error.tooltip")
+        }
         return button
     }
 

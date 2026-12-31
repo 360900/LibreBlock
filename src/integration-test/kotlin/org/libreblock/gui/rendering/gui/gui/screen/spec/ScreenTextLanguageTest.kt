@@ -18,7 +18,11 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import java.util.UUID
 import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.bossbar.Bossbar
 import org.libreblock.data.bossbar.BossbarFlags
 import org.libreblock.data.language.lang.LanguageFile
@@ -26,6 +30,7 @@ import org.libreblock.data.language.manager.Language
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.RenderLoader.followLanguage
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
@@ -125,6 +130,33 @@ class ScreenTextLanguageTest {
         val text = ScreenText.trOrNull(context, "menu.test", changed)!!
         session.language = language("second", "menu.test" to "Second %s")
         assertEquals(text.message, "Second c")
+    }
+
+    fun `menu keys are translated once`() {
+        val renderer = GuiRenderTestUtil.create()
+        val profiles = createProfiles()
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0)))
+        val code = profiles.eros.general.language
+        renderer.context.environment = RenderEnvironment(profiles, assets, null)
+        renderer.context.profile = profiles.rendering
+        try {
+            ScreenText.applyClient(ScreenText.ClientLoad(assets, code, language("first", "menu.test" to "First %s"), null))
+            val shown = Counted()
+            val text = ScreenText.tr(renderer.context, "menu.test", shown)
+            assertEquals(text.message, "First c")
+            assertEquals(text.message, "First c")
+            assertEquals(shown.count, 1)
+
+            val checked = Counted()
+            val pending = ScreenText.trOrNull(renderer.context, "menu.test", checked)!!
+            ScreenText.applyClient(ScreenText.ClientLoad(assets, code, language("second", "menu.test" to "Second %s"), null))
+            assertEquals(pending.message, "Second c")
+            assertEquals(checked.count, 2)
+            assertEquals(text.message, "Second c")
+            assertEquals(shown.count, 2)
+        } finally {
+            ScreenText.invalidate()
+        }
     }
 
     fun `video settings off and percent labels follow the session language`() {

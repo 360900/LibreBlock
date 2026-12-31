@@ -17,26 +17,28 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.input.controls.MouseTurn
 import org.libreblock.input.controls.ScrollInput
 
 /** Mouse Settings, a child of Controls (spec ui/screens statement 43, ui/controls statements 30 and 35). */
-class MouseSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.mouse_settings.title")) {
+class MouseSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, "options.mouse_settings.title") {
     private val mouse = guiRenderer.context.environment.profiles.controls.mouse
     private val gui = guiRenderer.context.environment.profiles.gui
 
     init {
-        val sensitivity = tr("options.sensitivity").message
-        val wheel = tr("options.mouseWheelSensitivity").message
-        val sensitivitySlider = slider(sensitivity, 0.0, 1.0, mouse.sensitivity, { sensitivityLabel(sensitivity, it) }) { mouse.sensitivity = it }.also {
+        fun sensitivityCaption() = tr("options.sensitivity").message
+        val sensitivitySlider = slider(sensitivityCaption(), 0.0, 1.0, mouse.sensitivity, { sensitivityLabel(sensitivityCaption(), it) }) { mouse.sensitivity = it }.also {
             it.onRelease = { it.value = mouse.sensitivity.toDouble() }
         }
+        fun wheelCaption() = tr("options.mouseWheelSensitivity").message
         fun wheelIndex(raw: Double) = OptionsSpec.fromSlider(((raw + 200.0) / 300.0).coerceIn(0.0, 1.0).toFloat(), -200, 100)
         fun wheelRaw(index: Int) = -200.0 + OptionsSpec.toSlider(index.coerceIn(-200, 100), -200, 100).toDouble() * 300.0
         lateinit var wheelSlider: SliderElement
-        wheelSlider = slider(wheel, -200.0, 100.0, wheelRaw(ScrollInput.wheelSlider(mouse.scrollSensitivity)), { OptionsSpec.generic(wheel, ScrollInput.wheelLabel(ScrollInput.wheelSensitivity(wheelIndex(it))), optionLabels) }) {
+        wheelSlider = slider(wheelCaption(), -200.0, 100.0, wheelRaw(ScrollInput.wheelSlider(mouse.scrollSensitivity)), { raw ->
+            val value = ScrollInput.wheelSensitivity(wheelIndex(raw))
+            OptionsSpec.generic(wheelCaption(), ScrollInput.wheelLabel(value), optionLabels)
+        }) {
             mouse.scrollSensitivity = ScrollInput.wheelSensitivity(wheelIndex(it))
         }
         wheelSlider.discreteStep = { raw, forward -> OptionsSpec.stepInteger(raw, -200, 100, forward) }
@@ -44,10 +46,10 @@ class MouseSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         small(
             sensitivitySlider,
             wheelSlider,
-            toggle(tr("options.discrete_mouse_scroll").message, { mouse.discreteScroll }) { mouse.discreteScroll = it },
-            toggle(tr("options.invertMouseX").message, { mouse.invertX }) { mouse.invertX = it },
-            toggle(tr("options.invertMouseY").message, { mouse.invertY }) { mouse.invertY = it },
-            toggle(tr("options.allowCursorChanges").message, { gui.allowCursorChanges }) { gui.allowCursorChanges = it },
+            toggleKey("options.discrete_mouse_scroll", { mouse.discreteScroll }) { mouse.discreteScroll = it },
+            toggleKey("options.invertMouseX", { mouse.invertX }) { mouse.invertX = it },
+            toggleKey("options.invertMouseY", { mouse.invertY }) { mouse.invertY = it },
+            toggleKey("options.allowCursorChanges", { gui.allowCursorChanges }) { gui.allowCursorChanges = it },
         )
     }
 

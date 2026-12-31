@@ -15,16 +15,15 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 /** Font Settings, opened from the language screen (spec ui/screens statement 49). */
-class FontSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.font.title")) {
+class FontSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, "options.font.title") {
     private val gui = guiRenderer.context.environment.profiles.gui
 
     init {
         small(
-            toggle(tr("options.forceUnicodeFont").message, { gui.forceUnicodeFont }) { gui.forceUnicodeFont = it },
-            toggle(tr("options.japaneseGlyphVariants").message, { gui.japaneseGlyphVariants }) { gui.japaneseGlyphVariants = it },
+            toggleKey("options.forceUnicodeFont", { gui.forceUnicodeFont }) { gui.forceUnicodeFont = it },
+            toggleKey("options.japaneseGlyphVariants", { gui.japaneseGlyphVariants }) { gui.japaneseGlyphVariants = it },
         )
     }
 }

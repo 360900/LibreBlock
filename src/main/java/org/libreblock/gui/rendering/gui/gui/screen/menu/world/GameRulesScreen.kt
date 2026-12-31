@@ -62,9 +62,10 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
 
     private val session = if (creation == null) context.session!! else null
     val edits = GameRules.Edits(creation?.rules?.keys?.toList() ?: GameRules.enabled(session!!.features))
-    val search = add(TextBoxElement(guiRenderer, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.game_rule.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
-    val done = button(tr("gui.done")) { done() }
-    val cancel = button(tr("gui.cancel")) { onEscape() }
+    private fun searchHint() = TextComponent(tr("gui.game_rule.search").message, color = ChatColors.GRAY).italic()
+    val search = add(relabelledHint(TextBoxElement(guiRenderer, onChangeCallback = { searched() }, hint = searchHint()), ::searchHint).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
+    val done = trButton("gui.done") { done() }
+    val cancel = trButton("gui.cancel") { onEscape() }
     private val glyphs = GlyphWidths.of(guiRenderer.context)
     var rows: List<Row> = emptyList()
         private set
@@ -84,7 +85,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         val element: Element
 
         class Header(val category: GameRules.Category, override val element: OptionsListScreen.HeaderElement) : Row
-        class Rule(val rule: GameRules.Rule, val lines: List<String>) : Row {
+        class Rule(val rule: GameRules.Rule, var lines: List<String>) : Row {
             override lateinit var element: Element
         }
     }
@@ -149,6 +150,20 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
 
     init {
         creation?.let { creation -> receive(creation.rules.entries.associate { (rule, value) -> rule.identifier to GameRules.format(value) }) }
+    }
+
+    override fun relabel() {
+        super.relabel()
+        for (row in rows) {
+            when (row) {
+                is Row.Header -> {
+                    row.element.text = TextComponent(tr(row.category.key).message, color = ChatColors.YELLOW).bold().underline()
+                    row.element.forceSilentApply()
+                }
+                is Row.Rule -> row.lines = TextWidgets.multiLine(tr(row.rule.key).message, glyphs, LABEL_WIDTH).take(2)
+            }
+        }
+        if (rows.isNotEmpty()) forceSilentApply()
     }
 
     /** Statement 19; world creation takes the edited copy. */

@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -32,7 +31,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 /** The multiplayer safety warning shown before the server list (spec ui/multiplayer-realms section 2.3). */
 class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 * 150.0f + 8.0f, columnMargin = 8.0f) {
     private val profile = guiRenderer.environment.profiles.eros.server.list
-    val check = SwitchElement(guiRenderer, TextComponent(tr("multiplayerWarning.check").message).color(CHECK_COLOR), parent = null) {}
+    val check = SwitchElement(guiRenderer, tr("multiplayerWarning.check").setFallbackColor(CHECK_COLOR), parent = null) {}
 
     /** The bold header, a line feed and the warning text (ui/narration 49). */
     override val narrationTitle get() = tr("multiplayerWarning.header").plain + "\n" + message().plain
@@ -40,7 +39,7 @@ class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 *
     val message = MessageAreaElement(guiRenderer, message(), space = WarningColumn.SPACE, fill = true)
 
     init {
-        this += TextElement(guiRenderer, TextComponent(tr("multiplayerWarning.header").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, tr("multiplayerWarning.header").bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += message
         this += check
         add(ButtonElement(guiRenderer, tr("gui.proceed")) { proceed() }, ButtonElement(guiRenderer, tr("gui.back")) { guiRenderer.gui.pop() })

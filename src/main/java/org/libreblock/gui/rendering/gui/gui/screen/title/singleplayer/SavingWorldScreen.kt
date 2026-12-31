@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
@@ -91,7 +90,7 @@ class SavingWorldScreen(
         centredLines(canvas, lines(), height / 2 + TEXT_Y)
     }
 
-    private fun own(key: String, vararg data: Any?): ChatComponent = TextComponent(IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data).message)
+    private fun own(key: String, vararg data: Any?): ChatComponent = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data)
 
     companion object {
         /** Longer than a usual save, so that the button is no invitation. */

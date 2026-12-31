@@ -61,10 +61,13 @@ import org.libreblock.util.MonotonicClock
 class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), EscapeHandler {
     private val profile = guiRenderer.context.environment.profiles.controls
     private val options get() = GameOptionsManager.options
-    val rows: List<Row> = KeyBindTable.sorted { tr(it).message }.groupBy { it.category }.flatMap { (category, entries) -> listOf<Row>(Row.Category(category)) + entries.map { Row.Key(it, KeyButton(), ResetButton()) } }
+    var rows: List<Row> = sortedRows({ Row.Category(it) }) { Row.Key(it, KeyButton(), ResetButton()) }
+        private set
     private val keys = rows.filterIsInstance<Row.Key>()
-    private val resetAll = button(tr("controls.resetAll")) { for (row in keys) set(row.entry.id, row.entry.default) }
-    val done = button(tr("gui.done")) { guiRenderer.gui.pop() }
+    private val keyRows = keys.associateBy { it.entry.id }
+    private val categoryRows = rows.filterIsInstance<Row.Category>().associateBy { it.category }
+    private val resetAll = trButton("controls.resetAll") { for (row in keys) set(row.entry.id, row.entry.default) }
+    val done = trButton("gui.done") { guiRenderer.gui.pop() }
     private var scroll = 0.0
     private var keymap = context.window.keymap
 
@@ -84,6 +87,10 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     }
 
     private val rowSelector = NarrationSelector<Element>()
+
+    private fun sortedRows(category: (KeyBindTable.Category) -> Row, key: (KeyBindTable.Entry) -> Row) = KeyBindTable.sorted { tr(it).message }.groupBy { it.category }.flatMap { (group, entries) ->
+        listOf(category(group)) + entries.map(key)
+    }
 
     init {
         for (row in rows) when (row) {
@@ -206,6 +213,19 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
 
     private fun yellow(text: String) = TextComponent(text, color = ChatColors.YELLOW)
 
+    override fun relabel() {
+        super.relabel()
+        rows = sortedRows(categoryRows::getValue) { keyRows.getValue(it.id) }
+        for (row in rows) {
+            if (row !is Row.Category) continue
+            val header = row.element as OptionsListScreen.HeaderElement
+            header.text = TextComponent(tr(row.category.translationKey).message).bold().underline()
+            header.forceSilentApply()
+        }
+        refresh()
+        relayoutKeep()
+    }
+
     /** A press a global key handled never gets here, so every key that does is captured. */
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (selected == null) return super.onKey(key, type)
@@ -325,8 +345,8 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
 
     /** List rows, scrolled out or not, come before the footer. */
     override fun focusOrder(): List<Placed> {
-        val listed = rows.flatMap { row -> when (row) { is Row.Category -> listOf(row.element); is Row.Key -> listOf(row.change, row.reset) } }.toSet()
-        return placed.filter { it.element in listed } + placed.filter { it.element === resetAll || it.element === done }
+        val placements = placed.associateBy { it.element }
+        return (focusRows.flatten() + listOf(resetAll, done)).map(placements::getValue)
     }
 
     override fun onNavigated(element: Element) {

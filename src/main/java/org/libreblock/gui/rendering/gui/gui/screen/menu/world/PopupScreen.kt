@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.world
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -23,6 +22,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.widgets.PopupLayout
@@ -35,7 +35,7 @@ open class PopupScreen(
     message: ChatComponent,
     buttons: List<Pair<ChatComponent, () -> Unit>>,
 ) : SpecScreen(guiRenderer, if (behind == null) Backgrounds.MENU else Backgrounds.NONE) {
-    private val titleText = add(TextElement(guiRenderer, TextComponent(title.message).bold(), background = null, properties = ConfirmScreen.WRAPPED))
+    private val titleText = add(TextElement(guiRenderer, ScreenText.styled(title) { it.bold() }, background = null, properties = ConfirmScreen.WRAPPED))
     val message = add(TextElement(guiRenderer, message, background = null, properties = ConfirmScreen.WRAPPED))
     val buttons: List<ButtonElement> = buttons.map { (text, action) -> button(text, PopupLayout.buttonWidth(buttons.size)) { action() } }
     private var frame = ScreenSpec.Rect(0, 0, 0, 0)

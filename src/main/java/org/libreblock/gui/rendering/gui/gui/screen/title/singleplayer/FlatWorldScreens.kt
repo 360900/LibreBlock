@@ -20,7 +20,6 @@ import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.RowNarration
 import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -112,8 +111,8 @@ class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biom
 
     private fun drawRow(canvas: HudCanvas, row: Int, x: Int, y: Int, width: Int) {
         if (row == 0) {
-            canvas.text(TextComponent(tr("createWorld.customize.flat.tile").message).underline(), x, y)
-            right(canvas, TextComponent(tr("createWorld.customize.flat.height").message).underline(), x + width, y)
+            canvas.text(tr("createWorld.customize.flat.tile").underline(), x, y)
+            right(canvas, tr("createWorld.customize.flat.height").underline(), x + width, y)
             return
         }
         val layer = settings.layers[layer(row)]

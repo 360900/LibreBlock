@@ -49,9 +49,15 @@ object ScreenText {
     var revision = 0
         private set
 
-    /** [key] translated; with a session the text follows its language view, so it shows the new language once the language is switched */
+    /** [key] translated; the text follows the active language of the menu or session that made it. */
     fun tr(context: RenderContext?, key: String, vararg data: Any?, parent: TextComponent? = null): ChatComponent {
         return translate(context, key, data, parent, true)!!
+    }
+
+    /** A copy of [text] styled by [style], keeping a dynamic translation following its language. */
+    fun styled(text: ChatComponent, style: (ChatComponent) -> ChatComponent): ChatComponent {
+        val copy = if (text is BaseComponent) text.duplicateForSnapshot() else text.copy()
+        return style(copy)
     }
 
     /** [key] translated like [tr], or null when no language knows it */
@@ -61,16 +67,16 @@ object ScreenText {
 
     /** [key] translated for [tr] and [trOrNull]: null when no language knows it, unless [fallback] gives the integrated English text then */
     private fun translate(context: RenderContext?, key: String, data: Array<out Any?>, parent: TextComponent?, fallback: Boolean): ChatComponent? {
-        val session = session(context) ?: return lookup(client(context), key, data, parent) ?: if (fallback) integrated(key, data, parent) else null
-        val view = session.languageView
-        val identity = identity(view, key)
-        // the first build takes this lookup while the languages it read are unchanged
-        var first = lookup(view, key, data, parent)
-        if (first == null && !fallback) return null
-        return BaseComponent.dynamic({ identity(view, key) }) {
-            val seed = first?.takeIf { identity(view, key) == identity }
+        val language: () -> Translator? = session(context)?.languageView?.let { view -> { view } } ?: { client(context) }
+        val start = language()
+        val initialIdentity = identity(start, key)
+        // The first build reuses this translation while the language that produced it is still active.
+        var first: ChatComponent? = lookup(start, key, data, parent) ?: if (fallback) integrated(key, data, parent) else return null
+        return BaseComponent.dynamic({ identity(language(), key) }) {
+            val current = language()
+            val seed = first?.takeIf { identity(current, key) == initialIdentity }
             first = null
-            seed ?: lookup(view, key, data, parent) ?: integrated(key, data, parent)
+            seed ?: lookup(current, key, data, parent) ?: integrated(key, data, parent)
         }
     }
 
@@ -92,7 +98,7 @@ object ScreenText {
     private fun integrated(key: String, data: Array<out Any?>, parent: TextComponent?) = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), parent, false, key, *data)
 
     /** Changes whenever a language a lookup of [key] reads from is replaced */
-    private fun identity(view: Translator, key: String) = Triple(view.identity(minecraft(key)), IntegratedLanguage.LANGUAGE.identity(libreblock(key)), IntegratedLanguage.LANGUAGE.identity(minecraft(key)))
+    private fun identity(view: Translator?, key: String) = Triple(view?.identity(minecraft(key)), IntegratedLanguage.LANGUAGE.identity(libreblock(key)), IntegratedLanguage.LANGUAGE.identity(minecraft(key)))
 
     /** [key] in the client language of the last [client] load, for text made away from a screen (server list status, disconnect reasons). */
     fun current(key: String, vararg data: Any?, parent: TextComponent? = null): ChatComponent {

@@ -15,7 +15,9 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.profile.profiles.rendering.sky.cloud.CloudC
-import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -25,6 +27,7 @@ import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import kotlin.math.roundToInt
 
 class CloudSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRenderer, PREFERRED_WIDTH) {
@@ -37,48 +40,60 @@ class CloudSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRendere
     private val layersSlider: SliderElement
 
     init {
-        this += TextElement(guiRenderer, "menu.options.clouds.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += TextElement(guiRenderer, label("menu.options.clouds.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
 
-        cloudsEnabledButton = ButtonElement(guiRenderer, formatEnabled("menu.options.clouds.enabled", cloudProfile.enabled)) {
+        cloudsEnabledButton = ButtonElement(guiRenderer, enabled("menu.options.clouds.enabled", cloudProfile.enabled)) {
             cloudProfile.enabled = !cloudProfile.enabled
-            cloudsEnabledButton.textElement.text = formatEnabled("menu.options.clouds.enabled", cloudProfile.enabled)
+            cloudsEnabledButton.textElement.text = enabled("menu.options.clouds.enabled", cloudProfile.enabled)
             updateDisabledStates()
         }
         this += cloudsEnabledButton
 
-        cloudsFlatButton = ButtonElement(guiRenderer, formatEnabled("menu.options.clouds.flat", cloudProfile.flat)) {
+        cloudsFlatButton = ButtonElement(guiRenderer, enabled("menu.options.clouds.flat", cloudProfile.flat)) {
             cloudProfile.flat = !cloudProfile.flat
-            cloudsFlatButton.textElement.text = formatEnabled("menu.options.clouds.flat", cloudProfile.flat)
+            cloudsFlatButton.textElement.text = enabled("menu.options.clouds.flat", cloudProfile.flat)
         }
         this += cloudsFlatButton
 
-        cloudsMovementButton = ButtonElement(guiRenderer, formatEnabled("menu.options.clouds.movement", cloudProfile.movement)) {
+        cloudsMovementButton = ButtonElement(guiRenderer, enabled("menu.options.clouds.movement", cloudProfile.movement)) {
             cloudProfile.movement = !cloudProfile.movement
-            cloudsMovementButton.textElement.text = formatEnabled("menu.options.clouds.movement", cloudProfile.movement)
+            cloudsMovementButton.textElement.text = enabled("menu.options.clouds.movement", cloudProfile.movement)
         }
         this += cloudsMovementButton
 
-        maxDistanceSlider = SliderElement(guiRenderer, translate("menu.options.clouds.max_distance"), 0.0, CloudC.UNLIMITED_DISTANCE.toDouble(), cloudProfile.maxDistance.toDouble(), ::formatDistance) {
+        maxDistanceSlider = SliderElement(guiRenderer, "", 0.0, CloudC.UNLIMITED_DISTANCE.toDouble(), cloudProfile.maxDistance.toDouble(), ::formatDistance) {
             cloudProfile.maxDistance = it.toFloat()
         }
         this += maxDistanceSlider
 
-        layersSlider = SliderElement(guiRenderer, translate("menu.options.clouds.layers"), 1.0, 3.0, cloudProfile.layers.toDouble()) {
+        layersSlider = SliderElement(guiRenderer, "", 1.0, 3.0, cloudProfile.layers.toDouble(), ::formatLayers) {
             cloudProfile.layers = it.roundToInt()
         }
         this += layersSlider
 
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-        this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
+        this += ButtonElement(guiRenderer, label("menu.options.done")) { guiRenderer.gui.pop() }
 
         updateDisabledStates()
     }
 
-    private fun formatDistance(value: Double): String {
-        val distance = if (value >= CloudC.UNLIMITED_DISTANCE) translate("menu.options.clouds.max_distance.unlimited") else value.roundToInt().toString()
-        return "${translate("menu.options.clouds.max_distance")}: $distance"
+    private fun label(key: String): ChatComponent = ScreenText.tr(context, key)
+
+    private fun enabled(key: String, value: Boolean): ChatComponent = BaseComponent(label(key), TextComponent(": "), label(if (value) "options.on" else "options.off"))
+
+    override fun reloadLabels() {
+        maxDistanceSlider.refreshText()
+        layersSlider.refreshText()
+        forceSilentApply()
     }
+
+    private fun formatDistance(value: Double): String {
+        val distance = if (value >= CloudC.UNLIMITED_DISTANCE) label("menu.options.clouds.max_distance.unlimited").message else value.roundToInt().toString()
+        return "${label("menu.options.clouds.max_distance").message}: $distance"
+    }
+
+    private fun formatLayers(value: Double): String = "${label("menu.options.clouds.layers").message}: ${value.roundToInt()}"
 
     private fun updateDisabledStates() {
         val cloudsDisabled = !cloudProfile.enabled

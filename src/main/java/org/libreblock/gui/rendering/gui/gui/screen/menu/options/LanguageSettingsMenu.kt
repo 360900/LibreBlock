@@ -53,7 +53,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     private val profile = guiRenderer.context.environment.profiles.eros.general
     private val languages = guiRenderer.context.environment.assets.languages().entries.sortedBy { it.key }.map { (code, info) -> Language(code, info.name, info.region) }
-    val search = add(TextBoxElement(guiRenderer, hint = TextComponent(tr("gui.language.search").message, color = ChatColors.GRAY).italic(), onChangeCallback = { filter() }).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
+    val search = add(relabelledHint(TextBoxElement(guiRenderer, hint = searchHint(), onChangeCallback = { filter() }), ::searchHint).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
     val list = add(LanguageList())
     private val font = relabelled(button(fontLabel()) { guiRenderer.gui.push(FontSettingsMenu(guiRenderer)) }, ::fontLabel)
     private val done = trButton("gui.done") {
@@ -65,6 +65,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override val narrationTitle get() = tr("options.language.title").plain
 
     private fun fontLabel() = tr("options.font")
+    private fun searchHint() = TextComponent(tr("gui.language.search").message, color = ChatColors.GRAY).italic()
 
     class Language(val code: String, val name: String, val region: String) {
         val text = "$name ($region)"

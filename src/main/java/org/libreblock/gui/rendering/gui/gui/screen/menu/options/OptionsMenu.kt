@@ -75,7 +75,8 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     val buttons get() = grid
-    private val titleWidth by lazy(LazyThreadSafetyMode.NONE) { TextLayout.width(tr("options.title"), context.font) }
+    private var cachedTitleWidth: Int? = null
+    private val titleWidth get() = cachedTitleWidth ?: TextLayout.width(tr("options.title"), context.font).also { cachedTitleWidth = it }
 
     private fun onOff(on: Boolean) = tr(if (on) "options.on" else "options.off").message
     private fun serverListingText() = OptionsSpec.onOff(tr(SERVER_LISTING).message, GameOptionsManager.options.allowServerListing.value, optionLabels)
@@ -85,6 +86,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
 
     override fun relabel() {
         super.relabel()
+        cachedTitleWidth = null
         serverListing.tooltip = tr(SERVER_LISTING_TOOLTIP)
         telemetry.tooltip = tr(TELEMETRY_TOOLTIP)
     }

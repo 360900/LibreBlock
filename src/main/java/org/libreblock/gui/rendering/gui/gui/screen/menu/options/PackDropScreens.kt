@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -56,7 +55,7 @@ class PackAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, messag
 /** The warning shown when a dropped pack is or holds a symbolic link that is not allowed (statement 34). */
 /** The link warning of spec ui/pack-selection statement 34; the world variant (ui/world-list statement 55) runs its caller's return action on Back and Escape. */
 class SymlinkWarningScreen(guiRenderer: GUIRenderer, kind: String = "pack", private val onBack: SymlinkWarningScreen.() -> Unit = { close() }) : SpecScreen(guiRenderer), EscapeHandler {
-    private val title = TextComponent(tr("symlink_warning.title.$kind").message).bold()
+    private val title = tr("symlink_warning.title.$kind").bold()
     val message = add(TextElement(guiRenderer, tr("symlink_warning.message.$kind", HELP), background = null, properties = ConfirmScreen.WRAPPED))
     override val narrationTitle get() = WidgetNarration.join(title.plain, message.chatComponent.plain)
     val buttons = listOf(

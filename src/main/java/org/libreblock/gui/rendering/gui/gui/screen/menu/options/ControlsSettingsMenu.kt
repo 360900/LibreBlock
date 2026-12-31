@@ -23,31 +23,33 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 /**
  * The Controls screen: Mouse Settings and Key Binds open new child screens that return here;
  * in keyboard mode the Mouse Settings button takes initial focus.
  */
-class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "controls.title")) {
+class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, "controls.title") {
     private val controls = guiRenderer.context.environment.profiles.controls
     val mouseSettings = ButtonElement(guiRenderer, tr("options.mouse_settings")) { guiRenderer.gui.push(MouseSettingsMenu(guiRenderer)) }
     val keyBinds = ButtonElement(guiRenderer, tr("controls.keybinds")) { guiRenderer.gui.push(KeyBindsScreen(guiRenderer)) }
 
     init {
         val toggle = controls.toggle
-        val sprintWindow = tr("options.sprintWindow").message
+        fun sprintWindowCaption() = tr("options.sprintWindow").message
         small(
             mouseSettings, keyBinds,
             mode("key.sneak", { toggle.sneak }) { toggle.sneak = it },
             mode("key.sprint", { toggle.sprint }) { toggle.sprint = it },
             mode("key.attack", { toggle.attack }) { toggle.attack = it },
             mode("key.use", { toggle.use }) { toggle.use = it },
-            toggle(tr("options.autoJump").message, { controls.autoJump }) { controls.autoJump = it },
-            intSlider(sprintWindow, 0, 10, controls.sprintWindow, { if (it == 0) OptionsSpec.off(sprintWindow, optionLabels) else OptionsSpec.generic(sprintWindow, it, optionLabels) }, { controls.sprintWindow }) { controls.sprintWindow = it },
-            toggle(tr("options.quitShortcuts").message, { options.quitShortcuts.value }) { options.quitShortcuts.set(it) },
-            *(if (showsCtrlClick(PlatformInfo.OS)) arrayOf(toggle(tr("options.ctrlClickEmulatesRightClick").message, { options.ctrlClickEmulatesRightClick.value }) { options.ctrlClickEmulatesRightClick.set(it) }) else emptyArray()),
-            toggle(tr("options.operatorItemsTab").message, { controls.interaction.operatorItemsTab }) { controls.interaction.operatorItemsTab = it },
+            toggleKey("options.autoJump", { controls.autoJump }) { controls.autoJump = it },
+            intSlider(sprintWindowCaption(), 0, 10, controls.sprintWindow, { value ->
+                val caption = sprintWindowCaption()
+                if (value == 0) OptionsSpec.off(caption, optionLabels) else OptionsSpec.generic(caption, value, optionLabels)
+            }, { controls.sprintWindow }) { controls.sprintWindow = it },
+            toggleKey("options.quitShortcuts", { options.quitShortcuts.value }) { options.quitShortcuts.set(it) },
+            *(if (showsCtrlClick(PlatformInfo.OS)) arrayOf(toggleKey("options.ctrlClickEmulatesRightClick", { options.ctrlClickEmulatesRightClick.value }) { options.ctrlClickEmulatesRightClick.set(it) }) else emptyArray()),
+            toggleKey("options.operatorItemsTab", { controls.interaction.operatorItemsTab }) { controls.interaction.operatorItemsTab = it },
         )
     }
 
@@ -58,15 +60,17 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRend
     }
 
     /** A toggle-capable binding's mode, "Toggle" or "Hold" (ui/controls statement 37). */
-    private fun mode(caption: String, get: () -> Boolean, set: (Boolean) -> Unit): ButtonElement {
-        fun label() = OptionsSpec.generic(tr(caption).message, tr(if (get()) "options.key.toggle" else "options.key.hold").message, optionLabels)
+    private fun mode(key: String, get: () -> Boolean, set: (Boolean) -> Unit): ButtonElement {
+        fun caption() = tr(key).message
+        fun mode(toggle: Boolean) = tr(if (toggle) "options.key.toggle" else "options.key.hold").message
+        fun label() = OptionsSpec.generic(caption(), mode(get()), optionLabels)
         lateinit var button: ButtonElement
         button = ButtonElement(guiRenderer, label()) {
             set(!get())
             button.textElement.text = label()
         }
-        fun mode(toggle: Boolean) = tr(if (toggle) "options.key.toggle" else "options.key.hold").message
-        button.cycle = { CycleNarration(tr(caption).message, mode(get()), mode(!get())) }
+        button.cycle = { CycleNarration(caption(), mode(get()), mode(!get())) }
+        onRelabel { button.textElement.text = label() }
         return button
     }
 

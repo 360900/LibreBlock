@@ -81,8 +81,6 @@ class WorldFlows private constructor(
 
     fun tr(key: String, vararg data: Any?): ChatComponent = ScreenText.tr(gui.context, key, *data)
 
-    private fun colored(text: ChatComponent, color: Int): ChatComponent = TextComponent(text.message, color = HudCanvas.argb(color))
-
     /** Runs [action] on the render thread after the current frame, so a message screen shown before is drawn first. */
     private fun later(action: () -> Unit) {
         gui.context.queue += action
@@ -307,7 +305,8 @@ class WorldFlows private constructor(
     private fun diskSpace(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
         if (!owned(level, world, lock)) return
         if (!WorldFiles.lowDiskSpace(WorldFiles.usableSpace(store.saveFolder(world)))) return start(world, lock)
-        host.show(ConfirmScreen(gui, colored(tr("selectWorld.warning.lowDiskSpace.title"), WorldSummary.RED), tr("selectWorld.warning.lowDiskSpace.description"), tr("gui.continue"), tr("gui.back")) { yes ->
+        val title = ScreenText.styled(tr("selectWorld.warning.lowDiskSpace.title")) { it.setFallbackColor(HudCanvas.argb(WorldSummary.RED)) }
+        host.show(ConfirmScreen(gui, title, tr("selectWorld.warning.lowDiskSpace.description"), tr("gui.continue"), tr("gui.back")) { yes ->
             if (!yes) abandon(lock) else if (owned(level, world, lock)) start(world, lock)
         })
     }

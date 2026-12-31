@@ -15,10 +15,9 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.mods
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.client.mod.ModService
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -28,19 +27,24 @@ import org.libreblock.gui.rendering.gui.elements.layout.TextRowElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.PackSelectionScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.modding.loader.mod.LibreBlockMod
 
 /** The installed mods; the packs tab opens the pack selection screen (spec ui/pack-selection). */
 class ModsPacksScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     enum class Section { MODS, PACKS }
 
-    private val modsTab = ButtonElement(guiRenderer, "» " + translated(libreblock("mods_packs.tab.mods")) + " «") {}
-    private val packsTab = ButtonElement(guiRenderer, translated(libreblock("mods_packs.tab.packs"))) { open(guiRenderer, Section.PACKS) }
+    private fun label(key: String): ChatComponent = ScreenText.tr(context, key)
+
+    private fun tabLabel(key: String): ChatComponent = BaseComponent(TextComponent("» "), label(key), TextComponent(" «"))
+
+    private val modsTab = ButtonElement(guiRenderer, tabLabel("mods_packs.tab.mods")) {}
+    private val packsTab = ButtonElement(guiRenderer, label("mods_packs.tab.packs")) { open(guiRenderer, Section.PACKS) }
 
     private val modsList = ScrollListElement(guiRenderer, TextRowElement.ROW_HEIGHT)
     val modInfo = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
 
-    private val doneButton = ButtonElement(guiRenderer, "gui.done".i18n()) { done() }
+    private val doneButton = ButtonElement(guiRenderer, label("gui.done")) { done() }
 
     var mods: List<LibreBlockMod> = emptyList()
         private set
@@ -48,7 +52,7 @@ class ModsPacksScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WI
         private set
 
     private var selectedMod: LibreBlockMod? = null
-    override val narrationTitle get() = translated(libreblock("menu.mods_packs"))
+    override val narrationTitle get() = label("menu.mods_packs").plain
 
     init {
         modInfo.prefMaxSize = Vec2f(PREFERRED_WIDTH, -1.0f)
@@ -90,13 +94,18 @@ class ModsPacksScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WI
     private fun updateModInfo() {
         val mod = selectedMod
         if (mod == null) {
-            modInfo.text = "mods_packs.no_mods".i18n()
+            modInfo.text = label("mods_packs.no_mods")
             return
         }
         modInfo.text = ModService.info(mod).mapNotNull { (key, value) ->
             if (value == null || value.toString().isBlank()) return@mapNotNull null
-            "${translated(key)}: ${format(value)}"
+            "${label(key.path).message}: ${format(value)}"
         }.joinToString("\n")
+    }
+
+    override fun reloadLabels() {
+        updateModInfo()
+        forceSilentApply()
     }
 
     private fun done() {
@@ -111,8 +120,6 @@ class ModsPacksScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WI
         }
     }
 }
-
-private fun translated(key: ResourceLocation): String = IntegratedLanguage.LANGUAGE.forceTranslate(key).message
 
 private fun format(value: Any): String = when (value) {
     is Iterable<*> -> value.joinToString()

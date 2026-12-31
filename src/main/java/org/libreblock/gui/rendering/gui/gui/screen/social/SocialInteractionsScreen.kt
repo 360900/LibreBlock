@@ -81,7 +81,8 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         cycle = { CycleNarration(tr("gui.friends.sort").plain, tr(sort.label).plain, tr(sort.next().label).plain) }
         iconCycle = true
     }
-    private val search = add(TextBoxElement(guiRenderer, onChangeCallback = { onSearch() }, hint = TextComponent(tr("gui.player_interactions.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(SEARCH, SORT) })
+    private fun searchHint() = TextComponent(tr("gui.player_interactions.search").message, color = ChatColors.GRAY).italic()
+    private val search = add(relabelledHint(TextBoxElement(guiRenderer, onChangeCallback = { onSearch() }, hint = searchHint()), ::searchHint).apply { size = Vec2f(SEARCH, SORT) })
     private val listener = session.events.listen<TabListEntryChangeEvent> { event -> context.queue += { update(event) } }
     override val narrationTitle get() = title(session).plain
 

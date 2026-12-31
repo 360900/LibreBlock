@@ -75,6 +75,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     /** The bar of a list the screen draws itself. */
     protected open val listBar: ListScrollBar? get() = null
     private val relabels = ArrayList<Pair<AbstractButtonElement, () -> Any>>()
+    private val hintRelabels = ArrayList<Pair<TextBoxElement, () -> ChatComponent?>>()
     private var labels = ScreenText.revision
     private var laidOut = Pair(-1, -1)
     private var opened = false
@@ -362,9 +363,16 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     /** A button labelled with the translation of [key], see [relabelled]. */
     protected fun trButton(key: String, width: Int = ScreenSpec.BUTTON_WIDTH, onSubmit: () -> Unit) = relabelled(button(tr(key), width, onSubmit = onSubmit)) { tr(key) }
 
+    /** A search box whose styled hint is looked up again after a resource reload. */
+    protected fun <T : TextBoxElement> relabelledHint(box: T, text: () -> ChatComponent?): T {
+        hintRelabels += Pair(box, text)
+        return box
+    }
+
     /** Shows the texts of a new language inside the old boxes. */
     protected open fun relabel() {
         for ((button, text) in relabels) button.textElement.text = text()
+        for ((box, text) in hintRelabels) box.hint = text()
         for (entry in placed) (entry.element as? SliderElement)?.refreshText()
     }
 

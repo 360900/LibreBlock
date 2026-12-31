@@ -142,6 +142,20 @@ class WorldOptionsScreen(
         else -> value
     }
 
+    override fun relabel() {
+        super.relabel()
+        section.text = TextComponent(tr("options.worldOptions.general.title").message).bold().underline()
+        section.forceSilentApply()
+        multiplayer?.let {
+            it.text = TextComponent(tr(Host.MULTIPLAYER_TITLE).message).bold().underline()
+            it.forceSilentApply()
+        }
+        updateGameRules()
+        sync()
+        labels()
+        forceSilentApply()
+    }
+
     /** Shows the host part of the model on its widgets. */
     private fun sync() {
         val host = host ?: return

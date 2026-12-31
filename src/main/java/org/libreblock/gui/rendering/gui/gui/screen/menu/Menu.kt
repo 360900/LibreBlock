@@ -20,8 +20,6 @@ import org.libreblock.gui.rendering.gui.elements.layout.WidgetRow
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.narrator.NarratableRow
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -157,7 +155,20 @@ abstract class Menu(
         return map { element -> floor(x).also { x += element.size.x + columnMargin } }
     }
 
+    private var labels = ScreenText.revision
+
+    /** Replaces the labels of an open menu after a resource reload. */
+    protected open fun reloadLabels() = Unit
+
+    private fun checkLabels() {
+        val revision = ScreenText.revision
+        if (labels == revision) return
+        labels = revision
+        reloadLabels()
+    }
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        checkLabels()
         super.forceRender(offset, consumer, options)
         for ((row, origin) in rows.zip(origins())) {
             for ((element, x) in row.zip(row.lefts(origin))) {
@@ -234,6 +245,7 @@ abstract class Menu(
     }
 
     override fun tick() {
+        checkLabels()
         for (element in elements) {
             element.tick()
         }
@@ -418,15 +430,5 @@ abstract class Menu(
 
         /** Buttons, sliders and text boxes get no narrower than on a GUI this wide; a smaller one cuts them off on both sides */
         const val SMALLEST_WIDTH = 320.0f
-    }
-
-    @Deprecated("i18n")
-    protected fun translate(key: String): String {
-        return IntegratedLanguage.LANGUAGE.forceTranslate(key.i18n().translationKey).message
-    }
-
-    @Deprecated("i18n")
-    protected fun formatEnabled(key: String, enabled: Boolean): String {
-        return "${translate(key)}: ${ScreenText.tr(context, if (enabled) "options.on" else "options.off").message}"
     }
 }

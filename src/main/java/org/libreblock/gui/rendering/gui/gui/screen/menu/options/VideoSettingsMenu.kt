@@ -39,7 +39,7 @@ import kotlin.math.sign
  * Video Settings (spec ui/screens statement 40, ui/options-video): the rows of every option whose feature LibreBlock has, bound to `options.txt`.
  * LibreBlock's own screens and toggles sit at the end.
  */
-class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.videoTitle")) {
+class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, "options.videoTitle") {
     private val rendering = guiRenderer.context.profile
     private val window = guiRenderer.context.window
     private var modes = window.videoModes
@@ -56,7 +56,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     }
 
     private fun rows() {
-        header(tr("options.video.display.header"))
+        header("options.video.display.header")
         big(resolution())
         small(
             mapped("options.framerateLimit", 1, { VideoOptionsSpec.UNLIMITED_FPS / 10 }, { options.maxFps.value / 10 }, { options.maxFps.set(it * 10) }) { if (it * 10 >= VideoOptionsSpec.UNLIMITED_FPS) tr("options.framerateLimit.max").message else tr("options.framerate", it * 10).message },
@@ -68,7 +68,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             tr("options.gamma").message.let { caption -> slider(caption, 0.0, 1.0, options.gamma.value, { OptionsSpec.brightness(it, optionLabels) }) { changed(null) { options.gamma.set(it) } } },
             cycle("options.graphicsApi", options.preferredGraphicsBackend, listOf("default", "opengl", "vulkan")) { tr("options.graphicsApi.${if (it == "vulkan") "vulkanNonExperimental" else it}").message }.apply { disabled = true }, // only one graphics API exists
         )
-        header(tr("options.video.quality.header"))
+        header("options.video.quality.header")
         big(preset())
         small(
             mapped("options.biomeBlendRadius", 0, { 7 }, { options.biomeBlendRadius.value }, { options.biomeBlendRadius.set(it) }, true) { ScreenText.trOrNull(context, OptionsSpec.biomeBlendKey(it))?.message ?: "${2 * it + 1}x${2 * it + 1}" },
@@ -90,7 +90,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             toggle("options.improvedFog", options.improvedFog),
             toggle("options.improvedTransparency", options.improvedTransparency),
         )
-        header(tr("options.video.preferences.header"))
+        header("options.video.preferences.header")
         small(
             toggle("options.autosaveIndicator", options.showAutosaveIndicator),
             toggle("options.vignette", options.vignette),
@@ -98,8 +98,8 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             chunkFade(),
             ButtonElement(guiRenderer, tr("menu.options.video.gui")) { guiRenderer.gui.push(GUISettingsMenu(guiRenderer)) },
             ButtonElement(guiRenderer, tr("menu.options.video.clouds")) { guiRenderer.gui.push(CloudSettingsMenu(guiRenderer)) },
-            toggle(tr("menu.options.video.fog").message, { rendering.fog.enabled }) { rendering.fog.enabled = it },
-            toggle(tr("menu.options.video.fullbright").message, { rendering.light.fullbright }) { rendering.light.fullbright = it },
+            toggleKey("menu.options.video.fog", { rendering.fog.enabled }) { rendering.fog.enabled = it },
+            toggleKey("menu.options.video.fullbright", { rendering.light.fullbright }) { rendering.light.fullbright = it },
             fovEffects(),
             ButtonElement(guiRenderer, tr("menu.pause.options.debug"), disabled = context.session == null) { guiRenderer.gui.push(DebugMenu) },
             ButtonElement(guiRenderer, tr("profiles.title")) { ProfilesScreen.open(guiRenderer) },
@@ -174,16 +174,14 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     }
 
     private fun toggle(key: String, option: GameOption<Boolean>, set: (Boolean) -> Unit = { option.set(it) }): ButtonElement {
-        val caption = tr(key).message
-        val button = toggle(caption, { option.value }) { changed(null) { set(it) } }
-        refreshers += Pair(button) { button.textElement.text = OptionsSpec.onOff(caption, option.value, optionLabels) }
+        val button = toggleKey(key, { option.value }) { changed(null) { set(it) } }
+        refreshers += Pair(button) { button.textElement.text = OptionsSpec.onOff(tr(key).message, option.value, optionLabels) }
         return button
     }
 
     private fun <T> cycle(key: String, option: GameOption<T>, values: List<T>, label: (T) -> String): ButtonElement {
-        val caption = tr(key).message
-        val button = cycleButton(caption, values, { option.value }, { value -> changed(null) { option.set(value) } }, label)
-        refreshers += Pair(button) { button.textElement.text = OptionsSpec.generic(caption, label(option.value), optionLabels) }
+        val button = cycleButton({ tr(key).message }, values, { option.value }, { value -> changed(null) { option.set(value) } }, label)
+        refreshers += Pair(button) { button.textElement.text = OptionsSpec.generic(tr(key).message, label(option.value), optionLabels) }
         return button
     }
 
@@ -224,9 +222,11 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     /** FOV Effects, a scale from 0 to 1 stored as the square of the slider position (rendering/camera rules 23 and 24, Data and identifiers). */
     private fun fovEffects(): SliderElement {
-        val caption = tr("options.fovEffectScale").message
+        fun caption() = tr("options.fovEffectScale").message
         lateinit var slider: SliderElement
-        slider = SliderElement(guiRenderer, caption, 0.0, 1.0, VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value), { OptionsSpec.percentOrOff(caption, options.fovEffectScale.value, optionLabels) }) {
+        slider = slider(caption(), 0.0, 1.0, VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value), {
+            OptionsSpec.percentOrOff(caption(), options.fovEffectScale.value, optionLabels)
+        }) {
             if (!refreshing) changed(slider) { options.fovEffectScale.set(VideoOptionsSpec.quadraticValue(it)) }
         }
         refreshers += Pair(slider) { slider.value = VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value) }
@@ -236,27 +236,34 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     /** The exclusive fullscreen mode: the monitor's video modes, −1 being the current desktop mode; applied when the screen closes. */
     private fun resolution(): SliderElement {
-        val caption = tr("options.fullscreen.exclusive.mode").message
+        fun caption() = tr("options.fullscreen.exclusive.mode").message
         fun current(): Int = options.fullscreenResolution.mode()?.let { mode -> modes.indexOfFirst { it.matches(mode) } } ?: -1
-        val slider = intSlider(caption, -1, maxOf(modes.size - 1, -1), current(), {
-            OptionsSpec.generic(caption, when {
+        val slider = intSlider(caption(), -1, maxOf(modes.size - 1, -1), current(), {
+            val modeName = when {
                 modes.isEmpty() -> tr("options.fullscreen.unavailable").message
                 it < 0 -> tr("options.fullscreen.current").message
                 else -> modes[it].let { mode -> tr("options.fullscreen.entry", mode.width, mode.height, mode.refreshRate, mode.red + mode.green + mode.blue).message }
-            }, optionLabels)
-        }, { current() }) { index -> options.fullscreenResolution.set(modes.getOrNull(index)?.let { FullscreenResolutionOption.VideoMode(it.width, it.height, it.red, it.green, it.blue, it.refreshRate.toFloat()).write() }) }
+            }
+            OptionsSpec.generic(caption(), modeName, optionLabels)
+        }, ::current) { index ->
+            val mode = modes.getOrNull(index)?.let { FullscreenResolutionOption.VideoMode(it.width, it.height, it.red, it.green, it.blue, it.refreshRate.toFloat()) }
+            options.fullscreenResolution.set(mode?.write())
+        }
         slider.disabled = modes.isEmpty()
         return slider
     }
 
     /** The graphics preset, a 4-stop slider; Fast, Fancy and Fabulous overwrite the options they cover (statement 41). */
     private fun preset(): SliderElement {
-        val caption = tr("options.graphics.preset").message
+        fun caption() = tr("options.graphics.preset").message
         fun index() = PRESETS.indexOf(options.graphicsPreset.value).coerceAtLeast(0)
+        fun preset(value: Double) = PRESETS[OptionsSpec.fromEnumSlider(value.toFloat(), PRESETS.size)]
         lateinit var slider: SliderElement
-        slider = SliderElement(guiRenderer, caption, 0.0, 1.0, OptionsSpec.toEnumSlider(index(), PRESETS.size).toDouble(), { OptionsSpec.generic(caption, tr("options.graphics.${PRESETS[OptionsSpec.fromEnumSlider(it.toFloat(), PRESETS.size)]}").message, optionLabels) }) {
-            val preset = PRESETS[OptionsSpec.fromEnumSlider(it.toFloat(), PRESETS.size)]
-            if (preset == options.graphicsPreset.value) return@SliderElement
+        slider = slider(caption(), 0.0, 1.0, OptionsSpec.toEnumSlider(index(), PRESETS.size).toDouble(), {
+            OptionsSpec.generic(caption(), tr("options.graphics.${preset(it)}").message, optionLabels)
+        }) {
+            val preset = preset(it)
+            if (preset == options.graphicsPreset.value) return@slider
             changed(slider) { options.applyPreset(preset, guiRenderer.context.system.anisotropyQuirk) }
         }
         refreshers += Pair(slider) { slider.value = OptionsSpec.toEnumSlider(index(), PRESETS.size).toDouble() }

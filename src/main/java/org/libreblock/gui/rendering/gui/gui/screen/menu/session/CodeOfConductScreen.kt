@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.session
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -36,21 +35,21 @@ import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
 class CodeOfConductScreen(
     guiRenderer: GUIRenderer,
     private val session: PlaySession,
-    codeOfConduct: String,
+    private val conduct: String,
 ) : Menu(guiRenderer, 2 * 150.0f + 8.0f, columnMargin = 8.0f) {
-    private val hash = ServerData.codeOfConductHash(codeOfConduct)
+    private val hash = ServerData.codeOfConductHash(conduct)
 
     /** The title, a line feed and the conduct text (ui/narration 49). */
-    override val narrationTitle = text("multiplayer.codeOfConduct.title").plain + "\n" + codeOfConduct
+    override val narrationTitle get() = text("multiplayer.codeOfConduct.title").plain + "\n" + conduct
     val check = SwitchElement(guiRenderer, text("multiplayer.codeOfConduct.check"), parent = null) {}
     val acknowledge = ButtonElement(guiRenderer, text("gui.acknowledge")) { acknowledge() }
     val disconnect = ButtonElement(guiRenderer, text("menu.disconnect")) { disconnect() }
 
-    val message = MessageAreaElement(guiRenderer, ChatComponent.plain(codeOfConduct, null, restricted = true), space = WarningColumn.SPACE, fill = true)
+    val message = MessageAreaElement(guiRenderer, ChatComponent.plain(conduct, null, restricted = true), space = WarningColumn.SPACE, fill = true)
 
     init {
         canPop = false
-        this += TextElement(guiRenderer, TextComponent(text("multiplayer.codeOfConduct.title").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, text("multiplayer.codeOfConduct.title").bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += message
         this += check
         add(acknowledge, disconnect)

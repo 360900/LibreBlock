@@ -694,7 +694,9 @@ class MultiplayerScreenTest {
         MultiplayerWarningScreen.openMultiplayer(guiRenderer)
         val warning = top<MultiplayerWarningScreen>(guiRenderer)!!
         val check = SwitchElement::class.java.getDeclaredField("textElement").apply { isAccessible = true }.get(warning.check) as TextElement
-        assertEquals((check.chatComponent as TextComponent).color, RGBColor(0xE0E0E0).rgba())
+        val checkParts = TextVisit.styledPieces(check.chatComponent)
+        assertTrue(checkParts.isNotEmpty())
+        for (part in checkParts) assertEquals(part.color, RGBColor(0xE0E0E0).rgba())
         warning.check.state = true
         warning.proceed()
         assertTrue(profile.skipMultiplayerWarning)

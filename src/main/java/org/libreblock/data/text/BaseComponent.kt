@@ -152,25 +152,25 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     override val message: String get() = TextVisit.styledText(this)
     override val plain: String get() = TextVisit.plainText(this)
 
-    override fun obfuscate(): BaseComponent {
-        for (part in parts) part.obfuscate(); return this
+    private fun format(code: FormattingCodes): BaseComponent {
+        val dynamic = dynamic
+        if (dynamic != null) {
+            dynamic.format(code)
+        } else {
+            for (part in parts) part.applyFormatting(code)
+        }
+        return this
     }
 
-    override fun bold(): BaseComponent {
-        for (part in parts) part.bold(); return this
-    }
+    override fun obfuscate(): BaseComponent = format(FormattingCodes.OBFUSCATED)
 
-    override fun strikethrough(): BaseComponent {
-        for (part in parts) part.strikethrough(); return this
-    }
+    override fun bold(): BaseComponent = format(FormattingCodes.BOLD)
 
-    override fun underline(): BaseComponent {
-        for (part in parts) part.underline(); return this
-    }
+    override fun strikethrough(): BaseComponent = format(FormattingCodes.STRIKETHROUGH)
 
-    override fun italic(): BaseComponent {
-        for (part in parts) part.italic(); return this
-    }
+    override fun underline(): BaseComponent = format(FormattingCodes.UNDERLINED)
+
+    override fun italic(): BaseComponent = format(FormattingCodes.ITALIC)
 
     override fun setFallbackColor(color: RGBAColor): BaseComponent {
         val dynamic = dynamic
@@ -366,18 +366,39 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     }
 }
 
+private fun ChatComponent.applyFormatting(code: FormattingCodes) {
+    when (code) {
+        FormattingCodes.OBFUSCATED -> obfuscate()
+        FormattingCodes.BOLD -> bold()
+        FormattingCodes.STRIKETHROUGH -> strikethrough()
+        FormattingCodes.UNDERLINED -> underline()
+        FormattingCodes.ITALIC -> italic()
+        FormattingCodes.RESET -> Unit
+    }
+}
+
 private class Dynamic<T>(private val token: () -> T, private val build: (T) -> List<ChatComponent>) {
     private class Snapshot<T>(val token: T, val parts: List<ChatComponent>)
     @Volatile private var snapshot: Snapshot<T>? = null
     @Volatile private var fallbackColor: RGBAColor? = null
+    private val formatting: MutableSet<FormattingCodes> = mutableSetOf()
     val initialized get() = snapshot != null
 
-    fun duplicate(): Dynamic<T> = Dynamic(token, build).also { it.fallbackColor = fallbackColor }
+    @Synchronized
+    fun duplicate(): Dynamic<T> = Dynamic(token, build).also {
+        it.fallbackColor = fallbackColor
+        it.formatting += formatting
+    }
 
     @Synchronized
     fun setFallbackColor(color: RGBAColor) {
         fallbackColor = color
         snapshot = null
+    }
+
+    @Synchronized
+    fun format(code: FormattingCodes) {
+        if (formatting.add(code)) snapshot = null
     }
 
     fun parts(): List<ChatComponent> {
@@ -392,6 +413,7 @@ private class Dynamic<T>(private val token: () -> T, private val build: (T) -> L
                     else -> part.copy()
                 }
                 if (color != null) fresh.setFallbackColor(color)
+                for (code in formatting) fresh.applyFormatting(code)
                 fresh
             }
             return Snapshot(current, java.util.List.copyOf(parts)).also { snapshot = it }.parts

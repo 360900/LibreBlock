@@ -55,7 +55,7 @@ open class TextBoxElement(
     var onChangeCallback: () -> Unit = {},
     parent: Element? = null,
     /** A styled hint drawn in place of [placeholder], as the gray italic one of search boxes (ui/widgets statement 57 step 8) */
-    private val hint: ChatComponent? = null,
+    hint: ChatComponent? = null,
 ) : Element(guiRenderer), MouseCapturing, NarratableWidget {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
     private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths.of(guiRenderer.context), System::currentTimeMillis)
@@ -88,13 +88,21 @@ open class TextBoxElement(
             field = value
             cacheUpToDate = false
         }
+
+    /** The styled hint shown while the box is empty, replaced when its text follows a new language. */
+    var hint: ChatComponent? = hint
+        set(value) {
+            if (field == value) return
+            field = value
+            cacheUpToDate = false
+        }
     var textColor by model::editableColor
 
     /** The composition this box holds (spec other/gaps-8 statement 9). */
     val composition get() = model.preedit.composition
 
     /** The box name of its narrated title (ui/narration 20). */
-    var narrationName: () -> String = { hint?.plain ?: placeholder }
+    var narrationName: () -> String = { this.hint?.plain ?: this.placeholder }
 
     /** Replaces the narrated title, for boxes that append to it (ui/narration 55 (c)). */
     var narrationTitle: ((NarrationOutput) -> String)? = null

@@ -78,7 +78,8 @@ class SelectWorldScreen(
     private val title = tr("selectWorld.title")
     val model = WorldListModel { guiRenderer.widgetInput.inputType.isKeyboard }
     val flows = WorldFlows(this)
-    val search = add(TextBoxElement(guiRenderer, maxLength = WorldListSpec.NAME_LENGTH, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.selectWorld.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(WorldListSpec.SEARCH_WIDTH, WorldListSpec.SEARCH_HEIGHT) })
+    private fun searchHint() = TextComponent(tr("gui.selectWorld.search").message, color = ChatColors.GRAY).italic()
+    val search = add(relabelledHint(TextBoxElement(guiRenderer, maxLength = WorldListSpec.NAME_LENGTH, onChangeCallback = { searched() }, hint = searchHint()), ::searchHint).apply { size = Vec2f(WorldListSpec.SEARCH_WIDTH, WorldListSpec.SEARCH_HEIGHT) })
     val list = add(ListElement())
     val play = add(WorldButton(guiRenderer, tr("selectWorld.select"), WorldListSpec.WIDE) { model.selected?.let(::open) })
     val create = add(WorldButton(guiRenderer, tr("selectWorld.create"), WorldListSpec.WIDE) { flows.create() })

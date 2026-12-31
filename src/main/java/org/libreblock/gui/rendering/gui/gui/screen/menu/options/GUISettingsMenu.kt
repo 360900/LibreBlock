@@ -19,9 +19,8 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
-class GUISettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "menu.options.gui.title")) {
+class GUISettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, "menu.options.gui.title") {
     private val guiProfile = guiRenderer.context.environment.profiles.gui
     private val wawlaProfile = guiProfile.hud.wawla
 
@@ -36,21 +35,22 @@ class GUISettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer,
             guiProfile.scale = if (next > GameOptionsManager.options.maxGuiScale()) 0.0f else next.toFloat()
             hudScaleButton.textElement.text = scaleLabel()
         }
+        onRelabel { hudScaleButton.textElement.text = scaleLabel() }
         big(hudScaleButton)
-        big(toggle(tr("menu.options.gui.force_unicode_font").message, { guiProfile.forceUnicodeFont }) { guiProfile.forceUnicodeFont = it })
-        big(toggle(tr("menu.options.gui.japanese_glyph_variants").message, { guiProfile.japaneseGlyphVariants }) { guiProfile.japaneseGlyphVariants = it })
+        big(toggleKey("menu.options.gui.force_unicode_font", { guiProfile.forceUnicodeFont }) { guiProfile.forceUnicodeFont = it })
+        big(toggleKey("menu.options.gui.japanese_glyph_variants", { guiProfile.japaneseGlyphVariants }) { guiProfile.japaneseGlyphVariants = it })
 
         val details = with(wawlaProfile) {
             listOf(
-                toggle(tr("menu.options.gui.wawla_limit_reach").message, { limitReach }) { limitReach = it },
-                toggle(tr("menu.options.gui.wawla_identifier").message, { identifier }) { identifier = it },
-                toggle(tr("menu.options.gui.wawla_block").message, { block.enabled }) { block.enabled = it },
-                toggle(tr("menu.options.gui.wawla_entity").message, { entity.enabled }) { entity.enabled = it },
-                toggle(tr("menu.options.gui.wawla_entity_health").message, { entity.health }) { entity.health = it },
-                toggle(tr("menu.options.gui.wawla_entity_hand").message, { entity.hand }) { entity.hand = it },
+                toggleKey("menu.options.gui.wawla_limit_reach", { limitReach }) { limitReach = it },
+                toggleKey("menu.options.gui.wawla_identifier", { identifier }) { identifier = it },
+                toggleKey("menu.options.gui.wawla_block", { block.enabled }) { block.enabled = it },
+                toggleKey("menu.options.gui.wawla_entity", { entity.enabled }) { entity.enabled = it },
+                toggleKey("menu.options.gui.wawla_entity_health", { entity.health }) { entity.health = it },
+                toggleKey("menu.options.gui.wawla_entity_hand", { entity.hand }) { entity.hand = it },
             )
         }
-        big(toggle(tr("menu.options.gui.wawla").message, { wawlaProfile.enabled }) { enabled ->
+        big(toggleKey("menu.options.gui.wawla", { wawlaProfile.enabled }) { enabled ->
             wawlaProfile.enabled = enabled
             details.forEach { it.disabled = !enabled }
         })

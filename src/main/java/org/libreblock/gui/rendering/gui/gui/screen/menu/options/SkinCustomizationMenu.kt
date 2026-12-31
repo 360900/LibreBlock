@@ -21,32 +21,32 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 /**
  * Skin Customization (spec ui/screens statement 47): the seven model parts, bits 0 to 6 of the mask, then Main Hand.
  * Part toggles are kept on the screen and written, saved and sent once when it closes; Main Hand applies, saves and sends at once.
  */
-class SkinCustomizationMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.skinCustomisation.title")) {
+class SkinCustomizationMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, "options.skinCustomisation.title") {
     private val profile = guiRenderer.context.environment.profiles.session
     private val skin = profile.skin
     private val parts = listOf(skin::cape, skin::jacket, skin::leftSleeve, skin::rightSleeve, skin::leftPants, skin::rightPants, skin::hat)
     val mask = parts.map { it.get() }.toBooleanArray()
 
     init {
-        small(*GameOptions.SKIN_PARTS.mapIndexed { index, name -> toggle(tr("options.modelPart.$name").message, { mask[index] }) { mask[index] = it } }.toTypedArray(), mainHand())
+        small(*GameOptions.SKIN_PARTS.mapIndexed { index, name -> toggleKey("options.modelPart.$name", { mask[index] }) { mask[index] = it } }.toTypedArray(), mainHand())
     }
 
     private fun mainHand(): ButtonElement {
-        val caption = tr("options.mainHand").message
-        fun text() = OptionsSpec.generic(caption, tr("options.mainHand.${profile.mainArm.name.lowercase()}").message, optionLabels)
+        fun caption() = tr("options.mainHand").message
+        fun text() = OptionsSpec.generic(caption(), tr("options.mainHand.${profile.mainArm.name.lowercase()}").message, optionLabels)
         lateinit var button: ButtonElement
         button = ButtonElement(guiRenderer, text()) {
             profile.mainArm = if (profile.mainArm == Arms.LEFT) Arms.RIGHT else Arms.LEFT
             button.textElement.text = text()
         }
         fun arm(arm: Arms) = tr("options.mainHand.${arm.name.lowercase()}").message
-        button.cycle = { CycleNarration(caption, arm(profile.mainArm), arm(if (profile.mainArm == Arms.LEFT) Arms.RIGHT else Arms.LEFT)) }
+        button.cycle = { CycleNarration(caption(), arm(profile.mainArm), arm(if (profile.mainArm == Arms.LEFT) Arms.RIGHT else Arms.LEFT)) }
+        onRelabel { button.textElement.text = text() }
         return button
     }
 
