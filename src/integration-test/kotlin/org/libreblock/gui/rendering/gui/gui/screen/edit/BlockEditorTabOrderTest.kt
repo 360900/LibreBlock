@@ -24,6 +24,7 @@ import org.libreblock.data.entities.block.JigsawBlockEntity
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEditor
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEntity
 import org.libreblock.data.entities.block.structure.StructureBlockEntity
+import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
 import org.libreblock.data.registries.blocks.TestBlocks
@@ -46,6 +47,7 @@ import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.packets.c2s.play.block.StructureBlockC2SP
+import org.libreblock.protocol.packets.c2s.play.block.TestInstanceBlockActionC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
@@ -134,6 +136,25 @@ class BlockEditorTabOrderTest {
         assertEquals(screen.stop, "structure_name")
         assertEquals(screen.tab(back = true), "show_air")
         assertEquals(structure(StructureBlockModes.DATA).tab(), "done")
+    }
+
+    private fun inits() = generateSequence { (session.connection as TestNetwork).take() }.count { it is TestInstanceBlockActionC2SP }
+
+    fun `a finished reload lays the open editor out again`() {
+        val entity = TestInstanceBlockBlockEntity(session, BlockPosition(0, 0, 0), state("test_instance_block")).apply { test = "minecraft:first" }
+        val screen = TestInstanceScreen(renderer, entity)
+        renderer.gui.push(screen)
+        val box = { screen.narratables().map { it.element }.filterIsInstance<EditTextInput>().first() }
+        box().replace("minecraft:typed")
+        inits()
+
+        renderer.gui.onScreenChange() // as when the reload overlay starts to fade out
+        assertEquals(box().value, "minecraft:first")
+        assertEquals(inits(), 1)
+
+        renderer.scaledSize += Vec2f(10.0f, 0.0f)
+        renderer.gui.onScreenChange()
+        assertEquals(inits(), 1)
     }
 
     fun `a pressed rotation button keeps the focus`() {

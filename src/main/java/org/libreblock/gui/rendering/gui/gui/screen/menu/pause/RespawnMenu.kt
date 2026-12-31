@@ -91,11 +91,12 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
     fun scoreText(): ChatComponent = tr("deathScreen.score.value", TextComponent(context.session?.player?.score ?: 0).color(ChatColors.YELLOW))
 
     override fun onOpen() {
+        // before the initial focus, which waiting buttons do not take
+        respawnButton.disabled = true
+        titleButton.disabled = true
         super.onOpen()
         canPop = false
         ticks = 0
-        respawnButton.disabled = true
-        titleButton.disabled = true
     }
 
     override fun tick() {

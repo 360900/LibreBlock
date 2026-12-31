@@ -86,6 +86,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     override val capturesTextInput: Boolean get() = focused?.takeIf { it.visible }?.element?.capturesTextInput == true
     protected val lastInputKeyboard get() = guiRenderer.widgetInput.inputType.isKeyboard
     private var built: Vec2f? = null
+    private var resized = false
 
     val width get() = size.x.toInt()
     val height get() = size.y.toInt()
@@ -244,6 +245,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         if (built != size) {
             val resize = built != null
             built = size
+            resized = resize
             layout(width, height, resize)
         }
         for (widget in widgets) widget.element.silentApply()
@@ -412,6 +414,16 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     override fun onOpen() {
         super.onOpen()
         forceSilentApply()
+        resized = false
+    }
+
+    /** A finished reload lays the screen out again at the same size; a new size already did. */
+    override fun onGuiResize() {
+        if (built != null && !resized) {
+            layout(width, height, true)
+            forceSilentApply()
+        }
+        resized = false
     }
 
     /** Another screen opened over this one: a focused widget capturing text input loses focus (spec ui/gaps A1). */

@@ -28,10 +28,14 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.util.system.SystemAPI
 import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.File
 
@@ -65,6 +69,18 @@ class RespawnMenuCauseTest {
         val renderer = GuiRenderTestUtil.create(Vec2f(854.0f, 480.0f))
         renderer.context.session = SessionTestUtil.createSession()
         return Pair(RespawnMenu(renderer), Vec2f(renderer.scaledSize.x / 2, 89.0f))
+    }
+
+    fun `the waiting buttons take no focus when the screen opens by keyboard`() {
+        val (screen, _) = menu()
+        screen.guiRenderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onOpen()
+        assertNull(screen.focusedElement)
+        repeat(19) { screen.tick() }
+        assertTrue(screen.respawnButton.disabled && screen.titleButton.disabled)
+        screen.tick()
+        assertFalse(screen.respawnButton.disabled || screen.titleButton.disabled)
+        assertNull(screen.focusedElement)
     }
 
     fun `hovering the cause shows its hover text and other click events do nothing`() {
