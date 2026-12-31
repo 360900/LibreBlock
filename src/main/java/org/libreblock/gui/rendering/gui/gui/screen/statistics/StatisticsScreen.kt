@@ -131,7 +131,10 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         if (session.connection.active) session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.REQUEST_STATISTICS))
     }
 
-    override fun onGuiResize() = applyInitialFocus()
+    override fun onGuiResize() {
+        lists?.forEach { it.scroll = it.scroll } // clamps
+        applyInitialFocus()
+    }
 
     override fun onClose() {
         super.onClose()

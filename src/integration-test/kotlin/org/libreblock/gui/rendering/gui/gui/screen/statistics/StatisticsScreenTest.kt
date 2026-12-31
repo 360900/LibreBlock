@@ -506,6 +506,26 @@ class StatisticsScreenTest {
         assertEquals(Pair(list.selected, list.scroll), Pair(5, 37.0))
     }
 
+    /** A taller GUI clamps the scroll to the new maximum and keeps the selection; shrinking back does not restore the old scroll. */
+    fun `resizing clamps the scroll and keeps the selection`() = mobs { screen, list ->
+        widgetInput.setType(InputType.KEYBOARD_ARROW)
+        repeat(8) { screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS) }
+        assertEquals(list.selected, 7)
+        assertEquals(list.scroll, 8 * 36 + 4 - 183.0)
+        scaledSize = Vec2f(427.0f, 300.0f)
+        screen.onGuiResize()
+        assertEquals(list.scroll, 8 * 36 + 4 - (300 - 24 - 33).toDouble())
+        assertEquals(list.selected, 7)
+        scaledSize = Vec2f(427.0f, 240.0f)
+        screen.onGuiResize()
+        assertEquals(list.scroll, 49.0)
+        assertEquals(list.selected, 7)
+        scaledSize = Vec2f(427.0f, 400.0f)
+        screen.onGuiResize()
+        assertEquals(list.scroll, 0.0)
+        assertEquals(list.selected, 7)
+    }
+
     /** Rows and header buttons under the pointer are highlighted only in mouse mode. */
     fun `a resting pointer highlights nothing under keyboard input`() = mobs { screen, _ ->
         ScreenSpriteTestUtil.load(context.session!!, this, "container/slot", "statistics/header")
