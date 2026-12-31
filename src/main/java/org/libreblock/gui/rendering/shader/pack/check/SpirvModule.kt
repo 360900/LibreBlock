@@ -49,11 +49,12 @@ class SpirvModule(code: ByteBuffer) {
     /** [id] is that of the variable, [name] that of the block for one; [dimension] is set for a sampler, [attachment] for an input attachment */
     class Uniform(val id: Int, val name: String, val kind: UniformClass, val dimension: Int?, val attachment: Int?)
 
-    /** [length] is that of an array, which takes as many locations */
-    class Value(val id: Int, val name: String, val type: Type, val location: Int, val component: Int?, val flat: Boolean, val length: Int) {
-        val numeric get() = type as? Numeric
+    class Value(val id: Int, val name: String, val type: Type, val location: Int, val component: Int?, val flat: Boolean) {
+        val numeric get() = ((type as? Array)?.element ?: type) as? Numeric
+        val length get() = (type as? Array)?.length ?: 1
+        val compound get() = type is Array || (numeric?.columns ?: 1) > 1
 
-        fun at(location: Int) = Value(id, name, type, location, component, flat, length)
+        fun at(location: Int) = Value(id, name, type, location, component, flat)
     }
 
     init {
@@ -102,8 +103,7 @@ class SpirvModule(code: ByteBuffer) {
         when (storage) {
             INPUT, OUTPUT -> {
                 if (BUILTIN in decorations || BUILTIN in (this.decorations[target] ?: emptyMap())) return
-                val element = if (type is Array) type.element else type
-                (if (storage == INPUT) inputs else outputs) += Value(id, name, element, decorations[LOCATION] ?: 0, decorations[COMPONENT], FLAT in decorations, if (type is Array) type.length else 1)
+                (if (storage == INPUT) inputs else outputs) += Value(id, name, type, decorations[LOCATION] ?: 0, decorations[COMPONENT], FLAT in decorations)
             }
 
             PUSH_CONSTANT -> uniforms += Uniform(id, name, UniformClass.PUSH_CONSTANT, null, null)
@@ -120,6 +120,8 @@ class SpirvModule(code: ByteBuffer) {
             }
         }
     }
+
+    fun usesNamePrefix(prefix: String) = names.values.any { it.startsWith(prefix) }
 
     companion object {
         private const val HEADER = 5

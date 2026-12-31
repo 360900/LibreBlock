@@ -51,11 +51,13 @@ class PackShaderCheck private constructor(private val source: PackProgramSource)
     }
 
     private fun translate(vertex: SpirvModule, fragment: SpirvModule, inputs: List<SpirvModule.Value>): Pair<String, String> {
-        fun names(values: List<SpirvModule.Value>) = values.associate { it.id to "libreblock_value${it.location}" }
-        // values that are split up in another way have no common name
-        val locations = inputs.any { input -> vertex.outputs.none { it.location == input.location && it.type == input.type && it.length == input.length } }
+        val split = inputs.any { input -> vertex.outputs.none { it.location == input.location && it.type == input.type } }
+        val prefix = (sequenceOf("libreblock_") + generateSequence(0) { it + 1 }.map { "libreblock${it}_" }).first { !vertex.usesNamePrefix(it) && !fragment.usesNamePrefix(it) }
         try {
-            return Pair(SpirvTranslator.translate(vertex, names(vertex.outputs), locations), SpirvTranslator.translate(fragment, names(inputs), locations))
+            return Pair(
+                SpirvTranslator.translate(vertex, vertex.outputs, prefix, split, vertex = true),
+                SpirvTranslator.translate(fragment, inputs, prefix, split, vertex = false),
+            )
         } catch (error: PackShaderException) {
             fail(error.message!!)
         }

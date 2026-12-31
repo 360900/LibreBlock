@@ -169,6 +169,42 @@ class OpenGlPackShaderBackendTest {
     }
 
     @Test
+    fun `split values are found beside names with LibreBlock's prefix`() = scene {
+        val vertex = "#version 460\nlayout(location = 0) in vec3 Position;\nlayout(location = 1) out vec4 libreblock_parts[2];\nvoid main() { gl_Position = vec4(Position, 1.0); libreblock_parts[0] = vec4(1.0, 0.0, 0.0, 1.0); libreblock_parts[1] = vec4(0.0, 1.0, 0.0, 1.0); }"
+        val fragment = "#version 460\nlayout(location = 2) in vec4 second;\nlayout(location = 0) out vec4 color;\nvoid main() { color = second; }"
+        assertTrue(backend.draw(program(vertex, fragment, PackShaderFamilies.PLAIN), null, vertices(PackShaderFamilies.PLAIN).data, 0, 1))
+        assertEquals(listOf(0, 255, 0, 255), pixel())
+    }
+
+    @Test
+    fun `matrix columns and single element arrays are matched by location`() = scene {
+        val vertex = """
+            #version 460
+            layout(location = 0) in vec3 Position;
+            layout(location = 1) out vec2 rg;
+            layout(location = 2) out vec2 ba;
+            layout(location = 3) flat out uint alpha[1];
+            void main() {
+                gl_Position = vec4(Position, 1.0);
+                rg = vec2(0.2, 0.4);
+                ba = vec2(0.6, 1.0);
+                alpha[0] = 204u;
+            }
+        """.trimIndent()
+        val fragment = """
+            #version 460
+            layout(location = 1) in mat2 channels;
+            layout(location = 3) flat in uint transparency;
+            layout(location = 0) out vec4 color;
+            void main() {
+                color = vec4(channels[0], channels[1].x, float(transparency) / 255.0);
+            }
+        """.trimIndent()
+        assertTrue(backend.draw(program(vertex, fragment, PackShaderFamilies.PLAIN), null, vertices(PackShaderFamilies.PLAIN).data, 0, 1))
+        assertEquals(listOf(51, 102, 153, 204), pixel())
+    }
+
+    @Test
     fun `names that OpenGL reserves work`() = scene {
         for (word in listOf("packed", "patch", "sample", "precise", "subroutine", "coherent", "restrict", "readonly", "writeonly", "atomic_uint", "resource", "buffer")) {
             val vertex = "#version 330\n#extension GL_ARB_separate_shader_objects : require\nlayout(location = 0) in vec3 Position;\nfloat twice(float $word) { return 2.0 * $word; }\nvoid main() { float un$word = 0.5; gl_Position = vec4(Position, twice(un$word)); }"
