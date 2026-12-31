@@ -18,6 +18,8 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.minecraft.JarAssetsManager
+import org.libreblock.assets.pack.AssetsManagerPackResources
+import org.libreblock.assets.pack.PackResources
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.language.lang.GameLanguage
@@ -143,23 +145,32 @@ object LanguageUtil {
         }
     }
 
-    /** Our own texts cover the keys of all versions, older servers still send those the newest game dropped */
-    private fun MutableMap<String, String>.restoreOwn(all: Map<String, String>, assets: AssetsManager) {
+    /** Our own texts cover the keys of all versions, older servers still send those the newest game dropped; [english] are the keys of ours if they were read already */
+    private fun MutableMap<String, String>.restoreOwn(all: Map<String, String>, assets: AssetsManager, english: Set<String>?) {
         val dropped = all.keys - keys
         if (dropped.isEmpty() || IntegratedAssets.DEFAULTS !in assets.layers()) return
-        val own = HashMap<String, String>()
-        readTranslations(IntegratedAssets.DEFAULTS.read(ENGLISH_FILE) ?: return, own)
+        val own = english ?: HashMap<String, String>().also { readTranslations(IntegratedAssets.DEFAULTS.read(ENGLISH_FILE) ?: return, it) }.keys
         for (key in dropped) if (key in own) this[key] = all.getValue(key)
     }
 
     private fun AssetsManager.read(path: ResourceLocation): ByteArray? = getOrNull(path)?.use { it.readAllBytes() }
 
+    /** The content of a file; [bundled] if it is LibreBlock's own and not from the game or a pack. */
+    private class Copy(val json: ByteArray, val bundled: Boolean)
+
     /** Visits every copy of [path], the lowest pack first, reading each only when asked; a session reads its pack stack */
-    private fun AssetsManager.forEachCopy(path: ResourceLocation, action: (source: Any, builtin: Boolean, read: () -> List<ByteArray?>) -> Unit) {
-        val manager = (this as? SessionAssetsManager)?.packs ?: return packs().asReversed().forEach { pack -> action(pack, pack.builtin) { listOf(pack.read(path)) } }
-        manager.useStack { stack ->
-            for (pack in stack.stackedPacks(path)) action(pack.resources.name, pack.knownNamespace == Namespaces.MINECRAFT) { pack.resources.readAll(path.namespace, path.path) }
+    private fun AssetsManager.forEachCopy(path: ResourceLocation, action: (source: Any, builtin: Boolean, read: () -> List<Copy>) -> Unit) {
+        val manager = (this as? SessionAssetsManager)?.packs ?: return packs().asReversed().forEach { pack ->
+            action(pack, pack.builtin) { listOfNotNull(pack.read(path)?.let { Copy(it, pack === IntegratedAssets.DEFAULTS) }) }
         }
+        manager.useStack { stack ->
+            for (pack in stack.stackedPacks(path)) action(pack.resources.name, pack.knownNamespace == Namespaces.MINECRAFT) { pack.resources.copies(path) }
+        }
+    }
+
+    private fun PackResources.copies(path: ResourceLocation) = when (this) {
+        is AssetsManagerPackResources -> readSources(path.namespace, path.path).map { (source, json) -> Copy(json, source === IntegratedAssets.DEFAULTS) }
+        else -> readAll(path.namespace, path.path).map { Copy(it, false) }
     }
 
     /** The packs of the game itself and of LibreBlock */
@@ -190,6 +201,8 @@ object LanguageUtil {
         if (!preReload) warnAbsent(code, languages)
         val stack = stack(code, languages)
         val data: MutableMap<String, String> = HashMap()
+        val bundled: MutableSet<String> = HashSet() // the keys whose text is from our own files
+        var english: Set<String>? = null
 
         for (language in stack) {
             require(language.all { it in 'a'..'z' || it in '0'..'9' || it in "/._-" }) { "Invalid language code: $language" }
@@ -204,9 +217,18 @@ object LanguageUtil {
                         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read $path from $source: $error" }
                         emptyList()
                     }
-                    for (json in copies.filterNotNull()) {
+                    for (copy in copies) {
                         found = true
-                        readTranslations(json, data, builtin)
+                        val texts = HashMap<String, String>()
+                        readTranslations(copy.json, texts, builtin)
+                        if (copy.bundled) {
+                            if (path == ENGLISH_FILE) english = texts.keys.toSet()
+                            GameRuleNames.add(texts)
+                            bundled += texts.keys
+                        } else {
+                            bundled -= texts.keys
+                        }
+                        data += texts
                     }
                 }
             }
@@ -214,7 +236,8 @@ object LanguageUtil {
         }
         val all = HashMap(data)
         data.applyDeprecations(jar?.let { try { it.read(DEPRECATED) } catch (_: IOException) { null } })
-        data.restoreOwn(all, assets)
+        data.restoreOwn(all, assets, english)
+        GameRuleNames.restore(data, all, bundled)
 
         return GameLanguage(data, stack.size > 1 && languages[code]!!.bidirectional, preReload)
     }
@@ -224,6 +247,7 @@ object LanguageUtil {
         val data: MutableMap<String, String> = HashMap()
         try {
             jar?.read(ENGLISH_FILE)?.let { readTranslations(it, data) }
+            if (jar === IntegratedAssets.DEFAULTS) GameRuleNames.add(data)
             data.applyDeprecations(jar?.read(DEPRECATED))
         } catch (error: Exception) {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not load built-in translations: $error" }

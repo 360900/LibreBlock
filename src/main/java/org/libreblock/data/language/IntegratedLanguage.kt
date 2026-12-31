@@ -47,7 +47,7 @@ object IntegratedLanguage {
     private fun defaults(name: String): LanguageFile? {
         for (code in listOf(name, LanguageUtil.FALLBACK_LANGUAGE)) {
             val stream = IntegratedLanguage::class.java.getResourceAsStream("/assets_defaults/minecraft/lang/$code.json") ?: continue
-            return LanguageFile(code, Namespaces.MINECRAFT, LanguageUtil.loadJsonLanguage(stream.readJsonObject()))
+            return LanguageFile(code, Namespaces.MINECRAFT, LanguageUtil.loadJsonLanguage(stream.readJsonObject()).also(GameRuleNames::add))
         }
         return null
     }

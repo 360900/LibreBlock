@@ -204,6 +204,12 @@ class AssetsManagerPackResources(val manager: AssetsManager, override val name: 
 
     override fun readAll(namespace: String, path: String) = (manager.getAllOrNull(ResourceLocation(namespace, path)) ?: emptyList()).map { stream -> stream.use { it.readBytes() } }.asReversed()
 
+    /** As [readAll], each copy with the manager it is from. */
+    fun readSources(namespace: String, path: String): List<Pair<AssetsManager, ByteArray>> {
+        val location = ResourceLocation(namespace, path)
+        return manager.packs().flatMap { source -> source.getAllOrNull(location)?.map { stream -> Pair(source, stream.use { it.readBytes() }) } ?: emptyList() }.asReversed()
+    }
+
     override fun list(namespace: String, directory: String) = manager.list(directory).filter { it.namespace == namespace && listed.valid(it.path) }.map { it.path }
 }
 
