@@ -177,14 +177,20 @@ class TerrainMeshBuilder(
 
         companion object {
             private const val KEPT = 8
-            private const val MAX_INTS = 1 shl 20
+            private const val MAX_BYTES = 1 shl 20
+            private const val MAX_THREAD_BYTES = 4 shl 20
             private val free = ThreadLocal.withInitial { ArrayDeque<Scratch>(KEPT) }
+
+            private fun sizeBytes(scratch: Scratch) = (scratch.faces.size.toLong() + scratch.quads.size + scratch.table.size + scratch.centres.size) * Int.SIZE_BYTES
 
             fun take() = free.get().removeLastOrNull() ?: Scratch()
 
             fun give(scratch: Scratch) {
+                val bytes = sizeBytes(scratch)
+                if (bytes > MAX_BYTES) return
                 val free = free.get()
-                if (free.size >= KEPT || scratch.faces.size > MAX_INTS || scratch.quads.size > MAX_INTS || scratch.table.size > MAX_INTS) return
+                var retained = free.sumOf(::sizeBytes)
+                while (free.isNotEmpty() && (free.size >= KEPT || retained + bytes > MAX_THREAD_BYTES)) retained -= sizeBytes(free.removeFirst())
                 free += scratch
             }
         }

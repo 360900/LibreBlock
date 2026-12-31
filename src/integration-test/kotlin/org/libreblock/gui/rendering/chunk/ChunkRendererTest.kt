@@ -1362,6 +1362,7 @@ class ChunkRendererTest {
             val names = listOf("beacon_beam__opaque", "beacon_beam__translucent")
             assertEquals(shapes, names.filter { it != broken }.map { it to 32 })
             assertEquals(draws.size, if (broken == null) 0 else 1, "$broken")
+            assertEquals(backend.skipped, if (broken == null) emptyList() else listOf(Triple(PackBatch.WORLD, 32, PackShaderFamilies.BLOCK.stride)), "$broken")
         }
     }
 

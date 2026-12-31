@@ -397,7 +397,7 @@ open class TextElement private constructor(
     private fun LineRenderInfo.covers(info: TextRenderInfo, position: Vec2f): Boolean {
         if (drawnBounds != null) return false
         val properties = this@TextElement.properties
-        return TextLayout.bounds(text, context.font, properties).covers(Vec2f(position.x - properties.alignment.getLineOffset(info.size.x, width), position.y))
+        return bounds(context.font, properties).covers(Vec2f(position.x - properties.alignment.getLineOffset(info.size.x, width), position.y))
     }
 
     /** Where the text starts in the element, behind the padding of its background */

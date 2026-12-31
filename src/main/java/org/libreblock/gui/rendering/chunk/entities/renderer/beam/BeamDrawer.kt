@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
@@ -95,7 +96,7 @@ object BeamDrawer {
             try {
                 system.load()
                 system.context.system.set(SOLID)
-                if (!pack(system, layers.texture, SOLID, layers.solid.beams)) {
+                if (!pack(system, layers.texture, SOLID, layers.solid.beams, layers.solid.vertices)) {
                     val solid = layers.solid.bake()
                     try {
                         solid.load()
@@ -111,9 +112,10 @@ object BeamDrawer {
                 glowMeshes += glow
                 val texture = layers.texture
                 val beams = layers.glow.beams
+                val vertices = layers.glow.vertices
                 system.glows += {
                     system.context.system.set(GLOW)
-                    if (!pack(system, texture, GLOW, beams)) draw(system, identity, texture, glow)
+                    if (!pack(system, texture, GLOW, beams, vertices)) draw(system, identity, texture, glow)
                 }
             } finally {
                 layers.drop()
@@ -132,15 +134,17 @@ object BeamDrawer {
     class Beam(val vertices: List<BlockEntityRenderLogic.BeamVertex>, val argb: Int, val origin: Vec3f)
 
     /** Draws all [beams] with the shaders of a resource pack, false if the client's own has to; the render state is set */
-    private fun pack(system: BlockEntityRenderSystem, texture: Texture, settings: RenderSettings, beams: List<Beam>?): Boolean {
+    private fun pack(system: BlockEntityRenderSystem, texture: Texture, settings: RenderSettings, beams: List<Beam>?, vertices: Int): Boolean {
         val effects = system.context.packEffects ?: return false
-        return effects.beams(beams ?: return false, texture, translucent = settings.blending)
+        if (beams != null && effects.beams(beams, texture, translucent = settings.blending)) return true
+        effects.skipWorld(vertices, PackShaderFamilies.BLOCK.stride)
+        return false
     }
 
     private fun draw(system: BlockEntityRenderSystem, position: BlockPosition, texture: Texture, settings: RenderSettings, vertices: List<BlockEntityRenderLogic.BeamVertex>, color: Int) {
         val origin = system.camera(position)
         system.context.system.set(settings)
-        if (pack(system, texture, settings, listOf(Beam(vertices, color, origin)))) return
+        if (pack(system, texture, settings, listOf(Beam(vertices, color, origin)), vertices.size)) return
         val mesh = Builder(system.context, vertices.size / 4).apply { add(vertices, color, Vec3f.EMPTY) }.bake()
         try {
             mesh.load()
@@ -164,8 +168,11 @@ object BeamDrawer {
     private class Builder(context: RenderContext, estimate: Int) : QuadMeshBuilder(context, BeamMeshStruct, estimate) {
         /** What [add] took, for the shaders of resource packs; null without them */
         val beams = if (context.packEffects == null) null else ArrayList<Beam>()
+        var vertices = 0
+            private set
 
         fun add(vertices: List<BlockEntityRenderLogic.BeamVertex>, argb: Int, origin: Vec3f) {
+            this.vertices += vertices.size
             beams?.add(Beam(vertices, argb, origin))
             val color = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF).rgba.buffer()
             val data = data

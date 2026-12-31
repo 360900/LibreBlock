@@ -457,7 +457,7 @@ object GameOptionsManager : ObserverOwner {
         val name = OptionKeys.BINDINGS[id] ?: return option.value // nothing registers it
         if (!registered) savedKey(option, controls)?.let { return it }
         controls.bindings[name]?.let { return OptionKeys.name(it) }
-        return if (enabled && !ownsKeys(controls)) option.initial else OptionKeys.effective(option.value) // the lines of another profile set nothing here
+        return if (enabled && !ownsKeys(controls)) option.initial else OptionKeys.effective(options.keyForBinding(option)) // the lines of another profile set nothing here
     }
 
     /** After the window exists: apply the graphics preset (fast, fancy and fabulous overwrite the quality options). */

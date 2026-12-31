@@ -205,6 +205,36 @@ class TextElementTest {
         assertEquals(lookups, 0)
     }
 
+    fun `a hit inside a line does not measure its bounds again`() {
+        var lookups = 0
+        val glyph = DummyCodePointRenderer()
+        val gui = GuiRenderTestUtil.create()
+        gui.context.font = FontManager(object : FontType {
+            override fun get(codePoint: Int) = glyph.also { lookups++ }
+        })
+        val element = TextElement(gui, "ee", background = null, properties = TextRenderProperties(shadow = false))
+        val point = Vec2f(3.0f, 4.0f)
+        assertNotNull(element.getTextComponentAt(point))
+        lookups = 0
+        assertNotNull(element.getTextComponentAt(point))
+        assertEquals(lookups, 2)
+    }
+
+    fun `obfuscated lines away from the pointer cost no glyph`() {
+        var lookups = 0
+        val glyph = DummyCodePointRenderer()
+        val gui = GuiRenderTestUtil.create()
+        gui.context.font = FontManager(object : FontType {
+            override fun get(codePoint: Int) = glyph.also { lookups++ }
+        })
+        val text = BaseComponent(List(200) { TextComponent("eeee" + if (it < 199) "\n" else "").obfuscate() }.toMutableList<ChatComponent>())
+        val element = TextElement(gui, text, background = null, properties = TextRenderProperties(shadow = false))
+        val point = Vec2f(3.0f, 50 * element.properties.rowHeight + 5.0f)
+        lookups = 0
+        assertNotNull(element.getTextComponentAt(point))
+        assertTrue(lookups in 1..12, "$lookups glyphs for one row")
+    }
+
     private fun sprites(texture: Texture): Pair<GUIRenderer, ObjectComponent> {
         val gui = GuiRenderTestUtil.create()
         val sprite = ObjectCodePointRenderer(listOf(ObjectCodePointRenderer.Layer(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f))))

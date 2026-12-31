@@ -207,6 +207,7 @@ object RenderLoader {
                 failed(error)
             }
         }
+        font.syncObjects() // queued before the rebuild so menu text textures leave the arrays first
         // the arrays keep no more levels than the blocks atlas just built
         gl { joinStep(timings, "texture levels") { textures.static.rebuild(profile.textures.mipmaps, reload = false) } }
         textures.atlases?.let(textures.static::registerEarly)

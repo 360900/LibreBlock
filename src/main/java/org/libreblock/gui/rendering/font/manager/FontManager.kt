@@ -28,6 +28,7 @@ import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.Obfuscator
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer.Companion.isSuspicious
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
@@ -37,10 +38,14 @@ import org.libreblock.gui.rendering.font.types.PostInitFontType
 import org.libreblock.gui.rendering.font.types.font.EmptyFont
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontOptions
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.Collections
+import java.util.WeakHashMap
+import kotlin.math.ceil
 
 /** Holds the observers it puts on the profiles, so profiles outliving a render context do not keep its fonts alive. */
 class FontManager(default: FontType? = null) : ObserverOwner {
@@ -65,6 +70,33 @@ class FontManager(default: FontType? = null) : ObserverOwner {
         private set
     val obfuscator = Obfuscator()
     var objects: ((ObjectComponent.ObjectSprite) -> CodePointRenderer)? = null
+    private val obfuscatedReaches = Collections.synchronizedMap(WeakHashMap<FontType, MutableMap<ReachKey, TextLayout.Reach>>())
+    private data class ReachKey(val width: Int, val bold: Boolean, val shadow: Boolean)
+
+    /** The vertical reach of all glyphs that can take the place of an obfuscated [glyph] */
+    fun obfuscatedReach(font: FontType, glyph: CodePointRenderer, bold: Boolean, shadow: Boolean): TextLayout.Reach {
+        if (glyph.isSprite) return TextLayout.reach(glyph, bold, shadow)
+        val key = ReachKey(ceil(glyph.advance).toInt(), bold, shadow)
+        val cache = synchronized(obfuscatedReaches) { obfuscatedReaches.getOrPut(font) { HashMap() } }
+        synchronized(cache) {
+            cache[key]?.let { return it }
+            var top = Float.POSITIVE_INFINITY
+            var bottom = Float.NEGATIVE_INFINITY
+            fun add(candidate: CodePointRenderer) {
+                val reach = TextLayout.reach(candidate, bold, shadow)
+                top = minOf(top, reach.top)
+                bottom = maxOf(bottom, reach.bottom)
+            }
+            add(missingGlyph)
+            val bucket = obfuscator.buckets(font)[key.width]
+            if (bucket != null) for (candidate in bucket) {
+                val drawn = if (font is Font) font.getFiltered(candidate).takeUnless { it === font.missing }
+                else font[candidate]?.takeUnless { it === font.missingGlyph || it.isSuspicious() }
+                add(drawn ?: missingGlyph)
+            }
+            return TextLayout.Reach(top, bottom).also { cache[key] = it }
+        }
+    }
 
     /** Lets go of the textures of object sprites that no longer fit the session and the packs */
     var syncObjects: () -> Unit = {}
@@ -115,6 +147,7 @@ class FontManager(default: FontType? = null) : ObserverOwner {
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not update the fonts to $value: $error" }
             }
             current?.clear()
+            obfuscatedReaches.clear()
         }
 
     /** Whether a glyph that failed to load ended the last options change: the fonts after it keep the old options and the GUI scale stays */
@@ -169,6 +202,7 @@ class FontManager(default: FontType? = null) : ObserverOwner {
         missing = build.missing
         fonts = build.fonts
         this.default = default ?: build.missing
+        obfuscatedReaches.clear()
         interrupted = false
         if (default == null) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "The default font is missing or failed to load!" }
         if (previous !== build) previous?.close()

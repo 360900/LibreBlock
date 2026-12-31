@@ -27,6 +27,11 @@ import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.camera.view.person.ThirdPersonView
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake.Companion.packFrame
+import org.libreblock.gui.rendering.shader.pack.PackBatch
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
+import org.libreblock.gui.rendering.shader.pack.world.PackEffects
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
@@ -158,6 +163,25 @@ class BeamDrawerTest {
         val vertex = BeamDrawerTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/block_entities/beam/beam.vsh")!!.use { it.readAllBytes().decodeToString() }
         assertTrue("layout (location = 1) in float vinColor;" in vertex && "layout (location = 2) in vec2 vinUV;" in vertex)
         assertTrue("getRGBAColor(floatBitsToUint(vinColor))" in vertex)
+    }
+
+    fun `a beam drawn by the client's own shader leaves its vertices behind in the world batch`() {
+        val context = EntityRendererTestUtil.createContext()
+        try {
+            context.textures.static.create(BeamDrawer.BEACON).apply {
+                this::loader.forceSet(DummyTextureLoader); load(context); renderData = DummyTextureRenderData; state = TextureStates.LOADED
+            }
+            val backend = PackBackendFake().apply { batch = PackBatch.HAND }
+            context.packEffects = PackEffects(backend, context.packFrame(backend)) { null }
+            val system = BlockEntityRenderSystem.of(context)
+            BeamDrawer.draw(system, BlockPosition(0, 64, 0), BeamDrawer.BEACON, 0.0f, 2048.0f, 1.0f, 0.2f, 0.25f, -1, 0.0f)
+            for (draw in system.glows) draw()
+            val expected = Triple(PackBatch.WORLD, 16, PackShaderFamilies.BLOCK.stride)
+            assertEquals(backend.skipped, listOf(expected, expected))
+        } finally {
+            context.packEffects = null
+            BlockEntityRenderSystem.unload(context)
+        }
     }
 
     fun `beam radius scale measures from the camera, not the camera entity`() {

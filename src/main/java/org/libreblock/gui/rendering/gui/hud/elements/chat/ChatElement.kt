@@ -388,7 +388,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val measured = measured(line.content)
             val indent = measured.indent
             if (textAlpha > 0) canvas.element(line.content.element, indent, textTop.toFloat(), textAlpha / 255.0f)
-            val hit = hover(line.content.pieces, measured::bounds, textTop)
+            val hit = if (mouse != null && line.content.reachesText(mouse.y, textTop)) hover(line.content.pieces, measured::bounds, textTop) else false
             val tag = line.entry.tag ?: continue
             canvas.fill(-4, entryTop, -2, entryBottom, HudCanvas.alpha(textAlpha, tag.indicator))
             if (mouse == null) continue
@@ -445,6 +445,17 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         }
     }
 
+    /** Whether glyphs of this line can be hit at [y] with the line top at [textTop], in chat-local pixels. */
+    private fun Line.reachesText(y: Float, textTop: Int): Boolean {
+        val info = element.info
+        val properties = element.properties
+        val local = y - textTop
+        for ((index, line) in info.lines.withIndex()) {
+            if (line.reaches(local - index * properties.rowHeight / properties.scale - properties.charSpacing.top)) return true
+        }
+        return false
+    }
+
     /** The style of the last hit glyph a click acts on. */
     private fun clickedStyle(position: Vec2f, shift: Boolean): TextComponent? {
         val scale = scale
@@ -457,7 +468,12 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         var style: TextComponent? = null
         val accept = { it: TextComponent -> if (ChatLayout.clickable(it, shift)) style = it }
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { log.lines.getOrNull(log.scroll + it) } }
-        for (index in page.indices.reversed()) page[index].content.let { hits(it.pieces, measured(it).bounds(), x, y - (bottom - index * entry - textOffset), accept) }
+        for (index in page.indices.reversed()) {
+            val line = page[index].content
+            val textTop = bottom - index * entry - textOffset
+            if (!line.reachesText(y, textTop)) continue
+            hits(line.pieces, measured(line).bounds(), x, y - textTop, accept)
+        }
         val queue = session?.chat?.queue?.size ?: 0
         if (queue > 0 && (page.isNotEmpty() || restricted != null)) queueLine(queue).let { hits(it.pieces, it.bounds, x, y - bottom - 1, accept) }
         return style

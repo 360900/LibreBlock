@@ -395,6 +395,27 @@ class SessionAssetLifetimeTest {
         release(session)
     }
 
+    fun `a join that changes the texture levels drops a menu sprite before reloading the arrays`() = withRunningSession { rendering, session, _ ->
+        val context = rendering.context
+        val static = context.textures.static
+        val files = mapOf(minecraft("textures/block/stone.png") to png(16, 16, -1))
+        val atlases = EarlyAtlases.build(EarlyAtlases.Settings(0, TextureFiltering.NONE, 2, 2048), Pack(files), TextureMemory())
+        context.textures.early = { CompletableFuture.completedFuture(atlases) }
+        fun menu() = static.uploaded().filter { (it.loader as? SpriteTextureLoader)?.bound != null }
+        fun glyph() = context.font.getObject(ObjectComponent.AtlasSprite(TextureAtlasType.BLOCKS.atlasId, minecraft("block/stone"))) as ObjectCodePointRenderer
+
+        for (attempt in 0 until 1000) if (glyph().pending) Thread.sleep(10) else break
+        assertFalse(glyph().pending)
+        val texture = menu().single()
+        val data = texture.data
+
+        assertTrue(rendering.attachSession(session))
+        assertTrue(static.mipmaps > 0, "the join did not change the texture levels")
+        assertSame(texture.data, data, "the join reloaded the menu sprite it drops")
+        rendering.detachSession()
+        release(session)
+    }
+
     fun `failed registration releases only the rejected claim`() = withSession { rendering, session, child ->
         rendering.attachSession(session)
         val other = createSession()

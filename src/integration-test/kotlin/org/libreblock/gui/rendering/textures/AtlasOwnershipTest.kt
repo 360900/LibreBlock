@@ -120,6 +120,24 @@ class AtlasOwnershipTest {
         context.test(session, ObjectCodePointRenderer.Provider(context))
     }
 
+    fun `checking prepared atlases and resolving a glyph see the same early future`() = menus(red("stone")) { _, provider ->
+        fun next(argb: Int) = early(TextureTestUtil.Pack(mapOf(minecraft("textures/block/stone.png") to png(16, 16, argb))))
+        val first = next(red)
+        textures.early = { CompletableFuture.completedFuture(first) }
+        val initial = provider[stone] as ObjectCodePointRenderer
+        queue.work()
+        assertEquals(initial.draw().argb(0, 0), red)
+
+        val second = next(blue)
+        val third = next(0xFF00FF00.toInt())
+        var calls = 0
+        textures.early = { CompletableFuture.completedFuture(if (calls++ == 0) second else third) }
+        val replaced = provider[stone] as ObjectCodePointRenderer
+        queue.work()
+        assertEquals(calls, 1, "the early future was read more than once")
+        assertEquals(replaced.draw().argb(0, 0), blue)
+    }
+
     private fun RenderContext.drawn(provider: ObjectCodePointRenderer.Provider, sprite: ObjectComponent.ObjectSprite): Texture {
         provider[sprite]
         queue.work()

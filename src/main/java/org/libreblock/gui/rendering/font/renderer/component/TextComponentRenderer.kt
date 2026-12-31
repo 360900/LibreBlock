@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.font.renderer.component
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.bidi.VisualTextComponent
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -164,7 +165,9 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
             }
 
             if (consumer == null) {
-                info.update(offset, properties, width, 0.0f, false).extend(glyph, bold, shadow != null, obfuscated)
+                val reach = if (obfuscated && text !is ObjectComponent && codePoint != ' '.code) fontManager.obfuscatedReach(font, glyph, bold, shadow != null)
+                else TextLayout.reach(glyph, bold, shadow != null)
+                info.update(offset, properties, width, 0.0f, false).extend(reach)
             } else if (draw) {
                 val x = offset.offset.x
                 val position = if (outline == null) offset.offset.unsafe else offset.offset.unsafe + outline * (drawn.shadowOffset * scale)

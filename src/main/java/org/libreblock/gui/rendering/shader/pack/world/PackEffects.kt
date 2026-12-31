@@ -51,6 +51,12 @@ class PackEffects(private val backend: PackShaderBackend, private val frame: Pac
 
     private fun PackVertices.draw(program: PackProgram, texture: PackSampled?, shape: PackShape = PackShape.QUADS, count: Int = quads * 4) = count == 0 || backend.shape(program, texture, data, count, shape, id = null)
 
+    /** Counts the [vertices] of [stride] bytes that the client's own shader draws in the world batch instead */
+    fun skipWorld(vertices: Int, stride: Int) {
+        backend.batch = PackBatch.WORLD
+        backend.skip(vertices, stride)
+    }
+
     /** The [sides] of the wall [geometry] at [offset] in the space of the camera, whose texture has moved by [scroll] */
     fun border(geometry: WorldBorderWall.Geometry, sides: IntArray, texture: Texture, tint: Vec4f, offset: Vec3f, scroll: Float): Boolean {
         val program = program(BORDER) ?: return false

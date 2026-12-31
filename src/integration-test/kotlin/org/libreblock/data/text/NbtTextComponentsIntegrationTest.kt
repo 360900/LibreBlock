@@ -59,6 +59,31 @@ class NbtTextComponentsIntegrationTest {
         assertEquals((((pages["pages"] as List<*>).single() as Map<*, *>)["raw"]), "a".repeat(32765))
     }
     @Test
+    fun `a styled score format decodes nested hover text strictly with synchronized registries`() {
+        val session = createSession()
+        val custom = ResourceLocation.of("example:synchronized")
+        session.registries.item[custom] = session.registries.item[ResourceLocation.of("minecraft:stone")]!!
+        val uuid = "uuid" to "00000000-0000-0000-0000-000000000001"
+        fun read(vararg event: Pair<String, Any>): Any? {
+            val style = mapOf("hover_event" to mapOf("action" to "show_text", "value" to mapOf("text" to "tip", "hover_event" to mapOf(*event))))
+            val bytes = OutByteBuffer().apply {
+                writeNBTTag(mapOf("text" to "Obj"), true)
+                writeVarInt(0)
+                writeBoolean(true)
+                writeVarInt(1)
+                writeNBTTag(style, true)
+            }.toArray()
+            return org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP("o", null, PlayInByteBuffer(bytes, session)).format!!.format(1)
+        }
+        assertEquals("1", read("action" to "show_item", "id" to custom.toString()).let { it as org.libreblock.data.text.TextComponent }.message)
+        assertEquals("1", read("action" to "show_entity", "id" to "minecraft:pig", uuid).let { it as org.libreblock.data.text.TextComponent }.message)
+        for (event in listOf(
+            arrayOf("action" to "show_item", "id" to "minecraft:nope"),
+            arrayOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:nope" to 1)),
+            arrayOf("action" to "show_entity", "id" to "minecraft:nope", uuid),
+        )) assertThrows(IllegalArgumentException::class.java) { read(*event) }
+    }
+    @Test
     fun `show item builds a strict stack and falls back to an empty stack`() {
         val session = createSession()
         fun stack(vararg pairs: Pair<String, Any?>) = ItemHoverEvent(mapOf("id" to "minecraft:stone") + pairs).stack(session)

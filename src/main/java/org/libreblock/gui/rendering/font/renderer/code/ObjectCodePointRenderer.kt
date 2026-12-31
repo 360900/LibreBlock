@@ -130,9 +130,9 @@ class ObjectCodePointRenderer(
         }
 
         /** Whether the atlases made for the next join are others than the [used] ones; those stay in use until there are new ones. */
-        private fun renewed(): Boolean {
+        private fun renewed(early: Lazy<Future<EarlyAtlases>?>): Boolean {
             val used = used ?: return false
-            val prepared = prepared(context.textures.early()) ?: return false
+            val prepared = prepared(early.value) ?: return false
             return prepared !== used.get()
         }
 
@@ -145,9 +145,14 @@ class ObjectCodePointRenderer(
          * the layers of the others are freed in the next frame, which draws the cached GUI again.
          */
         @Synchronized
-        fun sync() {
+        fun sync() = sync(early())
+
+        /** One look at the atlases of the next join, which can change at any time */
+        private fun early() = lazy(LazyThreadSafetyMode.NONE) { context.textures.early() }
+
+        private fun sync(early: Lazy<Future<EarlyAtlases>?>) {
             val source = source()
-            if (source == this.source && !renewed()) return
+            if (source == this.source && !renewed(early)) return
             this.source = source
             used = null
             if (!given) return
@@ -162,10 +167,11 @@ class ObjectCodePointRenderer(
 
         @Synchronized // the atlases change while a join lays out its HUD and the menu is drawn
         operator fun get(sprite: ObjectComponent.ObjectSprite): CodePointRenderer {
-            sync()
+            val early = early()
+            sync(early)
             if (sprite is ObjectComponent.AtlasSprite) {
                 val source = source!!
-                val glyph = (if (source.shared) shared(sprite, source.atlases!!) else own(sprite, source)) ?: return LOADING
+                val glyph = (if (source.shared) shared(sprite, source.atlases!!) else own(sprite, source, early)) ?: return LOADING
                 given = true
                 return glyph
             }
@@ -199,13 +205,12 @@ class ObjectCodePointRenderer(
         }
 
         /** [sprite] without the atlases of a session: from the GUI atlas of the menus or the atlases made for the next join; null while those are built. */
-        private fun own(sprite: ObjectComponent.AtlasSprite, source: Source): CodePointRenderer? {
+        private fun own(sprite: ObjectComponent.AtlasSprite, source: Source, early: Lazy<Future<EarlyAtlases>?>): CodePointRenderer? {
             val type = TextureAtlasType.byAtlasId(sprite.atlas) ?: return MISSING
             cache[type to sprite.sprite]?.let { return it } // stays while the atlases are only gone
             val atlas = source.gui?.takeIf { type == TextureAtlasType.GUI } ?: source.atlases?.get(type) ?: run {
-                val early = context.textures.early()
-                if (coming(early)) return null
-                val prepared = prepared(early)
+                if (coming(early.value)) return null
+                val prepared = prepared(early.value)
                 used = WeakReference(prepared)
                 prepared?.get(type)
             }

@@ -116,6 +116,18 @@ class GameOptionsManagerTest {
         }
     }
 
+    @Test
+    fun `a key loaded before an aborted options read is shown as the active lookup had it before registration`() {
+        val enabled = GameOptionsManager.enabled
+        try {
+            GameOptionsManager.enabled = true
+            attach("key_key.forward:key.keyboard.d", "key_key.jump:key.keyboard")
+            assertEquals("key.keyboard.w", GameOptionsManager.key("key.forward", profiles.controls, registered = false))
+        } finally {
+            GameOptionsManager.enabled = enabled
+        }
+    }
+
     private fun withHome(dir: Path, test: (Path) -> Unit) {
         val home = RunConfiguration.home
         val enabled = GameOptionsManager.enabled

@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.font.types.dummy.DummyCodePointRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.node.NodeTextInputElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
@@ -167,8 +168,20 @@ class ChatLineOrderTest {
         assertEquals(draw(), 0)
         chat.onOpen()
         assertEquals(draw(), 0)
+        val chatProfile = environment.profiles.gui.chat
+        val scale = chatProfile.scale
+        val bottom = HudSpec.chatBottom(chat.size.y.toInt(), scale)
+        val textTop = bottom - HudSpec.chatTextOffset(chatProfile.lineSpacing)
+        val point = Vec2f((10.0f + 4.0f) * scale, (textTop + 4.0f) * scale)
         chat.onMouseMove(Vec2f(10.0f, 10.0f), Vec2f(10.0f, 10.0f))
+        assertEquals(draw(), 0)
+        chat.onMouseMove(point, point)
         assertEquals(draw(), 1)
+        count = 0
+        chat.onMouseAction(Vec2f(10.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(count, 0)
+        chat.onMouseAction(point, MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(count, 1)
         chat.onClose()
         assertEquals(draw(), 0)
     }
