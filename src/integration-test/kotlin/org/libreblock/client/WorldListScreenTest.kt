@@ -377,8 +377,8 @@ class WorldListScreenTest {
                 FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":true}""")
                 stop.countDown()
             }
-            val info = ProcessHandle.of(server.pid).orElseThrow().info()
-            StaleProcesses.write(directory, listOf(RecordedProcess("server", server.pid, port, info.command().orElseThrow(), Instant.fromEpochMilliseconds(info.startInstant().orElseThrow().toEpochMilli()))))
+            val handle = ProcessHandle.of(server.pid).orElseThrow()
+            StaleProcesses.write(directory, listOf(RecordedProcess("server", server.pid, port, StaleProcesses.command(handle)!!, Instant.fromEpochMilliseconds(handle.info().startInstant().orElseThrow().toEpochMilli()))))
             val screen = open(context, gui, SelectWorldScreen(gui, store))
             await { !screen.model.loading }
             assertEquals(screen.model.entries.single().state, WorldSummary.State.LOCKED)

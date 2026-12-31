@@ -2010,7 +2010,7 @@ class SingleplayerManagerTest {
                         component = "server",
                         pid = stale.pid(),
                         port = 0,
-                        command = info.command().orElseThrow(),
+                        command = StaleProcesses.command(stale.toHandle())!!,
                         started = Instant.fromEpochMilliseconds(info.startInstant().orElseThrow().toEpochMilli()),
                     ),
                 ),
