@@ -81,9 +81,14 @@ class TeleportAnswers(private val write: (C2SPacket) -> Unit) {
     }
 
     private fun release(now: Long) {
-        while (waiting.isNotEmpty() && waiting.first().due <= now) write(waiting.removeFirst().packet)
-        if (waiting.isNotEmpty()) return
-        while (followers.isNotEmpty()) followers.removeFirst()()?.let(write)
+        while (true) {
+            val next = waiting.firstOrNull() // sending may add more
+            if (next == null) (followers.removeFirstOrNull() ?: break)()?.let(write) else {
+                if (next.due > now) return
+                waiting.removeFirst()
+                write(next.packet)
+            }
+        }
         holding = false
     }
 
