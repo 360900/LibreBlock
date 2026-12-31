@@ -16,7 +16,7 @@ package org.libreblock.util.account.minecraft.key
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.KeyText
 import org.libreblock.util.signature.SignatureException
 import org.libreblock.util.yggdrasil.YggdrasilUtil
 import java.security.PublicKey
@@ -27,8 +27,8 @@ data class MinecraftKeyPair(
     @JsonProperty("privateKey") val privateString: String,
     @JsonProperty("publicKey") val publicString: String,
 ) {
-    @get:JsonIgnore val private by lazy { CryptManager.getPlayerPrivateKey(privateString) }
-    @get:JsonIgnore val public by lazy { CryptManager.getPlayerPublicKey(publicString) }
+    @get:JsonIgnore val private by lazy { KeyText.privateKey(privateString) }
+    @get:JsonIgnore val public by lazy { KeyText.publicKey(publicString) }
 
     companion object {
 

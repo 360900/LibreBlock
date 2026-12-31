@@ -18,7 +18,7 @@ import org.libreblock.data.chat.signature.LastSeenMessageList
 import org.libreblock.data.chat.signature.MessageBody
 import org.libreblock.data.chat.signature.MessageLink
 import org.libreblock.data.chat.signature.MessageSignature
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
 import java.security.PrivateKey
 import java.time.Instant
 import java.util.*
@@ -36,7 +36,7 @@ class MessageSigner3(
         val link = MessageLink(index, sender, sessionId)
         if (index == Int.MAX_VALUE) ended = true else index++
 
-        val signature = CryptManager.createSignature()
+        val signature = ProtocolCrypto.createChatSignature()
         signature.initSign(key)
         signature.update(MessageSigningUtil.payload(link, body))
         val bytes = signature.sign()

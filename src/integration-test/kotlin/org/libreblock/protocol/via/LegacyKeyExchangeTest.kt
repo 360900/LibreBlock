@@ -34,7 +34,7 @@ import org.libreblock.protocol.packets.c2s.login.StartC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
 import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
@@ -145,8 +145,8 @@ class LegacyKeyExchangeTest {
         fun encrypt(secret: ByteArray) {
             assertEquals(secret.size, 16)
             val key = SecretKeySpec(secret, "AES")
-            cipher = CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, key)
-            decipher = CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, key)
+            cipher = ProtocolCrypto.createStreamCipher(Cipher.ENCRYPT_MODE, key)
+            decipher = ProtocolCrypto.createStreamCipher(Cipher.DECRYPT_MODE, key)
         }
 
         fun send(body: OutByteBuffer.() -> Unit) {

@@ -39,8 +39,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
-import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
+import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
 import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -116,7 +116,7 @@ class NettyClient(
             requireChannel().pipeline().addBefore(
                 LengthDecoder.NAME,
                 PacketDecryptor.NAME,
-                PacketDecryptor(CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, exchange.decryptKey(), serverToClient)),
+                PacketDecryptor(ProtocolCrypto.createStreamCipher(Cipher.DECRYPT_MODE, exchange.decryptKey(), serverToClient)),
             )
             encrypted = true
         }
@@ -132,7 +132,7 @@ class NettyClient(
             requireChannel().pipeline().addBefore(
                 LengthEncoder.NAME,
                 PacketEncryptor.NAME,
-                PacketEncryptor(CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, exchange.encryptKey(), clientToServer)),
+                PacketEncryptor(ProtocolCrypto.createStreamCipher(Cipher.ENCRYPT_MODE, exchange.encryptKey(), clientToServer)),
             )
             pendingLoginExchange = null
         }

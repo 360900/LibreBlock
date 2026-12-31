@@ -18,7 +18,7 @@ import org.libreblock.data.chat.signature.MessageBody
 import org.libreblock.data.chat.signature.MessageLink
 import org.libreblock.data.chat.signature.MessageSignature
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
 import java.nio.ByteBuffer
 import java.security.PublicKey
 import java.util.*
@@ -41,7 +41,7 @@ object MessageSigningUtil {
     }
 
     fun verify(key: PublicKey, signature: MessageSignature, link: MessageLink, body: MessageBody) = try {
-        val instance = CryptManager.createSignature()
+        val instance = ProtocolCrypto.createChatSignature()
         instance.initVerify(key)
         instance.update(payload(link, body))
         instance.verify(signature.bytes)

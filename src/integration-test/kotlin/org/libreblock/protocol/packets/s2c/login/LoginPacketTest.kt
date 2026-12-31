@@ -55,7 +55,7 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
@@ -203,7 +203,7 @@ class LoginPacketTest {
         val packet = EncryptionS2CP(raw(bytes("00 00 00 00 00 00 00 2A 06") + "server".toByteArray() + bytes("44") + key + bytes("01")))
 
         assertEquals(packet.publicKey, key)
-        val publicKey = CryptManager.decodeX25519PublicKey(key)
+        val publicKey = ProtocolCrypto.decodeXdhKey(key)
         assertThrows(Throwable::class.java) {
             LoginKeyExchange.create("Ab", 778, 42, "server", publicKey, true)
         }

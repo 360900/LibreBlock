@@ -46,7 +46,7 @@ import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderOr
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValue
 import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
 import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.recipes.Ingredient
 import org.libreblock.util.json.Jackson
@@ -276,7 +276,7 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readChatSession(): RemoteChatSession {
-        return RemoteChatSession(readUUID(), PlayerPublicKey(readInstant(), CryptManager.getPlayerPublicKey(readByteArrayMax(512)), readByteArrayMax(4096)))
+        return RemoteChatSession(readUUID(), PlayerPublicKey(readInstant(), ProtocolCrypto.decodeRsaKey(readByteArrayMax(512)), readByteArrayMax(4096)))
     }
 
     inline fun <reified T : Enum<T>> readEnumSet(enum: ValuesEnum<T>): Set<T> {

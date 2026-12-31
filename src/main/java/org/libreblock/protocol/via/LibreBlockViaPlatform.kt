@@ -25,7 +25,7 @@ import com.viaversion.viaversion.platform.UserConnectionViaVersionPlatform
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.LegacyKeyExchangeProvider
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.login.EncryptionS2CP
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -109,7 +109,7 @@ object LibreBlockViaLoader : ViaPlatformLoader {
             exchange.sendResponse()
             client.loginKeySent = true
             val secret = exchange.secretKey()
-            client.setupEncryption(CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, secret), CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, secret))
+            client.setupEncryption(ProtocolCrypto.createStreamCipher(Cipher.ENCRYPT_MODE, secret), ProtocolCrypto.createStreamCipher(Cipher.DECRYPT_MODE, secret))
         }
     }
 }

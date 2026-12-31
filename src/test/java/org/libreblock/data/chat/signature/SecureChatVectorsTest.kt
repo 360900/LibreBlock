@@ -35,7 +35,7 @@ import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.protocol.PlayerPublicKey
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.KeyText
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.time.Duration
@@ -348,10 +348,10 @@ class SecureChatVectorsTest {
     fun `key text`() {
         val encoded = KEYS.public.encoded
         val base64 = Base64.getMimeEncoder(76, "\n".toByteArray()).encodeToString(encoded)
-        assertEquals(KEYS.public, CryptManager.getPlayerPublicKey("-----BEGIN RSA PUBLIC KEY-----\n$base64\n-----END RSA PUBLIC KEY-----\n"))
-        assertEquals(KEYS.public, CryptManager.getPlayerPublicKey(base64))
-        assertEquals(KEYS.private, CryptManager.getPlayerPrivateKey("-----BEGIN RSA PRIVATE KEY-----\n" + Base64.getEncoder().encodeToString(KEYS.private.encoded) + "\n-----END RSA PRIVATE KEY-----"))
-        assertFailsWith<IllegalArgumentException> { CryptManager.getPlayerPublicKey("-----BEGIN RSA PUBLIC KEY-----\n$base64") }
+        assertEquals(KEYS.public, KeyText.publicKey("-----BEGIN RSA PUBLIC KEY-----\n$base64\n-----END RSA PUBLIC KEY-----\n"))
+        assertEquals(KEYS.public, KeyText.publicKey(base64))
+        assertEquals(KEYS.private, KeyText.privateKey("-----BEGIN RSA PRIVATE KEY-----\n" + Base64.getEncoder().encodeToString(KEYS.private.encoded) + "\n-----END RSA PRIVATE KEY-----"))
+        assertFailsWith<IllegalArgumentException> { KeyText.publicKey("-----BEGIN RSA PUBLIC KEY-----\n$base64") }
     }
 
     @Test

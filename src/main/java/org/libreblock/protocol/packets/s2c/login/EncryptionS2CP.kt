@@ -29,7 +29,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.util.account.AccountUtil
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
@@ -37,7 +37,6 @@ import org.libreblock.util.http.exceptions.AuthenticationException
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.math.BigInteger
 import java.security.PublicKey
 import javax.crypto.Cipher
 
@@ -56,7 +55,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             salt = buffer.readLong()
             serverId = buffer.readString().also { require(it.length <= 20) { "Server name too long" } }
             publicKey = buffer.readKey()
-            serverKey = CryptManager.decodeX25519PublicKey(publicKey)
+            serverKey = ProtocolCrypto.decodeXdhKey(publicKey)
             nonce = ByteArray(0)
             authenticate = buffer.readBoolean()
         } else {
@@ -103,17 +102,17 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             return
         }
 
-        val secretKey = CryptManager.createNewSharedKey()
-        val decodedKey = CryptManager.decodePublicKey(publicKey)
-        val serverHash = BigInteger(CryptManager.getServerHash(serverId, decodedKey, secretKey)).toString(16)
+        val secretKey = ProtocolCrypto.createSessionSecret()
+        val decodedKey = ProtocolCrypto.decodeRsaKey(publicKey)
+        val serverHash = ProtocolCrypto.loginHash(serverId, secretKey, decodedKey)
         if (authenticate && !join(session) { checkAccount(session); joinSession(session.account, serverHash) }) return
 
-        val encryptCipher = CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, secretKey)
-        val decryptCipher = CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, secretKey)
+        val encryptCipher = ProtocolCrypto.createStreamCipher(Cipher.ENCRYPT_MODE, secretKey)
+        val decryptCipher = ProtocolCrypto.createStreamCipher(Cipher.DECRYPT_MODE, secretKey)
 
-        val encryptedSecretKey = CryptManager.encryptData(decodedKey, secretKey.encoded)
+        val encryptedSecretKey = ProtocolCrypto.encryptRsa(decodedKey, secretKey.encoded)
         session.connectStatus = "connect.encrypting"
-        session.connection.send(EncryptionC2SP(encryptedSecretKey, CryptManager.encryptData(decodedKey, nonce)))
+        session.connection.send(EncryptionC2SP(encryptedSecretKey, ProtocolCrypto.encryptRsa(decodedKey, nonce)))
 
         session.connection.unsafeCast<NetworkConnection>().client!!.setupEncryption(encryptCipher, decryptCipher)
     }

@@ -17,7 +17,7 @@ import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.chat.signature.ChatSignatureProperties.KEY_REFRESH
 import org.libreblock.protocol.PlayerPublicKey
-import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.KeyText
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -83,8 +83,8 @@ class ProfileKeyManager(
             val public = pair["publicKey"]?.toString()?.takeIf { it.isNotEmpty() } ?: throw IllegalArgumentException("Response has no public key")
             val signature = response["publicKeySignatureV2"]?.toString()?.let { Base64.getDecoder().decode(it) }?.takeIf { it.isNotEmpty() } ?: throw IllegalArgumentException("Response has no public key signature")
             val expiry = Instant.parse(response["expiresAt"].toString())
-            val publicKey = CryptManager.getPlayerPublicKey(public)
-            val private = CryptManager.getPlayerPrivateKey(pair["privateKey"].toString())
+            val publicKey = KeyText.publicKey(public)
+            val private = KeyText.privateKey(pair["privateKey"].toString())
             return PlayerPrivateKey(private, PlayerPublicKey(expiry, publicKey, signature), Instant.parse(response["refreshedAfter"].toString()))
         }
     }
