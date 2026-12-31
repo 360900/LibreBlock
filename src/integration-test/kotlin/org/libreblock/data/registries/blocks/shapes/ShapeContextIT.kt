@@ -39,7 +39,9 @@ import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
@@ -164,6 +166,25 @@ class ShapeContextIT {
 
     fun `entity without a powder snow collision is inside the full block`() {
         assertEquals(insideSnow(0.0f).burningTime, 0)
+    }
+
+    fun `anvils collide as full blocks before 1_9 and keep their shape after`() {
+        val session = player().session
+        val network = session.connection as TestNetwork
+        network.serverProtocol = 47
+        for (name in listOf("anvil", "chipped_anvil", "damaged_anvil")) {
+            for (facing in listOf("north", "east", "south", "west")) {
+                val state = s(name, "facing" to facing)
+                assertEquals(WorldIterator(AABB.BLOCK + position, session.world).getCollisionShape(position, state, null), AABB.BLOCK, "$name $facing")
+            }
+        }
+        for (protocol in listOf(107, ProtocolDefinition.PROTOCOL_VERSION)) {
+            network.serverProtocol = protocol
+            val state = s("anvil", "facing" to "north")
+            val shape = WorldIterator(AABB.BLOCK + position, session.world).getCollisionShape(position, state, null)
+            assertNotNull(shape)
+            assertTrue(shape != AABB.BLOCK, "protocol $protocol")
+        }
     }
 
     fun `central collision resolution uses position offsets and context`() {
