@@ -91,15 +91,13 @@ class SessionTicker(private val session: PlaySession) {
         session.world.music.clientTick(timer.paused) { session.world.audio?.tick(it) }
     }
 
-    val teleports = TeleportAnswers { session.connection.send(it) }
-
     /** A task under its own name in the frame profile. */
     private class Named(val name: String, private val task: Runnable) : Runnable by task
 
     private fun named(name: String, task: Runnable): Runnable = Named(name, task)
 
     private fun addDefault() {
-        tasks += named("teleports") { teleports.tick() }
+        tasks += named("teleports") { session.connection.teleports.tick() }
         tasks += named("load") { session.load.tick() }
         tasks += Runnable { if (!session.world.loaded) session.camera.effect.clear() }
         tasks += named("interactions") { session.camera.interactions.tick(timer.paused) }
@@ -278,11 +276,11 @@ class SessionTicker(private val session: PlaySession) {
         }
         if (paused || !session.world.loaded) return
         if (holding) this.holding = session.player.endKeys()
-        if (!standsStill()) session.connection.send(ClientTickEndC2SP())
+        if (!standsStill()) session.connection.write(ClientTickEndC2SP())
     }
 
     /** The translation tells a 1.8 server with each tick end without a movement that the player stands where it is, also in the air: not for a player that does not tick yet, the server kicks it for flying, and not before the answer to a teleport. */
-    private fun standsStill() = (session.load.tracker != null || teleports.holding) && ViaTranslation.older(session.connection, ProtocolVersion.v1_9)
+    private fun standsStill() = (session.load.tracker != null || session.connection.teleports.holding) && ViaTranslation.older(session.connection, ProtocolVersion.v1_9)
 
     /** The level tick wrapper of spec other/gaps-9, thrown on the main thread at its next frame. */
     private fun worldTickCrash(error: Throwable) {

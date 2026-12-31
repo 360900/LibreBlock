@@ -144,9 +144,12 @@ object ViaTranslation {
     }
 
     /** Whether the server behind [connection] is joined through the translation and older than [release]. */
-    fun older(connection: ServerConnection, release: ProtocolVersion) = older(connection.serverProtocol, release)
+    fun older(connection: ServerConnection, release: ProtocolVersion) = connection.release?.olderThan(release) == true
 
-    internal fun older(protocol: Int, release: ProtocolVersion) = supports(protocol) && ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(release)
+    internal fun older(protocol: Int, release: ProtocolVersion) = release(protocol)?.olderThan(release) == true
+
+    /** The older release of a server announcing [protocol], null if it is not joined through the translation. Takes a lock, unlike [ServerConnection.release]. */
+    fun release(protocol: Int): ProtocolVersion? = if (supports(protocol)) ProtocolVersion.getProtocol(VersionType.RELEASE, protocol) else null
 
     /** The protocol of the release called [name] (1.8.9, 1.20.4), this client's own included; null when it can not be joined. */
     fun protocol(name: String): Int? {
@@ -191,17 +194,17 @@ object ViaTranslation {
     /** Whether a server speaking [protocol] leaves picking an item to the client: the pick requests are newer (1.21.4), the translation drops them. */
     fun picksOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
 
-    /** Whether a server speaking [protocol] moves ridden boats and mounts itself, from the player's input: the packets that move them are newer (1.9). */
-    fun movesVehicles(protocol: Int) = older(protocol, ProtocolVersion.v1_9)
+    /** Whether the server behind [connection] moves ridden boats and mounts itself, from the player's input: the packets that move them are newer (1.9). */
+    fun movesVehicles(connection: ServerConnection) = older(connection, ProtocolVersion.v1_9)
 
-    /** Whether the translation adds a movement to the answer to a teleport for a server speaking [protocol]: since 26.3 the answer holds the place itself. */
-    fun movesToAnswer(protocol: Int) = older(protocol, ProtocolVersion.v26_3)
+    /** Whether the translation adds a movement to the answer to a teleport for the server behind [connection]: since 26.3 the answer holds the place itself. */
+    fun movesToAnswer(connection: ServerConnection) = older(connection, ProtocolVersion.v26_3)
 
-    /** The height of a [sneaking], else of a swimming player that passes below the same ceilings as on a server speaking [protocol]; null for the one of today. Measured on 1.8.9 and 1.12.2, in steps of 1/512 block. */
-    fun playerHeight(protocol: Int, sneaking: Boolean): Float? = when {
-        older(protocol, ProtocolVersion.v1_9) -> OLD_HEIGHT
-        sneaking && older(protocol, ProtocolVersion.v1_14) -> OLD_SNEAKING_HEIGHT
-        !sneaking && older(protocol, ProtocolVersion.v1_13) -> OLD_HEIGHT // swims upright
+    /** The height of a [sneaking], else of a swimming player that passes below the same ceilings as on the server behind [connection]; null for the one of today. Measured on 1.8.9 and 1.12.2, in steps of 1/512 block. */
+    fun playerHeight(connection: ServerConnection, sneaking: Boolean): Float? = when {
+        older(connection, ProtocolVersion.v1_9) -> OLD_HEIGHT
+        sneaking && older(connection, ProtocolVersion.v1_14) -> OLD_SNEAKING_HEIGHT
+        !sneaking && older(connection, ProtocolVersion.v1_13) -> OLD_HEIGHT // swims upright
         else -> null
     }
 

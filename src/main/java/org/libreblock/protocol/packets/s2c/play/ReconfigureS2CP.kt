@@ -46,7 +46,7 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.bossbarManager.bossbars.clear()
         session.tabList.setTexts(ChatComponent.EMPTY, ChatComponent.EMPTY)
         session.deferred.clear()
-        session.ticker.teleports.flush()
+        session.connection.teleports.flush()
         session.util.resetWorld()
         session.world.environment.sampler.reset()
         session.waypoints.clear()

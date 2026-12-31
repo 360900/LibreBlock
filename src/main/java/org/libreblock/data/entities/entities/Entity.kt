@@ -99,7 +99,7 @@ abstract class Entity(
     open val controllingPassenger: Entity? get() = primaryPassenger
     open val clientControlled: Boolean get() = primaryPassenger is LocalPlayerEntity && !movedByServer
     open val isLocallyAuthoritative: Boolean get() = clientControlled || (controllingPassenger?.isLocallyAuthoritative == true && !movedByServer)
-    private val movedByServer get() = ViaTranslation.movesVehicles(session.connection.serverProtocol)
+    private val movedByServer get() = ViaTranslation.movesVehicles(session.connection)
 
     /** Whether a vehicle of this type takes passengers at all (entity/interpolation-tracking 19c). */
     open val acceptsPassengers: Boolean get() = true

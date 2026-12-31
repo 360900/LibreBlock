@@ -22,9 +22,11 @@ import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.Session
+import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -40,6 +42,9 @@ class NetworkConnection(
     /** To this client's own singleplayer server, which never times out a read. */
     val local: Boolean = false,
 ) : ServerConnection {
+    /** Decided once: the look up takes a lock. */
+    override val release by lazy { ViaTranslation.release(serverProtocol) }
+    override val teleports = TeleportAnswers(::write)
     var client: ClientNetwork? = null
         private set
     override val identifier = address.toString()
@@ -85,10 +90,11 @@ class NetworkConnection(
     }
 
     override fun handOff() {
+        teleports.flush()
         client?.handOff()
     }
 
-    override fun send(packet: C2SPacket) {
+    override fun write(packet: C2SPacket) {
         client?.send(packet)
     }
 }

@@ -150,11 +150,11 @@ class RiddenAndCarriedPlayerIT {
             assertEquals(session.packets(), emptyList<C2SPacket>())
 
             frozen.set(MonotonicClock, MonotonicClock.nanos + 60_000_000L)
-            session.ticker.teleports.tick()
+            session.connection.teleports.tick()
             val packets = session.packets()
             assertEquals(packets.map { it::class }, listOf(ConfirmTeleportC2SP::class, MoveVehicleC2SP::class, MoveVehicleC2SP::class))
             assertEquals((packets[0] as ConfirmTeleportC2SP).teleportId, 3)
-            assertEquals(packets.drop(1).map { (it as MoveVehicleC2SP).position }, moved)
+            assertEquals(packets.drop(1).map { (it as MoveVehicleC2SP).position }, listOf(moved[1], moved[1])) // where it is by now
             player.ride(ghast)
             assertEquals(session.packets().map { it::class }, listOf(RotationC2SP::class, MoveVehicleC2SP::class))
         } finally {
@@ -179,11 +179,11 @@ class RiddenAndCarriedPlayerIT {
             assertEquals(session.packets(), emptyList<C2SPacket>())
 
             frozen.set(MonotonicClock, start + 60_000_000L)
-            session.ticker.teleports.tick()
+            session.connection.teleports.tick()
             assertEquals(session.packets().map { (it as ConfirmTeleportC2SP).teleportId }, listOf(3))
 
             frozen.set(MonotonicClock, start + 100_000_000L)
-            session.ticker.teleports.tick()
+            session.connection.teleports.tick()
             val packets = session.packets()
             assertEquals(packets.map { it::class }, listOf(ConfirmTeleportC2SP::class, MoveVehicleC2SP::class))
             assertEquals((packets[0] as ConfirmTeleportC2SP).teleportId, 4)
@@ -191,6 +191,42 @@ class RiddenAndCarriedPlayerIT {
         } finally {
             MonotonicClock.unfreeze()
         }
+    }
+
+    private fun PlaySession.correct(position: Vec3d) = MoveVehicleS2CP(buffer { writeVec3d(position); writeFloat(0.0f); writeFloat(0.0f) }).handle(this)
+
+    /** What the vehicle answers when it is corrected while a teleport waits and [then] happens before the end of the wait. */
+    private fun answers(then: (LocalPlayerEntity, Entity) -> Unit): List<Vec3d> {
+        val (player, ghast) = riding()
+        val session = player.session
+        (session.connection as TestNetwork).serverProtocol = 763
+        session.ticker::class.java.getDeclaredField("registered").apply { isAccessible = true }.setBoolean(session.ticker, true)
+        session.teleport(3, Vec3d(1.0, 210.0, 1.0))
+        session.correct(Vec3d(0.5, 201.0, 0.5))
+        then(player, ghast)
+        assertEquals(session.packets(), emptyList<C2SPacket>())
+        session.connection.teleports.flush()
+        val packets = session.packets()
+        assertEquals((packets.first() as ConfirmTeleportC2SP).teleportId, 3)
+        return packets.drop(1).map { (it as MoveVehicleC2SP).position }
+    }
+
+    fun `the answer of a corrected vehicle holds its place of the time it is sent`() {
+        val last = Vec3d(0.5, 203.0, 0.5)
+        assertEquals(answers { player, _ -> player.session.correct(last) }, listOf(last, last))
+        assertEquals(answers { _, ghast -> ghast.forceTeleport(last) }, listOf(last))
+    }
+
+    fun `a vehicle the player no longer controls does not answer`() {
+        assertEquals(answers { player, _ -> player.session.passengers(50) }, emptyList<Vec3d>())
+        assertEquals(answers { _, ghast -> (ghast as LivingEntity).equipment.remove(EquipmentSlots.BODY) }, emptyList<Vec3d>())
+        assertEquals(answers { player, _ ->
+            val next = player.session.entity("happy_ghast", Vec3d(30.5, 200.0, 0.5), id = 51)
+            (next as LivingEntity).equipment[EquipmentSlots.BODY] = ItemStack(player.session.registries.item[minecraft("blue_harness")] ?: object : Item(minecraft("blue_harness")) {})
+            player.session.passengers(50)
+            player.attachment.mount(next)
+            assertTrue(next.isLocallyAuthoritative)
+        }, emptyList<Vec3d>())
     }
 
     fun `a boat carries nobody who stands on it`() {

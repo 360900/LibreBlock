@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.entity.move
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
@@ -36,8 +37,7 @@ class MoveVehicleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             vehicle.interpolator?.cancel()
             vehicle.clampSnap(position, yaw, pitch, keepOldPosition = true)
         }
-        val answer = MoveVehicleC2SP(vehicle.currentPosition, vehicle.currentRotation, vehicle.physics.onGround)
-        session.ticker.teleports.follow { answer }
+        answer(session, vehicle) { MoveVehicleC2SP(vehicle.currentPosition, vehicle.currentRotation, vehicle.physics.onGround) }
     }
 
     override fun log(reducedLog: Boolean) {
@@ -46,5 +46,14 @@ class MoveVehicleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     companion object {
         const val SNAP_DISTANCE = 1.0E-5f.toDouble()
+
+        /** Sends the [packet] of [vehicle] once no teleport waits, unless the player rides something else or lost control by then: it does not name the vehicle. */
+        fun answer(session: PlaySession, vehicle: Entity, packet: () -> MoveVehicleC2SP) {
+            val root = session.player.attachment.getRootVehicle()
+            session.connection.teleports.follow {
+                val same = session.player.attachment.getRootVehicle() === root && session.player.isPassengerOf(vehicle)
+                if (same && vehicle.isLocallyAuthoritative) packet() else null
+            }
+        }
     }
 }

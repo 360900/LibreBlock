@@ -88,7 +88,7 @@ abstract class PlayerEntity(
     override fun getDimensions(pose: Poses): Vec2f? {
         if (pose == Poses.DYING || pose == Poses.SLEEPING) return DIMENSIONS[pose]
         val size = if (pose == Poses.SNEAKING) SNEAKING else DIMENSIONS[pose] ?: DIMENSIONS[Poses.STANDING]!!
-        val height = if (pose == Poses.SNEAKING || pose == Poses.SWIMMING) ViaTranslation.playerHeight(session.connection.serverProtocol, pose == Poses.SNEAKING) else null
+        val height = if (pose == Poses.SNEAKING || pose == Poses.SWIMMING) ViaTranslation.playerHeight(session.connection, pose == Poses.SNEAKING) else null
         return (if (height == null) size else Vec2f(size.x, height)).times(sizeScale)
     }
 

@@ -31,7 +31,6 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.modding.event.events.BlockBreakAnimationEvent
-import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import kotlin.math.pow
 
@@ -88,11 +87,8 @@ class BreakHandler(
         return AdventurePredicates.sameStack(mainHand, item)
     }
 
-    /** After the answer to a teleport that waits, and all in their order: a late cancel would end the next digging. */
     private fun send(action: PlayerActionC2SP.Actions, position: BlockPosition, face: Directions?, sequence: Int) {
-        val packet = PlayerActionC2SP(action, position, face ?: Directions.DOWN, sequence)
-        @Suppress("USELESS_CAST")
-        (session.ticker as SessionTicker?)?.teleports?.follow { packet } ?: session.connection.send(packet)
+        session.connection.send(PlayerActionC2SP(action, position, face ?: Directions.DOWN, sequence))
     }
 
     /** Statement 40. */

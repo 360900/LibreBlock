@@ -36,6 +36,7 @@ import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
@@ -49,6 +50,7 @@ class LocalConnection(
 ) : ServerConnection {
     override val identifier = "<local>"
     override var active by observed(false)
+    override val teleports = TeleportAnswers(::write)
     private var detached = false
     private lateinit var session: PlaySession
     lateinit var chunks: LocalChunkManager
@@ -119,7 +121,7 @@ class LocalConnection(
         detached = true
     }
 
-    override fun send(packet: C2SPacket) {
+    override fun write(packet: C2SPacket) {
         if (detached) return
         packet.log(true)
         when (packet) {

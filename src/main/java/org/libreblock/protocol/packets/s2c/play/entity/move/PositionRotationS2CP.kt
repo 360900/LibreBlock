@@ -42,8 +42,8 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (entity.attachment.vehicle == null) teleport(entity, position, velocity, rotation, flags)
 
         val answer = ConfirmTeleportC2SP(teleportId, entity.physics.position, entity.physics.rotation)
-        session.ticker.teleports.confirm(answer, when {
-            !session.ticker.driving || !ViaTranslation.movesToAnswer(session.connection.serverProtocol) -> 0L
+        session.connection.teleports.confirm(answer, when {
+            !session.ticker.driving || !ViaTranslation.movesToAnswer(session.connection) -> 0L
             ViaTranslation.older(session.connection, ProtocolVersion.v1_9) -> TeleportAnswers.LONG_WAIT
             else -> TeleportAnswers.WAIT
         })

@@ -27,6 +27,7 @@ import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.load.ClientLoad
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
@@ -184,7 +185,8 @@ class AtlasContentsAndAnimationTest {
         override fun connect(session: Session) = Unit
         override fun disconnect() = Unit
         override fun detach() = Unit
-        override fun send(packet: C2SPacket) {
+        override val teleports = TeleportAnswers(::write)
+        override fun write(packet: C2SPacket) {
             sent += packet
         }
     }

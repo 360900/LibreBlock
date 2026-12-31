@@ -15,6 +15,7 @@ package org.libreblock.protocol.network.network.client.test
 
 import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.network.session.Session
+import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -26,6 +27,7 @@ class TestNetwork(
         get() = "test"
     override var active = false
     override var serverProtocol = ProtocolDefinition.PROTOCOL_VERSION
+    override val teleports = TeleportAnswers(::write)
     private var queue = ConcurrentLinkedQueue<C2SPacket>()
 
     override fun connect(session: Session) {
@@ -39,7 +41,7 @@ class TestNetwork(
     override fun detach() = Unit
 
 
-    override fun send(packet: C2SPacket) {
+    override fun write(packet: C2SPacket) {
         if (queue.size > 15) {
             // leaking
             return

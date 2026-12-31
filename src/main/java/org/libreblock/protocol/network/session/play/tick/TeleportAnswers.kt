@@ -13,19 +13,27 @@
 
 package org.libreblock.protocol.network.session.play.tick
 
-import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
+import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityInteractPositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
+import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.util.MonotonicClock
 
 /**
  * Holds the answers to a server before 26.3 back until it ran a tick of its own. The translation adds a full move to them, and read in the tick that teleported it goes wrong:
  * the server takes it for too quick a move and teleports again, up to a hundred times in one tick; a 1.8 server unloads the chunks around the old place together with the player, which then gets no chunk and no damage any more, for good.
+ *
+ * All that is sent meanwhile waits behind them in its order: the server refuses to use an item on a block before the answer (measured on 1.8.9 and 1.12.2), and the translation adds a move to each use, too.
  */
-class TeleportAnswers(private val sender: (PlayC2SPacket) -> Unit) {
-    private class Waiting(val packet: ConfirmTeleportC2SP, val due: Long)
+class TeleportAnswers(private val write: (C2SPacket) -> Unit) {
+    private class Waiting(val packet: C2SPacket, val due: Long)
 
     private val waiting = ArrayDeque<Waiting>()
-    private val followers = ArrayDeque<() -> PlayC2SPacket>()
+    private val followers = ArrayDeque<() -> C2SPacket?>()
 
     /** The server must not see another place of the player before the answer that waits: it takes that for the answer. */
     @Volatile var holding = false
@@ -34,16 +42,21 @@ class TeleportAnswers(private val sender: (PlayC2SPacket) -> Unit) {
     /** Sends [packet] with the first [tick] after [wait] milliseconds; without a wait at once, but never before an earlier one. */
     @Synchronized
     fun confirm(packet: ConfirmTeleportC2SP, wait: Long) {
-        if (wait <= 0L && waiting.isEmpty()) return sender(packet)
+        if (wait <= 0L && !holding) return write(packet)
         waiting += Waiting(packet, MonotonicClock.millis + wait)
         holding = true
     }
 
-    /** Sends [packet], as it is by then, once no confirmation waits, also none of a later teleport. */
+    /** Sends [packet] after all that waits by now. */
+    fun send(packet: C2SPacket) {
+        if (!holding) return write(packet)
+        synchronized(this) { if (holding) waiting += Waiting(packet, 0L) else write(packet) }
+    }
+
+    /** Sends the place or view [packet] gives by then, if any, once no confirmation waits, also none of a later teleport. */
     @Synchronized
-    fun follow(packet: () -> PlayC2SPacket) {
-        if (waiting.isEmpty()) return sender(packet())
-        followers += packet
+    fun follow(packet: () -> C2SPacket?) {
+        if (holding) followers += packet else packet()?.let(write)
     }
 
     @Synchronized
@@ -53,11 +66,25 @@ class TeleportAnswers(private val sender: (PlayC2SPacket) -> Unit) {
     @Synchronized
     fun flush() = release(Long.MAX_VALUE)
 
+    /** The player enters another world: what was meant for the old one is dropped, the rest sent. A confirmation goes out if the server [confirms] by a number; without one it is just a place in the old world. */
+    @Synchronized
+    fun leave(confirms: Boolean) {
+        followers.clear()
+        waiting.removeAll {
+            when (it.packet) {
+                is ConfirmTeleportC2SP -> !confirms
+                is PlayerActionC2SP, is BlockInteractC2SP, is UseItemC2SP, is AttackC2SP, is EntityInteractPositionC2SP, is PlayerLoadedC2SP -> true
+                else -> false
+            }
+        }
+        flush()
+    }
+
     private fun release(now: Long) {
-        while (waiting.isNotEmpty() && waiting.first().due <= now) sender(waiting.removeFirst().packet)
-        holding = waiting.isNotEmpty()
-        if (holding) return
-        while (followers.isNotEmpty()) sender(followers.removeFirst()())
+        while (waiting.isNotEmpty() && waiting.first().due <= now) write(waiting.removeFirst().packet)
+        if (waiting.isNotEmpty()) return
+        while (followers.isNotEmpty()) followers.removeFirst()()?.let(write)
+        holding = false
     }
 
     companion object {

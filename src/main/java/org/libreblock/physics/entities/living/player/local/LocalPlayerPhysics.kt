@@ -455,7 +455,8 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     private fun updatePose() {
-        if (wouldPoseCollide(Poses.SWIMMING) && wouldPoseCollide(Poses.SNEAKING)) return // on older servers a swimmer is the taller one
+        val swims = getAABB(Poses.SWIMMING).max.y <= getAABB(Poses.SNEAKING).max.y // on older servers a swimmer is the taller one
+        if (wouldPoseCollide(if (swims) Poses.SWIMMING else Poses.SNEAKING)) return
 
         val pose = calculatePose()
         if (entity.pose == pose) return

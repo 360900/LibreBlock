@@ -13,15 +13,21 @@
 
 package org.libreblock.protocol
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.protocol.network.session.Session
+import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.via.ViaTranslation
 
 interface ServerConnection {
     val identifier: String
 
     /** The protocol the server announced; an older one than ours is joined through [org.libreblock.protocol.via.ViaTranslation]. */
     val serverProtocol: Int get() = ProtocolDefinition.PROTOCOL_VERSION
+
+    /** The older release the server speaks, null for the one of this client. */
+    val release: ProtocolVersion? get() = ViaTranslation.release(serverProtocol)
 
     val active: Boolean
 
@@ -32,7 +38,13 @@ interface ServerConnection {
     /** Closes the connection for a server transfer: nothing more is read or dispatched, and packets already sent leave first, in the current phase. */
     fun handOff() = disconnect()
 
-    fun send(packet: C2SPacket)
+    /** Holds back what is sent while the answer to a teleport waits. */
+    val teleports: TeleportAnswers
+
+    fun send(packet: C2SPacket) = teleports.send(packet)
+
+    /** Writes [packet] at once, before those held back. */
+    fun write(packet: C2SPacket)
 
     operator fun plusAssign(packet: C2SPacket) = send(packet)
 }

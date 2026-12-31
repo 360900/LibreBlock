@@ -20,7 +20,6 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
-import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.GroundChangeC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
@@ -116,8 +115,7 @@ class MovementPacketSender(
     private val silent get() = (session.profiles as SelectedProfiles?)?.rendering?.movement?.packetSending == false
 
     /** An answer to a teleport still waits, see [org.libreblock.protocol.network.session.play.tick.TeleportAnswers]. */
-    @Suppress("USELESS_CAST")
-    private val answering get() = (session.ticker as SessionTicker?)?.teleports?.holding == true
+    private val answering get() = session.connection.teleports.holding
 
     private fun sendAll() {
         sendSprinting(player.isSprinting)

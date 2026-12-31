@@ -62,6 +62,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val keepEntityData: Boolean get() = keepFlags.isBitMask(0x02)
 
     override fun handle(session: PlaySession) {
+        session.connection.teleports.leave(confirms = !ViaTranslation.older(session.connection, ProtocolVersion.v1_9))
         val previousLocal = session.player.localGamemode
         session.load.start(WorldLoadReasons.respawn(session.state == PlaySessionStates.DEAD || session.player.health <= 0.0, session.world.name, world))
         // servers before 1.16 do not tell a death from a dimension change, the translation always keeps everything
