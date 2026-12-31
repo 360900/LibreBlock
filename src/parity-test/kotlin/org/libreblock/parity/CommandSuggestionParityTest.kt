@@ -97,7 +97,7 @@ class CommandSuggestionParityTest {
     fun wrong() = arrayOf(
         "give @s stone[ ]", "give @s stone[!", "give @s stone[", "give @s stone[damage=1,", "clear @s nope", "clear @s #nope", "clear @s *[", "clear @s *[foo ~1]", "clear @s stone[damage=a]",
         "dialog show @s nope", "execute if block ~ ~ ~ #nope", "data modify entity @s x set value bool(", "data modify entity @s x set value bool(\"x\"", "data modify entity @s x set value bool(1", "data modify entity @s x set value foo(1",
-        "data modify entity @s x set value \"\\q\"", "data modify entity @s x set value .5e999d x",
+        "data modify entity @s x set value \"\\q\"", "data modify entity @s x set value .5e999d x", "data modify entity @s x set value 2147483648e999d x",
         "gam", "gamerule respawn", "weather rai", "setblock ~ ~ ~ oak_log[\"ax", "setblock ~ ~ ~ oak_log[\"axis\"=\"y", "execute if block ~ ~ ~ #logs[\"ax", "kill @e[\"li", "give @s stone[!]", "give @s stone[]x", "clear @s *[minecraft:]",
         "clear @s *[lore~1]", "clear @s *[lore~1b]", "clear @s *[lore~\"a\"]", "clear @s *[lore~[1,b]]", "clear @s *[lore~{a:1}", "clear @s *[foo~{}]", "clear @s *[foo~{a:1}]", "clear @s *[creative_slot_lock]", "clear @s *[creative_slot_lock~1]",
         "data modify entity @s x set value bool(1 x", "data modify entity @s x set value bool(1,2", "data modify entity @s x set value {a:bool(1", "data modify entity @s x set value bool(\"x\")", "data modify entity @s x set value uuid(\"x\"",
@@ -136,10 +136,10 @@ class CommandSuggestionParityTest {
 
     @Test(dataProvider = "right")
     fun acceptedLikeServer(command: String) {
-        val input = "execute as @e[tag=none] run $command"
         val session = client.session
-        val parse = session.commandDispatcher.parse(input, session.createCommandContext(), 0)
-        val answer = server.command(input)
+        val parse = session.commandDispatcher.parse(command, session.createCommandContext(), 0)
+        val answer = server.command(command)
+        assertTrue(answer.isNotBlank(), "The server did not reply")
         assertFalse(MARKER in answer, answer)
         assertTrue(parse.exceptions.isEmpty() && !parse.reader.canRead(), "The client refuses it: ${parse.exceptions.values}")
     }

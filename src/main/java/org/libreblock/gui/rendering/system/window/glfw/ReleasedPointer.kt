@@ -17,14 +17,17 @@ import de.bixilon.kmath.vec.vec2.d.Vec2d
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 
 /**
- * Releasing the pointer first puts it back to where it was caught, then to the window centre. Some platforms report only the first of these moves,
- * so until the events of the release are polled, a move is taken from where the pointer really is.
- * Hiding or showing the pointer makes GLFW read where it is and leave out the event of a move that already led there. Every event that does arrive
- * keeps its place: clicks between two moves belong to the first of them.
+ * Releasing the pointer first puts it back to where it was caught, then to the window centre. The restored place is not where the pointer is now,
+ * so until the events of the release are polled, its move is left out; every other event that arrives keeps its place, so clicks between two moves
+ * belong to the first of them. Once the release was polled, the place the pointer really is corrects a move that was still queued.
+ * Hiding or showing the pointer makes GLFW read where it is and leave out the event of a move that already led there.
  */
 class ReleasedPointer(private val size: () -> Vec2i, private val held: () -> Boolean, private val actual: () -> Vec2d) {
     private var settling = false
     private var last: Vec2d? = null
+
+    /** Where the pointer was caught; leaving the captured mode restores it before moving to the centre. */
+    private var caught: Vec2d? = null
 
     /** Where GLFW read the pointer when it was hidden or shown, until a move arrives or all events are polled. */
     private var read: Vec2d? = null
@@ -44,16 +47,29 @@ class ReleasedPointer(private val size: () -> Vec2i, private val held: () -> Boo
     fun capture() {
         settling = false
         read = null
+        caught = actual()
     }
 
-    /** All pending events were dispatched. Returns the move that hiding or showing the pointer left out, if there is one. */
+    /** The window lost or got the focus while captured: GLFW restores the pointer to a place it does not tell. */
+    fun focused() {
+        caught = null
+    }
+
+    /** All pending events were dispatched. Returns the move that hiding or showing the pointer left out, or the correction after a release, if there is one. */
     fun polled(): Vec2d? {
-        settling = false
-        val position = read ?: return null
+        val settling = this.settling
+        this.settling = false
+        val position = read
         read = null
-        if (position == last || !told(position)) return null
-        last = position
-        return position
+        if (position != null && position != last && told(position)) {
+            last = position
+            return position
+        }
+        if (!settling) return null
+        val current = actual()
+        if (current == last || !told(current)) return null
+        last = current
+        return current
     }
 
     /** Moves outside the window are only told while a button is held. */
@@ -64,6 +80,10 @@ class ReleasedPointer(private val size: () -> Vec2i, private val held: () -> Boo
 
     fun position(x: Double, y: Double): Vec2d {
         read = null // GLFW compares with this move from now on
-        return (if (settling) actual() else Vec2d(x, y)).also { last = it }
+        val position = Vec2d(x, y)
+        if (!settling) return position.also { last = it }
+        if (caught == null) return actual().also { last = it }
+        if (position == caught && position != last) return last ?: position
+        return position.also { last = it }
     }
 }

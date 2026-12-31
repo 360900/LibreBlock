@@ -22,6 +22,11 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.WallOverlay
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake.Companion.packFrame
+import org.libreblock.gui.rendering.shader.pack.PackBatch
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
+import org.libreblock.gui.rendering.shader.pack.world.PackEffects
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
@@ -84,5 +89,26 @@ class ScreenEffectProjectionTest {
         val overlay = WallOverlay(context)
         WallOverlay::class.java.getDeclaredField("texture").apply { isAccessible = true }.set(overlay, DummyTexture())
         context.assertCorners(overlay, listOf(floatArrayOf(-1.0f, -1.0f, -0.5f), floatArrayOf(-1.0f, 1.0f, -0.5f), floatArrayOf(1.0f, 1.0f, -0.5f), floatArrayOf(1.0f, -1.0f, -0.5f)))
+    }
+
+    fun `screen effects drawn by the client's own shader leave their vertices in the screen batch`() {
+        val context = context()
+        val fire = FireOverlay(context)
+        val wall = WallOverlay(context).apply {
+            WallOverlay::class.java.getDeclaredField("texture").apply { isAccessible = true }.set(this, DummyTexture())
+        }
+        context.upload()
+        val backend = PackBackendFake().apply { batch = PackBatch.INTERFACE }
+        context.packEffects = PackEffects(backend, context.packFrame(backend)) { null }
+        try {
+            fire.draw()
+            wall.draw()
+            val stride = PackShaderFamilies.TEXTURE_COLOR.stride
+            assertEquals(backend.skipped, listOf(Triple(PackBatch.SCREEN, 8, stride), Triple(PackBatch.SCREEN, 4, stride)))
+        } finally {
+            fire.unload()
+            wall.unload()
+            context.packEffects = null
+        }
     }
 }

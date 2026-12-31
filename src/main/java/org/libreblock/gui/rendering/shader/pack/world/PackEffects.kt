@@ -52,8 +52,16 @@ class PackEffects(private val backend: PackShaderBackend, private val frame: Pac
     private fun PackVertices.draw(program: PackProgram, texture: PackSampled?, shape: PackShape = PackShape.QUADS, count: Int = quads * 4) = count == 0 || backend.shape(program, texture, data, count, shape, id = null)
 
     /** Counts the [vertices] of [stride] bytes that the client's own shader draws in the world batch instead */
-    fun skipWorld(vertices: Int, stride: Int) {
-        backend.batch = PackBatch.WORLD
+    fun skipWorld(vertices: Int, stride: Int) = skip(PackBatch.WORLD, vertices, stride)
+
+    /** Counts the [vertices] of [stride] bytes that the client's own shader draws in the hand batch instead */
+    fun skipHand(vertices: Int, stride: Int) = skip(PackBatch.HAND, vertices, stride)
+
+    /** Counts the [vertices] of [stride] bytes that the client's own shader draws in the screen effects batch instead */
+    fun skipScreen(vertices: Int, stride: Int) = skip(PackBatch.SCREEN, vertices, stride)
+
+    private fun skip(batch: PackBatch, vertices: Int, stride: Int) {
+        backend.batch = batch
         backend.skip(vertices, stride)
     }
 

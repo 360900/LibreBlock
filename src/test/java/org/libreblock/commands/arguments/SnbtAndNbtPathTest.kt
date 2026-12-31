@@ -158,6 +158,10 @@ class SnbtAndNbtPathTest {
             assertEquals("snbt.parser.infinity_not_allowed", it.key)
             assertEquals(7, it.position)
         }
+        for (input in listOf("2147483648e999d", "2147483648e999d x")) fail(input).let {
+            assertEquals("snbt.parser.infinity_not_allowed", it.key)
+            assertEquals(15, it.position)
+        }
         fail("[1e999d]").let {
             assertEquals("snbt.parser.infinity_not_allowed", it.key)
             assertEquals(7, it.position)

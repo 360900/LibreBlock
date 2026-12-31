@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.SpriteEntityLogic.Lightning
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
@@ -70,7 +71,12 @@ class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) :
             context.system.set(SETTINGS)
             val offset = offset
             val seed = seed
-            if (offset != null && seed != null && context.packEffects?.lightning(Lightning.quads(seed), Vec3f(renderer.entity.renderInfo.position - offset), COLOR) == true) return
+            val effects = context.packEffects
+            if (effects != null) {
+                val quads = seed?.let(Lightning::quads)
+                if (offset != null && quads != null && effects.lightning(quads, Vec3f(renderer.entity.renderInfo.position - offset), COLOR)) return
+                if (quads != null) effects.skipWorld(quads.sumOf { it.size }, PackShaderFamilies.COLOR.stride)
+            }
             val shader = renderer.renderer.features.lightning.shader
             shader.use()
             super.draw(mesh)

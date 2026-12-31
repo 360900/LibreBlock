@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRende
 import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
 import org.libreblock.gui.rendering.chunk.entities.shader.EndLayerShader
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -124,7 +125,12 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             val shader = system.portal
             if (!setup(context, shader)) return
             context.system.set(settings)
-            if (faces.isNotEmpty() && context.packEffects?.portal(faces, matrix, gateway, context.textures.static[SKY]!!, context.textures.static[PORTAL]!!, projection) == true) return
+            val effects = context.packEffects
+            if (faces.isNotEmpty() && effects?.portal(faces, matrix, gateway, context.textures.static[SKY]!!, context.textures.static[PORTAL]!!, projection) == true) return
+            if (faces.isNotEmpty() && effects != null) {
+                val vertices = faces.size * 4
+                if (projection != null) effects.skipHand(vertices, PackShaderFamilies.PLAIN.stride) else effects.skipWorld(vertices, PackShaderFamilies.PLAIN.stride)
+            }
             shader.use()
             shader.matrix = matrix
             shader.layers = if (gateway) GATEWAY_LAYERS else PORTAL_LAYERS

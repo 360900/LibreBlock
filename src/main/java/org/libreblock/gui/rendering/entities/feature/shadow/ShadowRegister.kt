@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.register.FeatureRegister
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
@@ -108,8 +109,10 @@ class ShadowRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
         val mesh = mesh ?: return
         renderer.context.system.set(EntityLayer.Shadow.settings)
         if (texture.state != TextureStates.LOADED) return
-        if (renderer.context.packEffects?.shadows(built, texture) == true) return
+        val effects = renderer.context.packEffects
+        if (effects?.shadows(built, texture) == true) return
         if (!use()) return
+        effects?.skipWorld(built.sumOf { it.size / 6 }, PackShaderFamilies.ENTITY.stride)
         mesh.draw()
     }
 

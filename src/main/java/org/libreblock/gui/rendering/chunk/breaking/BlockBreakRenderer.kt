@@ -39,7 +39,9 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.MeshUtil.quadVertices
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
@@ -149,9 +151,15 @@ class BlockBreakRenderer(
             for (part in instance.parts) {
                 if (part.translucent != translucent || part.mesh.state != MeshStates.LOADED) continue
                 val texture = animation[instance.stage, oit, part.translucent]?.takeIf { it.uploaded } ?: continue
-                if (context.packEffects?.let { pack -> part.vertices?.let { pack.crumbling(it, texture) } } == true) continue
+                val effects = context.packEffects
+                val cracks = part.vertices
+                if (effects != null && cracks != null && effects.crumbling(cracks, texture)) continue
                 shader.texture = texture.shaderId
                 shader.textureEnd = texture.transformUV(Vec2f(1.0f, 1.0f))
+                if (effects != null) {
+                    val vertices = cracks?.let { it.size / 6 } ?: part.mesh.buffer.quadVertices()
+                    effects.skipWorld(vertices, PackShaderFamilies.BLOCK.stride)
+                }
                 part.mesh.draw()
             }
         }

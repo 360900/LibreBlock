@@ -28,7 +28,7 @@ Positions count characters from the start of the argument.
 7. An unknown block tag is reported at the `#`.
 8. In a data value, a word followed by `(` is a call, also when its `)` is missing. The call then runs with the arguments read up to there. If it fails, the error furthest to the right is reported. If it succeeds, the call's result is the value and reading goes on directly behind the word. It is never read as the plain word. This differs from command/arguments rule 69, which lets a call end with `)` only.
 9. In a quoted string of a data value, a wrong escape is reported with the single letter `b`; the completions hold all escapes. The position is that of command/arguments rule 68.
-10. A decimal number that is not finite and can not be read as an integer either is still tried as a word. That word may be followed by `(`. A number with a readable integer at its beginning, such as `1e999`, is that integer. Both agree with command/arguments rule 65.
+10. A decimal number that is not finite is tried as a word only when no integer literal starts it: `1e999` is the integer `1`. An integer that does not fit its type (`2147483648`) fails, with `snbt.parser.infinity_not_allowed` when a non-finite decimal starts with it. A word may be followed by `(`; this agrees with command/arguments rule 65.
 11. If a quoted block property name, block property value or selector option name is not closed, all its completions are offered at the end of the input, without filtering by the typed part. For the value of a block tag's property that name does not count as used yet, so `,` is offered too. command/arguments rules 59 and 77 do not cover unfinished quotes.
 12. Item predicate: `~` on a component that has no predicate of its own takes any compound, also one with keys. Other values are malformed (`Not a map: ` and the value as SNBT text, such as `1b` or `[1,"b"]`). This also holds for components that can not be given to an item, such as `creative_slot_lock`. It differs from command/arguments rule 79, which calls this existence test an empty compound. An unknown name before `~` is `arguments.item.component.unknown`; the `arguments.item.predicate.unknown` of rule 79 was not seen.
 13. A usage line, as the help command prints it, follows a part with a single child on to that child, and so on, until a part has several children or the command could already run. Several children are listed once as `(a|b)`, or `[a|b]` where the command could already run; a single child after such a part is written in `[]` and nothing follows it. command/arguments leaves this open (its open question 2).
@@ -69,6 +69,7 @@ Error keys: `arguments.item.component.expected`, `arguments.item.component.unkno
 | data value `foo(1` | read | expected `.` at 5 |
 | data value `"\q"` | read | expected `b` at 2 |
 | data value `.5e999d x` | read | expected `(` at 8 |
+| data value `2147483648e999d x` | read | non-finite at 15 |
 | block `oak_log["ax` | complete | `]` and `axis=` at 11 |
 | block predicate `#logs["axis"="y` | complete | `,`, `]`, `x`, `y`, `z` at 15 |
 | `clone ` | usage | `<begin> <end> <destination> [filtered|masked|replace|strict]` as the server's help prints it |

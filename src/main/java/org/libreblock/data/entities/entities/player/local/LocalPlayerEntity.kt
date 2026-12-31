@@ -344,7 +344,8 @@ class LocalPlayerEntity(
             next.forceRotate(EntityRotation(-180.0f, 0.0f)); next.physics.resetOld()
             next.physics().sender.respawn(false, 0)
         }
-        next.renderInfo.reset()
+        @Suppress("SENSELESS_COMPARISON")
+        if (next.renderInfo != null) next.renderInfo.reset()
         attributes.copyTo(next.attributes, modifiers); session.player = next
         if (inWorld || oldId != null) session.world.entities.add(oldId, oldUuid, next)
         session.world.particle?.removeAll(); session.camera.set(next); session.notifyPlayerChanged()
@@ -355,7 +356,9 @@ class LocalPlayerEntity(
         items.opened?.close(force = true); items.reset(); items.creative.unload(); sounds.removed = true; session.world.entities.remove(this)
         val nextProfile = PlayerAdditional(profile.name, ping = 0, properties = profile.properties, scoreboard = session.scoreboard)
         val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile)
-        next.random = random; next.startInit(); next.renderInfo.reset()
+        next.random = random; next.startInit()
+        @Suppress("SENSELESS_COMPARISON")
+        if (next.renderInfo != null) next.renderInfo.reset()
         session.player = next; session.camera.set(next); session.notifyPlayerChanged()
         return next
     }

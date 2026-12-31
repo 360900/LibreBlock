@@ -439,11 +439,8 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
             if (!reader.canRead()) throw CommandSyntaxError.at(reader, "arguments.item.component.expected")
             val id = IdentifierReader.read(reader)
             val valid = context.registries.nonTransientComponentTypes()
-            val known = if (context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)) {
-                id in valid
-            } else {
-                id.path.isNotEmpty() && id.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS
-            }
+            val known = id in valid || (!context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY) &&
+                id.path.isNotEmpty() && id.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS)
             if (!known) {
                 CommandSyntaxError.resetAndThrow(reader, start, "arguments.item.component.unknown", id.toString())
             }
@@ -711,7 +708,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         val hasPredReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY)
         val isPred = hasPredReg && id in context.registries.dataComponentPredicateTypes()
         val hasCompReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)
-        val isAnyComp = if (hasCompReg) id in context.registries.allComponentTypes() else id.path.isNotEmpty()
+        val isAnyComp = id in context.registries.allComponentTypes() || (!hasCompReg && id.path.isNotEmpty())
         val validComponent = isValidComponentForExactOrPresence(id, context)
         if (!validComponent && !isCount && !isPred && !isAnyComp) {
             val error = CommandSyntaxError.at(reader.input, nameEnd, "arguments.item.component.unknown", id.toString())
@@ -768,10 +765,9 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
 
     private fun isValidComponentForExactOrPresence(id: ResourceLocation, context: CommandParseContext): Boolean {
         if (id == COUNT_ID) return true
-        if (context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)) {
-            return id in context.registries.nonTransientComponentTypes()
-        }
-        return id.path.isNotEmpty() && id.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS
+        if (id in context.registries.nonTransientComponentTypes()) return true
+        return !context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY) &&
+            id.path.isNotEmpty() && id.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS
     }
 }
 

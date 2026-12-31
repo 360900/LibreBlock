@@ -27,10 +27,53 @@ class ReleasedPointerTest {
 
     @Test
     fun `the outdated centre reported after a release in a resized window is not taken`() {
+        actual = Vec2d(427.0, 240.0)
+        pointer.capture()
+        actual = Vec2d(640.0, 360.0)
         pointer.release(centre)
-        assertEquals(Vec2d(640.0, 360.0), pointer.position(427.0, 240.0))
+        assertEquals(centre, pointer.position(427.0, 240.0))
+        actual = Vec2d(650.0, 365.0)
+        assertEquals(centre, pointer.position(427.0, 240.0))
+        assertEquals(Vec2d(650.0, 365.0), pointer.position(650.0, 365.0))
+    }
+
+    @Test
+    fun `real moves during a release keep their positions`() {
+        pointer.capture()
+        pointer.release(centre)
+        actual = Vec2d(430.0, 270.0)
+        assertEquals(Vec2d(410.0, 250.0), pointer.position(410.0, 250.0))
+        assertEquals(Vec2d(430.0, 270.0), pointer.position(430.0, 270.0))
+    }
+
+    @Test
+    fun `a stale move during a release that never captured is not taken`() {
+        pointer.release(centre)
+        assertEquals(centre, pointer.position(427.0, 240.0))
         actual = Vec2d(650.0, 365.0)
         assertEquals(Vec2d(650.0, 365.0), pointer.position(427.0, 240.0))
+    }
+
+    @Test
+    fun `a captured move still queued at the release is corrected after the poll`() {
+        actual = Vec2d(427.0, 240.0)
+        pointer.capture()
+        actual = centre
+        pointer.release(centre)
+        assertEquals(Vec2d(-20.0, 900.0), pointer.position(-20.0, 900.0))
+        assertEquals(centre, pointer.polled())
+        assertNull(pointer.polled())
+    }
+
+    @Test
+    fun `the restored place is read again when the captured pointer gets the focus`() {
+        actual = Vec2d(427.0, 240.0)
+        pointer.capture()
+        actual = Vec2d(200.0, 100.0)
+        pointer.focused()
+        actual = centre
+        pointer.release(centre)
+        assertEquals(centre, pointer.position(200.0, 100.0))
     }
 
     @Test
@@ -130,9 +173,11 @@ class ReleasedPointerTest {
     }
 
     @Test
-    fun `a release that the platform did not follow yet is no move`() {
+    fun `a release whose move to the centre never arrives tells where the pointer is after the poll`() {
         actual = Vec2d(428.0, 181.0)
+        pointer.capture()
         pointer.release(centre)
+        assertEquals(Vec2d(428.0, 181.0), pointer.polled())
         assertNull(pointer.polled())
     }
 }

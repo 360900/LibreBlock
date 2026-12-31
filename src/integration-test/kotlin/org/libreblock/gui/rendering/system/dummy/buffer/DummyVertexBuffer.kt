@@ -25,14 +25,15 @@ import java.nio.IntBuffer
 class DummyVertexBuffer(
     private val system: DummyRenderSystem,
     override val struct: MeshStruct,
-    data: FloatBuffer? = null,
-    index: IntBuffer? = null,
+    vertexData: FloatBuffer? = null,
+    indexData: IntBuffer? = null,
+    override val primitive: PrimitiveTypes = PrimitiveTypes.QUAD,
 ) : VertexBuffer {
     /** A copy of the vertex data the buffer was created with. */
-    val data = data?.let { FloatArray(it.remaining()).also { array -> it.duplicate().get(array) } } ?: FloatArray(0)
+    val data = vertexData?.let { FloatArray(it.remaining()).also { array -> it.duplicate().get(array) } } ?: FloatArray(0)
 
     /** A copy of the index buffer the buffer was created with or last updated to. */
-    var indices = index?.let { IntArray(it.remaining()).also { array -> it.duplicate().get(array) } } ?: IntArray(0)
+    var indices = indexData?.let { IntArray(it.remaining()).also { array -> it.duplicate().get(array) } } ?: IntArray(0)
         private set
 
     override var held: List<DynamicTexture> = emptyList()
@@ -47,8 +48,7 @@ class DummyVertexBuffer(
     override fun unload() {
     }
 
-    override val vertices: Int = 0
-    override val primitive: PrimitiveTypes = PrimitiveTypes.QUAD
+    override val vertices: Int = indexData?.remaining() ?: (vertexData?.remaining()?.div(struct.floats) ?: 0)
 
     override fun draw() = draw(0, vertices)
 

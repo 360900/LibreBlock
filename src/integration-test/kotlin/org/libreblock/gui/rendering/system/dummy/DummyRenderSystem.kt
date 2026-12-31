@@ -135,7 +135,7 @@ class DummyRenderSystem(
     var onUpload: ((DummyVertexBuffer) -> Unit)? = null
 
     override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {
-        return DummyVertexBuffer(this, struct, data, index)
+        return DummyVertexBuffer(this, struct, data, index, primitive)
     }
 
     override fun createFloatUniformBuffer(data: FloatBuffer): FloatUniformBuffer {

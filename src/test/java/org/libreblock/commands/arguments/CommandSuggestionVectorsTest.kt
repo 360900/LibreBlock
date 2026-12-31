@@ -284,6 +284,24 @@ class CommandSuggestionVectorsTest {
     }
 
     @Test
+    fun `a component registry that lists an empty path accepts it`() {
+        val empty = minecraft("")
+        for (lookup in listOf(true, false)) {
+            val registry = object : CommandRegistryView by registries {
+                override fun hasLookupRegistry(registry: ResourceLocation) = lookup || registry != CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY
+                override fun elementIds(registry: ResourceLocation) =
+                    if (registry == CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY) registries.elementIds(registry) + empty else registries.elementIds(registry)
+                override fun allComponentTypes() = elementIds(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)
+                override fun nonTransientComponentTypes() = allComponentTypes().filter { it.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS }
+            }
+            val context = CommandParseContext.normal(playerPermissionLevel = { 2 }, registries = registry)
+            assertEquals(setOf(empty), ItemStackArgumentType.parse(BrigadierReader("stone[!minecraft:]"), context).removedComponents)
+            val predicate = ItemPredicateArgumentType.parse(BrigadierReader("*[minecraft:]"), context)
+            assertEquals(ItemPredicateTest.Presence(empty), predicate.conditions.single().single().test)
+        }
+    }
+
+    @Test
     fun `item predicate errors are after the wrong part`() {
         error(ItemPredicateArgumentType, "nope", 4, "argument.item.id.invalid", "minecraft:nope")
         error(ItemPredicateArgumentType, "nope x", 4, "argument.item.id.invalid", "minecraft:nope")
@@ -345,6 +363,8 @@ class CommandSuggestionVectorsTest {
         snbt(".5e999d ", 8, "(")
         error(NbtTagArgumentType, ".5e999d", 7, "snbt.parser.infinity_not_allowed")
         error(NbtTagArgumentType, ".5e999d x", 8, "argument.literal.incorrect", "(")
+        error(NbtTagArgumentType, "2147483648e999d", 15, "snbt.parser.infinity_not_allowed")
+        error(NbtTagArgumentType, "2147483648e999d x", 15, "snbt.parser.infinity_not_allowed")
     }
 
     @Test

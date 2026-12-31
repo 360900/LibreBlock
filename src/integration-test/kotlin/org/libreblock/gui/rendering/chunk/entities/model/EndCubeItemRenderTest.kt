@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.chunk.entities.model
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -38,6 +40,11 @@ import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake
+import org.libreblock.gui.rendering.shader.pack.PackBackendFake.Companion.packFrame
+import org.libreblock.gui.rendering.shader.pack.PackBatch
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
+import org.libreblock.gui.rendering.shader.pack.world.PackEffects
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
@@ -170,6 +177,22 @@ class EndCubeItemRenderTest {
         val native = shader.native as DummyNativeShader
         assertEquals(native.uints["uSkyTexture"], context.textures.static[EndCubeRenderer.SKY]!!.shaderId)
         assertEquals(native.uints["uPortalTexture"], context.textures.static[EndCubeRenderer.PORTAL]!!.shaderId)
+    }
+
+    fun `end cube portal fallback leaves its faces in the world or hand batch`() {
+        val context = renderContext()
+        try {
+            val backend = PackBackendFake().apply { batch = PackBatch.SCREEN }
+            context.packEffects = PackEffects(backend, context.packFrame(backend)) { null }
+            val matrix = MMat4f().unsafe
+            EndCubeRenderer.drawItem(context, matrix, EndCubeEffect.PORTAL)
+            EndCubeRenderer.drawItem(context, matrix, EndCubeEffect.PORTAL, Mat4f())
+            val stride = PackShaderFamilies.PLAIN.stride
+            assertEquals(backend.skipped, listOf(Triple(PackBatch.WORLD, 24, stride), Triple(PackBatch.HAND, 24, stride)))
+        } finally {
+            context.packEffects = null
+            BlockEntityRenderSystem.unload(context)
+        }
     }
 
     fun `end cube textures wait for their upload`() {

@@ -30,7 +30,7 @@ import org.libreblock.gui.rendering.skeletal.SkeletalBatch
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.instance.TransformInstance
 import org.libreblock.gui.rendering.skeletal.mesh.SkeletalMeshUtil
-import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.MeshUtil.quadVertices
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.shader.TextureSurface
@@ -331,7 +331,7 @@ class PackModels(private val context: RenderContext, private val backend: PackSh
     /** Counts an item [mesh] that something else draws, in the [hand] or in the world: the ids of the next ones go on behind it */
     fun skip(mesh: Mesh, hand: Boolean) {
         backend.batch = if (hand) PackBatch.HAND else PackBatch.WORLD
-        val vertices = mesh.item ?: return backend.skip(mesh.buffer.vertices / (if (mesh.buffer.primitive == PrimitiveTypes.QUAD) 4 else 6) * 4, PackShaderFamilies.ENTITY.stride)
+        val vertices = mesh.item ?: return backend.skip(mesh.buffer.quadVertices(), PackShaderFamilies.ENTITY.stride)
         for (part in listOfNotNull(vertices, vertices.overlay)) for (index in 0 until part.quads) backend.skip(4, pool(part.quad(index)).stride)
     }
 

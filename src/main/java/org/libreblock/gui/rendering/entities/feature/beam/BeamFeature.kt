@@ -73,6 +73,7 @@ class BeamFeature(renderer: EntityRenderer<*>, private val texture: ResourceLoca
         shader.light = context.light.map.buffer[light.index]
         shader.perFace = if (perFace) 1 else 0
         shader.lights = CardinalLights.of(renderer.entity.session.world.dimension)
+        context.packModels?.skip(mesh, hand = false)
         super.draw(mesh)
     }
 

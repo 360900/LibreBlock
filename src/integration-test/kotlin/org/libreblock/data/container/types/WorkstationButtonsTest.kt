@@ -27,6 +27,8 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.gui.rendering.RenderLoader.reloadTextures
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.BeaconScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
@@ -51,6 +53,7 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureTestUtil
+import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
@@ -68,6 +71,8 @@ import org.libreblock.recipes.book.RecipeBookEntry
 import org.libreblock.recipes.book.RecipeBookTypes
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.reflect.Proxy
 
@@ -189,6 +194,28 @@ class WorkstationButtonsTest {
         val texture = draw(gui, screen, "drawBackground", 0, 0).shapes.single() as Texture
         assertNull(texture.sprite)
         assertEquals((texture.loader as FileTextureLoader).file, file)
+    }
+
+    fun `the enchanting book keeps its texture when the resources reload while it is open`() {
+        val session = createSession()
+        val book = BlockEntityModels.BOOK_TEXTURE
+        val files = mutableMapOf(book to png(64, 32, 0xFFFF0000.toInt()))
+        session.assets += TextureTestUtil.Pack(files)
+        val gui = gui(session)
+        val context = gui.context
+        context.upload()
+        val registered = context.textures.static.standalone(book)
+        context.textures.static.load(null)
+        context.textures.static.upload(null)
+        assertTrue(registered.uploaded)
+        val screen = EnchantmentScreen(gui, session.open(EnchantmentMenu(session, ContainerTestUtil.menuType("enchantment"), null, 9))).apply { onOpen() }
+        assertSame(draw(gui, screen, "drawBackground", 0, 0).shapes.single(), registered)
+        files[book] = png(64, 64, 0xFF0000FF.toInt())
+        context.reloadTextures()
+        assertTrue(registered.uploaded)
+        assertEquals(registered.argb(0, 0), 0xFF0000FF.toInt())
+        assertSame(context.textures.static.standalone(book), registered)
+        assertSame(draw(gui, screen, "drawBackground", 0, 0).shapes.single(), registered)
     }
 
     private fun assertHighlight(gui: GUIRenderer, screen: ContainerScreen<*>, layer: String, focus: Any, focused: Pair<Int, Int>, hovered: Pair<Int, Int>) {

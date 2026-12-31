@@ -28,7 +28,9 @@ import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.shader.pack.model.PackPlace
+import org.libreblock.gui.rendering.system.base.MeshUtil.quadVertices
 import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -86,7 +88,9 @@ class FireOverlay(
             this.revision = revision
         }
         context.system.set(OverlayManager.SETTINGS)
-        if (context.packEffects?.fire(projection, PackPlace.whole(texture), TINT) == true) return
+        val effects = context.packEffects
+        if (effects?.fire(projection, PackPlace.whole(texture), TINT) == true) return
+        if (effects != null && mesh != null) effects.skipScreen(mesh!!.buffer.quadVertices(), PackShaderFamilies.TEXTURE_COLOR.stride)
         shader.use()
         shader.textureUnit = ShaderTextureIds.array(texture.shaderId)
         mesh?.draw()

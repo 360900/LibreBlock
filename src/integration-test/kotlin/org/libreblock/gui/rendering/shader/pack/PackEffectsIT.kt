@@ -74,6 +74,13 @@ class PackEffectsIT {
         changed = true
     }
 
+    fun `vertices the client's own shader draws count in the world batch`() {
+        backend.batch = PackBatch.SCREEN
+        effects.skipWorld(16, PackShaderFamilies.BLOCK.stride)
+        assertEquals(backend.batch, PackBatch.WORLD)
+        assertEquals(backend.skipped, listOf(Triple(PackBatch.WORLD, 16, PackShaderFamilies.BLOCK.stride)))
+    }
+
     fun `each side of the border has its own ids`() {
         val geometry = WorldBorderWall.Geometry(WorldBorder(), Vec3d(3.0, 64.0, 5.0), 128.0, 512.0f, 1.0f)
         assertTrue(effects.border(geometry, intArrayOf(WorldBorderWall.NORTH, WorldBorderWall.SOUTH, WorldBorderWall.EAST, WorldBorderWall.WEST), texture, Vec4f(1.0f, 1.0f, 1.0f, 1.0f), Vec3f.EMPTY, 0.5f))

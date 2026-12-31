@@ -119,7 +119,12 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
 
     override fun draw(mesh: Mesh) {
         renderer.renderer.context.system.set(SETTINGS)
-        pack?.let { if (renderer.renderer.context.packEffects?.leash(it, LeashMesh.VERTICES) == true) return }
+        val effects = renderer.renderer.context.packEffects
+        if (effects != null) {
+            val packed = pack
+            if (packed != null && effects.leash(packed, LeashMesh.VERTICES)) return
+            effects.skipWorld(mesh.buffer.vertices, PackShaderFamilies.COLOR_LIGHT.stride)
+        }
         renderer.renderer.features.leash.shader.use()
         for (first in 0 until mesh.buffer.vertices step LeashMesh.VERTICES) {
             mesh.buffer.draw(first, LeashMesh.VERTICES)

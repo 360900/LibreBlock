@@ -13,7 +13,13 @@
 
 package org.libreblock.gui.rendering.system.base
 
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+
 object MeshUtil {
 
     inline fun Int.buffer() = Float.fromBits(this)
+
+    /** The corners of a mesh of quads, whichever primitive draws its triangles */
+    fun VertexBuffer.quadVertices(): Int = vertices / (if (primitive == PrimitiveTypes.QUAD) 4 else 6) * 4
 }

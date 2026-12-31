@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.LightningBoltRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -56,9 +57,12 @@ class RaysFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) {
     override fun isVisible() = super.isVisible() && mesh != null
 
     override fun draw(mesh: Mesh) {
-        renderer.renderer.context.system.set(LightningBoltRenderer.SETTINGS)
-        if (renderer.renderer.context.packEffects?.rays(vertices) == true) return
+        val context = renderer.renderer.context
+        context.system.set(LightningBoltRenderer.SETTINGS)
+        val effects = context.packEffects
+        if (effects?.rays(vertices) == true) return
         renderer.renderer.features.beam.rays.use()
+        if (effects != null) effects.skipWorld(vertices.size, PackShaderFamilies.COLOR.stride)
         super.draw(mesh)
     }
 

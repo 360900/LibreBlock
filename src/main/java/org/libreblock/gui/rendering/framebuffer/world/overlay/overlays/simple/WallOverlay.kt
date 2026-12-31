@@ -28,9 +28,12 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraDefinition.NEAR_PLANE
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.shader.pack.PackShaderFamilies
 import org.libreblock.gui.rendering.shader.pack.model.PackPlace
 import org.libreblock.gui.rendering.shader.pack.world.PackEffects
+import org.libreblock.gui.rendering.system.base.MeshUtil.quadVertices
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import java.util.*
 
 /** The block (suffocation) overlay of spec ui/hud statement 5b. */
@@ -74,9 +77,12 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
         invalid = true
     }
 
-    override fun drawPack() = context.packEffects?.screen(
-        projection, PackPlace.whole(texture), PackEffects.SCREEN, floatArrayOf(uvStart.x, uvEnd.y, uvEnd.x, uvEnd.y, uvEnd.x, uvStart.y, uvStart.x, uvStart.y), color,
-    ) == true
+    override fun drawPack(mesh: Mesh): Boolean {
+        val effects = context.packEffects ?: return false
+        if (effects.screen(projection, PackPlace.whole(texture), PackEffects.SCREEN, floatArrayOf(uvStart.x, uvEnd.y, uvEnd.x, uvEnd.y, uvEnd.x, uvStart.y, uvStart.x, uvStart.y), color)) return true
+        effects.skipScreen(mesh.buffer.quadVertices(), PackShaderFamilies.TEXTURE_COLOR.stride)
+        return false
+    }
 
     override fun draw() {
         val projection = context.camera.matrix.perspective(context.camera.matrix.handFov)

@@ -120,11 +120,12 @@ class GlfwWindow(
                 cursor.mode = value
             }
             field = value
-            skipMouse = true
             if (released) {
+                skipMouse = true
                 val centre = Vec2d(_size.x / 2.0, _size.y / 2.0)
                 releasedPointer.release(if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) null else centre).let { onMouseMove(window, it.x, it.y) }
             } else if (value == CursorModes.DISABLED) {
+                skipMouse = true
                 releasedPointer.capture()
             } else {
                 releasedPointer.shown()
@@ -277,6 +278,7 @@ class GlfwWindow(
     }
 
     private fun centerCursor() {
+        if (!created) return
         // without a pointer in the window, moving it ends the connection to the Wayland compositor
         if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND && (!cursor.present || glfwGetWindowAttrib(window, GLFW_HOVERED) != GLFW_TRUE)) return
         glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0)
@@ -743,6 +745,7 @@ class GlfwWindow(
         log { "Focus (window=$window, focused=$focused)" }
         if (window != this.window) return
         this.focused = focused
+        if (cursorMode == CursorModes.DISABLED) releasedPointer.focused()
         if (focused) wayland?.shown() else if (composingKeys?.focusLost() == true || preeditRepeats?.focusLost() == true) fire(PreeditInputEvent(context, null))
     }
 
