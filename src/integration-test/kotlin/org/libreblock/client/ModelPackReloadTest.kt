@@ -934,8 +934,9 @@ class ModelPackReloadTest {
             PackService.reloads.reload()
             assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
             assertEquals(toasts, listOf("resourcePack.load_fail"))
-            assertNull(scene.session.world[position]!!.model)
-            assertNull(scene.staged.states.default.model)
+            val missing = checkNotNull(scene.context.models.block.missing)
+            assertSame(scene.session.world[position]!!.model, missing)
+            assertSame(scene.staged.states.default.model, missing)
             assertNull(scene.stick.model)
             assertNull(scene.context.models.item.models.definition(minecraft("apple")))
 
@@ -1109,7 +1110,7 @@ class ModelPackReloadTest {
             assertTrue(recovered.await(30, TimeUnit.SECONDS))
             assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
             assertEquals(toasts, listOf("resourcePack.load_fail"))
-            assertNull(scene.staged.states.default.model)
+            assertSame(scene.staged.states.default.model, checkNotNull(scene.context.models.block.missing))
 
             PackService.repository.select(changed)
             PackService.reloads.reload()

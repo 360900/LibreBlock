@@ -24,6 +24,7 @@ import org.libreblock.assets.pack.DefinitionAssets
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.BlockModelPrototype
 import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
@@ -124,7 +125,9 @@ class BlockLoader(private val loader: ModelLoader) {
         if (block is CustomModel) {
             return block.loadModel(this, version) // TODO: assets version
         }
-        return loadState(block, block.identifier.blockState())
+        val prototype = loadState(block, block.identifier.blockState())
+        if (prototype != null || !BreakingOverlayLogic.model(block.identifier)) return prototype
+        return BlockModelPrototype(MissingBlockModel)
     }
 
     /** Everything loaded from now on comes from [definitions] */
