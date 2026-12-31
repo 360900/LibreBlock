@@ -50,7 +50,10 @@ class SpectatorMenuHandler(interactions: InteractionManager) {
     /** Statement 8: false when there is no menu to move. */
     fun scroll(wheel: Int) = menu.scroll(wheel, clock(), ::teleport)
 
-    fun root() = SpectatorMenu.root(session.tabList.exclusive { session.tabList.uuid.toMap() }, session.scoreboard.teams.toSynchronizedMap().values)
+    fun root(): SpectatorMenu.Category {
+        val entries = session.tabList.exclusive { session.tabList.uuid.map { (uuid, player) -> SpectatorMenu.PlayerEntry(uuid, player) } }
+        return SpectatorMenu.root(entries, session.scoreboard.teams.toSynchronizedMap().values)
+    }
 
     private fun teleport(uuid: UUID) = session.connection.send(EntitySpectateC2SP(uuid))
 }

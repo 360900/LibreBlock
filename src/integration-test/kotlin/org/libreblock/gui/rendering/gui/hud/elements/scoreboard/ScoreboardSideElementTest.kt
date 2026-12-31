@@ -31,7 +31,7 @@ class ScoreboardSideElementTest {
     fun `team sidebar uses the login profile name`() {
         val session = createSession()
         session.player.additional.name = "Juniper"
-        val team = Team("red").apply { formatting.color = ChatColors.RED.rgb() }
+        val team = Team("red").apply { formatting = formatting.copy(color = ChatColors.RED.rgb()) }
         session.scoreboard.teams[team.name] = team
         val sidebar = ScoreboardObjective("sidebar")
         val red = ScoreboardObjective("red")

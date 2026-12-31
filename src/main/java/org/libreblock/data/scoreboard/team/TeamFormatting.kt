@@ -18,10 +18,10 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBColor
 
 data class TeamFormatting(
-    var name: ChatComponent,
-    var prefix: ChatComponent? = null,
-    var suffix: ChatComponent? = null,
-    var color: RGBColor? = null,
+    val name: ChatComponent,
+    val prefix: ChatComponent? = null,
+    val suffix: ChatComponent? = null,
+    val color: RGBColor? = null,
 ) {
 
     /** One text of prefix, name and suffix, in the team colour where a part sets none (other/gaps-10 statement 26.2). */

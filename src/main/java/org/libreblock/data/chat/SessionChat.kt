@@ -169,7 +169,8 @@ class SessionChat(private val session: PlaySession) {
         val content = if (filter is SemiFilter) ChatText.filtered(text, filter.bitset, session.languageView.forceTranslate(minecraft("chat.filtered"))) else displayed
         val message = SignedChatMessage(session, text, packet.type, session.getMessageSender(packet.sender), parameters(packet.senderName, packet.targetName, content), filter, signed.body.timestamp, arrival, signature, trust)
         display(message)
-        session.social.signedMessage(packet.sender, session.tabList.uuid[packet.sender]?.name ?: ChatText.raw(packet.senderName))
+        val senderName = session.tabList.exclusive { session.tabList.uuid[packet.sender]?.name }
+        session.social.signedMessage(packet.sender, senderName ?: ChatText.raw(packet.senderName))
         narrator.narrate(ChatNarrator.Kind.CHAT, ChatText.raw(message.narration))
         acknowledge(signature, true)
         return true
@@ -202,7 +203,7 @@ class SessionChat(private val session: PlaySession) {
     /** System chat without the overlay flag (statement 9). */
     fun system(text: ChatComponent) {
         val name = ChatText.guessName(ChatText.deformat(ChatText.raw(text)))
-        val uuid = name?.let { session.tabList.seen[it] } ?: NIL
+        val uuid = name?.let { session.tabList.exclusive { session.tabList.seen[it] } } ?: NIL
         if (profile.hideMatchedNames && blocked(uuid)) return
         if (uuid != NIL && friendOnly(uuid)) return
         if (!receivesSystem) return

@@ -67,4 +67,44 @@ class ObservedGroupTest {
         tell()
         assertEquals(listOf("first 2 b", "second 2 b"), told)
     }
+
+    @Test
+    fun `a listener that changes another value of the group is told after the changed values`() {
+        val texts = ObservedGroup()
+        class Holder(group: ObservedGroup) {
+            var header by group.observed("h0")
+            var footer by group.observed("f0")
+        }
+        val holder = Holder(texts)
+        val seen = ArrayList<String>()
+        holder::header.observe(this) {
+            seen += "header $it ${holder.footer}"
+            if (it == "H") holder.footer = "L"
+        }
+        holder::footer.observe(this) { seen += "footer $it ${holder.header}" }
+
+        val tell = texts.change {
+            holder.header = "H"
+            holder.footer = "F"
+        }
+        assertEquals(emptyList(), seen)
+        tell()
+        assertEquals(listOf("header H F", "footer F H", "footer L H"), seen)
+    }
+
+    @Test
+    fun `a listener setting the same value again is not told twice`() {
+        val values = ObservedGroup()
+        class Holder(group: ObservedGroup) {
+            var value by group.observed(0)
+        }
+        val holder = Holder(values)
+        val seen = ArrayList<Int>()
+        holder::value.observe(this) {
+            seen += it
+            if (it == 1) holder.value = 1
+        }
+        holder.value = 1
+        assertEquals(listOf(1), seen)
+    }
 }

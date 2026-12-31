@@ -55,15 +55,19 @@ abstract class PlayerEntity(
     additional: PlayerAdditional,
 ) : Avatar(session, entityType, data, position, rotation) {
     internal val profile = additional
-    private val listEntry get() = uuid?.let { session.tabList.uuid[it] }
+    private val listEntry get() = uuid?.let { id -> session.tabList.exclusive { session.tabList.uuid[id] } }
+    @Volatile
     private var resolvedAdditional: PlayerAdditional? = null
 
     /** Looks the player list entry up on demand and keeps the first entry it finds. */
     fun resolveAdditional(): PlayerAdditional? {
         resolvedAdditional?.let { return it }
         val found = listEntry ?: return null
-        resolvedAdditional = found
-        return found
+        synchronized(this) {
+            resolvedAdditional?.let { return it }
+            resolvedAdditional = found
+            return found
+        }
     }
 
     /** The profile properties the skin is read from: the player list entry's. */
@@ -71,10 +75,10 @@ abstract class PlayerEntity(
 
     /** Forgets the entry found so far, so the next ask looks it up again. */
     fun forgetListEntry() {
-        resolvedAdditional = null
+        synchronized(this) { resolvedAdditional = null }
     }
 
-    val additional: PlayerAdditional get() = resolvedAdditional ?: listEntry ?: profile
+    val additional: PlayerAdditional get() = resolveAdditional() ?: profile
     override val soundSource: SoundCategories get() = SoundCategories.PLAYER
 
     override val dimensions: Vec2f

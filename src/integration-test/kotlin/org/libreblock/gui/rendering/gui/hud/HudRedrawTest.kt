@@ -175,10 +175,10 @@ class HudRedrawTest {
 
         val team = Team("team")
         board.teams[team.name] = team
-        probe.redraws("a team with a prefix") { team.formatting.prefix = TextComponent("+"); board.join(team, "Pebble") }
-        probe.redraws("another prefix") { team.formatting.prefix = TextComponent("++") }
-        probe.redraws("a suffix") { team.formatting.suffix = TextComponent("-") }
-        probe.redraws("the team colour") { team.formatting.color = ChatColors.BLUE.rgb() }
+        probe.redraws("a team with a prefix") { team.formatting = team.formatting.copy(prefix = TextComponent("+")); board.join(team, "Pebble") }
+        probe.redraws("another prefix") { team.formatting = team.formatting.copy(prefix = TextComponent("++")) }
+        probe.redraws("a suffix") { team.formatting = team.formatting.copy(suffix = TextComponent("-")) }
+        probe.redraws("the team colour") { team.formatting = team.formatting.copy(color = ChatColors.BLUE.rgb()) }
         probe.redraws("the team left") { board.leave(team, "Pebble") }
 
         probe.redraws("a second line") { objective.scores["Juniper"] = ScoreboardScore(null, 9) }

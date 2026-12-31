@@ -106,6 +106,7 @@ class World(
     val runsNormally get() = ticks.runningNormally
 
     /** Whether a level was created by `minecraft:login` since entering play. */
+    @Volatile
     var loaded = false
 
 

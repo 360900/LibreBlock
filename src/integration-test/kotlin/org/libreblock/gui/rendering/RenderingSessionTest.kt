@@ -198,6 +198,9 @@ class RenderingSessionTest {
             val hud = context.environment.profiles.gui.hud
             val oldMode = world.polygonMode
             val oldOption = hud.oit
+            val loaded = context.session!!.world.loaded
+            context.session!!.world.loaded = true
+            buffers.worldDrawn = true
             val draws = mutableSetOf<String>()
 
             fun frame(mode: PolygonModes, blur: Boolean = false) {
@@ -247,6 +250,7 @@ class RenderingSessionTest {
                 system.onDraw = null
                 world.polygonMode = oldMode
                 hud.oit = oldOption
+                context.session!!.world.loaded = loaded
             }
         })
     }

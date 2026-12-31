@@ -54,8 +54,8 @@ class PackFrame(private val context: RenderContext, private val backend: PackSha
     }
 
     fun globals() {
-        val session = context.session != null && context.cameraOrNull != null
-        backend.set(PackBlock.GLOBALS, globals ?: context.framebuffer.post.globals(session).also { globals = it })
+        val world = context.inWorld && context.cameraOrNull != null
+        backend.set(PackBlock.GLOBALS, globals ?: context.framebuffer.post.globals(world).also { globals = it })
     }
 
     private fun rotation() = rotation ?: HandFog.rotation(context.camera.matrix.viewMatrix).also { rotation = it }

@@ -71,12 +71,30 @@ class ScoreboardFormatPacketsTest {
         }
         fun item(id: String) = format(mapOf("action" to "show_item", "id" to id))
         fun entity(id: String) = format(mapOf("action" to "show_entity", "id" to id, "uuid" to "00000000-0000-0000-0000-000000000001"))
-        for ((old, new) in mapOf("chain" to "iron_chain", "ocean_explorer_map" to "ocean_monument_map")) {
+        for ((old, new) in mapOf(
+            "chain" to "iron_chain",
+            "ocean_explorer_map" to "ocean_monument_map",
+            "swamp_explorer_map" to "swamp_hut_map",
+            "trial_explorer_map" to "buried_trial_chambers_map",
+            "woodland_explorer_map" to "woodland_mansion_map",
+            "jungle_explorer_map" to "jungle_pyramid_map",
+        )) {
             assertEquals((item(old).hoverEvent as ItemHoverEvent).template["id"], "minecraft:$new")
         }
         for ((old, new) in mapOf("boat" to "oak_boat", "chest_boat" to "oak_chest_boat", "potion" to "splash_potion", "zombie_pigman" to "zombified_piglin")) {
             assertNotNull(entity(old).hoverEvent)
             assertEquals(entity(old).hoverEvent, entity(new).hoverEvent)
+        }
+    }
+
+    fun `an unknown id of an older server only loses the hover event`() {
+        val session = session()
+        (session.connection as TestNetwork).serverProtocol = 772
+        for (event in listOf(mapOf("id" to "minecraft:nope"), mapOf("id" to "minecraft:stone", "components" to mapOf("minecraft:nope" to 1)))) {
+            val style = OutByteBuffer().apply { writeNBTTag(mapOf("color" to "gold", "hover_event" to event + ("action" to "show_item")), true) }.toArray().joinToString("") { "%02x".format(it) }
+            val text = (read(session, "01 71 00 ${text("Obj")} 00 01 01 $style", { ObjectiveS2CF.create(it) }) as CreateObjectiveS2CP).format!!.format(5) as TextComponent
+            assertEquals(text.color, ChatColors.GOLD)
+            assertEquals(text.hoverEvent, null)
         }
     }
 

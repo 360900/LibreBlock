@@ -403,6 +403,61 @@ class PostEffectManagerIT {
         assertTrue(effects.applied.isEmpty())
     }
 
+    private fun bytes(buffer: ByteBuffer): ByteArray {
+        val duplicate = buffer.duplicate()
+        val out = ByteArray(duplicate.remaining())
+        duplicate.get(out)
+        return out
+    }
+
+    @Test
+    fun `globals keep the last world camera and zero game time when no level is drawn`() {
+        val session = createSession()
+        session.world.loaded = true
+        val context = org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil.create(session).context
+        context.camera = org.libreblock.gui.rendering.camera.Camera(context)
+        val post = PostEffectManager(context)
+        val view = context.camera.view.view as org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+        val first = Vec3d(10.7, 64.2, -3.4)
+        view.eyePosition = first
+        session.world.time = org.libreblock.data.world.time.WorldTime(age = 30000L)
+        val profiles = context.environment.profiles
+        val partial = session.world.environment.partial
+        fun expected(camera: Vec3d, age: Long?): ByteArray = bytes(PostGlobals.pack(
+            camera,
+            profiles.rendering.glint.strength,
+            if (age == null) 0.0f else PostGlobals.gameTime(age, partial),
+            context.window.size,
+            profiles.gui.menuBackgroundBlur,
+            profiles.rendering.textures.filtering == org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering.RGSS,
+        ))
+
+        assertTrue(bytes(post.globals(true)).contentEquals(expected(first, 30000L)))
+        view.eyePosition = Vec3d(200.0, 80.0, -50.0)
+        session.world.time = org.libreblock.data.world.time.WorldTime(age = 1000L)
+        session.world.loaded = false
+        assertTrue(bytes(post.globals(true)).contentEquals(expected(first, null)))
+        assertTrue(bytes(post.globals(false)).contentEquals(expected(first, null)))
+    }
+
+    @Test
+    fun `a frame without a loaded level drops applied effects and runs none`() {
+        val scene = DepthScene()
+        val session = createSession()
+        session.world.loaded = false
+        scene.context.session = session
+        scene.context.environment = org.libreblock.gui.rendering.RenderEnvironment.from(session)
+        val backend = RecordingBackend()
+        val effects = scene.applyProbe(backend)
+        session.player.postEffects = listOf(probe)
+
+        scene.post.beginWorld()
+        assertTrue(effects.applied.isEmpty())
+        assertTrue(backend.drawn.isEmpty())
+        scene.post.drawWorld(scene.world)
+        assertTrue(backend.drawn.isEmpty())
+    }
+
     @Test
     fun `depth targets follow the world framebuffer scale`() {
         val scene = DepthScene()

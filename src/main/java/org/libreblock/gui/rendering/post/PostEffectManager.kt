@@ -127,8 +127,7 @@ class PostEffectManager(private val context: RenderContext) {
     /** Prepares this frame's applied post effect list before the world pass, so depth-target decisions see it. */
     fun beginWorld() {
         val effects = effects ?: return
-        val session = context.session
-        if (session == null) {
+        val session = context.session?.takeIf { context.inWorld } ?: run {
             effects.clear()
             return
         }
@@ -176,7 +175,7 @@ class PostEffectManager(private val context: RenderContext) {
     fun globals(world: Boolean): ByteBuffer {
         val session = context.session
         var gameTime = 0.0f
-        if (world && session != null) {
+        if (world && context.inWorld && session != null) {
             camera = context.camera.view.view.eyePosition
             val partial = session.world.environment.partial
             gameTime = PostGlobals.gameTime(session.world.time.age, partial)
@@ -189,9 +188,9 @@ class PostEffectManager(private val context: RenderContext) {
      */
     fun drawWorld(framebuffer: Framebuffer) {
         val effects = effects ?: return
+        if (!context.inWorld) return
         val backend = gl!!
         update()
-        val session = context.session ?: return
         val main = backend.main(framebuffer)
         val globals = globals(true)
         try {
@@ -302,7 +301,7 @@ class PostEffectManager(private val context: RenderContext) {
         val chain = effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY) ?: return false
         val main = backend.main(framebuffer)
         try {
-            chain.run(mapOf(PostEffectDefinition.MAIN to main), main.size, globals(context.session != null))
+            chain.run(mapOf(PostEffectDefinition.MAIN to main), main.size, globals(context.inWorld))
         } finally {
             backend.restore()
         }

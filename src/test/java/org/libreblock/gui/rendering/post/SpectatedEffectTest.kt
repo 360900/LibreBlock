@@ -77,7 +77,7 @@ class SpectatedEffectTest {
         assertEquals(0, EntityOutline.color(false, null))
         assertEquals(0xFFFFFFFF.toInt(), EntityOutline.color(true, null))
         val team = Team("red")
-        team.formatting.color = RGBColor(0xFF5555)
+        team.formatting = team.formatting.copy(color = RGBColor(0xFF5555))
         assertEquals(0xFFFF5555.toInt(), EntityOutline.color(true, team))
         assertEquals(0, EntityOutline.color(false, team))
         assertEquals(0xFF00FF00.toInt(), EntityOutline.color(true, team, 0x00FF00))

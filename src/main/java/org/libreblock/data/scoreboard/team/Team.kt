@@ -21,7 +21,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 
 data class Team(
     val name: String,
-    val formatting: TeamFormatting = TeamFormatting(TextComponent(name)),
+    @field:Volatile var formatting: TeamFormatting = TeamFormatting(TextComponent(name)),
     var friendlyFire: Boolean = true,
     val visibility: TeamVisibility = TeamVisibility(),
     var collisions: TeamCollisionRules = TeamCollisionRules.ALWAYS,
@@ -33,7 +33,7 @@ data class Team(
 
     /** The parameters of team methods 0 and 2 (other/gaps-7 statement 7). */
     fun update(displayName: ChatComponent, prefix: ChatComponent, suffix: ChatComponent, color: RGBColor?, friendlyFire: Boolean, seeInvisibles: Boolean, nameTag: NameTagVisibilities, collisions: TeamCollisionRules) {
-        formatting.name = displayName; formatting.prefix = prefix; formatting.suffix = suffix; formatting.color = color
+        formatting = formatting.copy(name = displayName, prefix = prefix, suffix = suffix, color = color)
         visibility.invisibleTeam = seeInvisibles; visibility.name = nameTag
         this.friendlyFire = friendlyFire
         this.collisions = collisions

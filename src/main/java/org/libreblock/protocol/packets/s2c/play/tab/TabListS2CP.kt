@@ -74,7 +74,7 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 if (data.initializeChat) session.secureChat.initialize(item, chats[index])
                 observers += item.change { update(session, uuid, item, data) }
                 if (listed != null) continue
-                // only now that it is complete: not everybody who looks an entry up takes the lock
+                // only now that it is complete
                 tabList.uuid[uuid] = item
                 tabList.name[item.name] = item
                 tabList.seen[item.name] = uuid

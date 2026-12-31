@@ -1225,6 +1225,7 @@ class WorldRendererPipelineTest {
     private fun gizmoScene(vararg entries: ResourceLocation, extra: (GizmoScene, LayerSettings) -> Unit = { _, _ -> }, create: (RenderContext) -> WorldRenderer): GizmoScene {
         val context = context()
         val session = createSession(worldSize = 1)
+        session.world.loaded = true
         session::profiles.forceSet(createProfiles())
         context.session = session
         context.camera = Camera(context)

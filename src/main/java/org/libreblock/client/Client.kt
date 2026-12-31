@@ -680,7 +680,7 @@ class Client(
         val native = previous?.native ?: false
         val serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION
         val server = session.server
-        val seen = session.tabList.seen.toMap()
+        val seen = session.tabList.exclusive { session.tabList.seen.toMap() }
         val socialSeen = session.social.seen.toMap()
         val environment = session.world.environment
         val account = session.account
@@ -704,7 +704,7 @@ class Client(
                 val connection = NetworkConnection(address, native, host, properties, transfer = true, transferPort = port, serverProtocol = protocol)
                 PlaySession(connection, account, version, profiles, cookies, loading).apply {
                     this.server = server
-                    tabList.seen += seen
+                    tabList.exclusive { tabList.seen += seen }
                     social.seen += socialSeen
                     world.environment.follow(environment)
                 }

@@ -71,13 +71,13 @@ class RemotePlayerEntity(
         }
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation, uuid: UUID?): RemotePlayerEntity? {
-            val entry = session.tabList.uuid[uuid]
-            if (entry == null) {
+            val additional = session.tabList.exclusive {
+                session.tabList.uuid[uuid]?.let { PlayerAdditional(it.name, ping = it.ping, displayName = it.displayName) }
+            }
+            if (additional == null) {
                 Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Player $uuid is not in the player list" }
                 return null
             }
-            val additional = PlayerAdditional(entry.name, ping = entry.ping, displayName = entry.displayName)
-
             return RemotePlayerEntity(session, entityType, data, position, rotation, additional)
         }
     }

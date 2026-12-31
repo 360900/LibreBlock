@@ -279,7 +279,7 @@ class EntityTeamNamesTest {
         }
         board.join(red, uuid.toString())
         pig.main("[Pip]")
-        red.formatting.apply { prefix = TextComponent("A"); suffix = null; color = BLUE.rgb() }
+        red.formatting = red.formatting.copy(prefix = TextComponent("A"), suffix = null, color = BLUE.rgb())
         pig.main("APip", BLUE)
         pig.entity.data[Entity.CUSTOM_NAME_DATA] = null
         pig.main("APig", BLUE)
@@ -494,8 +494,7 @@ class EntityTeamNamesTest {
 
     fun `prefix name children and suffix inherit independently including explicit white`() = with(Scene()) {
         val pig = world("pig")
-        red.formatting.prefix = TextComponent("P", BLUE).bold()
-        red.formatting.suffix = TextComponent("S")
+        red.formatting = red.formatting.copy(prefix = TextComponent("P", BLUE).bold(), suffix = TextComponent("S"))
         val child = mapOf("text" to "x", "color" to "green", "italic" to true)
         pig.entity.data[Entity.CUSTOM_NAME_DATA] = ChatComponent.of(mapOf("text" to "N", "color" to "white", "extra" to listOf(child)))
         pig.name.extract()
@@ -514,7 +513,7 @@ class EntityTeamNamesTest {
     }
 
     fun `empty custom name retains precisely the supplied uncolored affixes`() = with(Scene()) {
-        red.formatting.apply { color = null; prefix = TextComponent("< "); suffix = TextComponent(">") }
+        red.formatting = red.formatting.copy(color = null, prefix = TextComponent("< "), suffix = TextComponent(">"))
         world("pig", "").main("< >", null)
     }
 
@@ -534,13 +533,13 @@ class EntityTeamNamesTest {
     fun `team visibility and decoration change independently on pigs and stands`() = with(Scene()) {
         val pig = world("pig", "Pip")
         val stand = world("armor_stand", "Stand")
-        red.formatting.apply { prefix = null; suffix = null; color = null }
+        red.formatting = red.formatting.copy(prefix = null, suffix = null, color = null)
         pig.main("Pip", null)
         stand.main("Stand", null)
         red.visibility.name = NameTagVisibilities.NEVER
         pig.main(null)
         stand.main("Stand", null)
-        red.formatting.apply { prefix = TextComponent("["); suffix = TextComponent("]"); color = RED.rgb() }
+        red.formatting = red.formatting.copy(prefix = TextComponent("["), suffix = TextComponent("]"), color = RED.rgb())
         pig.main(null)
         stand.main("[Stand]")
     }
@@ -554,7 +553,7 @@ class EntityTeamNamesTest {
             pig.main(if (enabled) "[Pip]" else null)
         }
         pig.entity.setInvisible(false)
-        red.formatting.name = TextComponent("New", BLUE)
+        red.formatting = red.formatting.copy(name = TextComponent("New", BLUE))
         pig.main("[Pip]")
         red.friendlyFire = !red.friendlyFire
         pig.main("[Pip]")
@@ -571,7 +570,7 @@ class EntityTeamNamesTest {
             frame.main("Held", GREEN)
             assertFalse(FormattingCodes.ITALIC in frame.name.text!!.getTextAt(1).formatting)
             red.visibility.name = NameTagVisibilities.NEVER
-            red.formatting.apply { prefix = TextComponent("<"); suffix = TextComponent(">") }
+            red.formatting = red.formatting.copy(prefix = TextComponent("<"), suffix = TextComponent(">"))
             frame.main("Held", GREEN)
             frame.entity.data[9] = stack("stick")
             frame.main(null)
@@ -808,7 +807,7 @@ class EntityTeamNamesTest {
         val collector = world("pig").entity
         val particle = ItemPickupParticle(session, drop.entity.copy(), collector, source = drop.entity)
         drop.entity.data[ItemEntity.ITEM_DATA] = stack.with(count = 1)
-        red.formatting.apply { prefix = TextComponent("<"); suffix = TextComponent(">"); color = BLUE.rgb() }
+        red.formatting = red.formatting.copy(prefix = TextComponent("<"), suffix = TextComponent(">"), color = BLUE.rgb())
         entry.value = 4
         drop.update(markNow())
         drop.lines("<Drop>", "4 Points", BLUE)

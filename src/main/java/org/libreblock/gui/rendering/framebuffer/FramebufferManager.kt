@@ -18,6 +18,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.assets.session.packRevision
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
+import org.libreblock.data.text.formatting.color.Colors
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.gui.GUIFramebuffer
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
@@ -45,7 +46,9 @@ class FramebufferManager(
     /** What [menu] shows blurred since an earlier frame, null when that is not known. */
     private var still: Still? = null
 
-    private val drawsWorld get() = context.session != null && worldInitialized && !context.withoutWorld
+    /** Whether the world was drawn this frame; its level can load in the middle of one. */
+    var worldDrawn = false
+    private val drawsWorld get() = worldDrawn && worldInitialized
 
     /** Drawn once this frame onto the composited world, below the gui layer, so it can blend with the scene (ui/hud statement 2b). */
     var overWorld: (() -> Unit)? = null
@@ -185,6 +188,10 @@ class FramebufferManager(
         if (level && menu == null) world.finish()
         context.system.framebuffer = main
         context.system.polygonMode = PolygonModes.FILL
+        if (!level) {
+            post.clear()
+            clearMain()
+        }
         when {
             menu != null && level -> world.present(menu)
 
@@ -199,8 +206,6 @@ class FramebufferManager(
                 world.composite()
                 drawOverWorld()
             }
-
-            else -> post.clear()
         }
         gui.composite()
         blurred = false
@@ -213,9 +218,16 @@ class FramebufferManager(
         post.clear()
         context.system.framebuffer = main
         context.system.polygonMode = PolygonModes.FILL
+        clearMain()
         gui.composite()
         blurred = false
         overWorld = null
+    }
+
+    private fun clearMain() {
+        context.system.clearColor = Colors.TRANSPARENT
+        context.system.framebuffer = main
+        context.system.clear(IntegratedBufferTypes.COLOR_BUFFER, IntegratedBufferTypes.DEPTH_BUFFER)
     }
 
     private fun drawOverWorld() {

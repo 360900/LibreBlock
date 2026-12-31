@@ -149,7 +149,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
         private fun entity(): RemotePlayerEntity {
             entity?.let { return it }
             val type = session.registries.entityType[PlayerEntity]!!
-            val properties = session.tabList.uuid[entry.uuid]?.properties
+            val properties = session.tabList.exclusive { session.tabList.uuid[entry.uuid] }?.properties
             return RemotePlayerEntity(session, type, EntityData(session), rotation = EntityRotation.EMPTY, additional = PlayerAdditional(entry.name, properties = properties)).also {
                 it._uuid = entry.uuid
                 it.init()

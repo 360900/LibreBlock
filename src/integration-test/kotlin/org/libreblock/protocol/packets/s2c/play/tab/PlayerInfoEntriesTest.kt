@@ -271,7 +271,48 @@ class PlayerInfoEntriesTest {
         assertEquals(calls, emptyList<Pair<String, Boolean>>())
     }
 
-    /** Entities look their entry up without the lock and keep it. */
+    fun `additional keeps the first entry after removal and re-add`() {
+        val session = session()
+        session.update(0x01, u to add("Al"))
+        val remote = session.remote(u)
+        val remoteEntry = remote.additional
+        session.remove(u)
+        session.update(0x01, u to add("Bo"))
+        assertSame(remote.additional, remoteEntry)
+
+        val other = session()
+        val local = other.player
+        other.update(0x01, local.uuid to add("Me"))
+        val localEntry = local.additional
+        other.remove(local.uuid)
+        other.update(0x01, local.uuid to add("Me2"))
+        assertSame(local.additional, localEntry)
+    }
+
+    fun `player entity entry lookups take the list lock`() {
+        val session = session()
+        val list = session.tabList
+        val calls = ArrayList<Pair<String, Boolean>>()
+        list::uuid.forceSet(object : HashMap<UUID, PlayerAdditional>() {
+            override fun get(key: UUID): PlayerAdditional? = super.get(key).also { calls += "get" to Thread.holdsLock(list) }
+            override fun put(key: UUID, value: PlayerAdditional): PlayerAdditional? = super.put(key, value).also { calls += "put" to Thread.holdsLock(list) }
+            override fun remove(key: UUID): PlayerAdditional? = super.remove(key).also { calls += "remove" to Thread.holdsLock(list) }
+            override val entries: MutableSet<MutableMap.MutableEntry<UUID, PlayerAdditional>> get() = super.entries.also { calls += "entries" to Thread.holdsLock(list) }
+        })
+        list.exclusive { list.uuid[u] = PlayerAdditional("Al") }
+        calls.clear()
+        session.spawn(u)
+        assertTrue(calls.isNotEmpty(), "building the entity looked the entry up")
+        assertTrue(calls.all { it.second }, calls.toString())
+        val player = session.world.entities[u] as RemotePlayerEntity
+        player.forgetListEntry()
+        calls.clear()
+        assertEquals(player.gamemode, Gamemodes.SURVIVAL)
+        assertTrue(calls.isNotEmpty(), "resolving looked the entry up")
+        assertTrue(calls.all { it.second }, calls.toString())
+    }
+
+    /** An entry is complete before anybody can find it. */
     fun `an entry is complete before anybody can find it`() {
         val session = session()
         val list = session.tabList

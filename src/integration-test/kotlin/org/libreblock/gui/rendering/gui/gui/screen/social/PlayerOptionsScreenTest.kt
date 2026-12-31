@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.social
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.social.SocialList
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
@@ -27,6 +28,7 @@ import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -38,6 +40,27 @@ import javax.imageio.ImageIO
 class PlayerOptionsScreenTest {
 
     private fun png(color: Int) = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(32, 2, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, color) }, "png", it) }.toByteArray()
+
+    fun `the player options portrait reads the list entry under its lock`() {
+        val session = createSession()
+        val gui = GuiRenderTestUtil.create(session, Vec2f(427, 240))
+        val textures = gui.context.textures
+        textures::skins.forceSet(SkinManager(textures).apply { this::default.forceSet(DefaultSkinProvider(textures.dynamic)) })
+        val list = session.tabList
+        val calls = ArrayList<Boolean>()
+        val uuid = UUID(1, 2)
+        list::uuid.forceSet(object : HashMap<UUID, PlayerAdditional>() {
+            override fun get(key: UUID): PlayerAdditional? =
+                super.get(key).also { calls += Thread.holdsLock(list) }
+        })
+        list.uuid[uuid] = PlayerAdditional("Player1")
+        val screen = PlayerOptionsScreen(gui, SocialList.Entry(uuid, "Player1")) {}
+        calls.clear()
+        val entity = screen.portrait.javaClass.getDeclaredMethod("entity").apply { isAccessible = true }
+        entity.invoke(screen.portrait)
+        assertTrue(calls.isNotEmpty())
+        assertTrue(calls.all { it }, calls.toString())
+    }
 
     fun `header and footer separators are drawn 2 high above the content and at the footer top, tiled 32 by 2`() {
         val session = createSession()

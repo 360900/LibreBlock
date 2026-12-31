@@ -566,6 +566,7 @@ class GuiManagerStackTest {
         try {
             client.start(audio = false, assets = false)
             val session = createPlaySession()
+            session.world.loaded = true
             client.enterPlay(session)
             val context = client.context
             val frames = Collections.synchronizedList(ArrayList<String>())
@@ -597,6 +598,43 @@ class GuiManagerStackTest {
             assertTrue(done.await(20, TimeUnit.SECONDS))
             assertEquals(synchronized(frames) { frames.take(6) }, listOf("open", "end", "world", "end", "world", "end"))
             assertFalse(context.withoutWorld)
+        } finally {
+            client.stop()
+        }
+    }
+
+    /** A session in reconfiguration (or before its level is created) draws only the GUI, also without a terrain screen. */
+    @Test(timeOut = 30_000)
+    fun `a session without a loaded level draws no world`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val context = client.context
+            val frames = Collections.synchronizedList(ArrayList<String>())
+            runOnRenderThread(context) {
+                val world = object : WorldRenderer {
+                    override val context = context
+                    override val framebuffer get() = null
+                    override val layers = LayerSettings()
+                    override fun registerLayers() = Unit
+                    override fun postDraw() = Unit
+                }
+                world.layers.register(OpaqueLayer, null, { frames += "world" })
+                context.renderer.register(world)
+                val pipeline = RendererManager::class.java.getDeclaredField("pipeline").apply { isAccessible = true }.get(context.renderer) as RendererPipeline
+                pipeline.world.rebuild()
+                session.world.loaded = false
+                context.withoutWorld = false
+            }
+            awaitFrames(context, 3)
+            assertTrue(frames.isEmpty(), frames.toString())
+            runOnRenderThread(context) { session.world.loaded = true }
+            awaitFrames(context, 2)
+            assertTrue("world" in frames, frames.toString())
         } finally {
             client.stop()
         }

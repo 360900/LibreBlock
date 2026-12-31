@@ -83,9 +83,12 @@ class LocalConnection(
         session.player.abilities = Abilities(flying = true, allowFly = true, infiniteMaterials = true)
 
         val additional = session.player.additional
+        val name = additional.name
 
-        session.tabList.uuid[session.player.uuid] = additional
-        session.tabList.name[session.player.additional.name] = additional
+        session.tabList.exclusive {
+            session.tabList.uuid[session.player.uuid] = additional
+            session.tabList.name[name] = additional
+        }
 
         session.events.fire(TabListEntryChangeEvent(session, mapOf(session.player.uuid to AdditionalDataUpdate())))
 

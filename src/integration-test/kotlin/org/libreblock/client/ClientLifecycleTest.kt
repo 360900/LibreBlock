@@ -879,7 +879,9 @@ class ClientLifecycleTest {
         try {
             client.start(audio = false, assets = false)
             val context = client.context
-            client.enterPlay(createPlaySession())
+            val session = createPlaySession()
+            session.world.loaded = true
+            client.enterPlay(session)
             val events = mutableListOf<String>()
             val manager = context.framebuffer
             fun overlay(name: String) = object : Overlay {

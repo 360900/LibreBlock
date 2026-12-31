@@ -25,7 +25,7 @@ import kotlin.reflect.KProperty
 import kotlin.reflect.KProperty0
 
 open class DataObserver<V>(
-    protected var value: V,
+    @Volatile protected var value: V,
     protected val lock: Lock = Lock.lock(),
 ) : ReadWriteProperty<Any, V> {
     protected val observers: MutableList<ObserverReference<(V) -> Unit>> = mutableListOf()
@@ -52,13 +52,7 @@ open class DataObserver<V>(
         return previous
     }
 
-    protected fun unsafeSet(value: V) {
-        this.value = value
-        observers.notify(value)
-    }
-
-    /** Calls the observers with the current value, for one that was changed without them */
-    protected fun tell() {
+    protected fun notify(value: V) {
         lock.lock()
         try {
             observers.notify(value)
@@ -66,6 +60,14 @@ open class DataObserver<V>(
             lock.unlock()
         }
     }
+
+    protected fun unsafeSet(value: V) {
+        this.value = value
+        notify(value)
+    }
+
+    /** Calls the observers with the current value, for one that was changed without them */
+    protected fun tell() = notify(value)
 
     override fun setValue(thisRef: Any, property: KProperty<*>, value: V) {
         set(value)

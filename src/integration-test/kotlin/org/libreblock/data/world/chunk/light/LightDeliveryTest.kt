@@ -108,12 +108,13 @@ class LightDeliveryTest {
             context.state = RenderingStates.QUITTING
         }
 
-        fun frame(expected: Published) {
+        fun frame(expected: Published, drawn: Boolean = true) {
             samples.clear()
             context.state = RenderingStates.RUNNING
             Rendering.runInContext(context) { loop.startLoop() }
             samples["end"] = published()
-            assertEquals(samples, listOf("prepare", "draw", "postDraw", "end").associateWith { expected }, "Expected $expected throughout frame: $samples")
+            val phases = if (drawn) listOf("prepare", "draw", "postDraw", "end") else listOf("prepare", "postDraw", "end")
+            assertEquals(samples, phases.associateWith { expected }, "Expected $expected throughout frame: $samples")
         }
 
         private fun packet(write: PlayOutByteBuffer.() -> Unit) = PlayInByteBuffer(PlayOutByteBuffer(session).apply(write).toArray(), session)
@@ -270,7 +271,7 @@ class LightDeliveryTest {
 
             update(1, blockLayer(q, 14))
             loaded(false)
-            frame(Published(9, 0))
+            frame(Published(9, 0), drawn = false)
             loaded(true)
             frame(Published(9, 14))
         }

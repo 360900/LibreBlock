@@ -211,7 +211,7 @@ class SocialEntryElement(
 
         fun face(guiRenderer: GUIRenderer, entry: SocialList.Entry): List<DynamicImageElement> {
             val layers = LAYERS.map { (start, end) -> DynamicImageElement(guiRenderer, null, uvStart = start, uvEnd = end, size = Vec2f(24, 24)) }
-            val properties = guiRenderer.context.session?.tabList?.uuid?.get(entry.uuid)?.properties
+            val properties = guiRenderer.context.session?.let { session -> session.tabList.exclusive { session.tabList.uuid[entry.uuid] } }?.properties
             val skins = guiRenderer.context.textures.skins
             fun update() = skins.getSkin(entry.uuid, properties)?.texture.let { texture -> for (layer in layers) layer.texture = texture }
             update()

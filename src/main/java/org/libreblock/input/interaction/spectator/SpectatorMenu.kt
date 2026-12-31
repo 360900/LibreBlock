@@ -126,6 +126,9 @@ class SpectatorMenu {
     /** A player of the list: the player-list entry snapshot, with its game mode read live. */
     class PlayerEntry(val uuid: UUID, val player: PlayerAdditional) : Entry {
         val name: String = player.name
+        val listed: Boolean = player.listed
+        private val snapshotGamemode: Gamemodes = player.gamemode
+        internal val eligible: Boolean get() = snapshotGamemode != Gamemodes.SPECTATOR
         override val enabled get() = player.gamemode != Gamemodes.SPECTATOR
     }
 
@@ -182,14 +185,13 @@ class SpectatorMenu {
         /** The non-spectators of [players] sorted by profile UUID (statements 11 and 18). */
         fun players(players: Collection<PlayerEntry>) = players.filter { it.enabled }.sortedWith(UUID_ORDER)
 
-        /** The root category of statement 10 from the player list [players] and the scoreboard [teams] (statements 11 and 13). */
-        fun root(players: Map<UUID, PlayerAdditional>, teams: Collection<Team>, random: (Int) -> Int = { Random().nextInt(it) }): Category {
-            val entries = players.map { (uuid, player) -> PlayerEntry(uuid, player) }
-            val teleport = Category(players(entries.filter { it.player.listed }), TELEPORT_PROMPT)
+        /** The root category from already snapshotted [entries] and the scoreboard [teams]. */
+        fun root(entries: List<PlayerEntry>, teams: Collection<Team>, random: (Int) -> Int = { Random().nextInt(it) }): Category {
+            val teleport = Category(entries.filter { it.listed && it.eligible }.sortedWith(UUID_ORDER), TELEPORT_PROMPT)
             val byName = HashMap<String, PlayerEntry>()
             for (entry in entries) byName.putIfAbsent(entry.name, entry)
             val teamEntries = teams.sortedBy { it.name }.mapNotNull { team ->
-                val members = team.members.toList().mapNotNull { byName[it] }.filter { it.enabled }
+                val members = team.members.toList().mapNotNull { byName[it] }.filter { it.eligible }
                 if (members.isEmpty()) null else TeamEntry(team, members, members[random(members.size)])
             }
             return Category(listOf(

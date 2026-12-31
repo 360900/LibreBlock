@@ -51,7 +51,8 @@ class SpectatorMenuTest {
     private fun uuid(text: String) = UUID.fromString(text)
     private fun red() = Team("red", TeamFormatting(TextComponent("red"), color = ChatColors.RED.rgb()), members = linkedSetOf("Ava", "Hu", "Sp", "Zed"))
     private fun team(name: String, vararg members: String) = Team(name, members = linkedSetOf(*members))
-    private fun root(vararg teams: Team, random: (Int) -> Int = { 0 }) = SpectatorMenu.root(players, teams.toList(), random)
+    private fun entries(players: Map<UUID, PlayerAdditional> = this.players) = players.map { (uuid, player) -> SpectatorMenu.PlayerEntry(uuid, player) }
+    private fun root(vararg teams: Team, random: (Int) -> Int = { 0 }) = SpectatorMenu.root(entries(), teams.toList(), random)
     private fun names(entries: List<Entry>) = entries.map { (it as PlayerEntry).name }
     private fun SpectatorMenu.key(slot: Int, vararg teams: Team) = hotbarKey(slot, now, { root(*teams) }, { sent += it })
     private fun SpectatorMenu.middle() = spectatorKey(now, { root() }, { sent += it })
@@ -101,7 +102,7 @@ class SpectatorMenuTest {
         assertEquals(listOf("Ava", "Hu"), entry.members.map { it.name })
         assertEquals("Hu", entry.icon.name)
 
-        val faces = (0 until 2000).map { ((teamList(SpectatorMenu.root(players, listOf(red))).entries.single() as TeamEntry).icon.name) }.groupingBy { it }.eachCount()
+        val faces = (0 until 2000).map { ((teamList(SpectatorMenu.root(entries(), listOf(red))).entries.single() as TeamEntry).icon.name) }.groupingBy { it }.eachCount()
         assertEquals(setOf("Ava", "Hu"), faces.keys)
         assertTrue(faces.values.all { it in 850..1150 }, faces.toString())
     }
@@ -336,12 +337,51 @@ class SpectatorMenuTest {
         menu.key(1)
         menu.key(1)
         menu.key(0)
-        red.formatting.name = TextComponent("Rouge")
-        red.formatting.color = ChatColors.BLUE.rgb()
+        red.update(TextComponent("Rouge"), TextComponent(""), TextComponent(""), ChatColors.BLUE.rgb(), red.friendlyFire, red.visibility.invisibleTeam, red.visibility.name, red.collisions)
         assertEquals("Rouge", menu.prompt())
         val entry = menu.slot(0) as TeamEntry
         assertEquals(ChatColors.BLUE.rgb().rgb, entry.team.formatting.color?.rgb)
         assertEquals(listOf("Ava", "Hu"), entry.members.map { it.name })
+    }
+
+    @Test
+    fun `the root takes listed and game mode from one snapshot and checks enabled live`() {
+        val firstUuid = uuid("00000000-0000-0000-0000-000000000010")
+        val secondUuid = uuid("00000000-0000-0000-0000-000000000011")
+        val first = PlayerAdditional("Al")
+        val second = PlayerAdditional("Bo")
+        val backing = linkedMapOf(firstUuid to first, secondUuid to second)
+        var yielded = 0
+        val players = object : Map<UUID, PlayerAdditional> by backing {
+            override val entries: Set<Map.Entry<UUID, PlayerAdditional>> get() = object : Set<Map.Entry<UUID, PlayerAdditional>> {
+                override val size get() = backing.size
+                override fun isEmpty() = backing.isEmpty()
+                override fun contains(element: Map.Entry<UUID, PlayerAdditional>) = element in backing.entries
+                override fun containsAll(elements: Collection<Map.Entry<UUID, PlayerAdditional>>) = backing.entries.containsAll(elements)
+                override fun iterator(): Iterator<Map.Entry<UUID, PlayerAdditional>> {
+                    val iterator = backing.entries.iterator()
+                    return object : Iterator<Map.Entry<UUID, PlayerAdditional>> {
+                        override fun hasNext() = iterator.hasNext()
+                        override fun next(): Map.Entry<UUID, PlayerAdditional> {
+                            val entry = iterator.next()
+                            if (++yielded == 2) {
+                                first.listed = false
+                                first.gamemode = Gamemodes.SPECTATOR
+                            }
+                            return entry
+                        }
+                    }
+                }
+            }
+        }
+
+        val root = SpectatorMenu.root(entries(players), listOf(team("red", "Al")))
+        val teleport = (root.entries[0] as CategoryEntry).category.entries
+        assertEquals(listOf("Al", "Bo"), teleport.map { (it as PlayerEntry).name })
+        assertFalse((teleport[0] as PlayerEntry).enabled)
+        val teams = (root.entries[1] as CategoryEntry).category.entries
+        val red = teams.single() as TeamEntry
+        assertEquals(listOf("Al"), red.members.map { it.name })
     }
 
     @Test

@@ -76,7 +76,8 @@ class RendererPipeline(private val renderer: RendererManager) : Drawable {
 
     override fun draw() {
         if (renderer.context.applyingReload) return drawReload()
-        if (!renderer.context.withoutWorld) renderer.context.profiler("world") { world.draw() }
+        framebuffer.worldDrawn = renderer.context.inWorld && !renderer.context.withoutWorld
+        if (framebuffer.worldDrawn) renderer.context.profiler("world") { world.draw() }
         renderer.context.profiler("pre") { drawPre() }
         renderer.context.profiler("other") { drawOther() }
 

@@ -238,6 +238,20 @@ class SocialInteractionsLinksTest {
         assertEquals(top(), bottom)
     }
 
+    fun `the face reads the list entry under its lock`() = withScreen {
+        val uuid = UUID(0, 41)
+        val list = it.session.tabList
+        val calls = ArrayList<Boolean>()
+        list::uuid.forceSet(object : HashMap<UUID, PlayerAdditional>() {
+            override fun get(key: UUID): PlayerAdditional? = super.get(key).also { calls += Thread.holdsLock(list) }
+        })
+        list.uuid[uuid] = PlayerAdditional("Player5")
+        calls.clear()
+        SocialEntryElement.face(it.renderer, SocialList.Entry(uuid, "Player5"))
+        assertTrue(calls.isNotEmpty())
+        assertTrue(calls.all { it }, calls.toString())
+    }
+
     fun `opening the screen asks for no refresh of the block list`() = withScreen {
         val manager = it.session.social.manager
         val latest = SocialManager::class.java.getDeclaredField("latest").apply { isAccessible = true }

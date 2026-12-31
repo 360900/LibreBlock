@@ -305,10 +305,13 @@ class SecureChat(
         if (packet.globalIndex != index++) throw ChatDisconnectException(BAD_CHAT_INDEX)
         val lastSeen = packet.lastSeen.map { cache.unpack(it) ?: throw ChatDisconnectException(INVALID_PACKET) }
         cache.push(lastSeen, packet.signature)
-        val entry = session.tabList.uuid[packet.sender] ?: return error(packet)
-        val link = entry.chatSession?.let { MessageLink(packet.index, packet.sender, it.sessionId) } ?: MessageLink.unsigned(packet.sender)
+        val (link, validator) = session.tabList.exclusive {
+            val entry = session.tabList.uuid[packet.sender] ?: return@exclusive null
+            val link = entry.chatSession?.let { MessageLink(packet.index, packet.sender, it.sessionId) } ?: MessageLink.unsigned(packet.sender)
+            link to entry.validator
+        } ?: return error(packet)
         val message = SignedMessage(link, packet.signature, MessageBody(packet.content, packet.sent, packet.salt, LastSeenMessageList(lastSeen)), packet.unsignedContent, packet.filter)
-        val validated = entry.validator.validate(message, received) ?: return error(packet)
+        val validated = validator.validate(message, received) ?: return error(packet)
         session.chat.receive(packet, validated, received)
     }
 
