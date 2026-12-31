@@ -3,9 +3,7 @@ libreblock:general.cancel=Cancelar
 libreblock:general.confirm=Confirmar
 libreblock:general.delete=Eliminar
 libreblock:general.done=Hecho
-libreblock:general.ignore=Ignorar
 
-libreblock:eros_window_title=LibreBlock
 
 libreblock:server_type.custom=Personalizado
 libreblock:server_type.lan=LAN
@@ -126,10 +124,6 @@ libreblock:session.kick.close_button=Cerrar
 libreblock:session.login_kick.title=Expulsado del servidor
 libreblock:session.login_kick.header=Te han expulsado
 
-libreblock:error.title=%1$s - LibreBlock
-libreblock:error.header=¡Ha ocurrido un error!
-libreblock:error.description=Ha ocurrido un error en LibreBlock. Puedes continuar como antes, pero el comportamiento puede ser inesperado. Si el error continua, sientete libre de abrir un ticket aquí: https://github.com/360900/LibreBlock/issues
-libreblock:error.fatal_crash=Cierre inesperado
 
 
 libreblock:general.dialog.profile.select.title=Seleccionar perfiles

@@ -19,6 +19,8 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.optionalValue
 import org.libreblock.client.quickplay.QuickPlay
 import org.libreblock.client.quickplay.QuickPlayLog
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.Restart
 import org.libreblock.config.KeptFiles
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.AppliedArgument
@@ -37,7 +39,7 @@ class QuickPlayArgument : OptionGroup(), AppliedArgument {
 
     /** Runs once, after `--home`; an invalid combination writes a crash report and exits before the window opens. */
     override fun apply() {
-        try {
+        if (!Restart.restarted) try {
             QuickPlay.requested = QuickPlay.variant(path, singleplayer, multiplayer, realms)
         } catch (error: QuickPlay.QuickPlayException) {
             crash(error)
@@ -46,15 +48,17 @@ class QuickPlayArgument : OptionGroup(), AppliedArgument {
     }
 
     private fun crash(error: Throwable): Nothing {
-        error.printStackTrace()
-        val saved = try {
+        var failure: Throwable? = null
+        try {
             val file = KeptFiles.report(RunConfiguration.home.resolve("crash-reports"), "crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format(Date())}")
             Files.writeString(file, CrashReportUtil.createCrashReport(error, "Failed to parse the quick play options"))
-            true
-        } catch (failure: Throwable) {
-            failure.printStackTrace()
-            false
+        } catch (thrown: Throwable) {
+            failure = thrown
         }
-        exitProcess(if (saved) -1 else -2)
+        ClientCrashes.printing {
+            error.printStackTrace()
+            failure?.printStackTrace()
+        }
+        exitProcess(if (failure == null) -1 else -2)
     }
 }

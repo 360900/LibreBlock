@@ -16,12 +16,9 @@ package org.libreblock.config.profile
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Identified
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 interface ProfileType<P : Profile> : Identified {
     val clazz: Class<P>
-    val icon: Ikon get() = FontAwesomeSolid.QUESTION
 
     fun create(storage: ProfileStorage?): P
 }

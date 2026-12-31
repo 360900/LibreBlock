@@ -4,7 +4,7 @@ Compatible with Windows, MacOS, Linux
 100% Open Source
 No copyright violations (Launcher to download textures, ...)
 (Modding API)
-Native Windows (JavaFX, no 100% CPU usage in Menu :D)
+Native Windows (no 100% CPU usage in Menu :D)
 Multithreaded
 Mostly GPU based, not cpu
 Aimed for performance (goal: reach v-sync framerate, dynamically disable effects, ...)

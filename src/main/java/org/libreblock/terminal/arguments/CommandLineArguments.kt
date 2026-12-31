@@ -25,7 +25,10 @@ import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.optionalValue
+import com.github.ajalt.clikt.parsers.CommandLineParser
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.Restart
 import org.libreblock.commands.stack.print.SystemPrintTarget
 import org.libreblock.properties.LibreBlockProperties
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -61,7 +64,7 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         "--local" to LocalArgument(),
         "--connect" to ConnectArgument(),
     )
-    val connect by AutoConnectArgument { connector ?: singleplayer.factory }
+    val connect by AutoConnectArgument { if (Restart.restarted) null else connector ?: singleplayer.factory }
 
     override val treatUnknownOptionsAsArgs = true
     private val ignored by argument("ignored", help = "Unknown options and values, ignored").multiple()
@@ -79,6 +82,9 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         }
     }
 
+    /** Whether [args] ask for a start without any window: for a crash before [parse]. */
+    fun headless(args: List<String>) = CommandLineParser.parse(this, args).invocation.optionInvocations.keys.any { "--headless" in it.names }
+
     /** Starts the join the arguments ask for; some values can only be checked now. */
     fun join() = try {
         connect.connect()
@@ -88,8 +94,12 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     }
 
     private fun exit(error: CliktError): Nothing {
-        echoFormattedHelp(error)
-        exitProcess(if (error.statusCode == 0) 0 else -5)
+        if (error.statusCode == 0) {
+            echoFormattedHelp(error)
+            exitProcess(0)
+        }
+        ClientCrashes.printing { echoFormattedHelp(error) }
+        exitProcess(-5)
     }
 
     override fun apply() {

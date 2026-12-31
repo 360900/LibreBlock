@@ -13,11 +13,8 @@
 
 package org.libreblock.gui.eros
 
-import org.libreblock.gui.eros.util.JavaFXInitializer
-
+/** The crash window outside of the game */
 object Eros {
     @Volatile
     var disabled = false
-
-    fun ensureStarted(): Boolean = !disabled && JavaFXInitializer.ensureStarted()
 }

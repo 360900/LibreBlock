@@ -13,6 +13,23 @@
 
 package org.libreblock.gui.eros.crash
 
+/** The one guard of all crashes: whatever fails while the first one is handled makes no second report. */
 object CrashReportState {
+    @Volatile
     var crashed = false
+        private set
+    private var owner: Thread? = null
+
+    /** Whether the caller is the first to crash. */
+    @Synchronized
+    fun begin(): Boolean {
+        if (crashed) return false
+        crashed = true
+        owner = Thread.currentThread()
+        return true
+    }
+
+    /** Whether the calling thread handles the crash. */
+    val own: Boolean
+        @Synchronized get() = crashed && owner === Thread.currentThread()
 }

@@ -10,7 +10,16 @@ pkgbase = libreblock
 	makedepends = git
 	depends = java-runtime>=25
 	depends = libgl
-	depends = gtk3
+	depends = libxrender
+	depends = libxi
+	depends = libxtst
+	depends = libxcursor
+	depends = libxinerama
+	depends = libxrandr
+	depends = libxkbcommon
+	depends = wayland
+	depends = fontconfig
+	depends = ttf-font
 	depends = hicolor-icon-theme
 	source = libreblock::git+https://github.com/360900/LibreBlock.git#tag=v0.0.1
 	sha256sums = SKIP

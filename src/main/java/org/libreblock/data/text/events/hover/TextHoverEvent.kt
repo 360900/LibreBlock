@@ -20,17 +20,12 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
-import javafx.scene.text.Text
 
 class TextHoverEvent(
     text: Any?,
 ) : HoverEvent {
     val text = ChatComponent.of(text)
     private var popper: TextPopper? = null
-
-    override fun applyJavaFX(text: Text) {
-        text.accessibleText = this.text.message
-    }
 
     override fun onMouseEnter(guiRenderer: GUIRenderer, position: Vec2f, absolute: Vec2f): Boolean {
         val popper = TextPopper(guiRenderer, absolute, text, TextLayout.hoverWidth(guiRenderer.scaledSize.x.toInt()))

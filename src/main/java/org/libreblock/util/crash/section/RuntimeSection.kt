@@ -16,21 +16,22 @@ package org.libreblock.util.crash.section
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.CommandLineArguments
+import org.libreblock.util.logging.ArgumentSecrets
 import java.lang.management.ManagementFactory
 
 class RuntimeSection : CrashSection(
     "Runtime details", arrayOf(
         "Start arguments" to arguments(),
-        "JVM flags" to ManagementFactory.getRuntimeMXBean().inputArguments,
+        "JVM flags" to ArgumentSecrets.hide(ManagementFactory.getRuntimeMXBean().inputArguments),
         "Environment" to System.getenv().keys, // values may be secrets
         "Home path" to RunConfiguration.home,
         "Profiles path" to ProfileOptions.path,
     )
 ) {
     private companion object {
-        /** Null in a crash before the command line was read. */
         fun arguments(): List<String>? {
-            return CommandLineArguments.raw
+            val arguments: List<String>? = CommandLineArguments.raw // null in a crash before the command line was read
+            return arguments?.let(ArgumentSecrets::hide)
         }
     }
 }

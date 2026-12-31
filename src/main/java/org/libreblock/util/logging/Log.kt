@@ -71,7 +71,11 @@ object Log {
                 }
             }
         }, "Log").start()
-        ShutdownManager.addHook { LogOptions.async = false; catchAll { await() } }
+        ShutdownManager.addHook {
+            catchAll { await() }
+            if (PENDING.get() == 0) LogOptions.async = false // else nobody reads the output, and each message would wait for that
+            catchAll { await() }
+        }
     }
 
     private fun QueuedMessage.print() {

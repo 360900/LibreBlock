@@ -21,8 +21,6 @@ import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.config.profile.storage.StorageProfileManager
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 class SingleplayerProfile(
     override var storage: ProfileStorage? = null,
@@ -40,7 +38,6 @@ class SingleplayerProfile(
     companion object : ProfileType<SingleplayerProfile> {
         override val identifier = libreblock("singleplayer")
         override val clazz = SingleplayerProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.GLOBE
 
         override fun create(storage: ProfileStorage?) = SingleplayerProfile(storage)
     }

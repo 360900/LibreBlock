@@ -69,9 +69,7 @@ group = "org.libreblock"
 version = "0.1-pre"
 var stable = false
 
-val javafxVersion = getProperty("javafx.version")
 val lwjglVersion = getProperty("lwjgl.version")
-val ikonliVersion = getProperty("ikonli.version")
 val nettyVersion = getProperty("netty.version")
 val jacksonVersion = getProperty("jackson.version")
 val kutilVersion = getProperty("kutil.version")
@@ -104,13 +102,11 @@ logger.info("Render system backends: $renderings")
 
 var lwjglNatives = ""
 var zstdNatives = ""
-var javafxNatives = ""
 
 when (os) {
     OSTypes.LINUX -> {
         lwjglNatives += "linux"
         zstdNatives += "linux"
-        javafxNatives += "linux"
 
         when (architecture) {
             Architectures.AMD64 -> {
@@ -120,7 +116,6 @@ when (os) {
             Architectures.AARCH64, Architectures.ARM -> {
                 lwjglNatives += "-arm64"
                 zstdNatives += "_aarch64"
-                javafxNatives += "-aarch64"
             }
 
             else -> throw IllegalArgumentException("Can not determinate linux natives on $architecture")
@@ -130,7 +125,6 @@ when (os) {
     OSTypes.MAC -> {
         lwjglNatives += "macos"
         zstdNatives += "darwin"
-        javafxNatives += "mac"
 
         when (architecture) {
             Architectures.AMD64, Architectures.X86 -> {
@@ -140,7 +134,6 @@ when (os) {
             Architectures.AARCH64, Architectures.ARM -> {
                 lwjglNatives += "-arm64"
                 zstdNatives += "_aarch64"
-                javafxNatives += "-aarch64"
             }
 
             else -> throw IllegalArgumentException("Can not determinate macos natives on $architecture")
@@ -150,7 +143,6 @@ when (os) {
     OSTypes.WINDOWS -> {
         lwjglNatives += "windows"
         zstdNatives += "win"
-        javafxNatives += "win"
 
         when (architecture) {
             Architectures.AMD64 -> {
@@ -160,13 +152,11 @@ when (os) {
             Architectures.X86 -> {
                 lwjglNatives += "-x86"
                 zstdNatives += "_x86"
-                javafxNatives += "-x86"
             }
 
             Architectures.AARCH64, Architectures.ARM -> {
                 lwjglNatives += "-arm64"
                 zstdNatives += "_aarch64"
-                // TODO: javafx for Windows on arm is not yet supported
             }
 
             else -> throw IllegalArgumentException("Can not determinate windows natives on $architecture")
@@ -375,23 +365,6 @@ testing {
     }
 }
 
-fun DependencyHandler.javafx(name: String) {
-    if (javafxNatives == "") {
-        logger.error("JavaFX does not have natives for windows. You must use a JRE that bundles these or run with --headless.")
-        compileOnly("org.openjfx:javafx-$name:$javafxVersion:win") {
-            version { strictly(javafxVersion) }
-        }
-    } else {
-        implementation("org.openjfx:javafx-$name:$javafxVersion:$javafxNatives") {
-            version { strictly(javafxVersion) }
-        }
-    }
-}
-
-fun DependencyHandler.ikonli(name: String) {
-    implementation("org.kordamp.ikonli:ikonli-$name:$ikonliVersion")
-}
-
 fun DependencyHandler.jacksonCore(name: String) {
     implementation("com.fasterxml.jackson.core:jackson-$name:$jacksonVersion")
 }
@@ -448,10 +421,6 @@ dependencies {
     compileOnly("org.jspecify:jspecify:1.0.0")
 
 
-    // ikonli
-    ikonli("fontawesome5-pack")
-    ikonli("javafx")
-
     // jackson
     jacksonCore("core")
     jacksonCore("databind")
@@ -463,7 +432,6 @@ dependencies {
     implementation("de.bixilon:kutil:$kutilVersion")
     implementation("de.bixilon:jiibles:1.2")
     implementation("de.bixilon:mbf-kotlin:1.0.3") { exclude("com.github.luben", "zstd-jni") }
-    implementation("de.bixilon.javafx:javafx-svg:0.3.1") { exclude("org.openjfx", "javafx-controls") } // TODO: remove this, it is really large
 
     // netty
     netty("buffer")
@@ -499,12 +467,6 @@ dependencies {
     } else {
         compileOnly("io.netty:netty-transport-native-epoll:$nettyVersion")
     }
-
-    // javafx
-    javafx("base")
-    javafx("graphics")
-    javafx("controls")
-    javafx("fxml")
 }
 
 tasks.test {
@@ -516,6 +478,7 @@ tasks.withType<Test> {
     val home = layout.buildDirectory.dir("test-home").get().asFile.path // keep tests out of the user's dirs
     environment("XDG_DATA_HOME", "$home/data")
     environment("XDG_CONFIG_HOME", "$home/config")
+    environment("LIBREBLOCK_CRASH_WINDOW", "off") // nor open windows; the tests of the windows have their own displays
     environment("LIBREBLOCK_NARRATOR", "off") // tests never speak through the system speech service
     environment("LIBREBLOCK_DEFAULT_PACK", "off") // tests do not depend on a download
     environment("LIBREBLOCK_DEFAULT_SOUNDS", "off")

@@ -18,7 +18,7 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.client.crash.ClientCrashes
-import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
+import org.libreblock.gui.eros.crash.ErosCrashReport.crash
 import org.libreblock.gui.rendering.RenderConstants.UV_PRECISION_CORRECTION
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.system.window.CursorModes
@@ -54,8 +54,8 @@ object RenderUtil {
         try {
             runnable()
         } catch (error: Throwable) {
-            ClientCrashes.forward(error)
-            throw error
+            // once only: a second copy could arrive while the main loop already recovers from the first, and crash it
+            if (!ClientCrashes.forward(error)) throw error
         } finally {
             done()
         }

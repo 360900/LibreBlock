@@ -24,8 +24,6 @@ import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
 import org.libreblock.protocol.network.session.play.settings.ClientSettingsManager
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for block rendering
@@ -70,7 +68,6 @@ class BlockProfile(
 
         override val identifier = libreblock("block")
         override val clazz = BlockProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.CUBES
 
         override fun create(storage: ProfileStorage?) = BlockProfile(storage)
     }

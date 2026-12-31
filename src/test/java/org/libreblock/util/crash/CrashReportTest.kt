@@ -13,63 +13,89 @@
 
 package org.libreblock.util.crash
 
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.io.TempDir
 import org.libreblock.gui.eros.Eros
-import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
-import org.libreblock.gui.eros.util.JavaFXInitializer
+import org.libreblock.gui.eros.crash.ErosCrashReport.crash
+import org.libreblock.gui.eros.window.WindowProcess
 import org.libreblock.terminal.RunConfiguration
-import java.nio.file.Files
-import java.nio.file.Path
+import java.io.File
 import java.util.concurrent.TimeUnit
-import kotlin.io.path.exists
-import kotlin.io.path.isRegularFile
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class CrashReportTest {
+    @TempDir
+    lateinit var dir: File
+    private val helper get() = dir.resolve("java/started")
 
-    @Test
-    fun `crash writes report without starting JavaFX`() {
-        val home = Files.createTempDirectory("libreblock-crash-report")
-        val output = home.resolve("output.log")
-        val java = ProcessHandle.current().info().command().orElse("java")
-        val process = ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), CrashReportProcess::class.java.name, home.toString())
-            .redirectErrorStream(true)
-            .redirectOutput(output.toFile())
-            .start()
+    /** The output of a process that crashes on a display, with a Java for the window that only leaves a file. */
+    private fun crash(disabled: Boolean): String {
+        val fake = dir.resolve("java/bin/java")
+        fake.parentFile.mkdirs()
+        fake.writeText("#!/bin/sh\ntouch '${helper.path}'\n")
+        fake.setExecutable(true)
+        val java = File(System.getProperty("java.home"), "bin/java").path
+        val command = listOf(java, "--enable-native-access=ALL-UNNAMED", "-cp", System.getProperty("java.class.path"))
+        val log = dir.resolve("output.log")
+        val process = ProcessBuilder(command + listOf(CrashReportProcess::class.java.name, dir.path, "$disabled")).redirectErrorStream(true).apply {
+            redirectOutput(log)
+            environment() -= setOf(WindowProcess.SWITCH, "WAYLAND_DISPLAY", "APPIMAGE", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
+            environment() += "DISPLAY" to ":none"
+        }.start()
         try {
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "Crash process did not exit")
+            val output = log.readText().replace("\r\n", "\n")
+            assertEquals(1, process.exitValue(), output)
+            return output.substringAfter("$READY\n")
         } finally {
-            if (process.isAlive) process.destroyForcibly()
+            process.destroyForcibly()
         }
+    }
 
-        val log = Files.readString(output)
-        assertTrue("JAVAFX_INITIALIZED=false" in log, log)
+    private fun report(): String {
+        val file = dir.resolve("crash-reports").listFiles()!!.single()
+        assertTrue(file.isFile)
+        return file.readText().replace("\r\n", "\n")
+    }
 
-        val reports = home.resolve("crash-reports")
-        assertTrue(reports.exists())
-        val files = Files.list(reports).use { it.toList() }
-        assertEquals(1, files.size)
-        assertTrue(files.single().isRegularFile())
-        assertTrue("RuntimeException: crash test" in Files.readString(files.single()))
+    @Test
+    fun `crash writes and prints the report without a window`() {
+        val output = crash(disabled = true)
+        val report = report()
+        assertTrue("RuntimeException: crash test" in report, report)
+        assertTrue(output.startsWith("$report\n"), output)
+        val rest = output.removePrefix("$report\n").trim().lines()
+        assertEquals(1, rest.size, output) // nothing else, no error either
+        assertTrue("Shutting down: crash" in rest.single(), output)
+        assertFalse(helper.exists())
+        assertEquals("0", dir.resolve("children").readText())
+    }
 
-        Files.walk(home).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists) }
+    @Test
+    @DisabledOnOs(OS.WINDOWS) // the other Java is a script
+    fun `the same crash starts the process of the window where it is allowed`() {
+        val output = crash(disabled = false)
+        assertTrue(report() in output, output)
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!helper.exists()) check(System.nanoTime() < end) { output }
     }
 }
+
+private const val READY = "ready to crash"
 
 object CrashReportProcess {
     @JvmStatic
     fun main(args: Array<String>) {
-        RunConfiguration.home = Path.of(args[0])
-        Eros.disabled = true
-        Runtime.getRuntime().addShutdownHook(Thread {
-            println("JAVAFX_INITIALIZED=${JavaFXInitializer.initialized}")
-        })
-        try {
-            RuntimeException("crash test").crash()
-        } finally {
-            println("JAVAFX_INITIALIZED=${JavaFXInitializer.initialized}")
-            Runtime.getRuntime().halt(0)
-        }
+        RunConfiguration.home = File(args[0]).toPath()
+        Eros.disabled = args[1].toBoolean()
+        CrashReportUtil.save(CrashReportUtil.createCrashReport(null), File(args[0], "before")) // Java itself needs its folder until all is loaded
+        System.setProperty("java.home", File(args[0], "java").path)
+        Runtime.getRuntime().addShutdownHook(Thread { File(args[0], "children").writeText("${ProcessHandle.current().children().count()}") })
+        println(READY)
+        RuntimeException("crash test").crash()
     }
 }

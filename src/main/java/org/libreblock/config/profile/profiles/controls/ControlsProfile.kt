@@ -26,8 +26,6 @@ import org.libreblock.config.profile.profiles.controls.toggle.ToggleC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for controls
@@ -70,7 +68,6 @@ class ControlsProfile(
     companion object : ProfileType<ControlsProfile> {
         override val identifier = libreblock("controls")
         override val clazz = ControlsProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.KEYBOARD
 
         override fun create(storage: ProfileStorage?) = ControlsProfile(storage)
     }

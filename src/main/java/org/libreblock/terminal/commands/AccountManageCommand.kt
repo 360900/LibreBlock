@@ -47,7 +47,7 @@ object AccountManageCommand : Command {
             LiteralNode("select").apply {
                 addFilter(false) { stack, accounts ->
                     val account = accounts.first()
-                    AccountProfileManager.selected.selected = account
+                    AccountProfileManager.selected.select(account)
                     stack.print.print("Selected $account")
                 }
             },
@@ -59,7 +59,7 @@ object AccountManageCommand : Command {
                     if (profile.entries.containsKey(name)) throw CommandException("Account does already exist!")
                     val account = OfflineAccount(name, profile.storage)
                     profile.entries[account.id] = account
-                    profile.selected = account
+                    profile.select(account)
                     stack.print.print("Successfully created and selected offline account ${account.username}!")
                 })),
                 LiteralNode("online", aliases = setOf("microsoft"), executor = { stack ->
@@ -72,7 +72,7 @@ object AccountManageCommand : Command {
                         val profile = AccountProfileManager.selected
                         account.storage = profile.storage
                         profile.entries[account.id] = account
-                        profile.selected = account
+                        profile.select(account)
 
                         stack.print.print("Signed in and selected online account ${account.username}!")
                     })

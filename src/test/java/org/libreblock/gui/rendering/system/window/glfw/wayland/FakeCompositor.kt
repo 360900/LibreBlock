@@ -43,6 +43,12 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
     /** The globals the program uses. */
     val bound: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
 
+    /** The number of the object that the program made last for a global. */
+    val objects = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Requests to objects of the globals: the object, the opcode and the arguments in units of 4 bytes. */
+    val requests: MutableList<List<Int>> = java.util.concurrent.CopyOnWriteArrayList()
+
     private val reader = thread(isDaemon = true, name = "Compositor") { while (read()) Unit }
 
     private fun receive(size: Int): ByteBuffer? {
@@ -79,6 +85,9 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
             val global = globals[arguments.getInt() - 1]
             if (global == "wl_seat") seat = arguments.getInt(arguments.limit() - 4)
             bound += global
+            objects[global] = arguments.getInt(arguments.limit() - 4)
+        } else {
+            requests += listOf(target, opcode) + List(arguments.remaining() / 4) { arguments.getInt() }
         }
     }
 
@@ -99,6 +108,9 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
     /** Bit 0 is a pointer, bit 1 a keyboard. */
     @Synchronized
     fun capabilities(capabilities: Int) = send(seat, 0) { putInt(capabilities) }
+
+    @Synchronized
+    fun event(target: Int, opcode: Int, vararg arguments: Int) = send(target, opcode) { arguments.forEach(::putInt) }
 
     private fun send(target: Int, opcode: Int, arguments: ByteBuffer.() -> Unit) {
         val buffer = ByteBuffer.allocate(256).order(ByteOrder.nativeOrder())

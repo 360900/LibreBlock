@@ -21,8 +21,6 @@ import org.libreblock.config.profile.profiles.resources.assets.AssetsC
 import org.libreblock.config.profile.profiles.resources.source.SourceC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for resources
@@ -50,7 +48,6 @@ class ResourcesProfile(
     companion object : ProfileType<ResourcesProfile> {
         override val identifier = libreblock("resources")
         override val clazz = ResourcesProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.DOWNLOAD
 
         override fun create(storage: ProfileStorage?) = ResourcesProfile(storage)
     }

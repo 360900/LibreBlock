@@ -44,7 +44,7 @@ import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogOptions
 
-/** Headless LibreBlock session (no JavaFX dialogs, no rendering) connected to [server] with an offline account. */
+/** Headless LibreBlock session (no dialogs, no rendering) connected to [server] with an offline account. */
 class ParityClient(server: VanillaServer, val version: Version = version(server.version.name), name: String = "Parity") : AutoCloseable {
     val session = PlaySession(
         connection = NetworkConnection(ServerAddress(server.host, server.port), false),

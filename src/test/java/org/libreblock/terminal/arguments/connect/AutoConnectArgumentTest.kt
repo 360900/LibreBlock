@@ -29,6 +29,7 @@ import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderingOptions
+import org.libreblock.util.json.Jackson
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ScheduledFuture
@@ -63,6 +64,30 @@ class AutoConnectArgumentTest {
         }
         command.parse(arrayOf("--protocol-version", "nope"))
         assertFailsWith<UsageError> { command.connect.connect() }
+    }
+
+    private fun select(name: String, profile: AccountProfile) {
+        val command = object : CliktCommand("test") {
+            val connect by AutoConnectArgument { null }
+            override fun run() = Unit
+        }
+        command.parse(arrayOf("--account", name))
+        command.connect.select(profile)
+    }
+
+    @Test
+    fun `the account of the command line is selected without joining, and the saved selection stays`() {
+        val saved = OfflineAccount("Saved", null)
+        val other = OfflineAccount("Other", null)
+        val profile = AccountProfile().apply { entries[saved.id] = saved; entries[other.id] = other; selected = saved }
+        for (name in listOf("Other", "Somebody")) {
+            select(name, profile)
+            assertEquals(name, profile.selected?.username)
+            assertEquals(saved.id, Jackson.MAPPER.convertValue(profile, Map::class.java)["selected"])
+        }
+        assertEquals(setOf(saved.id, other.id), profile.entries.keys)
+        profile.selected = other // chosen by hand
+        assertEquals(other.id, Jackson.MAPPER.convertValue(profile, Map::class.java)["selected"])
     }
 
     @Test

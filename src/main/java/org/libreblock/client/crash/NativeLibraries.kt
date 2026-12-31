@@ -20,7 +20,6 @@ import org.lwjgl.system.Configuration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import org.libreblock.util.logging.LogOptions
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -107,11 +106,9 @@ object NativeLibraries {
             preflight(rendering, nativeMemory)
         } catch (error: Throwable) {
             if (rendering && foreign(error)) {
-                LogOptions.async = false
                 Log.log(LogMessageType.RENDERING, LogLevels.FATAL) { FOREIGN }
                 exitProcess(EXIT)
             }
-            error.printStackTrace()
             ClientCrashes.natives(error)
         }
     }

@@ -70,6 +70,11 @@ class AutoConnectArgument(
     }
 
 
+    /** Selects the account of the command line without joining: for a client that was started again. */
+    fun select(profile: AccountProfile = AccountProfileManager.selected) {
+        profile.use(resolve(profile.entries, account ?: return))
+    }
+
     /** Starts the join once the startup assets are loaded, with the account's cached token: login never waits on the account service. */
     fun connect() {
         val connect = connect.invoke()

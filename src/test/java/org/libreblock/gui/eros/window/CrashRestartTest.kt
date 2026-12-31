@@ -1,0 +1,368 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.eros.window
+
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.Restart
+import org.libreblock.client.quickplay.QuickPlay
+import org.libreblock.gui.eros.crash.ErosCrashReport.crash
+import org.libreblock.gui.rendering.RenderingOptions
+import org.libreblock.terminal.RunConfiguration
+import org.libreblock.terminal.arguments.CommandLineArguments
+import org.libreblock.util.logging.ArgumentSecrets
+import java.io.File
+import java.io.FileDescriptor
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.PrintWriter
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/** Processes that crash, with the real way to the window and from there to a new start. */
+@EnabledOnOs(OS.LINUX)
+@Timeout(120)
+class CrashRestartTest {
+    @TempDir
+    lateinit var dir: File
+    private val started get() = dir.resolve("started")
+    private val home get() = dir.resolve("home")
+    private val reports get() = home.resolve("crash-reports").listFiles().orEmpty()
+
+    private fun arguments(phase: String) = arrayOf(phase, started.path) + arrayOf(
+        "--home", home.path, "--width", "500", "--accessToken", SECRET, "--connect", "--address", "localhost", "--quickPlayMultiplayer=localhost",
+        "--account", "Tester",
+    )
+
+    @ParameterizedTest
+    @ValueSource(strings = ["startup", "natives", "loop", "memory", "shutdown", "command"])
+    fun `restart after a crash`(phase: String) {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        WindowDisplay(dir).use { display ->
+            display.replaceClient(Again::class.java.name)
+            val client = display.child(Crashing::class.java.name, *arguments(phase), options = listOf("-Xmx300M", "-Dtest.option=a b", "-Dtest.password=$FLAG"))
+            try {
+                val output = client.inputStream.bufferedReader().readText()
+                assertTrue(client.waitFor(30, TimeUnit.SECONDS), output)
+                assertEquals(if (phase == "natives") 253 else if (phase == "shutdown") 250 else if (phase == "command") 1 else 255, client.exitValue(), output)
+                display.user("wait")
+                for (process in processes().filter { ReportWindow::class.java.name in it }) {
+                    for (secret in listOf(SECRET, FLAG)) assertFalse(secret in process, process)
+                }
+                val report = reports.single().readText()
+                for (text in listOf(output, report)) for (secret in listOf(SECRET, FLAG)) assertFalse(secret in text, text)
+                assertTrue(report.lines().first { it.isNotBlank() } in output, output) // printed
+                display.user("wait", "button:3")
+                // --connect, --address and quick play are gone, the rest is as before, and the client that crashed has ended
+                assertEquals("a b|$FLAG|500|${home.path}|false as Tester|Off|ended|||end", ReportWindowTest.Started.read(started), output)
+            } finally {
+                client.destroyForcibly()
+            }
+        }
+    }
+
+    @Test
+    fun `the copied report has no part of a secret`() {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        WindowDisplay(dir).use { display ->
+            val flags = listOf(
+                """-Dtest.json={\"password\":\"k1w\\\"k2w k3w\",\"b\":1}""",
+                "-Dtest.shell=--password 'k4w'\\''k5w --k6w' --last 7", "-Dtest.list=--password k9w,tail=k0w",
+            )
+            val secrets = arrayOf("--password", "--k7w", "--proxyPass", "k8w")
+            val message = "refused k1w\"k2w k3w, k4w'k5w --k6w, --k7w and k8w, k9w,tail=k0w"
+            val client = display.child(Crashing::class.java.name, *arguments("command"), *secrets, options = listOf("-Xmx300M") + flags, variables = mapOf(MESSAGE to message))
+            try {
+                display.user("wait", "button:0", "pause")
+                val copied = display.clipboard()
+                assertEquals(reports.single().readText(), copied)
+                assertTrue("refused <hidden>, <hidden>, <hidden> and <hidden>, <hidden>" in copied, copied)
+                assertTrue("-Dtest.json" in copied, copied)
+                assertFalse(Regex("k\\dw") in copied, copied)
+            } finally {
+                client.destroyForcibly()
+            }
+        }
+    }
+
+    /** The command lines anybody can read. */
+    private fun processes() = ProcessHandle.allProcesses().toList().mapNotNull { process ->
+        runCatching { File("/proc/${process.pid()}/cmdline").readText().replace('\u0000', ' ') }.getOrNull()
+    }
+
+    @Test
+    fun `the new client has the terminal and the environment of the old one`() {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        assumeTrue(File("/usr/bin/script").canExecute(), "script is needed")
+        WindowDisplay(dir).use { display ->
+            display.replaceClient(Again::class.java.name)
+            val variables = mapOf("JAVA_TOOL_OPTIONS" to "-Dtest.option=tool", "SHELL" to "/bin/sh")
+            val client = display.child(Crashing::class.java.name, *arguments("loop"), options = listOf("-Xmx300M"), variables = variables) { command ->
+                // the terminal is there as long as its shell
+                listOf("/usr/bin/script", "-qec", command.joinToString(" ") { "'$it'" } + "; sleep 60", "/dev/null")
+            }
+            try {
+                display.user("wait", "button:3")
+                val values = ReportWindowTest.Started.read(started).split('|')
+                assertEquals("tool", values.first())
+                assertEquals("-Dtest.option=tool", values[7])
+                val terminals = values[8].split(' ')
+                assertEquals(3, terminals.size, values.toString())
+                assertTrue(terminals.first().startsWith("/dev/pts/"), values.toString())
+                assertEquals(1, terminals.toSet().size, values.toString())
+                assertTrue(client.inputStream.bufferedReader().lineSequence().any { "again on the terminal" in it })
+            } finally {
+                client.descendants().forEach(ProcessHandle::destroyForcibly)
+                client.destroyForcibly()
+            }
+        }
+    }
+
+    /** What the new client reads and writes when the one before was started by [shell], where `"$@"` is its command. */
+    private fun streams(shell: String, input: String? = null): String {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        return WindowDisplay(dir).use { display ->
+            display.replaceClient(Again::class.java.name)
+            val client = display.child(Crashing::class.java.name, *arguments("loop"), options = listOf("-Xmx300M")) { listOf("/bin/sh", "-c", shell, "sh") + it }
+            try {
+                display.user("wait", "button:3")
+                input?.let { client.outputStream.write(it.toByteArray()); client.outputStream.flush() }
+                ReportWindowTest.Started.read(started).substringAfterLast('|')
+            } finally {
+                client.descendants().forEach(ProcessHandle::destroyForcibly)
+                client.destroyForcibly()
+            }
+        }
+    }
+
+    @Test
+    fun `the new client goes on in the files of the old one, and reads nothing`() {
+        dir.resolve("in").writeText("first\nsecond\n")
+        assertEquals("end", streams("cd '${dir.path}'; exec \"$@\" < in > out 2> err"))
+        val output = dir.resolve("out").readText()
+        assertTrue(output.indexOf("---- LibreBlock Crash Report ----") in 0 until output.indexOf("again on the terminal"), output)
+        assertTrue("again as an error" in dir.resolve("err").readText())
+    }
+
+    @Test
+    fun `a program behind the old client gets its end, the new one writes nothing there`() {
+        assertEquals("end", streams("cd '${dir.path}'; echo first | \"$@\" 2>&1 | { cat > out; touch ended; }"))
+        assertTrue(dir.resolve("ended").exists())
+        val output = dir.resolve("out").readText()
+        assertTrue("---- LibreBlock Crash Report ----" in output, output)
+        assertFalse("again" in output, output)
+    }
+
+    /** With job control the shell has the terminal back once the old client ended: the new one is in its background. */
+    @ParameterizedTest
+    @CsvSource("false,read typed", "true,error")
+    fun `the new client reads the terminal only without a shell on it`(jobs: Boolean, expected: String) {
+        assumeTrue(File("/usr/bin/script").canExecute(), "script is needed")
+        val command = dir.resolve("command")
+        val shell = "for word; do printf \"'%s' \" \"\$word\"; done > '${command.path}'; SHELL=/bin/sh exec script -qefc \"${if (jobs) "set -m;" else ""} . '${command.path}'; sleep 60\" '${dir.path}/typescript'"
+        assertEquals(expected, streams(shell, "typed\n"))
+        assertTrue("again on the terminal" in dir.resolve("typescript").readText())
+    }
+
+    /** Nobody reads the output, and there is no room left in the pipe. */
+    @ParameterizedTest
+    @CsvSource("startup,255", "loop,255", "command,1")
+    fun `an output that takes nothing holds back neither the file nor the window`(phase: String, code: Int) {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        WindowDisplay(dir).use { display ->
+            val client = display.child(Crashing::class.java.name, *arguments(phase), options = listOf("-Xmx300M"), variables = mapOf(FULL to "true"))
+            try {
+                display.user("wait")
+                assertTrue("crash test" in reports.single().readText())
+                assertTrue(client.waitFor(ClientCrashes.HALT_MS + 5000, TimeUnit.MILLISECONDS))
+                assertEquals(code, client.exitValue())
+            } finally {
+                client.destroyForcibly()
+            }
+        }
+    }
+
+    private fun crash(phase: String, code: Int): String {
+        val command = listOf(File(System.getProperty("java.home"), "bin/java").path, "-Xmx300M", "-cp", System.getProperty("java.class.path"))
+        val process = ProcessBuilder(command + Crashing::class.java.name + arguments(phase)).redirectErrorStream(true).apply {
+            environment() -= setOf("DISPLAY", "WAYLAND_DISPLAY", WindowProcess.SWITCH, Restart.SCRIPT)
+        }.start()
+        try {
+            val output = process.inputStream.bufferedReader().readText()
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+            assertEquals(code, process.exitValue(), output)
+            assertTrue("WINDOWS=0" in output, output)
+            assertFalse(started.exists())
+            return output
+        } finally {
+            process.destroyForcibly()
+        }
+    }
+
+    @Test
+    fun `without a display the report is written and printed, and the code stays`() {
+        val output = crash("loop", 255)
+        assertTrue("---- LibreBlock Crash Report ----" in output, output)
+        assertTrue(reports.single().readText().trim() in output, output)
+    }
+
+    @ParameterizedTest
+    @CsvSource("command then loop,1", "loop then command,255", "loop then shutdown,255")
+    fun `a second crash meanwhile makes no second report`(phase: String, code: Int) {
+        val output = crash(phase, code)
+        assertTrue("first crash" in reports.single().readText(), output)
+        assertFalse("second crash" in output, output)
+    }
+
+    @ParameterizedTest
+    @CsvSource("command broken,1", "loop broken,255", "startup broken,255")
+    fun `an error that breaks the report still leaves a small one`(phase: String, code: Int) {
+        val output = crash(phase, code)
+        val report = reports.single().readText()
+        assertTrue("The full report could not be made: java.lang.IllegalStateException: no message" in report, report)
+        assertTrue("BrokenError" in report, report)
+        assertTrue(report.trim() in output, output)
+    }
+
+    /** One whose text can not be made. */
+    private class BrokenError : RuntimeException() {
+        override val message: String get() = throw IllegalStateException("no message")
+    }
+
+    object Crashing {
+        private val full = ArrayList<ByteArray>()
+
+        private fun fill() {
+            var size = 1 shl 24
+            while (size >= 16) try {
+                full += ByteArray(size)
+            } catch (error: OutOfMemoryError) {
+                if (size == 16) throw error
+                size /= 2
+            }
+        }
+
+        private fun crash(way: String, error: Throwable) {
+            when (way) {
+                "startup" -> ClientCrashes.startup("Pre-bootstrap", error)
+                "natives" -> ClientCrashes.natives(error)
+                "loop" -> ClientCrashes.crash(error)
+                "shutdown" -> ClientCrashes.shutdown(error)
+                "command" -> error.crash()
+                "memory" -> try {
+                    fill()
+                } catch (error: OutOfMemoryError) {
+                    ClientCrashes.crash(error)
+                }
+            }
+        }
+
+        /** Crashes on another thread while the report of the first is made. */
+        private class Meanwhile(private val way: String) : RuntimeException("first crash") {
+            private var done = false
+
+            override fun printStackTrace(writer: PrintWriter) {
+                if (!done) {
+                    done = true
+                    Thread { crash(way, IllegalStateException("second crash")) }.apply { isDaemon = true; start() }.join(1000)
+                }
+                super.printStackTrace(writer)
+            }
+        }
+
+        @JvmStatic
+        fun main(arguments: Array<String>) {
+            RunConfiguration.home = Path.of(arguments[3])
+            Restart.begin(arguments.drop(1))
+            ArgumentSecrets.register(arguments.toList())
+            CommandLineArguments.raw = arguments.toList()
+            ClientCrashes.enabled = true
+            ClientCrashes.reserve()
+            ClientCrashes.prepare()
+            DefaultThreadPool.awaitIdle(10.seconds) // memory runs out long after the start
+            Runtime.getRuntime().addShutdownHook(Thread { System.err.println("WINDOWS=${ProcessHandle.current().children().count()}") })
+            if (System.getenv(FULL) != null) {
+                Thread { FileOutputStream(FileDescriptor.out).let { while (true) it.write(ByteArray(4096)) } }.apply { isDaemon = true; start() }
+                Thread.sleep(1000)
+            }
+            val words = arguments[0].split(' ')
+            crash(words[0], if (words.size == 1) IllegalStateException(System.getenv(MESSAGE) ?: "crash test") else if (words[1] == "broken") BrokenError() else Meanwhile(words[2]))
+        }
+    }
+
+    /** The new start, with the real command line. */
+    object Again {
+        private fun running(argument: String) = ProcessHandle.allProcesses().anyMatch { process ->
+            val line = process.info().commandLine().orElse("")
+            Crashing::class.java.name in line && argument in line && "/java" in line.substringBefore(' ')
+        }
+
+        /** The next line of the input, if it comes soon. */
+        private fun read(): String {
+            val line = CompletableFuture.supplyAsync {
+                try {
+                    FileInputStream(FileDescriptor.`in`).bufferedReader().readLine()?.let { "read $it" } ?: "end"
+                } catch (_: IOException) {
+                    "error"
+                }
+            }
+            return line.completeOnTimeout("nothing", 3, TimeUnit.SECONDS).join()
+        }
+
+        private fun stream(number: Int) = Files.readSymbolicLink(Path.of("/proc/self/fd/$number")).toString().takeIf { it.startsWith("/dev/pts/") }
+
+        @JvmStatic
+        fun main(arguments: Array<String>) {
+            val line = File("/proc/self/cmdline").readText() // anybody can read it
+            check(SECRET !in line && FLAG !in line) { line }
+            Restart.begin(arguments.toList())
+            CommandLineArguments.parse(arguments.drop(1).toTypedArray())
+            val values = listOf(
+                System.getProperty("test.option"), System.getProperty("test.password"), RenderingOptions.width, RunConfiguration.home,
+                "${CommandLineArguments.connect.requested} as ${CommandLineArguments.connect.account}", QuickPlay.requested, if (running(arguments[0])) "running" else "ended",
+                System.getenv("JAVA_TOOL_OPTIONS").orEmpty(), (0..2).mapNotNull(::stream).joinToString(" "), read(),
+            )
+            println("again on the terminal")
+            System.err.println("again as an error")
+            val part = File(arguments[0] + ".part")
+            part.writeText(values.joinToString("|"))
+            part.renameTo(File(arguments[0]))
+            System.out.flush()
+            Runtime.getRuntime().halt(0)
+        }
+    }
+
+    private companion object {
+        const val SECRET = "quite-a-secret"
+        const val FLAG = "another-secret"
+        const val FULL = "FULL_OUTPUT"
+        const val MESSAGE = "ERROR_MESSAGE"
+    }
+}

@@ -16,8 +16,6 @@ package org.libreblock.client.account
 import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.fontawesome5.FontAwesomeBrands
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 object AccountTypes {
     val MICROSOFT = AccountType<MicrosoftAccount>(
@@ -26,13 +24,11 @@ object AccountTypes {
         additionalDetails = listOf(
             libreblock("main.account.account_info.uuid") to { it.uuid },
         ),
-        icon = FontAwesomeBrands.MICROSOFT,
     )
 
     val OFFLINE = AccountType<OfflineAccount>(
         identifier = OfflineAccount.identifier,
         translationKey = libreblock("main.account.type.offline"),
-        icon = FontAwesomeSolid.MAP,
     )
 
     val ALL = listOf(MICROSOFT, OFFLINE)

@@ -24,8 +24,6 @@ import org.libreblock.config.profile.profiles.session.skin.SkinC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for session
@@ -71,7 +69,6 @@ class SessionProfile(
     companion object : ProfileType<SessionProfile> {
         override val identifier = libreblock("session")
         override val clazz = SessionProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.NETWORK_WIRED
 
         override fun create(storage: ProfileStorage?) = SessionProfile(storage)
     }

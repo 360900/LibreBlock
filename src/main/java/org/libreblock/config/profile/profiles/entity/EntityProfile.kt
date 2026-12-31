@@ -21,8 +21,6 @@ import org.libreblock.config.profile.profiles.entity.features.FeaturesC
 import org.libreblock.config.profile.profiles.entity.general.GeneralC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for entity
@@ -44,7 +42,6 @@ class EntityProfile(
     companion object : ProfileType<EntityProfile> {
         override val identifier = libreblock("entity")
         override val clazz = EntityProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.SKULL
 
         override fun create(storage: ProfileStorage?) = EntityProfile(storage)
     }

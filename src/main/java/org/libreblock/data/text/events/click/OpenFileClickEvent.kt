@@ -15,12 +15,10 @@ package org.libreblock.data.text.events.click
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.gui.eros.util.JavaFXUtil.file
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.util.system.SystemUtil
-import javafx.scene.text.Text
 import java.io.File
 import java.nio.file.Path
 
@@ -30,10 +28,6 @@ class OpenFileClickEvent(
 
     constructor(path: Path) : this(path.toFile())
     constructor(path: String) : this(File(path))
-
-    override fun applyJavaFX(text: Text) {
-        text.file(file)
-    }
 
     override fun onClick(guiRenderer: GUIRenderer, position: Vec2f, button: MouseButtons, action: MouseActions) {
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {

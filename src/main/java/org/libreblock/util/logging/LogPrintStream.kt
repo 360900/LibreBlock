@@ -26,8 +26,6 @@ class LogPrintStream(
         if (string.startsWith("ERROR StatusLogger Log4j2")) return
         if (string.startsWith("Unknown element") && string.endsWith("):")) return
 
-        if (Thread.currentThread().name == "JavaFX-Launcher") return
-
         Log.log(message = string, type = type, level = level)
     }
 

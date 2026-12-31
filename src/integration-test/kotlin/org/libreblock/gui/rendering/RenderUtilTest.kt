@@ -37,11 +37,12 @@ class RenderUtilTest {
         val changes = CopyOnWriteArrayList<Thread>()
         window.onCursorMode = { changes += Thread.currentThread() }
         val enabled = ClientCrashes.enabled
+        val state = CrashReportState::class.java.getDeclaredField("crashed").apply { isAccessible = true }
         val crashed = CrashReportState.crashed
         var worker: Thread? = null
         try {
             ClientCrashes.enabled = false
-            CrashReportState.crashed = true // no report, nothing is shut down
+            state.set(null, true) // no report, nothing is shut down
             context.runAsync(forcePool = true) {
                 worker = Thread.currentThread()
                 throw IllegalStateException("Test")
@@ -59,7 +60,7 @@ class RenderUtilTest {
             }
         } finally {
             ClientCrashes.enabled = enabled
-            CrashReportState.crashed = crashed
+            state.set(null, crashed)
         }
         assertEquals(changes, listOf(Thread.currentThread()))
         assertEquals(window.cursorMode, CursorModes.NORMAL)

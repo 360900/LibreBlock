@@ -1,5 +1,5 @@
 id: org.libreblock.LibreBlock
-runtime: org.gnome.Platform # gtk for the javafx dialogs
+runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions: [ org.freedesktop.Sdk.Extension.openjdk25 ]
@@ -7,7 +7,8 @@ command: libreblock
 finish-args:
   - --share=network
   - --share=ipc
-  - --socket=x11 # javafx has no wayland backend
+  - --socket=x11 # the client takes it whenever there is an X server
+  - --socket=wayland # else neither the client nor its crash window opens
   - --socket=pulseaudio
   - --device=dri
 modules:

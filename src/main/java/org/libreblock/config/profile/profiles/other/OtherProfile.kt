@@ -22,8 +22,6 @@ import org.libreblock.config.profile.profiles.other.singleplayer.SingleplayerC
 import org.libreblock.config.profile.profiles.other.updater.UpdaterC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for various things that do not fit in any other profile
@@ -55,7 +53,6 @@ class OtherProfile(
     companion object : ProfileType<OtherProfile> {
         override val identifier = libreblock("other")
         override val clazz = OtherProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.RANDOM
 
         override fun create(storage: ProfileStorage?) = OtherProfile(storage)
     }

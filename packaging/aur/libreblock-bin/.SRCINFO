@@ -8,7 +8,16 @@ pkgbase = libreblock-bin
 	license = GPL-3.0-or-later
 	depends = java-runtime>=25
 	depends = libgl
-	depends = gtk3
+	depends = libxrender
+	depends = libxi
+	depends = libxtst
+	depends = libxcursor
+	depends = libxinerama
+	depends = libxrandr
+	depends = libxkbcommon
+	depends = wayland
+	depends = fontconfig
+	depends = ttf-font
 	depends = hicolor-icon-theme
 	provides = libreblock
 	conflicts = libreblock

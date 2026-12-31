@@ -24,8 +24,6 @@ import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for particle
@@ -74,7 +72,6 @@ class ParticleProfile(
     companion object : ProfileType<ParticleProfile> {
         override val identifier = libreblock("particle")
         override val clazz = ParticleProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.BIRTHDAY_CAKE
 
         override fun create(storage: ProfileStorage?) = ParticleProfile(storage)
     }

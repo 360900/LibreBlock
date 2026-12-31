@@ -26,8 +26,6 @@ import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.config.profile.profiles.gui.sign.SignC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 import java.util.Locale
 
 /**
@@ -73,7 +71,6 @@ class GUIProfile(
     companion object : ProfileType<GUIProfile> {
         override val identifier = libreblock("gui")
         override val clazz = GUIProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.TACHOMETER_ALT
 
         override fun create(storage: ProfileStorage?) = GUIProfile(storage)
     }

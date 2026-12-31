@@ -15,7 +15,6 @@ package org.libreblock.assets.util
 
 import com.github.luben.zstd.ZstdInputStream
 import org.libreblock.terminal.RunConfiguration
-import javafx.scene.image.Image
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -51,13 +50,5 @@ object FileUtil {
 
     fun createTempFile(): File {
         return Files.createTempFile(RunConfiguration.temp, "", "").toFile()
-    }
-
-    fun InputStream.readImage(close: Boolean = true): Image {
-        val image = Image(this)
-        if (close) {
-            close()
-        }
-        return image
     }
 }

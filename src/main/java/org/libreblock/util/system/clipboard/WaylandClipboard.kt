@@ -16,17 +16,19 @@ package org.libreblock.util.system.clipboard
 import org.libreblock.gui.rendering.system.window.glfw.wayland.LibC
 import org.libreblock.gui.rendering.system.window.glfw.wayland.LibWayland.pointer
 import org.libreblock.gui.rendering.system.window.glfw.wayland.LibWayland.string
+import org.libreblock.gui.rendering.system.window.glfw.wayland.LibWayland.uint
 import org.libreblock.gui.rendering.system.window.glfw.wayland.WaylandConnection
 import java.io.ByteArrayOutputStream
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.util.concurrent.CompletableFuture
+import kotlin.concurrent.thread
 
 /**
  * Follows the clipboard with a data device of its own: the window library reads the text on the render thread and waits for the owner without a limit.
  * Everything but the reading of the pipe runs on the render thread.
  */
-class WaylandClipboard private constructor(private val connection: WaylandConnection, seat: Long, manager: Long) : ClipboardReader {
+class WaylandClipboard private constructor(private val connection: WaylandConnection, seat: Long, private val manager: Long) : ClipboardReader {
     private val device = connection.create(manager, GET_DATA_DEVICE, "data_device", DEVICE_VERSION, 0, seat)
     private val offers = HashMap<Long, MutableSet<String>>()
     private var selection = 0L
@@ -58,11 +60,34 @@ class WaylandClipboard private constructor(private val connection: WaylandConnec
 
     override fun request(): CompletableFuture<String?> {
         connection.dispatch()
+        if (connection.lost) return CompletableFuture.completedFuture(null)
         val type = offers[selection]?.let { types -> TYPES.firstOrNull { it in types } } ?: return CompletableFuture.completedFuture(null)
         return receive(LibC.pipe()) { writer ->
             connection.request(selection, RECEIVE, type, writer)
             connection.flush()
         }
+    }
+
+    /** Puts [text] into the clipboard with the [serial] of a key or button; [lost] runs once another program has it. */
+    fun offer(text: String, serial: Int, lost: () -> Unit) {
+        val source = connection.create(manager, CREATE_SOURCE, "data_source", DEVICE_VERSION, 0)
+        val bytes = text.toByteArray()
+        connection.listen(source) { opcode, arguments ->
+            when (opcode) {
+                SEND -> { // whoever pastes may be slow
+                    val writer = arguments.uint(1)
+                    thread(name = "Clipboard", isDaemon = true) { LibC.write(writer, bytes) }
+                }
+                CANCELLED -> {
+                    connection.request(source, DESTROY_SOURCE)
+                    connection.drop(source)
+                    lost()
+                }
+            }
+        }
+        for (type in TYPES) connection.request(source, OFFER_SOURCE_TYPE, type)
+        connection.request(device, SET_SELECTION, source, serial)
+        connection.flush()
     }
 
     fun close() {
@@ -85,10 +110,20 @@ class WaylandClipboard private constructor(private val connection: WaylandConnec
         private const val RECEIVE = 1
         private const val DESTROY_OFFER = 2
         private const val OFFER_TYPE = 0
+        private const val CREATE_SOURCE = 0
+        private const val SET_SELECTION = 1
+        private const val OFFER_SOURCE_TYPE = 0
+        private const val DESTROY_SOURCE = 1
+        private const val SEND = 1
+        private const val CANCELLED = 2
 
         /** The one of the open window, if it is a Wayland window. */
         @Volatile
         var current: WaylandClipboard? = null
+
+        /** The compositor of the last window is gone: GLFW's clipboard would wait for it without an end. */
+        @Volatile
+        var lost = false
 
         /** Null without a clipboard that can be let go of. */
         fun open(connection: WaylandConnection, seat: Long): WaylandClipboard? {

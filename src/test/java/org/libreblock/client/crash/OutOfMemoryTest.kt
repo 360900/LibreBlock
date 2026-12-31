@@ -34,6 +34,7 @@ import java.io.PrintStream
 import java.lang.ref.Reference
 import java.lang.ref.WeakReference
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -245,6 +246,39 @@ class OutOfMemoryTest {
         val thrown = assertTimeoutPreemptively<Throwable?>(Duration.ofSeconds(10)) { runCatching { RenderUtil.awaitAsync(latch) }.exceptionOrNull() }
         assertSame(oom, thrown)
         assertTrue(RenderLoop.recovers(thrown!!, recovering = false))
+    }
+
+    @Test
+    fun `frame work hands its fatal error over once, not again after the main loop took it`() = enabled {
+        val oom = OutOfMemoryError("prepare")
+        var taken: Throwable? = null
+        val again = runCatching { RenderUtil.handOver({ taken = thrown() }) { throw oom } }.exceptionOrNull()
+        assertSame(oom, taken)
+        assertNull(again) // the pool task would forward it a second time
+    }
+
+    @Test
+    fun `only one of two threads takes a forwarded error`() = enabled {
+        val rounds = 200000
+        val oom = OutOfMemoryError("frame")
+        val arrived = AtomicInteger()
+        val taken = AtomicInteger()
+        fun meet(count: Int) { // spinning: a barrier wakes the threads too far apart
+            arrived.incrementAndGet()
+            while (arrived.get() < count) Thread.onSpinWait()
+        }
+        val threads = List(2) { index ->
+            Thread {
+                for (round in 0 until rounds) {
+                    if (index == 0) ClientCrashes.forward(oom)
+                    meet(round * 4 + 2)
+                    if (runCatching { ClientCrashes.check(tasks = false) }.isFailure) taken.incrementAndGet()
+                    meet(round * 4 + 4)
+                }
+            }.apply { start() }
+        }
+        for (thread in threads) thread.join()
+        assertEquals(rounds, taken.get())
     }
 
     @Test

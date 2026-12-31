@@ -31,6 +31,10 @@ import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.eros.crash.CrashReportState
+import org.libreblock.gui.eros.window.WindowContent
+import org.libreblock.gui.eros.window.WindowProcess
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
 import org.libreblock.gui.rendering.system.window.SurfaceState
 import org.libreblock.gui.rendering.system.window.WindowCreationException
@@ -43,12 +47,13 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.crash.ReportPrivacy
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import org.libreblock.util.logging.LogOptions
 import org.lwjgl.Version
 import java.io.File
+import java.io.OutputStream
 import java.io.PrintStream
 import java.lang.management.ManagementFactory
 import java.nio.charset.StandardCharsets
@@ -57,6 +62,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.CompletionException
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 import kotlin.system.exitProcess
 
@@ -67,6 +73,7 @@ object ClientCrashes {
     const val PRE_RENDER = "Pre render"
     const val RENDER = "Render"
     const val POST_RENDER = "Post render"
+    private const val SHUTDOWN = "Game shutdown"
 
     /** Only the real client crashes the process; elsewhere errors propagate as before. */
     @Volatile var enabled = false
@@ -79,19 +86,22 @@ object ClientCrashes {
     const val HALT_MS = 30000L
     /** And this long after that the system ends it, if the halt itself does not come through. */
     private const val NATIVE_MS = 5000L
+    private const val PRINT_MS = 3000L
     const val MAX_SUPPRESSED = 8
     private val reload = ReloadRecord()
     private var stored: CrashReport? = null
-    @Volatile private var crashing = false
-    @Volatile private var crasher: Thread? = null
     @Volatile private var reserve: ByteArray? = null
-    @Volatile private var fatal: Throwable? = null
+    private val fatal = AtomicReference<Throwable?>()
     @Volatile private var unrelayed: Throwable? = null
     @Volatile private var unrelayedThread: Thread? = null
     @Volatile private var armed = false
+    @Volatile private var held = false
+    @Volatile private var window: WindowProcess.Opened? = null
     @Volatile private var deadline = 0L
     @Volatile private var code = -2
     @Volatile private var forwarded = 0L
+    /** The one of the process, where the log could not load. */
+    @Volatile private var output: PrintStream? = null
     private var watchdog: Thread? = null
     private var stalled: Thread? = null
 
@@ -104,15 +114,21 @@ object ClientCrashes {
     /** Allocates the memory reserve, starts the halt watchdog and routes the pools' errors, so the crash path allocates none of them once memory has run out. */
     fun prepare() {
         reserve()
+        DefaultThreadPool += { WindowProcess.prepare(); ReportPrivacy.prepare() }
         if (watchdog == null) {
             stalled = Thread(::crashStalled, "Stalled main loop")
-            watchdog = Thread(::watch, "Crash watchdog").apply { isDaemon = true; start() }
+            limit()
             Runtime.getRuntime().addShutdownHook(Thread(::exiting, "Exit watchdog"))
         }
         Thread.setDefaultUncaughtExceptionHandler(::uncaught)
         DefaultThreadPool.errorHandler = ::poolError
         DefaultIOPool.errorHandler = ::poolError
         TaskScheduler.errorHandler = ::poolError
+    }
+
+    /** Starts what halts the process, see [watch]. */
+    private fun limit() {
+        watchdog = Thread(::watch, "Crash watchdog").apply { isDaemon = true; start() }
     }
 
     /** Released first when memory runs out: before the out-of-memory recovery and before the crash sequence fills its report. */
@@ -126,8 +142,9 @@ object ClientCrashes {
             val now = System.nanoTime()
             val since = forwarded
             when {
+                held -> LockSupport.park()
                 armed -> if (now - deadline >= 0) Runtime.getRuntime().halt(code) else LockSupport.parkNanos(deadline - now)
-                fatal != null && since != 0L -> if (now - since >= HALT_MS * 1_000_000) {
+                fatal.get() != null && since != 0L -> if (now - since >= HALT_MS * 1_000_000) {
                     if (!ShutdownManager.shuttingDown) catchAll { stalled?.start() }
                     arm()
                 } else LockSupport.parkNanos(since + HALT_MS * 1_000_000 - now)
@@ -137,7 +154,7 @@ object ClientCrashes {
     }
 
     private fun crashStalled() {
-        val error = fatal ?: return
+        val error = fatal.get() ?: return
         crash(error)
     }
 
@@ -156,13 +173,24 @@ object ClientCrashes {
         if (DisplayLoss.lost) ProcessEnd.leave(DisplayLoss.EXIT_CODE)
     }
 
-    private fun arm() {
+    internal fun arm() {
         if (!armed) {
             deadline = System.nanoTime() + HALT_MS * 1_000_000
             armed = true
             ProcessEnd.limit(HALT_MS + NATIVE_MS)
         }
         watchdog?.let { LockSupport.unpark(it) }
+        catchAll { quiet() }
+    }
+
+    /** What libraries print while the report is made goes to the log, or nowhere without one: it must not wait for a terminal. */
+    private fun quiet() = try {
+        Log.init()
+    } catch (_: Throwable) {
+        if (output == null) output = System.out
+        val nowhere = PrintStream(OutputStream.nullOutputStream())
+        System.setOut(nowhere)
+        System.setErr(nowhere)
     }
 
     /** Whether [error] is a fatal error kind that the real client hands to its main loop. */
@@ -171,9 +199,9 @@ object ClientCrashes {
     /** A fatal error kind raised off the main thread by work 26.4 does on it (packet decoding and handling, joining the server): it is thrown on the main thread at its next frame, reaching the main loop (the first out-of-memory error then recovers, a later one crashes). */
     fun forward(error: Throwable): Boolean {
         if (!fatalKind(error)) return false
-        if (fatal == null) {
+        if (fatal.get() == null) {
             forwarded = System.nanoTime()
-            fatal = error
+            fatal.compareAndSet(null, error)
             watchdog?.let { LockSupport.unpark(it) }
         }
         return true
@@ -190,7 +218,7 @@ object ClientCrashes {
 
     /** Drops a forwarded error not thrown yet: the out-of-memory recovery left the session it came from. */
     fun dropForwarded() {
-        fatal = null
+        fatal.set(null)
     }
 
     /** The error handler of the shared worker and IO pools and of the task scheduler: in the real client every error is relayed, elsewhere it is printed. Never throws, so the pool thread survives; a relay that cannot allocate is finished on the main thread. */
@@ -260,10 +288,8 @@ object ClientCrashes {
 
     /** The stored crash, thrown on the main thread when it runs [tasks]; a fatal error handed over by [forward] is thrown first, as it is, in every frame. */
     fun check(tasks: Boolean = true) {
-        fatal?.let {
-            fatal = null
-            throw it
-        }
+        // taken in one step: a pool thread checking at the same time would hand the same error over again
+        if (fatal.get() != null) fatal.getAndSet(null)?.let { throw it }
         if (!tasks) return
         unrelayed?.let {
             unrelayed = null
@@ -276,7 +302,7 @@ object ClientCrashes {
     @Synchronized
     fun clear() {
         stored = null
-        fatal = null
+        fatal.set(null)
         unrelayed = null
     }
 
@@ -565,12 +591,12 @@ object ClientCrashes {
 
     fun fileName(time: LocalDateTime) = "crash-${FILE_TIME.format(time)}-client.txt"
 
-    /** Saves [report] once, null on failure. */
-    fun save(report: CrashReport, folder: File = folder(), time: LocalDateTime = LocalDateTime.now()): File? {
+    /** Saves [report] once, with its [text] if that is there already; null on failure. */
+    fun save(report: CrashReport, folder: File = folder(), time: LocalDateTime = LocalDateTime.now(), text: String? = null): File? {
         report.file?.let { return it }
         return try {
             val file = KeptFiles.report(folder.toPath(), fileName(time).removeSuffix(".txt")).toFile()
-            Files.writeString(file.toPath(), report.text(), StandardCharsets.UTF_8)
+            Files.writeString(file.toPath(), text ?: report.text(), StandardCharsets.UTF_8)
             report.file = file
             file
         } catch (error: Throwable) {
@@ -578,47 +604,118 @@ object ClientCrashes {
         }
     }
 
-    /** The report on standard output, saved, then the launcher marker; standard output is closed. Each step survives running out of memory. */
-    private fun print(report: CrashReport, out: PrintStream, folder: File = folder()): File? {
-        catchAll { Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { "Game crashed: ${report.title}" } }
-        catchAll { out.println(report.text()) } ?: catchAll { out.println(report.title) }
-        val file = save(report, folder)
-        catchAll { if (file != null) out.println("#@!@# Game crashed! Crash report saved to: #@!@# ${file.absolutePath}") else out.println("#@?@# Game crashed! Crash report could not be saved. #@?@#") }
-        catchAll { out.flush() }
-        catchAll { out.close() }
+    /** The text that is printed, saved and shown; the smallest one where the full one can not be made. */
+    internal fun text(report: CrashReport): String = try {
+        report.text()
+    } catch (error: Throwable) {
+        CrashReport.least(report.title, report.error, error)
+    }
+
+    /**
+     * Runs [action], which prints, but waits only [PRINT_MS] for it: a terminal that is stopped or a pipe nobody reads takes nothing. Without
+     * memory for its thread nothing is printed. Never throws.
+     */
+    internal fun printing(action: () -> Unit) {
+        catchAll { Thread({ catchAll(action) }, "Crash output").apply { isDaemon = true; start() }.join(PRINT_MS) }
+    }
+
+    /**
+     * Saves [text], then writes it and the launcher marker to [stream], else to standard output, and closes that; the [trace] goes to the log.
+     * Each step survives running out of memory. The log may be what failed: it is only asked for its stream once the file is there.
+     */
+    private fun print(report: CrashReport, text: String, stream: PrintStream?, folder: File = folder(), trace: Throwable? = null): File? {
+        val file = save(report, folder, text = text)
+        printing {
+            val out = stream ?: catchAll { Log.SYSTEM_OUT_STREAM } ?: output ?: System.out
+            catchAll { trace?.printStackTrace() }
+            catchAll { Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { "Game crashed: ${report.title}" } }
+            catchAll { out.println(text) }
+            catchAll { if (file != null) out.println("#@!@# Game crashed! Crash report saved to: #@!@# ${file.absolutePath}") else out.println("#@?@# Game crashed! Crash report could not be saved. #@?@#") }
+            catchAll { out.flush() }
+            catchAll { out.close() }
+        }
         return file
     }
 
-    /** The crash sequence up to the exit: the reserve is released before anything allocates, the halt watchdog armed, the report filled, printed and saved, then [stop] runs; the exit code. Never throws. */
-    fun sequence(report: CrashReport, out: PrintStream, fill: (CrashReport) -> Unit, stop: () -> Unit, folder: File = folder()): Int {
+    /**
+     * The crash sequence up to the exit: the reserve is released before anything allocates, the halt watchdog armed, the report filled, saved and
+     * printed, its window opened by [show], then [stop] runs; the exit code. Never throws.
+     */
+    fun sequence(
+        report: CrashReport,
+        out: PrintStream?,
+        fill: (CrashReport) -> Unit,
+        stop: () -> Unit,
+        folder: File = folder(),
+        show: (File?, String) -> Unit = { _, _ -> },
+    ): Int {
         release()
         arm()
         catchAll { fill(report) }
-        val file = catchAll { print(report, out, folder) }
+        val text = text(report)
+        val file = catchAll { print(report, text, out, folder) }
         code = if (file != null) -1 else -2
+        catchAll { show(file, text) } // before what may hang
         catchAll { stop() }
         return code
     }
 
     /** A main loop crash: the reserve is released and the halt watchdog armed before the report is made; the process ends even when nothing can be allocated. */
-    fun crash(error: Throwable): Nothing {
+    fun crash(error: Throwable?): Nothing { // nullable: Kotlin's check of a parameter allocates its name, before the reserve is released
         release()
         arm()
-        catchAll { crash(mainLoop(error)) }
+        catchAll { crash(mainLoop(error!!)) }
         Runtime.getRuntime().halt(code)
-        throw error
+        throw error!!
     }
 
     /** The crash sequence; ends the process, at the latest [HALT_MS] after it began. Another thread crashing meanwhile waits for that end. */
-    fun crash(report: CrashReport, out: PrintStream = Log.SYSTEM_OUT_STREAM, client: Client? = Client.active, fill: Boolean = true): Nothing {
+    fun crash(report: CrashReport, out: PrintStream? = null, client: Client? = Client.active, fill: Boolean = true): Nothing {
         release()
-        if (crashing) {
-            if (crasher === Thread.currentThread()) throw ReportedException(report)
-            while (true) LockSupport.park()
+        begin { report }
+        exit(sequence(
+            report, out,
+            fill = { if (fill) fill(it, client) },
+            stop = { stop(client) },
+            show = { file, text -> show(activity(client), report.error, file, text) },
+        ))
+    }
+
+    /** Returns for the first crash only. Another thread stays here until the process ends, a crash within the crash goes back to it. */
+    private fun begin(report: () -> CrashReport) {
+        if (CrashReportState.begin()) return
+        if (CrashReportState.own) throw ReportedException(report())
+        while (true) LockSupport.park()
+    }
+
+    /** Opens the window of the only report a process ends with; whether there is one. */
+    internal fun show(activity: CrashActivity, error: Throwable?, file: File?, text: String): Boolean {
+        val content = WindowContent.crash(activity, CrashActivity.memory(error), file?.absolutePath)
+        window = WindowProcess.open(content, if (file == null) text else null)
+        return window != null
+    }
+
+    /** What [client] is doing now. */
+    fun activity(client: Client? = Client.active): CrashActivity = CrashActivity.of(client, reload.number > 0 && !reload.finished)
+
+    /**
+     * Where the window can not outlive this process, waits until it is closed. The own window goes first, which only its thread can do.
+     * The watchdogs stay on until the window is there: one that hangs while it opens must not keep the client.
+     */
+    private fun hold() {
+        val window = window ?: return
+        if (!WindowProcess.bound) return
+        if (Rendering.currentContext != null) catchAll { Rendering.current?.window?.destroy() }
+        if (!window.shown()) return window.end()
+        held = true
+        ProcessEnd.limit(0L)
+        try {
+            window.closed()
+        } finally {
+            armed = false
+            held = false
+            arm()
         }
-        crashing = true
-        crasher = Thread.currentThread()
-        exit(sequence(report, out, { if (fill) fill(it, client) }, { stop(client) }))
     }
 
     private fun stop(client: Client?) {
@@ -628,25 +725,26 @@ object ClientCrashes {
     }
 
     /** A failure while starting up, in the stage [stage]. */
-    fun startup(stage: String, error: Throwable): Nothing = closing(-1) { startupReport(stage, error) }
+    fun startup(stage: String, error: Throwable): Nothing = closing(-1, CrashActivity.STARTING, stage, error) { startupReport(stage, error) }
 
     /** Warns when window creation failed during startup, before the process exits without a report. */
     internal fun warnWindowFailure(error: Throwable): Boolean {
         val window = WindowCreationException.find(error) ?: return false
-        LogOptions.async = false
-        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { window.message }
+        catchAll { Log.log(LogMessageType.RENDERING, LogLevels.WARN) { window.message } }
         return true
     }
 
     /** A native library or one of its folders failed at startup. */
-    fun natives(error: Throwable): Nothing = closing(NativeLibraries.EXIT) { startupReport(NativeLibraries.TITLE, error) }
+    fun natives(error: Throwable): Nothing {
+        closing(NativeLibraries.EXIT, CrashActivity.LIBRARY, NativeLibraries.TITLE, error) { startupReport(NativeLibraries.TITLE, error) }
+    }
 
     /** Closing down after the main loop failed: with crash handling on, the client ends with the game shutdown report. */
     fun shutdown(error: Throwable) {
-        if (enabled) closing(-6) { shutdownReport(error) }
+        if (enabled) closing(-6, CrashActivity.CLOSING, SHUTDOWN, error) { shutdownReport(error) }
     }
 
-    fun shutdownReport(error: Throwable) = closingDetails(CrashReport.of(error, "Game shutdown"))
+    fun shutdownReport(error: Throwable) = closingDetails(CrashReport.of(error, SHUTDOWN))
 
     /** The host and client entries of the startup and shutdown reports, written once when the report is made; there is no client object, options or language manager yet. */
     private fun closingDetails(report: CrashReport): CrashReport {
@@ -657,11 +755,15 @@ object ClientCrashes {
         return report
     }
 
-    private fun closing(code: Int, make: () -> CrashReport): Nothing {
+    private fun closing(code: Int, activity: CrashActivity, title: String, error: Throwable, make: () -> CrashReport): Nothing {
         release()
         arm()
-        val report = catchAll { make() }
-        val file = report?.let { catchAll { print(it, Log.SYSTEM_OUT_STREAM) } }
+        if (watchdog == null) catchAll { limit() } // so early that nothing is prepared
+        begin(make)
+        val report = catchAll { make() } ?: CrashReport(title, error)
+        val text = text(report)
+        val file = catchAll { print(report, text, null, trace = error) }
+        catchAll { show(activity, error, file, text) }
         exit(if (file != null) code else -2)
     }
 
@@ -681,6 +783,11 @@ object ClientCrashes {
     fun exit(code: Int): Nothing {
         this.code = code
         arm()
+        catchAll { hold() }
+        end(code)
+    }
+
+    private fun end(code: Int): Nothing {
         if (!ShutdownManager.shuttingDown) catchAll { ShutdownManager.shutdown("crash", ShutdownReason("crash", code)) }
         catchAll { exitProcess(code) }
         Runtime.getRuntime().halt(code)

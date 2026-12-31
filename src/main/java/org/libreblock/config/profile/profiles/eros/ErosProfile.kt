@@ -18,11 +18,8 @@ import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.eros.general.GeneralC
 import org.libreblock.config.profile.profiles.eros.server.ServerC
-import org.libreblock.config.profile.profiles.eros.text.TextC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for Eros
@@ -34,7 +31,6 @@ class ErosProfile(
 
     val general = GeneralC(this)
     val server = ServerC(this)
-    val text = TextC(this)
 
 
     override fun toString(): String {
@@ -44,7 +40,6 @@ class ErosProfile(
     companion object : ProfileType<ErosProfile> {
         override val identifier = libreblock("eros")
         override val clazz = ErosProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.WINDOW_RESTORE
 
         override fun create(storage: ProfileStorage?) = ErosProfile(storage)
     }

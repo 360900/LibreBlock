@@ -14,6 +14,7 @@
 
 package org.libreblock.client.crash
 
+import org.libreblock.util.logging.ArgumentSecrets
 import oshi.SystemInfo
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryUsage
@@ -146,7 +147,7 @@ object CrashSystemDetails {
                 section["Process Resident Private Size (MiB)"] = mib(process.privateResidentMemory)
             }
         }
-        val arguments = ManagementFactory.getRuntimeMXBean().inputArguments
+        val arguments = ArgumentSecrets.hide(ManagementFactory.getRuntimeMXBean().inputArguments)
         section["JVM Flags"] = flags(arguments, "-X")
         section["Debug Flags"] = flags(arguments, "-DMC_DEBUG_")
     }

@@ -24,7 +24,6 @@ import de.bixilon.kutil.concurrent.worker.tree.TreeTask
 import de.bixilon.kutil.concurrent.worker.tree.TreeWorker
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
@@ -42,6 +41,7 @@ import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.NativeLibraries
 import org.libreblock.client.crash.ProcessEnd
+import org.libreblock.client.crash.Restart
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.SaveQueue
 import org.libreblock.config.profile.ProfileOptions
@@ -52,10 +52,12 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.social.SocialManager
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.eros.Eros
 import org.libreblock.gui.eros.crash.CrashReportState
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.main.BootTasks
 import org.libreblock.main.LibreBlockBoot
+import org.libreblock.main.StartupWork
 import org.libreblock.modding.event.events.FinishBootEvent
 import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.modding.loader.phase.DefaultModPhases
@@ -67,10 +69,10 @@ import org.libreblock.updater.LibreBlockUpdater
 import org.libreblock.util.KUtil
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.json.Jackson
+import org.libreblock.util.logging.ArgumentSecrets
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import org.libreblock.util.logging.LogOptions
 import org.libreblock.util.system.DesktopAPI
 import org.libreblock.util.system.SoftHeapLimit
 import org.libreblock.util.system.SystemUtil
@@ -83,23 +85,11 @@ object LibreBlock {
 
 
     private fun preBoot(args: Array<String>) {
-        val assets = SimpleLatch(1)
-        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { IntegratedAssets.DEFAULT.load(); assets.dec() }
+        val assets = StartupWork { IntegratedAssets.DEFAULT.load() }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { Jackson.init(); LibreBlockPropertiesLoader.init() }
-        val arguments = try {
-            CommandLineArguments
-        } catch (error: Throwable) {
-            error.printStackTrace()
-            exitProcess(-4)
-        }
-        try {
-            arguments.parse(args)
-        } catch (error: Throwable) {
-            error.printStackTrace()
-            exitProcess(-5)
-        }
+        CommandLineArguments.parse(args)
+        parsed = true
         ProfileOptions.create()?.let {
-            LogOptions.async = false
             Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { it }
             exitProcess(-1)
         }
@@ -121,13 +111,12 @@ object LibreBlock {
             Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Java assertions are disabled! This might lead to a performance improvement, but errors might not be detected!" }
         }
 
-        val latch = SimpleLatch(1)
         assets.await()
-        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { LibreBlockPropertiesLoader.load(); latch.dec() }
+        val properties = StartupWork { LibreBlockPropertiesLoader.load() }
 
         KUtil.init()
 
-        latch.await()
+        properties.await()
         DefaultModPhases.PRE.load()
         DefaultModPhases.PRE.await()
 
@@ -175,6 +164,7 @@ object LibreBlock {
     private fun startClient() {
         if (!titleScreen()) return
         stage = "Initializing game"
+        if (Restart.restarted) CommandLineArguments.connect.select()
         Client.obtain(boot = LibreBlockBoot.LATCH)
         Log.log(LogMessageType.GENERAL, LogLevels.INFO) { "Starting the in-game title screen!" }
     }
@@ -225,10 +215,13 @@ object LibreBlock {
 
     /** The startup stage reached, the title of a startup report. */
     @Volatile private var stage = "Pre-bootstrap"
+    @Volatile private var parsed = false
 
     @JvmStatic
     fun main(args: Array<String>) {
         try {
+            Restart.begin(args.toList())
+            ArgumentSecrets.register(args.toList())
             _main(args)
         } catch (error: Throwable) {
             failStartup(error)
@@ -236,8 +229,9 @@ object LibreBlock {
     }
 
     private fun failStartup(error: Throwable): Nothing {
+        ClientCrashes.release() // memory may be what failed
+        if (!parsed) catchAll { Eros.disabled = CommandLineArguments.headless(Restart.arguments!!) }
         if (ClientCrashes.warnWindowFailure(error)) exitProcess(0)
-        error.printStackTrace()
         ClientCrashes.startup(stage, error)
     }
 

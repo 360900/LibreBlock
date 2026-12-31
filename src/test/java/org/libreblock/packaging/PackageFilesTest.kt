@@ -26,10 +26,22 @@ class PackageFilesTest {
     }
 
     @Test
-    fun `the libraries of the error dialogs are dependencies`() { // needed by JavaFX' libglassgtk3.so; gtk itself does not bring them everywhere
+    fun `a flatpak opens windows with X11 and with Wayland alone`() {
+        val manifest = File("packaging/flatpak/org.libreblock.LibreBlock.yml").readText()
+        for (socket in listOf("x11", "wayland")) assertTrue("  - --socket=$socket " in manifest, socket)
+    }
+
+    @Test
+    fun `the libraries of the windows are dependencies`() { // of Java's desktop classes and GLFW, which load them by themselves
         val (deb, rpm) = File("packaging/linux/nfpm.yaml").readText().substringAfter("  deb:\n").split("  rpm:\n")
-        assertTrue("libxtst6" in deb, deb)
-        for (library in listOf("libXtst.so.6()(64bit)", "libgthread-2.0.so.0()(64bit)")) assertTrue(library in rpm, rpm)
+        for (library in listOf(
+            "libx11-6", "libxext6", "libxrender1", "libxi6", "libxtst6", "libfontconfig1", "libxcursor1", "libxrandr2", "libxkbcommon0",
+            "libwayland-client0", "libegl1",
+        )) assertTrue(library in deb, library)
+        for (library in listOf(
+            "libX11.so.6", "libXext.so.6", "libXrender.so.1", "libXi.so.6", "libXtst.so.6", "libfontconfig.so.1", "libXcursor.so.1",
+            "libXrandr.so.2", "libxkbcommon.so.0", "libwayland-client.so.0", "libEGL.so.1",
+        )) assertTrue("$library()(64bit)" in rpm, library)
     }
 
     @Test

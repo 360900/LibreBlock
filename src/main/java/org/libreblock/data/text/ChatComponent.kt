@@ -22,9 +22,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.TextFormattable
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.gui.eros.util.JavaFXUtil.text
 import org.libreblock.util.json.Jackson
-import javafx.scene.text.TextFlow
 
 /**
  * Chat components are generally mutable while creating. Once you use it somewhere it is considered as non-mutable.
@@ -54,13 +52,6 @@ interface ChatComponent {
 
     fun toJson(): Any
     fun toNbt(): Any
-
-    val textFlow: TextFlow
-        get() {
-            val textFlow = TextFlow()
-            textFlow.text = this
-            return textFlow
-        }
 
     /**
      * @return The current text component at a specific pointer (char offset)

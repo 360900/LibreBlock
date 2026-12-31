@@ -28,8 +28,6 @@ import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for accounts
@@ -76,11 +74,20 @@ class AccountProfile(
         this::entries.observeMap(this) { if (selected == null) resolve(_selected) } // the file may name the account before its entry
     }
 
+    /** Selects [account] for the next starts too, also where it is the one of [use] already: no change tells of that. */
+    fun select(account: Account?) {
+        selected = account
+        _selected = account?.id
+    }
+
     /** An id without an entry yet stays: the entry may follow. */
-    private fun resolve(id: String?) {
+    private fun resolve(id: String?) = use(entries[id])
+
+    /** Selects [account], which may be none of [entries], for this start only: the file keeps the one that was selected before. */
+    fun use(account: Account?) {
         resolving = true
         try {
-            selected = entries[id]
+            selected = account
         } finally {
             resolving = false
         }
@@ -98,7 +105,6 @@ class AccountProfile(
     companion object : ProfileType<AccountProfile> {
         override val identifier = libreblock("account")
         override val clazz = AccountProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.HEADPHONES
 
         override fun create(storage: ProfileStorage?) = AccountProfile(storage)
     }

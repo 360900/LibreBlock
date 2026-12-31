@@ -15,7 +15,7 @@
 package org.libreblock.client.crash
 
 import org.libreblock.protocol.versions.VersionLoader
-import org.libreblock.util.logging.LogSecrets
+import org.libreblock.util.crash.ReportPrivacy
 import java.io.PrintWriter
 import java.io.Writer
 import java.time.LocalDateTime
@@ -102,7 +102,7 @@ class CrashReport(val title: String, val error: Throwable) {
             }
             section(system)
         }
-        return LogSecrets.hide(text)
+        return ReportPrivacy.hide(text)
     }
 
     companion object {
@@ -194,6 +194,23 @@ class CrashReport(val title: String, val error: Throwable) {
                 }
             }
             return text
+        }
+
+        /**
+         * The smallest report, for when the full one can not be made because of [failure]: the error and what can be had of its trace.
+         * Never fails.
+         */
+        fun least(title: String, error: Throwable?, failure: Throwable? = null): String {
+            fun part(text: () -> String?) = try {
+                text()
+            } catch (_: Throwable) {
+                null
+            }
+
+            val trace = if (error == null) "No error" else part { stackTrace(error, title) } ?: part { error.toString() } ?: part { error.javaClass.name }
+            val reason = part { failure.toString() }
+            val text = part { "---- $PRODUCT Crash Report ----\n\nDescription: $title\n\n$trace\n\nThe full report could not be made: $reason\n" }
+            return part { ReportPrivacy.hide(text ?: title) } ?: PRODUCT
         }
 
         /** The error's frames above the first frame they share with [section] (statement 2.7). */

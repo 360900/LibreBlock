@@ -21,7 +21,6 @@ object TranslatableComponents {
     val GENERAL_CANCEL = libreblock("general.cancel")
     val GENERAL_CONFIRM = libreblock("general.confirm")
     val GENERAL_DELETE = libreblock("general.delete")
-    val GENERAL_IGNORE = libreblock("general.ignore")
     val GENERAL_EXIT = libreblock("general.exit")
     val GENERAL_REFRESH = libreblock("general.refresh")
 

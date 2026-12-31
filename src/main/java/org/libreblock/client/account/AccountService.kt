@@ -34,7 +34,7 @@ object AccountService {
         account.storage = profile.storage
         profile.entries[account.id] = account
         if (select) {
-            profile.selected = account
+            profile.select(account)
         }
     }
 
@@ -53,7 +53,7 @@ object AccountService {
     }
 
     fun select(profile: AccountProfile, account: Account?) {
-        profile.selected = account
+        profile.select(account)
     }
 
     fun check(account: Account, profile: AccountProfile, select: Boolean, latch: AbstractLatch? = null) {
@@ -62,7 +62,7 @@ object AccountService {
         }
         account.tryCheck(latch)
         if (select) {
-            profile.selected = account
+            profile.select(account)
         }
     }
 }

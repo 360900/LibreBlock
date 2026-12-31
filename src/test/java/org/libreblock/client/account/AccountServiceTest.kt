@@ -58,6 +58,18 @@ class AccountServiceTest {
     }
 
     @Test
+    fun `the account that is used for one start is saved once it is selected`() {
+        val saved = OfflineAccount("Saved", null)
+        val used = OfflineAccount("Used", null)
+        val profile = AccountProfile().apply { entries[saved.id] = saved; entries[used.id] = used }
+        AccountService.select(profile, saved)
+        profile.use(used)
+        AccountService.select(profile, used)
+        assertEquals(used, profile.selected)
+        assertEquals(used.id, Jackson.MAPPER.convertValue(profile, Map::class.java)["selected"])
+    }
+
+    @Test
     fun `filter accounts by type`() {
         val profile = AccountProfile()
         val offline = OfflineAccount("Offline", null)

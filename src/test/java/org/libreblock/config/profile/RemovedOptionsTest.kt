@@ -55,7 +55,7 @@ class RemovedOptionsTest {
     fun `options of the old launcher`() = check(
         ErosProfileManager,
         """{"general": {"account_profile": "Other", "render_skin_overlay": false, "hide_eros_once_connected": true},
-            "theme": {"theme": "dark"},
+            "theme": {"theme": "dark"}, "text": {"colored": false, "obfuscated": false},
             "server": {"modify": {"show_releases": false, "show_snapshots": true}, "entries": [{"address": "localhost", "name": "Old", "query_version": false}]}}""",
         """{"general": {"language": "de_de", "profile_overrides": {"libreblock:gui": "Big"}}, "server": {"list": {"last_server": "example.org"}}}""",
     ) { listOf(general.language to "de_de", general.profileOverrides.values.toList() to listOf("Big"), server.list.lastServer to "example.org") }

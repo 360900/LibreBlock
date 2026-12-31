@@ -7,7 +7,20 @@ Basically LibreBlock consists of 2 modules:
 - Core
 - Rendering
 
-JavaFX is not part of either module. It is started lazily only for crash and error dialogs.
+The crash window (`gui/eros`) is not part of either module: it runs in a small Java process of its own, which is only started after a crash,
+once the report is saved and printed; an output that takes nothing is only waited for a few seconds. So it still opens when the graphics
+driver, the assets or the memory of the client are what failed. Swing draws it; with Wayland alone, which Java does not know, GLFW shows the
+same content, without OpenGL. A window has 18 seconds until its first picture, else its processes end. It gets the report and the options of
+the client through its input, since other users can read the arguments of a process. Its Restart button waits until the crashed client has
+ended, then starts it with the same options, environment and terminal and `LIBREBLOCK_RESTARTED` in the environment, which leaves out the
+options that join or open something; the options go through a private file, which the new client deletes. After a copy the process stays
+without a window until another program takes the clipboard, at most five minutes, because the clipboard of Linux ends with its owner. The
+new client writes to the terminal or file of the old one, also on macOS where it is a terminal; pipes, files on macOS and everything on
+Windows are not kept. It reads the terminal only while no shell has it. In a Flatpak or an AppImage the client waits for the window instead:
+the window leaves a file in the folder `LIBREBLOCK_START_SCRIPT`, and the start script starts the client once for each. Secrets in options
+are hidden in every report, with all that follows them in the same argument, see `ArgumentSecrets`.
+
+Reports write the home folder of the user as `~` (`HomePath`).
 To only start the core, you can start the jar with the `--headless` parameter.
 
 ### Core
@@ -17,7 +30,7 @@ account management, entity logic, physics and a lot more.
 
 ### Rendering
 
-Rendering does not depend on the core's JavaFX dialogs, it only depends on the core. It is written pretty much abstract and even/watcher driven.
+Rendering does not depend on the crash window, it only depends on the core. It is written pretty much abstract and even/watcher driven.
 This module contains most of the part. It does everything rendering (aka. what you actually see from the game), including the in-game title screen.
 
 It is also pretty dynamic, you could say that it also exists ot of modules. It also handles a lot of the logic.

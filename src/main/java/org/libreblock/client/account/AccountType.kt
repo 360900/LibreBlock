@@ -17,11 +17,9 @@ import org.libreblock.data.accounts.Account
 import org.libreblock.data.language.translate.Translatable
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.kordamp.ikonli.Ikon
 
 data class AccountType<T : Account>(
     override val identifier: ResourceLocation,
     override val translationKey: ResourceLocation? = null,
-    val icon: Ikon,
     val additionalDetails: List<Pair<ResourceLocation, (account: T) -> Any?>> = emptyList(),
 ) : Identified, Translatable

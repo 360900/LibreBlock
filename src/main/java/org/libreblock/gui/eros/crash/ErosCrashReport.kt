@@ -15,134 +15,59 @@ package org.libreblock.gui.eros.crash
 
 import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedSet
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
-import de.bixilon.kutil.exception.ExceptionUtil.toStackTrace
 import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.shutdown.AbstractShutdownReason
-import de.bixilon.kutil.shutdown.ShutdownManager
-import de.bixilon.kutil.unsafe.UnsafeUtil
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReport
 import org.libreblock.gui.eros.Eros
-import org.libreblock.gui.eros.controller.JavaFXWindowController
-import org.libreblock.gui.eros.util.JavaFXUtil
+import org.libreblock.gui.eros.window.WindowProcess
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.crash.CrashReportUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import javafx.fxml.FXML
-import javafx.fxml.FXMLLoader
-import javafx.scene.Parent
-import javafx.scene.Scene
-import javafx.scene.control.Hyperlink
-import javafx.scene.control.TextArea
-import javafx.scene.text.TextFlow
-import javafx.stage.Modality
-import javafx.stage.Stage
-import javafx.stage.Window
-import java.io.File
 
 
-class ErosCrashReport : JavaFXWindowController() {
-    @FXML private lateinit var crashReportPathDescriptionFX: TextFlow
-    @FXML private lateinit var crashReportPathFX: Hyperlink
-    @FXML private lateinit var detailsFX: TextArea
+object ErosCrashReport {
 
-
-    var crashReportPath: File? = null
-        set(value) {
-            field = value
-            JavaFXUtil.runLater {
-                crashReportPathDescriptionFX.isVisible = value != null
-                if (value != null) {
-                    crashReportPathFX.text = value.path
-                }
-            }
+    /**
+     * Creates, saves and prints a crash report, opens its window, then kills all connections, hides the game and ends the process.
+     * Special: Does not use any general functions/translations/..., because when a crash happens, you can't rely on anything.
+     */
+    fun Throwable?.crash(notes: String = "-/-") {
+        if (!CrashReportState.begin()) return
+        ClientCrashes.release()
+        ClientCrashes.arm() // whatever hangs from here on
+        val activity = ClientCrashes.activity()
+        val details = try {
+            CrashReportUtil.createCrashReport(this, notes)
+        } catch (error: Throwable) {
+            CrashReport.least(notes, this, error)
+        }
+        val path = CrashReportUtil.save(details)
+        ClientCrashes.printing {
+            Log.SYSTEM_OUT_STREAM.println(details)
+            Log.SYSTEM_OUT_STREAM.flush()
         }
 
-    var exception: Throwable? = null
-
-    var details: String? = null
-        set(value) {
-            field = value
-            JavaFXUtil.runLater { detailsFX.text = value }
+        val shown = catchAll { ClientCrashes.show(activity, this, path, details) } == true
+        if (!shown && !Eros.disabled) catchAll {
+            Log.log(LogMessageType.WINDOWS, LogLevels.FATAL) { "Can not show the crash report${path?.let { ", it is in $it" } ?: ""}. Exit!" }
         }
 
-    fun exit() {
-        ShutdownManager.shutdown(exception?.message, AbstractShutdownReason.CRASH)
-    }
-
-    fun hardCrash() {
-        UnsafeUtil.hardCrash()
-    }
-
-    companion object {
-
-        /**
-         * Kills all connections, closes all windows, creates and saves a crash report
-         * Special: Does not use any general functions/translations/..., because when a crash happens, you can't rely on anything.
-         */
-        fun Throwable?.crash(notes: String = "-/-") {
-            if (CrashReportState.crashed) {
-                return
+        catchAll {
+            for (session in PlaySession.ACTIVE_CONNECTIONS.toSynchronizedSet()) {
+                session.terminate()
             }
-            CrashReportState.crashed = true
-            val details = try {
-                CrashReportUtil.createCrashReport(this, notes)
-            } catch (error: Throwable) {
-                error.toStackTrace()
-            }
-
-            catchAll {
-                for (session in PlaySession.ACTIVE_CONNECTIONS.toSynchronizedSet()) {
-                    session.terminate()
-                }
-                Rendering.current?.window?.destroy()
-            }
-            if (!Eros.disabled) {
-                catchAll {
-                    for (window in Window.getWindows().toSynchronizedSet()) {
-                        JavaFXUtil.runLater { window.hide() }
-                    }
-                }
-            }
-
-            // Kill some stuff
-            catchAll { FileWatcherService.stop() }
-
-
-            val crashReportPath = CrashReportUtil.save(details)
-
-            if (Eros.disabled) {
-                this?.printStackTrace()
-                ShutdownManager.shutdown(this?.message, AbstractShutdownReason.CRASH)
-                return
-            }
-
-            if (!Eros.ensureStarted()) {
-                Log.log(LogMessageType.JAVAFX, LogLevels.FATAL) { "JavaFX Toolkit still not initialized, can't wait longer. Exit!" }
-                ShutdownManager.shutdown(reason = AbstractShutdownReason.CRASH)
-                return
-            }
-
-            JavaFXUtil.runLater {
-                val fxmlLoader = FXMLLoader(ErosCrashReport::class.java.getResource("/assets/libreblock/eros/crash/crash_screen.fxml"))
-                val parent = fxmlLoader.load<Parent>()
-                val stage = Stage()
-                stage.initModality(Modality.APPLICATION_MODAL)
-                stage.title = "Fatal Crash - LibreBlock"
-                stage.scene = Scene(parent)
-                stage.icons.setAll(JavaFXUtil.LIBREBLOCK_ICONS)
-                ErosCrashReport::class.java.getResource("/assets/libreblock/eros/style.css")?.toExternalForm()?.let { stage.scene.stylesheets.add(it) }
-
-                val crashReport = fxmlLoader.getController<ErosCrashReport>()
-                crashReport.exception = this
-                crashReport.details = details
-                crashReport.crashReportPath = crashReportPath
-                crashReport.stage = stage
-
-                stage.setOnCloseRequest { ShutdownManager.shutdown(this?.message, AbstractShutdownReason.CRASH) }
-                stage.show()
-            }
+            Rendering.current?.let { it.queue += { it.window.visible = false } } // only its own thread may touch it, and closes it at the exit
         }
+
+        // Kill some stuff
+        catchAll { FileWatcherService.stop() }
+
+        val code = AbstractShutdownReason.CRASH.exitCode
+        if (!shown || !WindowProcess.bound) ClientCrashes.exit(code)
+        Thread({ ClientCrashes.exit(code) }, "Crash window").start() // it waits there until the window is closed
     }
 }

@@ -12,6 +12,7 @@
  */
 package org.libreblock.util.logging
 
+import com.fasterxml.jackson.annotation.JsonAlias
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -25,7 +26,8 @@ enum class LogMessageType(
     AUTO_CONNECT(ChatColors.WHITE),
     GENERAL(ChatColors.WHITE),
     MOD_LOADING(ChatColors.GOLD),
-    JAVAFX(ChatColors.DARK_GRAY),
+    @JsonAlias("JAVAFX") // its name in older profiles
+    WINDOWS(ChatColors.DARK_GRAY),
 
     LOADING(ChatColors.YELLOW),
     ASSETS(ChatColors.BLACK),

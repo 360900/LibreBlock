@@ -19,6 +19,7 @@ import de.bixilon.kutil.concurrent.worker.tree.TreeTask
 import de.bixilon.kutil.latch.CallbackLatch
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.properties.version.AssetsVersionProperties
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.data.entities.event.EntityEvents
 import org.libreblock.data.registries.fallback.FallbackRegistries
@@ -28,7 +29,6 @@ import org.libreblock.modding.loader.phase.DefaultModPhases
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.updater.UpdateKey
-import org.libreblock.util.logging.LogOptions
 import org.libreblock.util.yggdrasil.YggdrasilUtil
 import kotlin.system.exitProcess
 
@@ -40,8 +40,7 @@ object LibreBlockBoot {
             try {
                 VersionLoader.load(latch)
             } catch (error: Throwable) {
-                LogOptions.async = false
-                error.printStackTrace()
+                ClientCrashes.printing { error.printStackTrace() }
                 exitProcess(-7)
             }
         })

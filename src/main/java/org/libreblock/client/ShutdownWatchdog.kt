@@ -18,6 +18,7 @@ import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.util.crash.CrashReportUtil
+import org.libreblock.util.crash.ReportPrivacy
 import org.libreblock.util.crash.freeze.FreezeDumpUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -70,7 +71,7 @@ object ShutdownWatchdog {
     /** The crash report of a client still running [TIMEOUT_MS] after shutdown, with the thread dump. */
     fun report(folder: File = CrashReportUtil.folder()): File? {
         val notes = "$NOT_EXITED\n\n${catchAll { FreezeDumpUtil.dump() } ?: ""}"
-        val details = catchAll { CrashReportUtil.createCrashReport(null, notes) } ?: notes
+        val details = catchAll { CrashReportUtil.createCrashReport(null, notes) } ?: ReportPrivacy.hide(notes)
         return CrashReportUtil.save(details, folder)
     }
 

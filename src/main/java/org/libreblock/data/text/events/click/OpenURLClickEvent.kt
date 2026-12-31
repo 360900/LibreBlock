@@ -15,22 +15,16 @@ package org.libreblock.data.text.events.click
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.gui.eros.util.JavaFXUtil.hyperlink
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatLayout
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.util.system.SystemUtil
-import javafx.scene.text.Text
 
 class OpenURLClickEvent(
     val url: String,
 ) : ClickEvent {
-
-    override fun applyJavaFX(text: Text) {
-        text.hyperlink(url)
-    }
 
     override fun onClick(guiRenderer: GUIRenderer, position: Vec2f, button: MouseButtons, action: MouseActions) {
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {

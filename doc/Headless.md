@@ -1,6 +1,6 @@
 # Headless
 
-LibreBlock renders the game and the in-game title screen itself. JavaFX is only started lazily for crash and error dialogs.
+LibreBlock renders the game and the in-game title screen itself. Only crashes open a window outside of it, in a process of its own.
 You can turn off the client title screen, rendering, or both.
 
 ## Start arguments
@@ -17,7 +17,7 @@ To disable rendering, just add `--no-rendering` as start argument.
 ## Disable all gui
 
 To disable all gui components you can also just add `--headless` as argument.
-If present, rendering and the JavaFX dialogs will be disabled.
+If present, rendering and the crash window will be disabled: reports are only written and printed. `LIBREBLOCK_CRASH_WINDOW=off` in the environment turns off just the window.
 
 ## Auto connect
 

@@ -33,6 +33,7 @@ import org.libreblock.util.logging.LogMessageType
 import org.jline.reader.*
 import org.jline.terminal.Terminal
 import org.jline.terminal.TerminalBuilder
+import java.io.IOError
 import java.io.IOException
 
 object CLI {
@@ -89,6 +90,8 @@ object CLI {
             } catch (exception: LastErrorException) {
                 eol(exception); break
             } catch (exception: IOException) {
+                eol(exception); break
+            } catch (exception: IOError) { // of the reader, as when a shell has the terminal and this process is in its background: each try fails
                 eol(exception); break
             } catch (exception: UserInterruptException) {
                 ShutdownManager.shutdown(reason = AbstractShutdownReason.DEFAULT)

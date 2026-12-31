@@ -32,8 +32,6 @@ import org.libreblock.config.profile.profiles.rendering.sky.SkyC
 import org.libreblock.config.profile.profiles.rendering.textures.TexturesC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for general rendering
@@ -66,7 +64,6 @@ class RenderingProfile(
     companion object : ProfileType<RenderingProfile> {
         override val identifier = libreblock("rendering")
         override val clazz = RenderingProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.VECTOR_SQUARE
 
         override fun create(storage: ProfileStorage?) = RenderingProfile(storage)
     }

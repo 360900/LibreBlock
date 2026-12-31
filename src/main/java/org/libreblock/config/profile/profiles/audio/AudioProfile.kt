@@ -26,8 +26,6 @@ import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.data.world.audio.MusicToasts
-import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 /**
  * Profile for audio
@@ -74,7 +72,6 @@ class AudioProfile(
     companion object : ProfileType<AudioProfile> {
         override val identifier = libreblock("audio")
         override val clazz = AudioProfile::class.java
-        override val icon: Ikon get() = FontAwesomeSolid.USER_CIRCLE
 
         override fun create(storage: ProfileStorage?) = AudioProfile(storage)
     }
