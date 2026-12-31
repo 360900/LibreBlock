@@ -144,10 +144,10 @@ class WaylandConnectionTest {
         }
     }
 
-    /** The id of a new object: they count up. */
+    /** The highest id of [IDS] new objects: more than were freed, whose ids come first. */
     private fun FakeCompositor.nextId(): Int {
-        val proxy = LibWayland.create(address, 0, LibWayland.coreInterface("callback"), 1, 0)
-        return wayland.getFunction("wl_proxy_get_id").invokeInt(arrayOf(Pointer(proxy))).also { LibWayland.destroy(proxy) }
+        val proxies = List(IDS) { LibWayland.create(address, 0, LibWayland.coreInterface("callback"), 1, 0) }
+        return proxies.maxOf { wayland.getFunction("wl_proxy_get_id").invokeInt(arrayOf(Pointer(it))) }.also { proxies.forEach(LibWayland::destroy) }
     }
 
     @Test
@@ -230,7 +230,7 @@ class WaylandConnectionTest {
             client.frame(1, 60)
             assertNull(clipboard.request().join())
             client.close()
-            assertEquals(id + 1, it.nextId())
+            assertTrue(it.nextId() <= id + IDS)
             assertNull(WaylandClipboard.current)
             library.close()
         }
@@ -248,7 +248,7 @@ class WaylandConnectionTest {
             client.shown()
             client.frame(1, 60)
             assertTrue(client.lost)
-            assertEquals(id + 1, it.nextId())
+            assertTrue(it.nextId() <= id + IDS)
             client.close()
             library.close()
         }
@@ -345,5 +345,9 @@ class WaylandConnectionTest {
                 assertEquals(listOf<Any>(CursorModes.DISABLED, 7L), events)
             }
         }
+    }
+
+    private companion object {
+        const val IDS = 16
     }
 }
