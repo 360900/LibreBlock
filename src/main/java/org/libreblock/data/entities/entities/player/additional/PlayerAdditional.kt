@@ -13,15 +13,15 @@
 
 package org.libreblock.data.entities.entities.player.additional
 
-import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.scoreboard.ScoreboardManager
-import org.libreblock.data.scoreboard.team.Team
+import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.chat.signature.MessageValidator
 import org.libreblock.data.chat.signature.RemoteChatSession
 import org.libreblock.util.KUtil.nullCompare
+import org.libreblock.util.ObservedGroup
 
 class PlayerAdditional(
     name: String,
@@ -34,20 +34,24 @@ class PlayerAdditional(
     hat: Boolean = true,
     private val scoreboard: ScoreboardManager? = null,
 ) : Comparable<PlayerAdditional> {
-    var name by observed(name)
-    var ping by observed(ping)
-    var gamemode by observed(gamemode)
-    var displayName by observed(displayName)
-    var properties by observed(properties)
+    private val values = ObservedGroup()
+    var name by values.observed(name)
+    var ping by values.observed(ping)
+    var gamemode by values.observed(gamemode)
+    var displayName by values.observed(displayName)
+    var properties by values.observed(properties)
     val team get() = scoreboard?.getTeam(name)
     var chatSession: RemoteChatSession? = null
     var validator: MessageValidator = MessageValidator.AcceptUnsigned
-    var listed by observed(listed)
-    var listPriority by observed(listPriority)
-    var hat by observed(hat)
+    var listed by values.observed(listed)
+    var listPriority by values.observed(listPriority)
+    var hat by values.observed(hat)
 
     /** Read on every use, so a team update (other/gaps-7 statement 7.3) shows at once. */
-    val tabDisplayName: ChatComponent get() = tabName(displayName, name, team)
+    val tabDisplayName: ChatComponent get() = tabName(displayName, name, team?.formatting)
+
+    /** Runs [action], which changes this entry under the lock of the list; the returned function tells the observers and is called without the lock. */
+    fun change(action: () -> Unit) = values.change(action)
 
     override fun compareTo(other: PlayerAdditional): Int {
         if (this.gamemode != other.gamemode) {
@@ -67,7 +71,7 @@ class PlayerAdditional(
     }
 
     companion object {
-        /** The [displayName] a server gave, else the [name] as [team] decorates it. */
-        fun tabName(displayName: ChatComponent?, name: String, team: Team?): ChatComponent = displayName ?: ChatComponent.of(name).let { team?.formatting?.decorate(it) ?: it }
+        /** The [displayName] a server gave, else the [name] as [formatting] of its team decorates it. */
+        fun tabName(displayName: ChatComponent?, name: String, formatting: TeamFormatting?): ChatComponent = displayName ?: ChatComponent.of(name).let { formatting?.decorate(it) ?: it }
     }
 }

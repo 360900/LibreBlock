@@ -106,10 +106,11 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
     private inner class AccountEntry(
         val account: Account,
     ) : AbstractButtonElement(guiRenderer, account.username, false), WidgetRow {
-        private val atlas = guiRenderer.atlas[ButtonElement.ATLAS]
-        override val disabledAtlas: AtlasElement? = atlas?.get("disabled")
-        override val normalAtlas: AtlasElement? = atlas?.get("normal")
-        override val hoveredAtlas: AtlasElement? = atlas?.get("hovered")
+        // looked up on every use: packs and joins replace the atlas while the screen is open
+        private val atlas get() = guiRenderer.atlas.getOrNull(ButtonElement.ATLAS)
+        override val disabledAtlas: AtlasElement? get() = atlas?.get("disabled")
+        override val normalAtlas: AtlasElement? get() = atlas?.get("normal")
+        override val hoveredAtlas: AtlasElement? get() = atlas?.get("hovered")
         override val widgets: List<Element> get() = listOf(this)
         override val rowKey: Any get() = account
         private var head: SkinHeadElement? = null

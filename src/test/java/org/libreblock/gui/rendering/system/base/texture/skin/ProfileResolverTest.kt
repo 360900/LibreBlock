@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.system.base.texture.skin
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.client.ClientOptions
@@ -80,6 +81,32 @@ class ProfileResolverTest {
         assertEquals(alex, resolver.resolve(name("alex_1"), players).join()!!.id)
         assertEquals(alex, resolver.resolve(ResolvableProfile(alex, null, emptyList(), dynamic = true), players).join()!!.id)
         assertTrue(repository.isEmpty() && service.isEmpty())
+    }
+
+    /** Lookups come from the render thread and the workers while packets change the list. */
+    @Test
+    fun `the player list is only read under its lock and the services are asked without it`() {
+        val players = TabList()
+        val locked = ArrayList<Boolean>()
+        val alex = UUID.randomUUID()
+        players::uuid.forceSet(object : HashMap<UUID, PlayerAdditional>() {
+            override val entries get() = super.entries.also { locked += Thread.holdsLock(players) }
+            override fun get(key: UUID) = super.get(key).also { locked += Thread.holdsLock(players) }
+        })
+        players.uuid[alex] = PlayerAdditional("Alex_1")
+        val asked = ArrayList<Boolean>()
+        val resolver = ProfileResolver(
+            NameStore(file) { time },
+            repository = { asked += Thread.holdsLock(players); Pair(foo, "Foo") },
+            service = { asked += Thread.holdsLock(players); null },
+            clock = { nanos },
+            pool = { it() },
+        )
+        assertEquals(alex, resolver.resolve(name("alex_1"), players).join()!!.id)
+        assertEquals(alex, resolver.resolve(ResolvableProfile(alex, null, emptyList(), dynamic = true), players).join()!!.id)
+        assertNull(resolver.resolve(name("Foo"), players).join())
+        assertEquals(listOf(true, true, true), locked)
+        assertEquals(listOf(false, false), asked)
     }
 
     @Test

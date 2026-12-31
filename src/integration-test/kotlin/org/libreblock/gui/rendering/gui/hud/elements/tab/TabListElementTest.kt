@@ -16,17 +16,22 @@ package org.libreblock.gui.rendering.gui.hud.elements.tab
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.scoreboard.NameTagVisibilities
 import org.libreblock.data.scoreboard.ScoreboardObjective
 import org.libreblock.data.scoreboard.ScoreboardPositions
 import org.libreblock.data.scoreboard.ScoreboardScore
+import org.libreblock.data.scoreboard.TeamCollisionRules
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -41,15 +46,18 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.text
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.varInt
 import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP.ObjectiveUnits
 import org.libreblock.protocol.packets.s2c.play.tab.TabListRemoveS2CP
 import org.libreblock.protocol.packets.s2c.play.tab.TabListS2CP
+import org.libreblock.protocol.packets.s2c.play.tab.TabListTextS2CP
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
@@ -200,6 +208,81 @@ class TabListElementTest {
             repeat(3000) {
                 element.drawAsync()
                 assertEquals(element.rows().size, players / 2)
+            }
+        } finally {
+            running.set(false)
+            network.get(30, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun texts(session: PlaySession, header: String, footer: String) = PlayPacketTestUtil.read(session, "${text(header)} ${text(footer)}", ::TabListTextS2CP)
+
+    private fun TabListElement.frame(): Boolean {
+        cacheUpToDate = true
+        drawAsync()
+        return !cacheUpToDate
+    }
+
+    private fun TabListElement.chars() = RecordingGuiConsumer().also { forceRender(Vec2f.EMPTY, it, null) }.chars.map { it.toString() }
+
+    /** Otherwise the frame would show what the check has not seen, and the next one had nothing to compare it with. */
+    fun `what changes between the check and the drawing shows with the next frame`() {
+        val session = createSession()
+        val team = Team("stones")
+        session.scoreboard.teams[team.name] = team
+        session.scoreboard.join(team, "Pebble")
+        session.tabList.uuid[UUID(0L, 1L)] = PlayerAdditional("Pebble", scoreboard = session.scoreboard)
+        fun decorate(prefix: String, suffix: String, color: RGBColor) = team.update(TextComponent("stones"), TextComponent(prefix), TextComponent(suffix), color, true, false, NameTagVisibilities.ALWAYS, TeamCollisionRules.ALWAYS)
+        val red = RGBColor(0xFF, 0x00, 0x00)
+        val blue = RGBColor(0x00, 0x00, 0xFF)
+        decorate("[", "]", red)
+        texts(session, "a", "b").handle(session)
+        val element = TabListElement(GuiRenderTestUtil.create(session, Vec2f(960, 540)))
+        assertTrue(element.frame())
+
+        val changes = mapOf(
+            "prefix" to { decorate("[[[", "]", red) },
+            "suffix" to { decorate("[[[", "]]]", red) },
+            "color" to { decorate("[[[", "]]]", blue) },
+            "header" to { texts(session, "aaa", "b").handle(session) },
+            "footer" to { texts(session, "aaa", "bbb").handle(session) },
+        )
+        for ((name, change) in changes) {
+            assertFalse(element.frame(), name)
+            val checked = element.chars()
+            assertTrue(checked.isNotEmpty(), name)
+            change()
+            assertEquals(element.chars(), checked, name)
+            assertTrue(element.frame(), name)
+            assertNotEquals(element.chars(), checked, name)
+        }
+    }
+
+    fun `header and footer always come from one packet`() {
+        val session = createSession()
+        val list = session.tabList
+        list.uuid[UUID(0L, 1L)] = PlayerAdditional("Pebble")
+        val element = TabListElement(GuiRenderTestUtil.create(session, Vec2f(960, 540)))
+        val packets = listOf(texts(session, "aaaa", "bbbb"), texts(session, "a", "b"))
+        val seen = ArrayList<List<Any>>()
+        list::header.observe(this) { seen += listOf(it.message, list.footer.message, Thread.holdsLock(list)) }
+        list::footer.observe(this) { seen += listOf(list.header.message, it.message, Thread.holdsLock(list)) }
+        val drawn = packets.map {
+            it.handle(session)
+            element.drawAsync()
+            element.chars().size
+        }
+        assertEquals(seen, listOf(listOf("aaaa", "bbbb", false), listOf("aaaa", "bbbb", false), listOf("a", "b", false), listOf("a", "b", false)))
+        assertNotEquals(drawn[0], drawn[1])
+
+        val running = AtomicBoolean(true)
+        val network = CompletableFuture.runAsync({
+            while (running.get()) for (packet in packets) packet.handle(session)
+        }) { Thread(it, "Packets").start() }
+        try {
+            repeat(3000) {
+                element.drawAsync()
+                assertTrue(element.chars().size in drawn)
             }
         } finally {
             running.set(false)

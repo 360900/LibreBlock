@@ -13,9 +13,9 @@
 
 package org.libreblock.data.entities.entities.player.tab
 
-import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.util.ObservedGroup
 import java.util.*
 
 class TabList {
@@ -24,9 +24,20 @@ class TabList {
 
     /** Profile names of every player added this session (spec ui/chat statement 9). */
     val seen: MutableMap<String, UUID> = mutableMapOf()
-    var header by observed(ChatComponent.EMPTY)
-    var footer by observed(ChatComponent.EMPTY)
+    private val texts = ObservedGroup()
+    var header by texts.observed(ChatComponent.EMPTY)
+    var footer by texts.observed(ChatComponent.EMPTY)
 
+    /** Both texts of one packet: whoever reads them in [exclusive] never gets those of two. */
+    fun setTexts(header: ChatComponent, footer: ChatComponent) {
+        val tell = exclusive {
+            texts.change {
+                this.header = header
+                this.footer = footer
+            }
+        }
+        tell()
+    }
 
     /** Runs [action] with nobody else changing the list or the entries in it: what a packet changes shows all at once. */
     fun <T> exclusive(action: () -> T): T = synchronized(this, action)

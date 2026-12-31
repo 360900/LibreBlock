@@ -44,11 +44,11 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         PackService.dropPrompt(session)
         session.events.fire(HudResetEvent(session))
         session.bossbarManager.bossbars.clear()
-        session.tabList.header = ChatComponent.EMPTY
-        session.tabList.footer = ChatComponent.EMPTY
+        session.tabList.setTexts(ChatComponent.EMPTY, ChatComponent.EMPTY)
         session.deferred.clear()
         session.ticker.teleports.clear()
         session.util.resetWorld()
+        session.world.environment.sampler.reset()
         session.waypoints.clear()
         session.world.maps.clearAll()
         session.world.loaded = false

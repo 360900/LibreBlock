@@ -24,13 +24,18 @@ import org.libreblock.gui.narrator.NarrationCollector
 import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
@@ -139,6 +144,49 @@ class AccountsScreenTest {
             }
             assertTrue(drawn.chars.isNotEmpty())
             assertEquals(drawn.chars.map { it.start }.filter { it.x % 1.0f != 0.0f || it.y % 1.0f != 0.0f }, emptyList<Vec2f>())
+        } finally {
+            client.stop()
+        }
+    }
+
+    /** A pack reload or a join replaces the atlas and gives the layers of the old one to others. */
+    fun `account rows follow the atlas while the screen is open`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val profiles = createProfiles()
+        AccountService.addOffline(profiles.account, "Test")
+        val client = Client(profiles)
+        try {
+            client.start(audio = false, assets = false)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val drawn = ArrayList<Set<Texture>>()
+            val current = ArrayList<Set<Texture>>()
+            /** Another atlas in place of the last one, as a reload does */
+            fun replace() {
+                renderer.atlas.unload()
+                renderer.atlas = AtlasManager(client.context)
+                renderer.atlas.load(ButtonElement.ATLAS, listOf("disabled", "normal", "hovered").associateWith { mapOf("0" to mapOf("texture" to MissingTexture.ID.toString(), "resolution" to listOf(16, 16))) })
+                renderer.atlas.load()
+                client.context.upload()
+            }
+            runOnRenderThread(client.context) {
+                client.context.font = GuiRenderTestUtil.font()
+                replace()
+                renderer.gui.push(AccountsScreen)
+                val screen = (renderer.gui.elementOrder.first() as LayoutedGUIElement<*>).layout as AccountsScreen
+                repeat(2) {
+                    val recording = RecordingGuiConsumer()
+                    screen.forceRender(Vec2f.EMPTY, recording, null)
+                    drawn += recording.quads.mapNotNullTo(HashSet()) { it.texture as? Texture }
+                    val atlas = renderer.atlas[ButtonElement.ATLAS]!!
+                    current += listOf("disabled", "normal", "hovered").mapTo(HashSet()) { atlas[it]!!.texture }
+                    replace()
+                }
+            }
+            assertEquals(drawn.size, 2)
+            assertTrue(drawn[0].any { it in current[0] })
+            assertTrue(drawn[1].any { it in current[1] })
+            assertEquals(drawn[1].filter { it in current[0] }, emptyList<Texture>())
         } finally {
             client.stop()
         }

@@ -79,7 +79,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
             drawn.add(player.ping)
             drawn.add(player.spectator)
             drawn.add(player.hat)
-            val formatting = player.team?.formatting
+            val formatting = player.formatting
             drawn.add(player.teamName)
             drawn.text(formatting?.prefix)
             drawn.text(formatting?.suffix)

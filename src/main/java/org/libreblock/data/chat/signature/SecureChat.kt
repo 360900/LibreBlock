@@ -289,9 +289,12 @@ class SecureChat(
         entry.validator = MessageValidator.fallback(enforce)
     }
 
-    /** Statement 27, minecraft:player_info_update action initialize chat. */
-    fun initialize(entry: PlayerAdditional, profile: UUID, data: RemoteChatSession?) {
-        if (keys.empty || data == null || !keys.verify(profile, data.key)) return reset(entry)
+    /** [data] if its key is signed for [profile], else null. Takes its time, so no lock is held meanwhile. */
+    fun verified(profile: UUID, data: RemoteChatSession?) = data?.takeIf { !keys.empty && keys.verify(profile, it.key) }
+
+    /** What minecraft:player_info_update does to initialize chat, with the [verified] session */
+    fun initialize(entry: PlayerAdditional, data: RemoteChatSession?) {
+        if (data == null) return reset(entry)
         entry.chatSession = data
         entry.validator = MessageValidator.KeyBased(data.key)
     }

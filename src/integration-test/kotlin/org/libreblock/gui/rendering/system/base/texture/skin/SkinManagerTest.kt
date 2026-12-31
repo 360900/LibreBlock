@@ -271,7 +271,11 @@ class SkinManagerTest {
             val skins = SkinManager(textures)
             skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-            fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://127.0.0.1/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
+            fun properties(path: String): PlayerProperties {
+                val skin = SkinPlayerTexture("https://127.0.0.1/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM))
+                skin::data.forceSet(data)
+                return PlayerProperties(PlayerTextures(skin = skin, secure = false))
+            }
 
             val session = createSession()
             val account = OfflineAccount("LocalTester", null)
@@ -315,7 +319,11 @@ class SkinManagerTest {
             val skins = SkinManager(textures)
             skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-            fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://127.0.0.1/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
+            fun properties(path: String): PlayerProperties {
+                val skin = SkinPlayerTexture("https://127.0.0.1/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM))
+                skin::data.forceSet(data)
+                return PlayerProperties(PlayerTextures(skin = skin, secure = false))
+            }
 
             val account = OfflineAccount("LocalTester", null)
             val own = properties("account")

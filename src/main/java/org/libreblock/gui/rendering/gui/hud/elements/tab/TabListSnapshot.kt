@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.hud.elements.tab
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.scoreboard.ScoreboardPositions
+import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -46,10 +47,18 @@ internal class TabListSnapshot private constructor(val header: ChatComponent, va
         val hat = source.hat
         val priority = source.listPriority
         val properties = source.properties
-        val team = source.team
-        val teamName = team?.name
+        val teamName: String?
 
-        val tabName get() = PlayerAdditional.tabName(displayName, name, team)
+        /** Of the team, whose own a packet can change at any time */
+        val formatting: TeamFormatting?
+
+        init {
+            val team = source.team
+            teamName = team?.name
+            formatting = team?.formatting?.copy()
+        }
+
+        val tabName get() = PlayerAdditional.tabName(displayName, name, formatting)
     }
 
     class Row(val entry: Entry, val score: Score?)
@@ -63,11 +72,13 @@ internal class TabListSnapshot private constructor(val header: ChatComponent, va
 
         fun of(session: PlaySession): TabListSnapshot {
             val list = session.tabList
-            val entries = list.exclusive { list.uuid.entries.mapNotNull { (uuid, player) -> if (player.listed) Entry(uuid, player) else null } }
+            val (entries, header, footer) = list.exclusive {
+                Triple(list.uuid.entries.mapNotNull { (uuid, player) -> if (player.listed) Entry(uuid, player) else null }, list.header, list.footer)
+            }
             val objective = session.scoreboard.positions[ScoreboardPositions.TAB_LIST]
             val rows = entries.sortedWith(ORDER).take(MAX_ENTRIES).map { entry -> Row(entry, objective?.scores?.get(entry.name)?.let { Score(it.value, it.format) }) }
             val hidden = HudSpec.tabListHidden(SingleplayerSessions.manager(session) != null, rows.size, objective != null)
-            return TabListSnapshot(list.header, list.footer, objective?.let { Objective(it, it.unit, it.format) }, rows.takeUnless { hidden })
+            return TabListSnapshot(header, footer, objective?.let { Objective(it, it.unit, it.format) }, rows.takeUnless { hidden })
         }
     }
 }

@@ -566,11 +566,11 @@ class SecureChatSessionTest {
         val entry = session.steve()
         val data = RemoteChatSession(UUID.randomUUID(), PlayerPublicKey(now, keys.public, byteArrayOf(9)))
         session.secureChat.keys = Keys(true)
-        session.secureChat.initialize(entry, steve, data)
+        session.secureChat.initialize(entry, session.secureChat.verified(steve, data))
         assertEquals(entry.chatSession, data)
         assertTrue(entry.validator is MessageValidator.KeyBased)
         session.secureChat.keys = Keys(true, accept = false)
-        session.secureChat.initialize(entry, steve, data)
+        session.secureChat.initialize(entry, session.secureChat.verified(steve, data))
         assertNull(entry.chatSession)
         assertEquals(entry.validator, MessageValidator.AcceptUnsigned)
     }

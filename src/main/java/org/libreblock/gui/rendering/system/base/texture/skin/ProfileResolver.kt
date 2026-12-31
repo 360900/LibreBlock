@@ -52,12 +52,18 @@ class ProfileResolver(
     /** Statement 14 for a name, statement 17 for an id; null without a result (statement 18). */
     fun resolve(profile: ResolvableProfile, players: TabList?): CompletableFuture<Resolved?> {
         profile.uuid?.let { id ->
-            players?.uuid?.get(id)?.let { return CompletableFuture.completedFuture(Resolved(id, it.properties?.textures)) }
+            players?.listed { uuid[id]?.let { id to it.properties } }?.let { return it }
             return byId(id)
         }
         val name = profile.name ?: return CompletableFuture.completedFuture(null)
-        players?.uuid?.entries?.firstOrNull { it.value.name.equals(name, ignoreCase = true) }?.let { return CompletableFuture.completedFuture(Resolved(it.key, it.value.properties?.textures)) }
+        players?.listed { uuid.entries.firstOrNull { it.value.name.equals(name, ignoreCase = true) }?.let { it.key to it.value.properties } }?.let { return it }
         return byName(name)
+    }
+
+    /** The player [find] gives, looked for while no packet changes the list; the account services are only asked without the lock. */
+    private fun TabList.listed(find: TabList.() -> Pair<UUID, PlayerProperties?>?): CompletableFuture<Resolved?>? {
+        val (id, properties) = exclusive { find() } ?: return null
+        return CompletableFuture.completedFuture(Resolved(id, properties?.textures))
     }
 
     fun byId(id: UUID): CompletableFuture<Resolved?> {

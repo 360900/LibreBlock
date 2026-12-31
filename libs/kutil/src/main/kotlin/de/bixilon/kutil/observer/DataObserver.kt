@@ -57,6 +57,16 @@ open class DataObserver<V>(
         observers.notify(value)
     }
 
+    /** Calls the observers with the current value, for one that was changed without them */
+    protected fun tell() {
+        lock.lock()
+        try {
+            observers.notify(value)
+        } finally {
+            lock.unlock()
+        }
+    }
+
     override fun setValue(thisRef: Any, property: KProperty<*>, value: V) {
         set(value)
     }

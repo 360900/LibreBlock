@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.s2c.play.tab
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.chat.signature.RemoteChatSession
 import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
@@ -57,51 +58,62 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     /** other/gaps-7 statements 12 and 13. */
     override fun handle(session: PlaySession) {
         val tabList = session.tabList
-        val added = tabList.exclusive { add(session) }
-        // takes its time for the signatures, so nothing that draws the list waits for it
-        for ((uuid, data) in updates) if (data.initializeChat) tabList.uuid[uuid]?.let { session.secureChat.initialize(it, uuid, data.chatSession) }
-        tabList.exclusive { update(session) }
-
+        val chats = verify(session)
+        val added: MutableMap<UUID, AdditionalDataUpdate?> = LinkedHashMap()
+        val unknown = ArrayList<UUID>()
+        val observers = ArrayList<() -> Unit>()
+        tabList.exclusive {
+            for ((index, update) in updates.withIndex()) {
+                val (uuid, data) = update
+                val listed = tabList.uuid[uuid]
+                val item = listed ?: create(session, data)
+                if (item == null) {
+                    unknown += uuid
+                    continue
+                }
+                if (data.initializeChat) session.secureChat.initialize(item, chats[index])
+                observers += item.change { update(session, uuid, item, data) }
+                if (listed != null) continue
+                // only now that it is complete: not everybody who looks an entry up takes the lock
+                tabList.uuid[uuid] = item
+                tabList.name[item.name] = item
+                tabList.seen[item.name] = uuid
+                added[uuid] = data
+            }
+        }
+        for (uuid in unknown) warn(session, uuid)
+        for (tell in observers) tell()
         if (added.isNotEmpty()) session.events.fire(TabListEntryChangeEvent(session, added))
     }
 
-    /** The new entries, not listed yet */
-    private fun add(session: PlaySession): Map<UUID, AdditionalDataUpdate?> {
-        val tabList = session.tabList
-        val added: MutableMap<UUID, AdditionalDataUpdate?> = mutableMapOf()
-        if (Actions.INITIALIZE !in actions) return added
-        for ((uuid, data) in updates) {
-            if (uuid in tabList.uuid) continue
-            val name = data.name!!
-            val item = PlayerAdditional(name, ping = 0, properties = data.properties, listed = false, scoreboard = session.scoreboard)
-            session.secureChat.reset(item)
-            tabList.uuid[uuid] = item
-            tabList.name[name] = item
-            tabList.seen[name] = uuid
-            added[uuid] = data
-        }
-        return added
+    /** The valid chat sessions of the [updates]. Checking the signatures takes its time, so nothing that draws the list waits for it. */
+    private fun verify(session: PlaySession): List<RemoteChatSession?> {
+        val known = session.tabList.exclusive { updates.map { (uuid, _) -> Actions.INITIALIZE in actions || uuid in session.tabList.uuid } }
+        return updates.mapIndexed { index, (uuid, data) -> if (data.initializeChat && known[index]) session.secureChat.verified(uuid, data.chatSession) else null }
     }
 
-    private fun update(session: PlaySession) {
-        for ((uuid, data) in updates) {
-            val item = session.tabList.uuid[uuid]
-            if (item == null) {
-                // Older servers tell everybody the game mode of a joining player before its entry, which has the same one.
-                val level = if (actions.singleOrNull() == Actions.GAMEMODE && ViaTranslation.older(session.connection, ProtocolVersion.v1_19_3)) LogLevels.VERBOSE else LogLevels.WARN
-                Log.log(LogMessageType.NETWORK_IN, level) { "Ignoring player info update for unknown player $uuid" }
-                continue
-            }
-            data.gamemode?.let {
-                if (it != item.gamemode && uuid == session.player.uuid && it == Gamemodes.SPECTATOR) session.player.physics.velocity.y = 0.0
-                item.gamemode = it
-            }
-            data.listed?.let { item.listed = it }
-            data.ping?.let { item.ping = it }
-            data.hasDisplayName?.let { item.displayName = data.displayName }
-            data.listPriority?.let { item.listPriority = it }
-            data.hat?.let { item.hat = it }
+    /** A new entry, not listed yet; null if the packet adds none */
+    private fun create(session: PlaySession, data: AdditionalDataUpdate): PlayerAdditional? {
+        if (Actions.INITIALIZE !in actions) return null
+        return PlayerAdditional(data.name!!, ping = 0, properties = data.properties, listed = false, scoreboard = session.scoreboard).also(session.secureChat::reset)
+    }
+
+    private fun warn(session: PlaySession, uuid: UUID) {
+        // Older servers tell everybody the game mode of a joining player before its entry, which has the same one.
+        val level = if (actions.singleOrNull() == Actions.GAMEMODE && ViaTranslation.older(session.connection, ProtocolVersion.v1_19_3)) LogLevels.VERBOSE else LogLevels.WARN
+        Log.log(LogMessageType.NETWORK_IN, level) { "Ignoring player info update for unknown player $uuid" }
+    }
+
+    private fun update(session: PlaySession, uuid: UUID, item: PlayerAdditional, data: AdditionalDataUpdate) {
+        data.gamemode?.let {
+            if (it != item.gamemode && uuid == session.player.uuid && it == Gamemodes.SPECTATOR) session.player.physics.velocity.y = 0.0
+            item.gamemode = it
         }
+        data.listed?.let { item.listed = it }
+        data.ping?.let { item.ping = it }
+        data.hasDisplayName?.let { item.displayName = data.displayName }
+        data.listPriority?.let { item.listPriority = it }
+        data.hat?.let { item.hat = it }
     }
 
     override fun log(reducedLog: Boolean) {

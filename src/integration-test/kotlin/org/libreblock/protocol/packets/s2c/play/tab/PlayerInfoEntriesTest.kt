@@ -13,9 +13,14 @@
 
 package org.libreblock.protocol.packets.s2c.play.tab
 
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.chat.signature.MessageValidator
+import org.libreblock.data.chat.signature.ProfileKeySet
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.text.TextComponent
@@ -36,6 +41,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.security.KeyPairGenerator
 import java.util.*
 
 /** The player list entries of other/gaps-7 Part 2. */
@@ -231,5 +237,57 @@ class PlayerInfoEntriesTest {
         session.remove(v)
         assertEquals(left, listOf(v))
         assertTrue(session.tabList.uuid.isEmpty())
+    }
+
+    private val key = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair().public.encoded
+
+    /** A chat session with a key that is valid for an hour */
+    private fun chat() = "01 ${uuid(v)} ${"%016x".format(System.currentTimeMillis() + 3_600_000L)} ${varInt(key.size)} ${key.joinToString("") { "%02x".format(it) }} 01 09"
+
+    /** Whoever draws the list waits for its lock, and an observer can wait for whoever draws. */
+    fun `signatures are checked and observers told without the lock of the list`() {
+        val session = session()
+        val list = session.tabList
+        val calls = ArrayList<Pair<String, Boolean>>()
+        session.secureChat.keys = object : ProfileKeySet {
+            override val empty get() = false
+            override fun verify(payload: ByteArray, signature: ByteArray) = true.also { calls += "signature" to Thread.holdsLock(list) }
+        }
+        session.update(0x01, u to add("Al"))
+        val entry = list.uuid[u]!!
+        fun state() = "${entry.gamemode} ${entry.listed} ${entry.ping} ${entry.chatSession != null}"
+        entry::gamemode.observe(this) { calls += "gamemode ${state()}" to Thread.holdsLock(list) }
+        entry::ping.observe(this) { calls += "ping ${state()}" to Thread.holdsLock(list) }
+
+        session.update(0x1E, u to "${chat()} 01 01 ${varInt(80)}")
+        val state = "${Gamemodes.CREATIVE} true 80 true"
+        assertEquals(calls, listOf("signature" to false, "gamemode $state" to false, "ping $state" to false))
+
+        calls.clear()
+        session.update(0x14, u to "01 ${varInt(80)}")
+        assertEquals(calls, emptyList<Pair<String, Boolean>>())
+        // nobody to check it for
+        session.update(0x02, v to chat())
+        assertEquals(calls, emptyList<Pair<String, Boolean>>())
+    }
+
+    /** Entities look their entry up without the lock and keep it. */
+    fun `an entry is complete before anybody can find it`() {
+        val session = session()
+        val list = session.tabList
+        session.secureChat.keys = object : ProfileKeySet {
+            override val empty get() = false
+            override fun verify(payload: ByteArray, signature: ByteArray) = true
+        }
+        val found = ArrayList<List<Any?>>()
+        list::uuid.forceSet(object : HashMap<UUID, PlayerAdditional>() {
+            override fun put(key: UUID, value: PlayerAdditional): PlayerAdditional? {
+                found += listOf(value.name, value.gamemode, value.listed, value.ping, value.listPriority, value.hat, value.displayName?.message, value.chatSession?.sessionId, value.validator is MessageValidator.KeyBased, Thread.holdsLock(list))
+                return super.put(key, value)
+            }
+        })
+        fun entry(name: String) = "${add(name)} ${chat()} 03 01 ${varInt(80)} 01 ${text("X")} ${varInt(7)} 00"
+        session.update(0xFF, u to entry("Al"), v to entry("Bo"))
+        assertEquals(found, listOf("Al", "Bo").map { listOf(it, Gamemodes.SPECTATOR, true, 80, 7, false, "X", v, true, true) })
     }
 }

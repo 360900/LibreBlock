@@ -36,12 +36,16 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.draw
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.GUI
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.libreblock.test.ITUtil.allocate
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.ref.Reference
 import java.lang.ref.WeakReference
@@ -194,6 +198,34 @@ class GuiAtlasSpritesTest {
         context.textures.static.unloadSession()
         context.textures.atlases = null
         assertNull(GuiAtlasSprites[GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }, minecraft("hud/hotbar")])
+    }
+
+    /** Its layer is given to the next texture, which it would show from then on. */
+    fun `a sprite kept over the end of its session is not uploaded any more`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(emptyMap(), sheets("hud/hotbar", "hud/crosshair"))
+        val gui = GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }
+        val static = context.textures.static
+        val atlases = context.textures.atlases
+        val kept = GuiAtlasSprites[gui, minecraft("hud/hotbar")]!!.texture
+        context.queue.work()
+        assertTrue(kept.uploaded)
+
+        static.unloadSession()
+        context.textures.atlases = null
+        assertFalse(kept.uploaded)
+        context.textures.atlases = TextureAtlasRegistry(atlases!!.atlases, atlases.assets)
+        val next = GuiAtlasSprites[gui, minecraft("hud/crosshair")]!!.texture
+        context.queue.work()
+        assertTrue(next.uploaded)
+        assertEquals(next.shaderId, kept.shaderId) // the layer is in use again
+        assertFalse(kept.uploaded)
+
+        val again = GuiAtlasSprites[gui, minecraft("hud/hotbar")]!!.texture
+        context.queue.work()
+        assertNotSame(again, kept)
+        assertTrue(again.uploaded)
+        assertNotEquals(again.shaderId, next.shaderId)
     }
 
     fun `the images before a reload are not kept for its sprites`() = assertFreed { context -> context.reloadTextures() }

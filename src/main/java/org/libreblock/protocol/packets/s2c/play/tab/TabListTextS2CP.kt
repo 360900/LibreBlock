@@ -25,8 +25,7 @@ class TabListTextS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val footer: ChatComponent = buffer.readNbtChatComponent()
 
     override fun handle(session: PlaySession) {
-        session.tabList.header = header
-        session.tabList.footer = footer
+        session.tabList.setTexts(header, footer)
     }
 
     override fun log(reducedLog: Boolean) {

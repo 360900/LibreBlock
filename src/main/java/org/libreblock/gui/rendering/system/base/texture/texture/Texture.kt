@@ -73,7 +73,8 @@ class Texture(
 
     override val shaderId get() = renderData.shaderTextureId
 
-    /** Whether its array let go of it, so that a load still running registers no animation; changed under the lock of the array */
+    /** Whether its array let go of it, so that a load still running registers no animation and nobody draws the layer, which is given to others; changed under the lock of the array */
+    @Volatile
     internal var removed = false
 
     /** The mipmap levels the texture has whatever the video option, 0 when it follows the option */
@@ -87,7 +88,7 @@ class Texture(
     val uploaded: Boolean
         get() {
             val data: TextureRenderData? = renderData
-            return state == TextureStates.LOADED && data != null
+            return state == TextureStates.LOADED && data != null && !removed
         }
 
 
