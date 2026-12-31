@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.libreblock.util.json.Jackson
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -386,6 +387,51 @@ class ServerFilesTest {
         Files.writeString(file, "[$friend]")
         ServerFiles.operators(root, "Player", true)
         assertFalse(Files.exists(root.resolve("ops.json.corrupt.3")))
+    }
+
+    @Test
+    fun `a damaged ban list is kept and its bans before the damage stay`() {
+        val ban = """{"ip":"10.0.0.5","reason":"r"}"""
+        for (name in listOf("banned-players.json", "banned-ips.json")) {
+            val file = root.resolve(name)
+            for ((index, damaged) in listOf("[$ban,{\"ip\":", "[$ban,5]", "[$ban]]", "[$ban]\n{\"ip\":1}", "{}", "\u0000\u0000").withIndex()) {
+                Files.writeString(file, damaged)
+                ServerFiles.bans(root)
+                assertEquals(if (index < 4) listOf(Jackson.MAPPER.readTree(ban)) else emptyList(), Jackson.MAPPER.readTree(Files.readString(file)).toList())
+                assertEquals(damaged, Files.readString(root.resolve("$name.corrupt${if (index == 0) "" else ".$index"}")))
+            }
+            for (valid in listOf("", "[]", "[$ban]\n", "[{}]")) {
+                Files.writeString(file, valid)
+                ServerFiles.bans(root)
+                assertEquals(valid, Files.readString(file))
+            }
+        }
+    }
+
+    @Test
+    fun `a damaged ban list that can not be kept stops the start`() {
+        val file = Files.writeString(root.resolve("banned-ips.json"), "[")
+        root.toFile().setWritable(false)
+        try {
+            assertFailsWith<IOException> { ServerFiles.bans(root) }
+        } finally {
+            root.toFile().setWritable(true)
+        }
+        assertEquals("[", Files.readString(file))
+    }
+
+    @Test
+    fun `a ban list that can not be read stops the start`() {
+        for (name in listOf("banned-players.json", "banned-ips.json")) {
+            val file = Files.writeString(root.resolve(name), "[]")
+            file.toFile().setReadable(false)
+            try {
+                assertTrue(name in assertFailsWith<IOException> { ServerFiles.bans(root) }.message!!)
+            } finally {
+                file.toFile().setReadable(true)
+            }
+            assertEquals("[]", Files.readString(file))
+        }
     }
 
     @Test

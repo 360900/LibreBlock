@@ -113,6 +113,7 @@ import java.util.zip.GZIPOutputStream
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TimeSource
@@ -1937,6 +1938,88 @@ class SingleplayerManagerTest {
         WorldLock.acquire(store.directory(world)).close()
     }
 
+    private fun nbt(file: Path, root: Map<String, Any>) {
+        Files.createDirectories(file.parent)
+        GZIPOutputStream(Files.newOutputStream(file)).use { it.write(OutByteBuffer().apply { writeNBT(root, false, true) }.toArray()) }
+    }
+
+    private fun played(store: WorldStore, name: String, creation: CreationSettings? = null): Pair<SingleplayerWorld, Path> {
+        val world = store.create(SingleplayerWorld(name = name, creation = creation))
+        val save = store.saveFolder(world)
+        nbt(save.resolve(WorldFiles.LEVEL), mapOf("Data" to mapOf("DataVersion" to WorldSummary.DATA_VERSION, "LevelName" to name, "GameType" to 0, "initialized" to 1.toByte())))
+        return world to save
+    }
+
+    private fun play(store: WorldStore, world: SingleplayerWorld, vararg options: String, block: (SingleplayerManager, TestRuntime) -> Unit = { _, _ -> }) {
+        val runtime = TestRuntime { fake(*options) }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            block(manager, runtime)
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `lost generation settings come back from a backup that is certainly of this world, else nothing is changed`() {
+        val store = store()
+        for ((index, damaged) in listOf(null, ByteArray(0), byteArrayOf(31, -117, 8, 0)).withIndex()) {
+            for (kind in listOf("backup", "copied in", "other world", "none")) {
+                val (world, save) = played(store, "Lost $index $kind")
+                val file = save.resolve(WorldGenSettings.FILE)
+                nbt(file, mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to mapOf("seed" to 77L, "dimensions" to CreationFiles.singleBiome(minecraft("desert")))))
+                val settings = Files.readAllBytes(file)
+                if (kind != "none") store.access(if (kind == "other world") world.copy(id = UUID.randomUUID()) else world).use { it.backup() }
+                if (kind == "copied in") { // another world in the same folder
+                    val copy = save.resolveSibling("copy")
+                    save.toFile().copyRecursively(copy.toFile())
+                    save.toFile().deleteRecursively()
+                    Files.move(copy, save)
+                }
+                if (damaged == null) Files.delete(file) else Files.write(file, damaged)
+
+                play(store, world)
+                val kept = file.resolveSibling("world_gen_settings.dat.corrupt")
+                val expected = if (kind == "backup") settings else damaged
+                assertEquals(if (Files.exists(file)) Files.readAllBytes(file).toList() else null, expected?.toList(), "$index $kind")
+                assertEquals(if (Files.exists(kept)) Files.readAllBytes(kept).toList() else null, damaged?.toList().takeIf { kind == "backup" }, "$index $kind")
+            }
+        }
+    }
+
+    @Test(timeOut = 60_000)
+    fun `a server that never opens the world is ended once, whatever it logs, and one that rewrites it as well`() {
+        val store = store()
+        for (optimize in listOf(null, SingleplayerManager.Optimize(eraseCache = false))) {
+            val (world, _) = played(store, "Hanging")
+            val properties = Files.writeString(store.directory(world).resolve("server.properties"), "# my own line\nmy-key=my value\n")
+            val runtime = TestRuntime(openTimeout = 2.seconds) { fake("--cut-off", "--hang") }
+            val manager = manager(store, runtime)
+            val error = expectThrows(SingleplayerCrashException::class.java) { manager.start(world, "Player", optimize) }
+            assertEquals(error.crashReport.kind, CrashKind.OUT_OF_MEMORY)
+            assertEquals(runtime.attempts, 1)
+            assertFalse(runtime.server!!.isAlive)
+            assertEquals(Files.readString(properties), "# my own line\nmy-key=my value\n")
+            manager.stop()
+            WorldLock.acquire(store.directory(world)).close()
+        }
+    }
+
+    fun `a slow start goes on as long as the server has the world open`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Slow"))
+        for (options in listOf(listOf("--management"), emptyList())) {
+            val runtime = TestRuntime(openTimeout = 1.seconds) { fake("--session", "--startup-delay=4000", *options.toTypedArray()) }
+            val manager = manager(store, runtime)
+            try {
+                manager.start(world, "Player")
+                assertEquals(runtime.attempts, 1)
+            } finally {
+                manager.stop()
+            }
+        }
+    }
+
     fun `a new debug world starts as a spectator at normal difficulty, whatever was chosen`() {
         val state = WorldCreation("Debug", null) { 99L }
         state.difficulty = "hard"
@@ -2263,6 +2346,52 @@ class SingleplayerManagerTest {
         }
     }
 
+    fun `the rules of a new world are saved before play starts, so that a kill does not lose them`() {
+        val store = store()
+        val rules = mapOf("minecraft:keep_inventory" to true, "minecraft:random_tick_speed" to 7)
+        for (options in listOf(listOf("--management"), emptyList(), listOf("--management", "--rules-plain"))) {
+            val world = store.create(SingleplayerWorld(name = "Killed", creation = CreationSettings(gameRules = rules)))
+            play(store, world, *options.toTypedArray()) { manager, runtime ->
+                ProcessHandle.of(runtime.server!!.pid).ifPresent { it.destroyForcibly() }
+                assertTrue(manager.serverLost())
+                // before any other start
+                assertEquals(WorldRecreation.gameRules(store.saveFolder(world), plain = true), mapOf<String, Any>("minecraft:keep_inventory" to 1.toByte(), "minecraft:random_tick_speed" to 7))
+                assertNull(store.get(world.id)!!.creation)
+            }
+        }
+    }
+
+    fun `a rule the save does not have stays pending, unless the player changes it`() {
+        val store = store()
+        val key = "minecraft:keep_inventory"
+        val (world, save) = played(store, "Unsaved", CreationSettings(gameRules = mapOf(key to true, "minecraft:mob_griefing" to false)))
+        fun saved(value: Int) = nbt(save.resolve(WorldRecreation.GAME_RULES), mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to mapOf(key to value.toByte())))
+        saved(0) // a failed save: the file has the rule, but not its value
+        play(store, world, "--management", "--rules-unsaved") { manager, _ ->
+            assertEquals(world.creation?.gameRules?.keys, setOf(key, "minecraft:mob_griefing"))
+            manager.gameRule("minecraft:mob_griefing", true)
+        }
+        assertEquals(store.get(world.id)!!.creation?.gameRules, mapOf<String, Any>(key to true))
+        saved(1)
+        play(store, world, "--management") { _, runtime ->
+            mark(runtime, "settled")
+            assertFalse(runtime.server!!.logTail.any { "Management minecraft:gamerules/update" in it })
+        }
+        assertNull(store.get(world.id)!!.creation)
+    }
+
+    @Test(timeOut = 60_000)
+    fun `the wait for the rules has one limit for all of them`() {
+        val store = store()
+        val rules = mapOf("minecraft:keep_inventory" to true, "minecraft:mob_griefing" to false, "minecraft:random_tick_speed" to 7)
+        val world = store.create(SingleplayerWorld(name = "Mute", creation = CreationSettings(gameRules = rules)))
+        val begin = TimeSource.Monotonic.markNow()
+        play(store, world, "--management", "--rules-mute") { _, _ ->
+            assertTrue(begin.elapsedNow() < 25.seconds, "${begin.elapsedNow()}")
+            assertEquals(world.creation?.gameRules, rules)
+        }
+    }
+
     fun `rules the api rejects and the console cannot take stay pending until confirmed, then never replay`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Rules", creation = CreationSettings(gameRules = mapOf("minecraft:keep_inventory" to true))))
@@ -2336,6 +2465,7 @@ class SingleplayerManagerTest {
         private val installFailure: Throwable? = null,
         private val wrap: (ServerHandle) -> ServerHandle = { it },
         private val launching: (Path) -> Unit = {},
+        private val openTimeout: Duration = 5.minutes,
         private val command: () -> List<String>,
     ) : SingleplayerRuntime {
         val calls = mutableListOf<String>()
@@ -2367,7 +2497,7 @@ class SingleplayerManagerTest {
             this.config = config
             configs += config
             launching(directory)
-            return wrap(FabricServer(directory, config, runtime, command = command(), readyTimeout = 30.seconds)).also { server = it }
+            return wrap(FabricServer(directory, config, runtime, command = command(), readyTimeout = 30.seconds, openTimeout = openTimeout)).also { server = it }
         }
     }
 

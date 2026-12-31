@@ -94,6 +94,14 @@ class WorldFolderTest {
     }
 
     @Test
+    fun `a kept folder is made new, also when others appear meanwhile`() {
+        Files.createDirectories(saves.resolve("New World"))
+        val kept = (1..64).toList().parallelStream().map { WorldFolder.proposal(saves, "New World", "New World", keep = true) }.toList()
+        assertEquals((1..64).map { "New World ($it)" }.toSet(), kept.toSet())
+        assertTrue(kept.all { Files.isDirectory(saves.resolve(it)) })
+    }
+
+    @Test
     fun `a saves folder whose parent is missing crashes with the save folder message`() {
         val error = assertFailsWith<java.io.IOException> { WorldFolder.proposal(root.resolve("missing/saves"), "New World", "New World") }
         assertEquals("Could not create save folder", error.message)

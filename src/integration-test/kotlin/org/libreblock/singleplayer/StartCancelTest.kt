@@ -709,6 +709,21 @@ class StartCancelTest {
             assertOpens(store, world)
         }
 
+    /** It hangs before it opened the world, so it rewrites nothing. */
+    @Test(timeOut = 60_000)
+    fun `an optimizer that never opened the world is ended by Cancel`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Hanging"))
+        val runtime = runtime("--hang")
+        val manager = manager(store, runtime)
+        val start = Start(manager, world, SingleplayerManager.Optimize(eraseCache = false))
+        await { runtime.server?.logTail?.isNotEmpty() == true }
+        manager.cancel(start.worker)
+        start.assertCancelled()
+        assertFalse(runtime.server!!.isAlive)
+        assertReleased(store, world)
+    }
+
     /** The server's record can not be written, as on a full disk, once the server runs and upgrades the world. */
     @Test(timeOut = 90_000)
     fun `a start that fails while its server upgrades the world ends as failed`() {

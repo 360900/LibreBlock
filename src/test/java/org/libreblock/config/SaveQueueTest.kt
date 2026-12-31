@@ -187,6 +187,22 @@ class SaveQueueTest {
     }
 
     @Test
+    fun `nothing is left only once the end of the last save is told`(@TempDir dir: Path) {
+        val queue = SaveQueue().start()
+        val told = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        queue.save(dir.resolve("file"), byteArrayOf(1), done = {
+            told.countDown()
+            resume.await(30, TimeUnit.SECONDS)
+        })
+        assertTrue(told.await(30, TimeUnit.SECONDS))
+        assertFalse(queue.flush(50))
+        resume.countDown()
+        assertTrue(queue.flush())
+        queue.stop()
+    }
+
+    @Test
     fun `without the client a save is done when it returns`(@TempDir dir: Path) {
         val file = dir.resolve("file")
         SaveQueue().save(file, byteArrayOf(3))

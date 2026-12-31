@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit
 import org.libreblock.config.KeptFiles
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileManagers
+import org.libreblock.config.profile.storage.FileStorage
+import org.libreblock.config.profile.storage.ProfileIOManager
 import org.libreblock.config.profile.storage.StorageProfileManager
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.process.ManagedProcess
@@ -122,6 +124,53 @@ class WorldStoreTest {
         assertNull(reloaded.get(world.id))
         assertFalse(Files.exists(directory))
         assertTrue(store(TestWorldProfileManager()).worlds.isEmpty())
+    }
+
+    /** Reads what another client with the same folders saved, as its file watcher makes it do. */
+    private fun reload(manager: TestWorldProfileManager) {
+        ProfileIOManager.reload(manager.selected.storage as FileStorage)
+        ProfileIOManager::class.java.getDeclaredMethod("reload").apply { isAccessible = true }.invoke(ProfileIOManager)
+    }
+
+    fun `a running world is saved and deleted after another client changed the list`() {
+        val manager = TestWorldProfileManager()
+        val store = store(manager)
+        val world = store.create(SingleplayerWorld(name = "Running", creation = CreationSettings(gameRules = mapOf("minecraft:keep_inventory" to true))))
+        store(TestWorldProfileManager()).create(SingleplayerWorld(name = "Other"))
+        reload(manager)
+
+        world.creation = null
+        world.allowCommands = true
+        store.markPlayed(world)
+        world.lastExit = ExitRecord(0, true)
+        store.save(world)
+        val entry = store(TestWorldProfileManager()).get(world.id)!!
+        assertNull(entry.creation)
+        assertTrue(entry.allowCommands)
+        assertNotNull(entry.lastPlayed)
+        assertEquals(0, entry.lastExit?.code)
+
+        reload(manager)
+        world.name = "Changed"
+        assertTrue(store.delete(world))
+        assertEquals(store.worlds.map { it.name }, listOf("Other"))
+        assertEquals(store(TestWorldProfileManager()).worlds.map { it.name }, listOf("Other"))
+    }
+
+    fun `a stale delete leaves the world that has the folder now`() {
+        val manager = TestWorldProfileManager()
+        val store = store(manager)
+        val old = store.create(SingleplayerWorld(name = "Same"))
+        val other = store(TestWorldProfileManager())
+        assertTrue(other.delete(other.get(old.id)!!))
+        val fresh = other.create(SingleplayerWorld(name = "Same"))
+        val level = Files.writeString(Files.createDirectories(other.saveFolder(fresh)).resolve(WorldFiles.LEVEL), "new world")
+        reload(manager)
+
+        assertEquals(store.directory(old), other.directory(fresh))
+        assertFalse(store.delete(old))
+        assertEquals(Files.readString(level), "new world")
+        assertTrue(store.delete(fresh))
     }
 
     fun `a world without its folder leaves the list but keeps its entry`() {

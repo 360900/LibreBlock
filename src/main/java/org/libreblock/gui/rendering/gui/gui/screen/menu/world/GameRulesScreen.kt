@@ -49,6 +49,7 @@ import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.gui.widgets.TextWidgets
 import org.libreblock.protocol.packets.c2s.play.SetGameRuleC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
+import org.libreblock.singleplayer.SingleplayerSessions
 import kotlin.math.max
 import kotlin.math.min
 
@@ -173,7 +174,10 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
             return close()
         }
         val changes = edits.changes()
-        if (changes.isNotEmpty()) session!!.connection.send(SetGameRuleC2SP(changes))
+        if (changes.isNotEmpty()) {
+            SingleplayerSessions.manager(session!!)?.settleRules(changes.keys.mapTo(HashSet()) { it.toString() })
+            session.connection.send(SetGameRuleC2SP(changes))
+        }
         close()
     }
 

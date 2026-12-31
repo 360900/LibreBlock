@@ -104,7 +104,7 @@ class FlatSettings(
                 val star = item.indexOf('*')
                 val height = if (star < 0) 1 else max(item.substring(0, star).toIntOrNull() ?: return null, 0)
                 val block = identifier(if (star < 0) item else item.substring(star + 1))?.takeIf { it.path.isNotEmpty() && blocks(it) } ?: return null
-                val actual = min(total + height, MAX_HEIGHT) - total
+                val actual = min(height, MAX_HEIGHT - total)
                 if (total < MAX_HEIGHT) layers += FlatLayer(block, actual)
                 total += actual
             }

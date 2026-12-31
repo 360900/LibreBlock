@@ -192,6 +192,36 @@ class CreateWorldScreenTest {
         assertEquals("Spectator", created!!.gameMode)
     }
 
+    fun `a world folder copied in since the proposal is left alone`() = run {
+        var created: SingleplayerWorld? = null
+        val screen = open(CreateWorldScreen(gui, store, null, { created = it }) {})
+        val name = screen.proposal
+        val copied = Files.createDirectories(store.saves.resolve(name))
+        fire { screen.create() }
+        await { created != null }
+        assertEquals(created!!.directoryName, "$name (1)")
+        assertEquals(copied.toFile().list()!!.toList(), emptyList<String>())
+    }
+
+    fun `a world whose folder can not be made is not written into the one that is there`() = run {
+        Files.createDirectories(store.saves)
+        var created: SingleplayerWorld? = null
+        var left = false
+        val screen = open(CreateWorldScreen(gui, store, null, { created = it }) { left = true })
+        val copied = Files.createDirectories(store.saves.resolve(screen.proposal))
+        store.saves.toFile().setWritable(false)
+        try {
+            fire { screen.create() }
+            await { left || created != null }
+        } finally {
+            store.saves.toFile().setWritable(true)
+        }
+        assertNull(created)
+        assertEquals(copied.toFile().list()!!.toList(), emptyList<String>())
+        assertEquals(store.worlds, emptyList<SingleplayerWorld>())
+        await { gui.toasts?.let { it.shown + it.waiting } == 1 }
+    }
+
     fun `world and more tabs`() = run {
         val screen = open(CreateWorldScreen(gui, store))
         fire { screen.selectTab(CreateWorldScreen.Tab.WORLD, false) }

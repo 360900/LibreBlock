@@ -65,6 +65,7 @@ class FlatSettingsTest {
         assertEquals(listOf("stone" to 3, "dirt" to 1), layers(result))
         assertEquals(minecraft("desert"), result.biome)
         assertEquals(listOf("stone" to 4064), layers(parse("5000*minecraft:stone,minecraft:dirt")))
+        assertEquals(listOf("sand" to 5, "stone" to 4059), layers(parse("5*sand,2147483647*stone,3*dirt")))
         assertEquals(listOf("stone" to 0, "dirt" to 1), layers(parse("-2*minecraft:stone,minecraft:dirt")))
         assertEquals(listOf("stone" to 1), layers(parse("minecraft:stone,")))
     }

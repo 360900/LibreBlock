@@ -35,6 +35,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.singleplayer.creation.CreationFiles
+import org.libreblock.singleplayer.creation.GenerationRepair
 import org.libreblock.singleplayer.management.KickPlayer
 import org.libreblock.singleplayer.management.ManagedMessage
 import org.libreblock.singleplayer.management.ManagementClient
@@ -531,12 +532,21 @@ class SingleplayerManager(
     /** Sets a game rule through the management API, or with `/gamerule` on the console. */
     fun gameRule(key: String, value: Any) {
         require(value is Boolean || value is Int) { "Invalid game rule value: $value" }
+        settleRules(setOf(key))
         api("gamerules/update") { it.updateGameRule(key, value) } ?: console("gamerule $key $value")
     }
 
+    /** The player set the rules [keys] in the running world: the next start must not bring a pending first choice back. */
+    fun settleRules(keys: Set<String>) {
+        val world = world ?: return
+        if (world.creation?.gameRules?.keys?.any { it in keys } != true) return
+        settle(world, keys)
+        if (store.get(world.id) != null) store.save(world)
+    }
+
     /** Saves the world through the management API, or with `/save-all flush` on the console. */
-    fun save() {
-        api("server/save") { it.save(true) } ?: console("save-all flush")
+    fun save(deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT) {
+        api("server/save") { it.save(true, deadline) } ?: console("save-all flush")
     }
 
     override val hostName get() = player
@@ -962,7 +972,9 @@ class SingleplayerManager(
                 error = null
                 return endpoint
             } catch (failure: StartupFailure) {
+                val hung = server?.let(::endUnopened) == true
                 cleanupServers()
+                if (hung) files?.restore()
                 val report = crashes.capture(
                     directory = directory!!,
                     world = world!!.id,
@@ -976,7 +988,7 @@ class SingleplayerManager(
                 crash = report
                 val kind = report.kind
                 val delay = when {
-                    !kind.retryable -> null
+                    hung || !kind.retryable -> null
                     kind == CrashKind.BIND_CONFLICT && bindRetries >= 1 -> null
                     kind == CrashKind.PANIC && panicRetries >= 1 -> null
                     else -> retries.nextDelay()
@@ -1016,7 +1028,7 @@ class SingleplayerManager(
         // A world counts as new until the server has initialized it, also over retries of a start that wrote its level data;
         // `level.dat_old` alone (a replacement that failed midway) counts as a save too.
         val existing = WorldFiles.initialized(save)
-        if (!existing && world.creation?.writesLevel() == true) CreationFiles.level(save, world)
+        if (existing) GenerationRepair.repair(world, save, store.backups) else if (world.creation?.writesLevel() == true) CreationFiles.level(save, world)
         val level = if (existing) readLevel(world, directory) else null
         // The start copies the save's default game mode into `server.properties`.
         staleDefault = null
@@ -1044,6 +1056,8 @@ class SingleplayerManager(
         )
 
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
+        upgrade = null
+        optimized = null
         val server = runtime.server(directory, config, installed)
         this.server = server
         followed[Setting.VIEW_DISTANCE] = config.viewDistance
@@ -1071,7 +1085,7 @@ class SingleplayerManager(
         Progress(SingleplayerState.WAITING_SERVER).use { startServer(server, COMPONENT, it) }
         recordProcess(server)
         releaseMarked()
-        applyCreation(world)
+        applyCreation(world, save)
         created = !existing
 
         world.serverVersion = installed.manifest.serverVersion
@@ -1088,17 +1102,39 @@ class SingleplayerManager(
     }
 
     /**
-     * The creation game rules, which the server takes only once started. A rule stays pending for the next start until the API confirmed
-     * it or its console line was sent; the creation settings are dropped once none is left.
+     * The creation game rules, which the server takes only once started. A rule stays pending for the next start until the [save] on the disk
+     * has its value; play waits for that, at most [RULE_LIMIT] for all requests and the save together. The creation settings are dropped once none is left.
      */
-    private fun applyCreation(world: SingleplayerWorld) {
+    private fun applyCreation(world: SingleplayerWorld, save: Path) {
         val settings = world.creation ?: return
-        val pending = RuntimeTasks.cancellable(stopRequested) { settings.gameRules.filterNot { (key, value) -> confirmRule(key, value) } }
-        world.creation = if (pending.isEmpty()) null else settings.copy(gameRules = pending)
+        val pending = settings.gameRules.toMutableMap()
+        fun settle() {
+            if (pending.isEmpty()) return
+            val saved = WorldRecreation.gameRules(save, plain = true)
+            pending.entries.removeIf { (key, value) -> (saved[key] as? Number)?.toInt() == if (value is Boolean) (if (value) 1 else 0) else value }
+        }
+        settle()
+        val end = TimeSource.Monotonic.markNow() + RULE_LIMIT
+        RuntimeTasks.cancellable(stopRequested) {
+            val taken = pending.filter { (key, value) -> end.hasNotPassedNow() && confirmRule(key, value, end) }.keys
+            if (taken.isEmpty()) return@cancellable
+            ignoreAll { this.save(end) }
+            while (pending.keys.any { it in taken } && end.hasNotPassedNow() && server?.isAlive == true) {
+                Thread.sleep(PAUSE_MILLIS)
+                settle()
+            }
+        }
+        if (pending.isNotEmpty()) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: the game rules ${pending.keys} are not saved yet and stay pending" }
+        settle(world, settings.gameRules.keys - pending.keys)
     }
 
-    private fun confirmRule(key: String, value: Any): Boolean {
-        if (api("gamerules/update") { it.updateGameRule(key, value) } != null) return true
+    /** Takes the game rules [done] out of the creation settings of [world], which are dropped once none is left. */
+    private fun settle(world: SingleplayerWorld, done: Set<String>) = synchronized(world) {
+        world.creation = world.creation?.let { it.copy(gameRules = it.gameRules - done) }?.takeIf { it.gameRules.isNotEmpty() }
+    }
+
+    private fun confirmRule(key: String, value: Any, deadline: TimeSource.Monotonic.ValueTimeMark): Boolean {
+        if (api("gamerules/update") { it.updateGameRule(key, value, deadline) } != null) return true
         return try {
             console("gamerule $key $value")
             true
@@ -1250,12 +1286,13 @@ class SingleplayerManager(
     /**
      * Stops the server. One that rewrites the world gets all the time it needs, unless the client exits: then it is asked to stop and left running.
      * One whose start was [cancelled] is ended as soon as it does not have the world open, unless it rewrote the world, and the files it was
-     * launched with are put back.
+     * launched with are put back. Without the world open it can not rewrite it, though it was launched to.
      */
     private fun cleanupServers(cancelled: Boolean = false) {
         val server = server ?: return
         this.server = null
         ignoreAll { recordProcess(server, asked = true) }
+        if (cancelled) endUnopened(server)
         var rewrote = optimize != null
         do {
             if (server.rewriting) rewrote = true
@@ -1281,24 +1318,25 @@ class SingleplayerManager(
      * save's `session.lock` the server can not write the world, so its process is ended; otherwise it gets the time of a normal stop.
      */
     private fun stopCancelled(server: ServerHandle) {
-        val process = server.pid.takeIf { it > 0 }?.let { ProcessHandle.of(it).orElse(null) }
-        val save = directory?.resolve(ServerConfig.WORLD)
         val stop = Thread({ ignoreAll { server.stop(graceful = stopLimit) } }, "singleplayer-cancel").apply {
             isDaemon = true
             start()
         }
         while (stop.isAlive) {
-            if (process != null && save != null && server.isAlive && !rewritten(server) && endUnopened(server, process, save)) break
+            if (endUnopened(server)) break
             stop.join(SESSION_POLL.inWholeMilliseconds)
         }
         stop.join()
     }
 
-    /** Also true once the rewriting is done. */
-    private fun rewritten(server: ServerHandle) = server.rewriting || upgrade != null
+    /** The server began to rewrite the world, which it had open then; also true once that is done. */
+    private val rewritten get() = upgrade != null || optimized != null
 
-    /** Ends [process] if it does not have [save] open; the lock is held until it is gone, so that it can not open it meanwhile. */
-    private fun endUnopened(server: ServerHandle, process: ProcessHandle, save: Path): Boolean {
+    /** Ends the process of [server] if it does not have the world open; the lock is held until it is gone, so that it can not open it meanwhile. */
+    private fun endUnopened(server: ServerHandle): Boolean {
+        if (rewritten || !server.isAlive) return false
+        val process = server.pid.takeIf { it > 0 }?.let { ProcessHandle.of(it).orElse(null) } ?: return false
+        val save = directory?.resolve(ServerConfig.WORLD) ?: return false
         val existed = Files.exists(save, LinkOption.NOFOLLOW_LINKS)
         val session = try {
             WorldLock.acquireSession(save)
@@ -1306,15 +1344,15 @@ class SingleplayerManager(
             return false
         }
         try {
-            if (rewritten(server)) return false
+            if (rewritten) return false
             process.destroyForcibly()
             return ignoreAll { process.onExit().get(KILL_LIMIT.inWholeMilliseconds, TimeUnit.MILLISECONDS) } != null
         } finally {
-            session.close()
-            if (!existed && !process.isAlive) ignoreAll {
+            if (!existed && !process.isAlive) ignoreAll { // while it is held: once released it may be the lock of another client
                 Files.deleteIfExists(session.path)
                 Files.deleteIfExists(save)
             }
+            session.close()
         }
     }
 
@@ -1400,6 +1438,9 @@ class SingleplayerManager(
         private const val FREEZE = "tick freeze"
         private const val UNFREEZE = "tick unfreeze"
         private const val PAUSE_MILLIS = 20L
+
+        /** Play waits this long for a new world's game rules on the disk. */
+        private val RULE_LIMIT = 10.seconds
         private const val GAME_MASTER = 2
         private const val OPERATOR = 4
         private const val SERVER_CLOSED = "multiplayer.disconnect.server_shutdown"

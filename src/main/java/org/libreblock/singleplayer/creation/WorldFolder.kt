@@ -37,8 +37,8 @@ object WorldFolder {
 
     fun candidate(text: String, n: Int) = if (n == 0) text else " ($n)".let { text.take(MAX_LENGTH - it.length) + it }
 
-    /** Statement 30: creates and deletes each candidate folder until one did not exist. [taken] folders belong to worlds even while they are missing. */
-    fun probe(saves: Path, text: String, taken: Collection<String> = emptySet()): String {
+    /** Creates and deletes each candidate folder until one did not exist. [taken] folders belong to worlds even while they are missing. With [keep] the folder stays. */
+    fun probe(saves: Path, text: String, taken: Collection<String> = emptySet(), keep: Boolean = false): String {
         var n = 0
         while (true) {
             val candidate = candidate(text, n)
@@ -53,13 +53,13 @@ object WorldFolder {
                 n++
                 continue
             }
-            Files.delete(folder)
+            if (!keep) Files.delete(folder)
             return candidate
         }
     }
 
-    /** The folder proposal; failures carry the crash messages of 26.4. */
-    fun proposal(saves: Path, name: String, fallback: String, taken: Collection<String> = emptySet()): String {
+    /** The folder proposal, with [keep] as a new and empty folder; failures carry the crash messages of 26.4. */
+    fun proposal(saves: Path, name: String, fallback: String, taken: Collection<String> = emptySet(), keep: Boolean = false): String {
         if (!Files.isDirectory(saves)) {
             try {
                 Files.createDirectory(saves)
@@ -68,10 +68,10 @@ object WorldFolder {
             }
         }
         return try {
-            probe(saves, sanitize(base(name, fallback)), taken)
+            probe(saves, sanitize(base(name, fallback)), taken, keep)
         } catch (_: Exception) {
             try {
-                probe(saves, FALLBACK, taken)
+                probe(saves, FALLBACK, taken, keep)
             } catch (error: Exception) {
                 throw IOException("Could not create world folder", error)
             }

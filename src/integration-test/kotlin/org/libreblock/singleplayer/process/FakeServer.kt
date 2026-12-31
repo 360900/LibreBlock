@@ -14,7 +14,10 @@
 package org.libreblock.singleplayer.process
 
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.WorldFiles
+import org.libreblock.singleplayer.WorldRecreation
+import org.libreblock.singleplayer.WorldSummary
 import org.libreblock.singleplayer.server.LaunchFiles
 import org.libreblock.singleplayer.server.OperatorEntry
 import org.libreblock.singleplayer.server.OperatorFile
@@ -35,12 +38,14 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
+import java.util.zip.GZIPOutputStream
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 /**
  * Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop"; with `--management` it also serves the management API.
  * `--upgrade=ok` or `--upgrade=fail` upgrades the world first, `--datapack-failure` ends the start like data packs that failed to load.
+ * `--hang` runs out of memory before it opens the world and never ends. `--rules-unsaved` never saves the game rules, `--rules-plain` uncompressed; `--rules-mute` never answers a change of one.
  * `--hold` keeps accepted connections open, reading what the client sends, instead of closing them at once.
  * `--mute` prints nothing at all, `--silent` only leaves out the readiness; neither ever gets ready. `--ignore-stop` goes on after "stop".
  * `--session` opens the world before anything else: it holds `world/session.lock` like the server; `--linger` closes it on "stop" and goes on.
@@ -76,7 +81,12 @@ object FakeServer {
             val properties = java.util.Properties().apply { putAll(properties()) }
             Files.newBufferedWriter(Path.of(ServerFiles.PROPERTIES)).use { properties.store(it, null) }
         }
+        this.options = options
         if ("--cut-off" in options) cutOff()
+        if ("--hang" in options) {
+            println("java.lang.OutOfMemoryError: Java heap space")
+            Thread.sleep(Long.MAX_VALUE)
+        }
         if ("--session" in options) openSession()
         if ("--mute" in options) System.setOut(PrintStream(OutputStream.nullOutputStream()))
         println("[00:00:00] [main/INFO]: Loading the fake server")
@@ -183,6 +193,18 @@ object FakeServer {
         Thread.sleep(Long.MAX_VALUE)
     }
 
+    private val rules = ConcurrentHashMap<String, Any>()
+
+    @Synchronized
+    private fun saveRules() {
+        if (rules.isEmpty() || "--rules-unsaved" in options) return
+        val file = Path.of("world").resolve(WorldRecreation.GAME_RULES)
+        Files.createDirectories(file.parent)
+        val data = rules.mapValues { (_, value) -> if (value is Boolean) (if (value) 1 else 0).toByte() else value }
+        val bytes = OutByteBuffer().apply { writeNBT(mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to data), false, true) }.toArray()
+        if ("--rules-plain" in options) Files.write(file, bytes) else GZIPOutputStream(Files.newOutputStream(file)).use { it.write(bytes) }
+    }
+
     private fun cutOff() {
         Files.write(Path.of(ServerFiles.PROPERTIES), ByteArray(0))
         val config = Files.createDirectories(Path.of(LaunchFiles.CONFIG))
@@ -252,6 +274,8 @@ object FakeServer {
             val id = words.getOrNull(1)?.let { name -> names.entries.find { it.value == name }?.key ?: operators.entries.find { it.value.name == name }?.key }
             when {
                 words.size == 2 && words[0] == "op" && id != null -> operators[id] = Op(words[1], defaultLevel, operators[id]?.bypass ?: false).also { saveOperators() }
+                words.size == 3 && words[0] == "gamerule" -> rules[words[1]] = words[2].toBooleanStrictOrNull() ?: words[2].toInt()
+                words[0] == "save-all" -> saveRules()
                 words.size == 2 && words[0] == "deop" && id != null -> operators.remove(id).also { saveOperators() }
             }
         }
@@ -269,7 +293,6 @@ object FakeServer {
     private fun native() = names.values.forEach { println("Native: gamemode $gameMode $it") }
 
     private fun management(reject: Boolean, slowSave: Boolean, options: Set<String>): FakeManagement {
-        this.options = options
         val properties = properties()
         val port = properties["management-server-port"]!!.toInt()
         println("[00:00:01] [main/INFO]: Starting json RPC server on 127.0.0.1:$port")
@@ -331,8 +354,13 @@ object FakeServer {
                     "minecraft:players" -> answer(names.entries.joinToString(",", "[", "]") { (id, name) -> """{"id":"$id","name":"$name"}""" })
                     "minecraft:players/kick" -> answer("""[{"id":"$GUEST","name":"Guest"}]""")
                     "minecraft:gamerules" -> answer("""[{"key":"minecraft:keep_inventory","type":"boolean","value":true}]""")
-                    "minecraft:gamerules/update" -> if ("--rule-error" in options) error(-32603, "Internal error") else answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
+                    "minecraft:gamerules/update" -> if ("--rule-error" in options) error(-32603, "Internal error") else if ("--rules-mute" !in options) {
+                        val rule = node!!["gamerule"]
+                        rules[rule["key"].asText()] = rule["value"].let { if (it.isBoolean) it.booleanValue() else it.intValue() }
+                        answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
+                    }
                     "minecraft:server/save" -> {
+                        saveRules()
                         answer("true")
                         if ("--join-on-save" in options) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/players/joined","params":[{"id":"$GUEST","name":"Guest"}]}""")
                         if (slowSave) {

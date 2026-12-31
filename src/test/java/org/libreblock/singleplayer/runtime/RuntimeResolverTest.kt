@@ -16,6 +16,11 @@ package org.libreblock.singleplayer.runtime
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.net.ConnectException
+import java.net.URI
+import java.nio.channels.ClosedChannelException
+import java.nio.channels.UnresolvedAddressException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -168,6 +173,15 @@ class RuntimeResolverTest {
         server.requests.clear()
         runtime.resolve("26.4")
         assertEquals(0, server.requests.size)
+    }
+
+    @Test
+    fun `a failed download names its reason`() {
+        // as the HTTP client reports them: without a message, the reason among the causes
+        fun reason(cause: Throwable) = RuntimeHttp().reason(URI.create("https://files.invalid/list.json"), ConnectException().apply { initCause(cause) })
+        assertEquals("unknown host files.invalid", reason(ConnectException().apply { initCause(UnresolvedAddressException()) }))
+        assertEquals("ClosedChannelException", reason(ClosedChannelException()))
+        assertEquals("no route", reason(IOException("no route")))
     }
 
     private companion object {

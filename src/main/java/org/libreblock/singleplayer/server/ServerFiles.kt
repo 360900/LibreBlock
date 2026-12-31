@@ -13,10 +13,13 @@
 
 package org.libreblock.singleplayer.server
 
+import com.fasterxml.jackson.core.JsonToken
+import com.fasterxml.jackson.databind.JsonNode
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.config.KeptFiles
 import org.libreblock.config.SettingsNotices
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -39,6 +42,7 @@ object ServerFiles {
     const val EULA = "eula.txt"
     const val PROPERTIES = "server.properties"
     const val OPERATORS = "ops.json"
+    private val BANS = listOf("banned-players.json", "banned-ips.json")
     const val MODS = "mods"
     const val MANAGED_MODS = ".libreblock-managed"
     const val LEFTOVERS = "pumpkin.toml"
@@ -105,15 +109,44 @@ object ServerFiles {
 
     /** Writes `ops.json` with the local player at level 4 when commands are allowed, keeping the other entries the server would read; [uuid] is the id the server gives the player at login. */
     fun operators(directory: Path, player: String, operator: Boolean, uuid: UUID = ResolvableProfile.offline(player)) {
-        if (!keep(directory.resolve(OPERATORS))) return
+        if (!keep(directory.resolve(OPERATORS), OperatorFile::complete)) return
         val entries = operators(directory).filter { it.uuid != uuid }.toMutableList()
         if (operator) entries += OperatorEntry(uuid, player, 4, false)
         write(directory.resolve(OPERATORS), OperatorFile.write(entries))
     }
 
-    /** Copies an operator list that can not be read completely; false where that fails, and the list must stay as it is. */
-    private fun keep(file: Path): Boolean {
-        if (Files.notExists(file) || ignoreAll { OperatorFile.complete(Files.readString(file)) } == true) return true
+    /** The server hangs at a damaged ban list, as a kill while it writes one leaves it: the bans before the damage stay. Fails if a list can not be read, or a damaged one not be kept. */
+    fun bans(directory: Path) {
+        for (file in BANS.map(directory::resolve)) {
+            if (Files.notExists(file)) continue
+            val text = try {
+                String(Files.readAllBytes(file), UTF_8)
+            } catch (error: IOException) {
+                throw IOException("$file can not be read", error)
+            }
+            val bans = repairedBans(text) ?: continue
+            if (!keep(file) { repairedBans(it) == null }) throw IOException("$file is damaged and can not be copied")
+            write(file, bans)
+        }
+    }
+
+    /** The objects of the array in [text] up to where it is damaged; null if nothing is. */
+    private fun repairedBans(text: String): String? {
+        if (text.isBlank()) return null
+        val bans = Jackson.MAPPER.createArrayNode()
+        try {
+            Jackson.MAPPER.factory.createParser(text).use {
+                if (it.nextToken() == JsonToken.START_ARRAY) while (it.nextToken() == JsonToken.START_OBJECT) bans.add(it.readValueAsTree<JsonNode>())
+                if (it.currentToken() == JsonToken.END_ARRAY && it.nextToken() == null) return null
+            }
+        } catch (_: IOException) {
+        }
+        return Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(bans) + "\n"
+    }
+
+    /** Copies a player list that can not be read completely; false where that fails, and the list must stay as it is. */
+    private fun keep(file: Path, complete: (String) -> Boolean): Boolean {
+        if (Files.notExists(file) || ignoreAll { complete(Files.readString(file)) } == true) return true
         val kept = ignoreAll { KeptFiles.copy(file, ".corrupt") }
         val notice = if (kept == null) SettingsNotices.UNREADABLE else SettingsNotices.DROPPED
         SettingsNotices += SettingsNotices.Notice(notice, "${file.parent.fileName}/${(kept ?: file).fileName}")

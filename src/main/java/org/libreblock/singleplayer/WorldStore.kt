@@ -16,6 +16,7 @@ package org.libreblock.singleplayer
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.config.profile.storage.FileStorage
 import org.libreblock.config.profile.storage.StorageProfileManager
+import org.libreblock.singleplayer.creation.GenerationRepair
 import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.singleplayer.server.ServerConfig
@@ -76,12 +77,15 @@ class WorldStore(
 
     fun markPlayed(world: SingleplayerWorld, time: Instant = Clock.System.now()): SingleplayerWorld {
         world.lastPlayed = time
-        if (profile.worlds.contains(world)) save(world)
+        if (get(world.id) != null) save(world)
         return world
     }
 
-    fun save(world: SingleplayerWorld) {
-        require(profile.worlds.contains(world)) { "World ${world.id} is not in this store" }
+    /** A reload of the profile replaces its entries with new objects: [world] takes the place of the one with its id. */
+    fun save(world: SingleplayerWorld): Unit = synchronized(LOCK) {
+        val index = profile.worlds.indexOfFirst { it.id == world.id }
+        require(index >= 0) { "World ${world.id} is not in this store" }
+        if (profile.worlds[index] !== world) profile.worlds[index] = world
         persist()
     }
 
@@ -89,13 +93,14 @@ class WorldStore(
     fun delete(world: SingleplayerWorld, remove: (Path) -> Unit = { Files.deleteIfExists(it) }, sleep: (Long) -> Unit = Thread::sleep): Boolean {
         val deleted = try {
             val directory = directory(world)
+            if (worlds.firstOrNull { it.directoryName == world.directoryName }?.id != world.id) return false // the folder of another world by now
             // A linked folder is only unlinked: never lock through it.
             val lock = if (Files.isSymbolicLink(directory)) null else free(directory, WorldLock.acquireForDelete(directory))
             WorldFiles.delete(directory, WorldLock.FILE, { lock?.close() }, sleep, remove)
         } catch (_: IOException) {
             return false
         }
-        if (deleted) synchronized(LOCK) { if (profile.worlds.remove(world)) persist() }
+        if (deleted) synchronized(LOCK) { if (profile.worlds.removeIf { it.id == world.id }) persist() }
         return deleted
     }
 
@@ -238,7 +243,7 @@ class WorldStore(
         /** Zips the save into the backups folder, empty while it does not exist; returns the zip size. */
         fun backup(time: LocalDateTime = LocalDateTime.now()): Long {
             if (!owns()) throw WorldLockedException(null)
-            return WorldFiles.backup(save.takeIf { session != null }, world.directoryName, backups, time)
+            return WorldFiles.backup(save.takeIf { session != null }, world.directoryName, backups, time, if (session != null) GenerationRepair.mark(world, save) else null)
         }
 
         override fun close() {

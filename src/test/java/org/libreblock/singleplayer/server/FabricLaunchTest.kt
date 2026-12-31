@@ -63,6 +63,10 @@ class FabricLaunchTest {
             ),
             FabricServer.command(runtime, config, 2048, Path.of("java")),
         )
+        val emoji = FabricServer.command(runtime, config, 2048, Path.of("java"), ClassArchive(Path.of("cds"), "key"), Path.of("worlds", "\uD83D\uDE00 x"))
+        assertEquals(listOf("asm.jar", "b.jar").joinToString(File.pathSeparator) { Path.of(it).toAbsolutePath().toString() }, emoji[emoji.indexOf("-cp") + 1])
+        assertEquals(emptyList(), emoji.filter { "cds" in it })
+        assertEquals(FabricServer.command(runtime, config, 2048, Path.of("java")), FabricServer.command(runtime, config, 2048, Path.of("java"), directory = Path.of("worlds", "\u4E16\u754C")))
         val archive = ClassArchive(Path.of("cds"), "key")
         val command = FabricServer.command(runtime, config, 2048, Path.of("java"), archive)
         assertEquals(listOf("java", "-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions") + archive.options() + "-XX:ErrorFile=logs/hs_err_pid%p.log" + "-Dfabric.gameJarPath=.fabric/server/26.4-server.jar", command.take(6))

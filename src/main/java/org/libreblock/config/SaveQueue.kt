@@ -97,6 +97,9 @@ class SaveQueue {
     private var thread: Thread? = null
     private var stopping = false
 
+    /** The thread has a save whose end is not told yet. */
+    private var busy = false
+
     fun start(): SaveQueue {
         lock.withLock {
             if (thread != null || stopping) return this
@@ -161,9 +164,11 @@ class SaveQueue {
                     if (stopping) return
                     changed.await()
                 }
+                busy = true
                 next()!!
             }
             write(key, save)
+            lock.withLock { busy = false; changed.signalAll() }
         }
     }
 
@@ -189,10 +194,10 @@ class SaveQueue {
         }
     }
 
-    /** Waits until nothing is left to write, at most [limit] milliseconds. */
+    /** Waits until nothing is left to write and the end of each save is told, which may save more; at most [limit] milliseconds. */
     fun flush(limit: Long = LIMIT): Boolean = lock.withLock {
         var left = TimeUnit.MILLISECONDS.toNanos(limit)
-        while (thread != null && next() != null) {
+        while (thread != null && (busy || next() != null)) {
             if (left <= 0L) return false
             left = changed.awaitNanos(left)
         }

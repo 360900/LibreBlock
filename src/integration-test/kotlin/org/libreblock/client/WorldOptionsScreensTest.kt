@@ -22,6 +22,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipButton
+import org.libreblock.singleplayer.CreationSettings
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.singleplayer.SingleplayerSessions
@@ -844,6 +845,63 @@ class WorldOptionsScreensTest {
         assertEquals(systemToasts(toasts).single().title.message, t("chunk.toast.lowDiskSpace"))
     }
 
+    private class FakeRuntime(private val root: java.nio.file.Path, private vararg val options: String, private val created: (ServerHandle) -> Unit) : SingleplayerRuntime {
+        override fun resolve(gameVersion: String) = RuntimeManifest(
+            gameVersion = gameVersion,
+            java = 25,
+            server = RuntimeAsset("server.jar", "https://example.org/server.jar"),
+            fabric = RuntimeManifest.Fabric("0.20.1", "net.fabricmc.loader.impl.launch.knot.KnotServer"),
+        )
+
+        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
+            val directory = Files.createDirectories(root.resolve("runtime"))
+            return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.createDirectories(directory.resolve("unpacked")), emptyList(), emptyList())
+        }
+
+        override fun server(directory: java.nio.file.Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle {
+            val command = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), FakeServer::class.java.name, *options)
+            return FabricServer(directory, config, runtime, command = command, readyTimeout = 30.seconds).also(created)
+        }
+    }
+
+    fun `a rule set in the rules screen wins over a chosen one that is still pending`() = run {
+        val previousPath = ProfileOptions.path
+        val previousSaving = ProfileOptions.saving
+        val configRoot = Files.createTempDirectory("libreblock-pending-rules-config")
+        val dataRoot = Files.createTempDirectory("libreblock-pending-rules-data")
+        ProfileOptions.path = configRoot
+        ProfileOptions.saving = false
+        val store = WorldStore(dataRoot, SingleplayerProfileManager()).also { it.load() }
+        val world = store.create(SingleplayerWorld(name = "Pending rules", creation = CreationSettings(gameRules = mapOf("minecraft:keep_inventory" to true, "minecraft:pvp" to false))))
+        lateinit var server: ServerHandle
+        fun manager(vararg options: String) = SingleplayerManager(store, FakeRuntime(dataRoot, "--management", "--level", *options) { server = it }, accepted = { true }, javaVersion = 25, gameVersion = "26.4")
+        var manager = manager("--rules-unsaved")
+        try {
+            manager.start(world, "Player")
+            assertEquals(world.creation?.gameRules?.keys, setOf("minecraft:keep_inventory", "minecraft:pvp"))
+            SingleplayerSessions.attach(session, manager)
+            val screen = rules()
+            fire { receive(gui, mapOf(minecraft("keep_inventory") to "true", minecraft("pvp") to "false")) }
+            press(row(screen, "keep_inventory") as ButtonElement)
+            press(screen.done)
+            assertEquals(sent().size, 1)
+            assertEquals(store.get(world.id)!!.creation?.gameRules, mapOf<String, Any>("minecraft:pvp" to false))
+            manager.stop()
+
+            manager = manager()
+            manager.start(world, "Player")
+            await { server.logTail.any { "gamerules/update" in it && "minecraft:pvp" in it } }
+            assertFalse(server.logTail.any { "gamerules/update" in it && "minecraft:keep_inventory" in it })
+        } finally {
+            manager.stop()
+            SingleplayerSessions.detach(session)
+            ProfileOptions.path = previousPath
+            ProfileOptions.saving = previousSaving
+            configRoot.toFile().deleteRecursively()
+            dataRoot.toFile().deleteRecursively()
+        }
+    }
+
     /** Host notices for chunk load and save failures are system toasts with red titles. */
     fun `host chunk failures show red system toasts and replace each other`() = run {
         val previousPath = ProfileOptions.path
@@ -855,24 +913,7 @@ class WorldOptionsScreensTest {
         val store = WorldStore(dataRoot, SingleplayerProfileManager()).also { it.load() }
         val world = store.create(SingleplayerWorld(name = "Host notices"))
         lateinit var server: ServerHandle
-        val runtime = object : SingleplayerRuntime {
-            override fun resolve(gameVersion: String) = RuntimeManifest(
-                gameVersion = gameVersion,
-                java = 25,
-                server = RuntimeAsset("server.jar", "https://example.org/server.jar"),
-                fabric = RuntimeManifest.Fabric("0.20.1", "net.fabricmc.loader.impl.launch.knot.KnotServer"),
-            )
-
-            override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
-                val directory = Files.createDirectories(dataRoot.resolve("runtime"))
-                return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.createDirectories(directory.resolve("unpacked")), emptyList(), emptyList())
-            }
-
-            override fun server(directory: java.nio.file.Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle {
-                val command = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), FakeServer::class.java.name, "--management", "--level", "--stop-failure")
-                return FabricServer(directory, config, runtime, command = command, readyTimeout = 30.seconds).also { server = it }
-            }
-        }
+        val runtime = FakeRuntime(dataRoot, "--management", "--level", "--stop-failure") { server = it }
         val manager = SingleplayerManager(store, runtime, accepted = { true }, javaVersion = 25, gameVersion = "26.4")
         try {
             manager.start(world, "Player")

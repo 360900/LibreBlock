@@ -128,11 +128,13 @@ class CreateWorldScreen(
     /** Statements 25 to 31. */
     private fun propose() {
         proposal = try {
-            WorldFolder.proposal(store.saves, state.name, tr("selectWorld.newWorld").message, store.worlds.map { it.directoryName })
+            folder(keep = false)
         } catch (_: IOException) {
             WorldFolder.sanitize(WorldFolder.base(state.name, tr("selectWorld.newWorld").message))
         }
     }
+
+    private fun folder(keep: Boolean) = WorldFolder.proposal(store.saves, state.name, tr("selectWorld.newWorld").message, store.worlds.map { it.directoryName }, keep)
 
     private fun onOff(on: Boolean) = tr(if (on) "options.on" else "options.off")
 
@@ -302,9 +304,11 @@ class CreateWorldScreen(
         push(message)
         context.queue += {
             val world = try {
+                Files.createDirectories(store.saves)
+                proposal = folder(keep = true) // the proposed one may be taken since
                 val world = state.world(proposal)
                 val save = store.saveFolder(world)
-                Files.createDirectories(save)
+                Files.createDirectory(save)
                 packFolder?.let { CreationFiles.copy(it, save.resolve(WorldRecreation.DATA_PACKS)) }
                 store.create(world)
             } catch (_: Exception) {

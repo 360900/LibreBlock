@@ -132,6 +132,7 @@ class ClientPreloadTest {
         client::preload.forceSet(preload())
         try {
             client.start(audio = false, assets = false)
+            client.context.input.activity.input() // else a test process older than PRELOAD_KEPT is a menu nobody uses
             PackService.reloadListeners.clear()
             Client::class.java.getDeclaredField("preloads").apply { isAccessible = true }.setBoolean(client, true)
             client.prepareJoin()

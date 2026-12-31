@@ -20,6 +20,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.channels.UnresolvedAddressException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
@@ -79,7 +80,14 @@ class RuntimeHttp(
             }
             if (attempt < attempts) Thread.sleep(retryDelay.toMillis() * attempt)
         }
-        throw RuntimeDownloadException("Download of $uri failed after $attempts attempts: ${failure?.message}", failure)
+        throw RuntimeDownloadException("Download of $uri failed after $attempts attempts: ${failure?.let { reason(uri, it) }}", failure)
+    }
+
+    /** The HTTP client gives most of its connection errors no message. */
+    internal fun reason(uri: URI, error: IOException): String {
+        val causes = generateSequence<Throwable>(error) { it.cause }
+        if (causes.any { it is UnresolvedAddressException }) return "unknown host ${uri.host}"
+        return causes.firstNotNullOfOrNull { it.message } ?: causes.last().javaClass.simpleName
     }
 
     companion object {

@@ -53,6 +53,7 @@ object WorldFiles {
     const val CORRUPTED = "level.dat_corrupted_"
     const val READ_QUOTA = 104857600
     const val READ_DEPTH = 512
+    private const val GZIP_MAGIC = 0x1F
     const val DELETE_PASSES = 5
     const val DELETE_WAIT_MS = 500L
     const val STEP_ATTEMPTS = 10
@@ -163,9 +164,15 @@ object WorldFiles {
     /**
      * Reads a gzip-compressed named NBT file with the read quota and the depth limit; the root must be a compound.
      * With [summary] the compounds `Data` → `Player` and `Data` → `WorldGenSettings` are skipped without decoding them.
+     * With [plain] the file may be uncompressed, too.
      */
-    fun read(file: Path, quota: Int = READ_QUOTA, summary: Boolean = false): Map<String, Any> {
-        val bytes = GZIPInputStream(Files.newInputStream(file)).use { Quota(it, quota).readAllBytes() }
+    fun read(file: Path, quota: Int = READ_QUOTA, summary: Boolean = false, plain: Boolean = false): Map<String, Any> {
+        val bytes = Files.newInputStream(file).buffered().use { input ->
+            input.mark(1)
+            val compressed = !plain || input.read() == GZIP_MAGIC
+            input.reset()
+            Quota(if (compressed) GZIPInputStream(input) else input, quota).readAllBytes()
+        }
         if (bytes.size < 3) throw IOException("$file is truncated")
         val name = ((bytes[1].toInt() and 0xFF) shl 8) or (bytes[2].toInt() and 0xFF)
         if (bytes.size < 3 + name) throw IOException("$file is truncated")
@@ -473,14 +480,14 @@ object WorldFiles {
         }
     }
 
-    /** Statement 44: zips every non-directory entry of [save] except `session.lock` files under [folder]; returns the zip size in bytes. */
-    fun backup(save: Path?, folder: String, backups: Path, time: LocalDateTime): Long {
+    /** Zips every non-directory entry of [save] except `session.lock` files under [folder]; returns the zip size in bytes. The zip gets the [comment]. */
+    fun backup(save: Path?, folder: String, backups: Path, time: LocalDateTime, comment: String? = null): Long {
         Files.createDirectories(backups)
         lateinit var file: Path
         // Named like a backup only once nothing is written any more: a killed client must not leave half a zip that looks like one.
         val temporary = KeptFiles.temporary(backups.resolve(UUID.randomUUID().toString()))
         try {
-            zip(save, folder, temporary)
+            zip(save, folder, temporary, comment)
         } finally {
             if (Files.exists(temporary)) file = publish(temporary, backups, folder, time)
         }
@@ -494,8 +501,9 @@ object WorldFiles {
         }
     }
 
-    private fun zip(save: Path?, folder: String, target: Path) {
+    private fun zip(save: Path?, folder: String, target: Path, comment: String?) {
         ZipOutputStream(Files.newOutputStream(target)).use { zip ->
+            zip.setComment(comment)
             if (save == null || !Files.exists(save, LinkOption.NOFOLLOW_LINKS)) return
             Files.walkFileTree(save, object : SimpleFileVisitor<Path>() {
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {

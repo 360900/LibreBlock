@@ -58,7 +58,8 @@ class ServerManagement(val client: ManagementClient) : AutoCloseable {
         return client.request(method, param?.let { mapOf(it.name to value) }, deadline)
     }
 
-    private inline fun <reified T> typed(method: String, value: Any? = null): T = mapper.treeToValue(call(method, value), T::class.java)
+    private inline fun <reified T> typed(method: String, value: Any? = null, deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): T =
+        mapper.treeToValue(call(method, value, deadline), T::class.java)
 
     private inline fun <reified T> list(method: String, value: Any? = null, deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): List<T> =
         call(method, value, deadline).map { mapper.treeToValue(it, T::class.java) }
@@ -93,7 +94,7 @@ class ServerManagement(val client: ManagementClient) : AutoCloseable {
     fun clearIpBans(): List<IpBan> = list("ip_bans/clear")
 
     fun status(): ServerState = typed("server/status")
-    fun save(flush: Boolean): Boolean = call("server/save", flush).asBoolean()
+    fun save(flush: Boolean, deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): Boolean = call("server/save", flush, deadline).asBoolean()
     fun stop(timeout: Duration = ManagementClient.TIMEOUT): Boolean = call("server/stop", timeout = timeout).asBoolean()
     fun systemMessage(message: SystemMessage): Boolean = call("server/system_message", message).asBoolean()
 
@@ -101,7 +102,8 @@ class ServerManagement(val client: ManagementClient) : AutoCloseable {
     fun set(setting: Setting, value: Any): JsonNode = call(setting.setter, value)
 
     fun gameRules(): List<TypedGameRule> = list("gamerules")
-    fun updateGameRule(key: String, value: Any): TypedGameRule = typed("gamerules/update", UntypedGameRule(key, value))
+    fun updateGameRule(key: String, value: Any, deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): TypedGameRule =
+        typed("gamerules/update", UntypedGameRule(key, value), deadline)
 
     override fun close() = client.close()
 

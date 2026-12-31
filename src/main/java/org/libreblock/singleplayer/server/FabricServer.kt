@@ -18,6 +18,7 @@ import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.singleplayer.SingleplayerCancelledException
+import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.management.ManagementClient
 import org.libreblock.singleplayer.management.ManagementMessage
 import org.libreblock.singleplayer.management.ManagementSchema.Notification
@@ -38,6 +39,8 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.File
 import java.nio.file.Path
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 class FabricServer(
     val directory: Path,
@@ -45,8 +48,9 @@ class FabricServer(
     val runtime: InstalledRuntime,
     memory: Int = ServerMemory.heap(0),
     private val archive: ClassArchive? = null,
-    command: List<String> = command(runtime, config, memory, archive = archive),
-    readyTimeout: Duration = Duration.INFINITE,
+    command: List<String> = command(runtime, config, memory, archive = archive, directory = directory),
+    private val readyTimeout: Duration = Duration.INFINITE,
+    private val openTimeout: Duration = 5.minutes,
 ) : ServerHandle {
     private val process = ServerProcess(NAME, directory, command, readyTimeout = readyTimeout, unkillable = { rewriting }, onLine = ::line)
 
@@ -55,6 +59,9 @@ class FabricServer(
 
     @Volatile
     private var started = false
+
+    /** When the world has to be open; null once that was looked at. */
+    private var opening: TimeSource.Monotonic.ValueTimeMark? = null
 
     @Volatile
     private var progress: (String) -> Unit = {}
@@ -108,6 +115,7 @@ class FabricServer(
         ServerFiles.eula(directory)
         ServerFiles.properties(directory, config.properties())
         ServerFiles.operators(directory, config.player, config.allowCommands, config.playerId ?: ResolvableProfile.offline(config.player))
+        ServerFiles.bans(directory)
         ServerFiles.mods(directory, runtime.mods)
         val libraries = directory.resolve(RuntimeInstaller.LIBRARIES)
         ServerFiles.linkTree(runtime.unpacked.resolve(RuntimeInstaller.LIBRARIES), libraries)
@@ -126,12 +134,13 @@ class FabricServer(
         prepare()
         if (cancelled()) throw SingleplayerCancelledException()
         process.start(await = false)
+        opening = TimeSource.Monotonic.markNow() + openTimeout
         launched()
-        process.await(cancelled = cancelled) { listening != null || process.isReady }
+        await(readyTimeout, cancelled) { listening != null || process.isReady }
         val management = listening?.let { port -> RuntimeTasks.cancellable(cancelled) { connect(port) } }
         this.management = management
         if (management == null) {
-            process.awaitReady(cancelled)
+            await(readyTimeout, cancelled) { process.isReady }
             started = true
             return
         }
@@ -145,7 +154,7 @@ class FabricServer(
 
     private fun awaitStarted(management: ServerManagement, cancelled: () -> Boolean) {
         var next = System.nanoTime()
-        process.await(Duration.INFINITE, cancelled) {
+        await(Duration.INFINITE, cancelled) {
             if (started || management.client.notificationsFinished) return@await true
             if (management.client.isOpen && System.nanoTime() - next >= 0) {
                 next = System.nanoTime() + STATUS_POLL_NANOS
@@ -161,6 +170,19 @@ class FabricServer(
             started
         }
         if (!started) throw process.startFailure("management connection closed before becoming ready")
+    }
+
+    /** Like [ServerProcess.await], and fails for a server that did not open the world in [openTimeout]: whatever it logs, it may never do so, nor end. */
+    private fun await(timeout: Duration, cancelled: () -> Boolean, condition: () -> Boolean) {
+        var unopened = false
+        process.await(timeout, cancelled) { condition() || unopened().also { unopened = it } }
+        if (unopened) throw process.startFailure("did not open the world within $openTimeout")
+    }
+
+    private fun unopened(): Boolean {
+        if (opening?.hasPassedNow() != true) return false
+        opening = null
+        return upgrade == null && WorldFiles.probe(directory.resolve(ServerConfig.WORLD).resolve(WorldFiles.SESSION_LOCK)) == false
     }
 
     private fun connect(port: Int): ServerManagement? = try {
@@ -296,17 +318,22 @@ class FabricServer(
 
         fun upgrade(progress: Double): String = "${(progress * 100).toInt().coerceIn(0, 100)}%"
 
-        fun command(runtime: InstalledRuntime, config: ServerConfig, memory: Int, java: Path = java(), archive: ClassArchive? = null): List<String> = buildList {
+        /** The class path names the world's own libraries, or the shared ones where the JVM can not load classes from the world's [directory]. */
+        fun command(runtime: InstalledRuntime, config: ServerConfig, memory: Int, java: Path = java(), archive: ClassArchive? = null, directory: Path? = null): List<String> = buildList {
             add(java.toString())
             addAll(options(runtime, memory))
-            archive?.let { addAll(it.options()) }
+            val shared = directory != null && !loadable(directory)
+            if (!shared) archive?.let { addAll(it.options()) }
             add("-XX:ErrorFile=${ServerProcess.LOGS}/hs_err_pid%p.log")
             add("-Dfabric.gameJarPath=${gameJar(runtime)}")
             add("-cp")
-            add(runtime.libraries.joinToString(File.pathSeparator) { "${RuntimeInstaller.LIBRARIES}/${it.path}" })
+            add(runtime.libraries.joinToString(File.pathSeparator) { if (shared) it.file.toAbsolutePath().toString() else "${RuntimeInstaller.LIBRARIES}/${it.path}" })
             add(runtime.manifest.fabric.mainClass)
             addAll(config.arguments())
         }
+
+        /** The class loader of the JVM finds nothing below a folder with a character outside the basic plane in its real path, like an emoji. */
+        private fun loadable(directory: Path) = (ignoreAll { directory.toRealPath() } ?: directory.toAbsolutePath()).toString().none(Char::isSurrogate)
 
         /** The JVM options before the class path, without the class archive's. */
         fun options(runtime: InstalledRuntime, memory: Int) = listOf("-Xmx${memory}M") + runtime.manifest.fabric.jvm
