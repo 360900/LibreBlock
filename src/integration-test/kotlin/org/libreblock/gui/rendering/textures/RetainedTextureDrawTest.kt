@@ -303,11 +303,12 @@ class RetainedTextureDrawTest {
             assertEquals(system.buffers.size - first, 2)
 
             gui.scaledSize = Vec2f(960, 900)
-            repeat(2) {
-                val before = system.buffers.size
-                frame(scope::draw)
-                assertEquals(system.buffers.size - before, 1, "only the scope buffer is created")
-            }
+            val before = system.buffers.size
+            val scopeBuffer = frame(scope::draw)
+            assertEquals(system.buffers.size - before, 1, "only the scope buffer is created")
+            assertSame(frame(scope::draw), scopeBuffer)
+            assertEquals(system.buffers.size - before, 1, "an unchanged scope keeps its buffer")
+            assertEquals(system.buffers[first].unloads, 1, "the old scope was released")
             assertEquals(system.buffers[first + 1].unloads, 1, "the old border was released")
         } finally {
             scope.unload()

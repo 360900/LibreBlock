@@ -37,8 +37,10 @@ class SpyglassOverlay(private val context: RenderContext) : Overlay {
     private val player get() = context.requireSession().player
     private val texture: Texture = context.textures.static.create(TEXTURE)
     private val shader = context.shaders.genericTexture2dShader
+    private data class Key(val width: Int, val height: Int, val square: HudSpec.Square, val revision: Int)
     private var scale = HudSpec.SPYGLASS_IDLE
     private var frame = TimeSource.Monotonic.markNow()
+    private var key: Key? = null
     private var mesh: Mesh? = null
     private var border: Mesh? = null
     override var render = false
@@ -70,18 +72,22 @@ class SpyglassOverlay(private val context: RenderContext) : Overlay {
             addVertex(x(x1), y(y1), OVERLAY_Z, texture, texture.transformUV(end), color)
             addIndexQuad()
         }
-        unload()
-        val scope = SimpleTextureMeshBuilder(context)
-        scope.quad(square.left, square.top, square.right, square.bottom, texture, Vec2f.EMPTY, Vec2f.ONE, false)
-        mesh = scope.bake().apply { load() }
         val white = context.textures.whiteTexture
-        if (square.top > 0 || square.bottom < height || square.left > 0 || square.right < width) {
-            val frame = SimpleTextureMeshBuilder(context)
-            frame.quad(0, 0, width, square.top, white.texture, white.uvStart, white.uvEnd, true)
-            frame.quad(0, square.bottom, width, height, white.texture, white.uvStart, white.uvEnd, true)
-            frame.quad(0, square.top, square.left, square.bottom, white.texture, white.uvStart, white.uvEnd, true)
-            frame.quad(square.right, square.top, width, square.bottom, white.texture, white.uvStart, white.uvEnd, true)
-            border = frame.bake().apply { load() }
+        val key = Key(width, height, square, context.textures.static.revision)
+        if (this.key != key) {
+            unload()
+            val scope = SimpleTextureMeshBuilder(context)
+            scope.quad(square.left, square.top, square.right, square.bottom, texture, Vec2f.EMPTY, Vec2f.ONE, false)
+            mesh = scope.bake().apply { load() }
+            if (square.top > 0 || square.bottom < height || square.left > 0 || square.right < width) {
+                val frame = SimpleTextureMeshBuilder(context)
+                frame.quad(0, 0, width, square.top, white.texture, white.uvStart, white.uvEnd, true)
+                frame.quad(0, square.bottom, width, height, white.texture, white.uvStart, white.uvEnd, true)
+                frame.quad(0, square.top, square.left, square.bottom, white.texture, white.uvStart, white.uvEnd, true)
+                frame.quad(square.right, square.top, width, square.bottom, white.texture, white.uvStart, white.uvEnd, true)
+                border = frame.bake().apply { load() }
+            }
+            this.key = key
         }
         shader.use()
         shader.textureUnit = ShaderTextureIds.array(texture.shaderId)
@@ -97,6 +103,7 @@ class SpyglassOverlay(private val context: RenderContext) : Overlay {
         mesh = null
         border?.unload()
         border = null
+        key = null
     }
 
     companion object : OverlayFactory<SpyglassOverlay> {
