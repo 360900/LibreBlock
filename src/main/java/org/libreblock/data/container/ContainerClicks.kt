@@ -50,13 +50,21 @@ object ContainerClicks {
             changes[index] = stack
         }
         check(changes.size <= MAX_CHANGES) { "Too many changed slots: ${changes.size}" }
-        val error = (changes.values + container.floating).firstNotNullOfOrNull { hashError(container, it) }
+        val item = if (ViaTranslation.namesClickedItem(container.session.connection)) clickedItem(container, slot, mode, before) else container.floating
+        val error = (changes.values + item).firstNotNullOfOrNull { hashError(container, it) }
         if (error != null) {
             container.restore(snapshot)
             Log.log(LogMessageType.NETWORK_OUT, LogLevels.WARN) { "Container click not sent: $error" }
             return
         }
-        container.session.connection.send(ContainerClickC2SP(container.id, container.serverRevision, slot, mode, button, 0, changes, container.floating))
+        container.session.connection.send(ContainerClickC2SP(container.id, container.serverRevision, slot, mode, button, 0, changes, item))
+    }
+
+    /** What an old server compares a click with: after another item it ignores further clicks until this client has acknowledged its refusal. */
+    private fun clickedItem(container: Container, slot: Int, mode: Int, before: List<ItemStack?>) = when (mode) {
+        Container.PICKUP -> before.getOrNull(slot)
+        Container.QUICK_MOVE -> if (ViaTranslation.namesMovedItem(container.session.connection)) container.quickMoved else container.quickRepeated
+        else -> null
     }
 
     /**

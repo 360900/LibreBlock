@@ -27,6 +27,7 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import org.libreblock.protocol.via.OlderContent
 import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.tags.MinecraftTagTypes
 
@@ -123,7 +124,8 @@ object ItemRules {
         return stack.item.identifier in OLD_POTION_INPUTS && !session.tags.bound(MinecraftTagTypes.ITEM, BREWING_POTION_INPUTS) && ViaTranslation.older(session.connection, ViaTranslation.CLIENT)
     }
 
-    fun enabled(session: PlaySession, stack: ItemStack) = CreativeTabOutput.VANILLA in session.features && ViaTranslation.hasItem(session.connection.serverProtocol, session.registries.item.getId(stack.item))
+    /** Whether the server has [stack] with all that is in it. */
+    fun enabled(session: PlaySession, stack: ItemStack) = CreativeTabOutput.VANILLA in session.features && OlderContent.has(session.connection.serverProtocol, stack, session.registries, session.features)
 
     /** Damageable: has max_damage and damage and lacks unbreakable (inventory/anvil Terms, item/client-behavior). */
     fun damageable(session: PlaySession, stack: ItemStack) = has(session, stack, MAX_DAMAGE) && has(session, stack, DAMAGE) && !has(session, stack, UNBREAKABLE)

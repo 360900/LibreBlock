@@ -102,7 +102,7 @@ class PlayerInventory(
         val equipment = ItemRules.equipmentSlot(session, stack)
         val armor = ARMOR.indexOf(equipment)
         return when {
-            index == 0 -> moveResult(index, 9, 45)
+            index == 0 -> moveResult(index, 9, 45, inputs = 1..4)
             index in 1 until 9 -> move(index, 9, 45, false)
             armor >= 0 && slots[ARMOR_OFFSET + armor].stack == null -> move(index, ARMOR_OFFSET + armor, ARMOR_OFFSET + armor + 1, false)
             equipment == "offhand" && slots[OFFHAND_SLOT].stack == null -> move(index, OFFHAND_SLOT, OFFHAND_SLOT + 1, false)

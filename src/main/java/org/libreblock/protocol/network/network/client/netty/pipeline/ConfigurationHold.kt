@@ -102,7 +102,7 @@ class ConfigurationHold(
     }
 
     private open inner class Frames : ChannelInboundHandlerAdapter() {
-        private val frames = ArrayDeque<ArbitraryByteArray>()
+        private val frames = ArrayDeque<Any>()
         private var context: ChannelHandlerContext? = null
 
         override fun handlerAdded(context: ChannelHandlerContext) {
@@ -114,10 +114,9 @@ class ConfigurationHold(
         }
 
         override fun channelRead(context: ChannelHandlerContext, message: Any) {
-            val frame = message as ArbitraryByteArray
-            if (dropped) return NetworkAllocator.free(frame.array)
-            frames += frame
-            bytes += frame.array.size + OVERHEAD
+            if (dropped) return free(message)
+            frames += message
+            bytes += ((message as? ArbitraryByteArray)?.array?.size ?: 0) + OVERHEAD
             if (bytes > capacity) open()
         }
 
@@ -129,7 +128,12 @@ class ConfigurationHold(
         }
 
         fun clear() {
-            while (true) NetworkAllocator.free((frames.removeFirstOrNull() ?: break).array)
+            while (true) free(frames.removeFirstOrNull() ?: break)
+        }
+
+        /** The translation also hands on packets that are decoded already. */
+        private fun free(message: Any) {
+            if (message is ArbitraryByteArray) NetworkAllocator.free(message.array)
         }
     }
 

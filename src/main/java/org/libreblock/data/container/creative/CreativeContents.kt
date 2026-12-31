@@ -20,7 +20,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.ProtocolDefinition
-import org.libreblock.protocol.via.ViaTranslation
+import org.libreblock.protocol.via.OlderContent
 import org.libreblock.tags.TagManager
 
 /** Inputs of a content build (ui/creative-inventory rules 5 and 11); registries compare by identity and revision. */
@@ -67,13 +67,13 @@ class CreativeTabOutput(val parameters: CreativeParameters) {
         check(stack.count == 1) { "Creative stack count must be 1: $stack" }
         val entry = CreativeEntry(stack)
         check(visibility == CreativeVisibility.SEARCH || entry !in items) { "Duplicate creative stack: $stack" }
-        if (!enabled(stack.item)) return
+        if (!enabled(stack)) return
         if (visibility != CreativeVisibility.SEARCH) items.putIfAbsent(entry, stack)
         if (visibility != CreativeVisibility.PARENT) search.putIfAbsent(entry, stack)
     }
 
-    /** In 26.4 every item requires only `minecraft:vanilla`. An older server would take another item in its place. */
-    private fun enabled(item: Item) = VANILLA in parameters.features && ViaTranslation.hasItem(parameters.protocol, registries.item.getId(item))
+    /** In 26.4 every item requires only `minecraft:vanilla`. An older server would take another item in its place, or throw the player out. */
+    private fun enabled(stack: ItemStack) = VANILLA in parameters.features && OlderContent.offers(parameters.protocol, stack, registries, parameters.features)
 
     fun item(id: String) = registries.item[minecraft(id)]
 

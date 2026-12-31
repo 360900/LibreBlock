@@ -240,6 +240,7 @@ testing {
                 implementation("it.unimi.dsi:fastutil-core:8.5.18")
                 implementation("com.github.ajalt.clikt:clikt:5.1.0")
                 implementation("dnsjava:dnsjava:3.6.5")
+                implementation("com.viaversion:viaversion-common:5.13.0")
 
                 implementation("de.bixilon:mbf-kotlin:1.0.3") { exclude("com.github.luben", "zstd-jni") }
 

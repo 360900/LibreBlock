@@ -19,6 +19,8 @@ import org.libreblock.data.container.creative.CreativeTestUtil.stack
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.test.FailingDisk
@@ -161,6 +163,60 @@ class SavedHotbarsTest {
         creative.loadHotbar(0, hotbars)
         assertEquals(inventory.getHotbarSlot(0)!!.id, "stone")
         assertNull(inventory.getHotbarSlot(1))
+    }
+
+    /** Measured: a 26.3 server throws out who sends it a freezing potion, wherever it is in. */
+    fun `a saved stack the server lacks is neither shown, loaded nor sent`() {
+        fun potion(name: String) = mapOf("id" to "minecraft:potion", "count" to 1, "components" to mapOf("minecraft:potion_contents" to mapOf("potion" to "minecraft:$name")))
+        val box = mapOf("id" to "minecraft:shulker_box", "count" to 1, "components" to mapOf("minecraft:container" to listOf(mapOf("slot" to 0, "item" to potion("freezing")))))
+        val stew = mapOf("id" to "minecraft:suspicious_stew", "count" to 1, "components" to mapOf("minecraft:suspicious_stew_effects" to listOf(mapOf("id" to "minecraft:freezing"))))
+        val brew = potion("water") + ("components" to mapOf("minecraft:potion_contents" to mapOf("custom_effects" to listOf(mapOf("id" to "minecraft:freezing", "duration" to 20)))))
+        val path = file()
+        fun food(effect: Map<String, Any>) = mapOf("id" to "minecraft:apple", "count" to 1, "components" to mapOf("minecraft:consumable" to mapOf("on_consume_effects" to listOf(effect))))
+        fun applies(name: String) = food(mapOf("type" to "minecraft:apply_effects", "effects" to listOf(mapOf("id" to "minecraft:$name", "duration" to 20))))
+        val removes = food(mapOf("type" to "minecraft:remove_effects", "effects" to listOf("minecraft:freezing")))
+        val totem = mapOf("id" to "minecraft:totem_of_undying", "count" to 1, "components" to mapOf("minecraft:death_protection" to mapOf("death_effects" to listOf(mapOf("type" to "minecraft:remove_effects", "effects" to "minecraft:freezing")))))
+        val rows = listOf(
+            listOf(potion("freezing"), stone, potion("long_freezing"), potion("water"), box, stew, brew),
+            listOf(applies("freezing"), applies("speed"), removes, totem, stone, stone, stone),
+        )
+        write(path, mapOf("DataVersion" to 5136) + rows.withIndex().associate { (index, row) -> "$index" to row + List(2) { emptyMap<String, Any>() } })
+        val all = listOf("0 potion", "1 stone", "2 potion", "3 potion", "4 shulker_box", "5 suspicious_stew", "6 potion")
+        val stones = listOf("4 stone", "5 stone", "6 stone")
+        for ((protocol, row, expected) in listOf(
+            Triple(777, 0, listOf("1 stone", "3 potion")), Triple(778, 0, all),
+            Triple(777, 1, listOf("1 apple") + stones), Triple(778, 1, listOf("0 apple", "1 apple", "2 apple", "3 totem_of_undying") + stones),
+        )) {
+            val session = CreativeTestUtil.session()
+            val network = session.connection as TestNetwork
+            network.serverProtocol = protocol
+            val hotbars = SavedHotbars(path)
+            val creative = session.player.items.creative
+            fun List<ItemStack?>.names() = withIndex().filter { it.value != null }.map { "${it.index} ${it.value!!.id}" }
+            assertEquals(creative.hotbarEntries(hotbars, "C", List(9) { "$it" }).drop(row * 9).take(9).names(), expected, "shown, $protocol")
+
+            val saved = hotbars.get(row, session.registries)
+            assertEquals(saved.filterNotNull().size, 7)
+            while (network.take() != null) Unit
+            assertEquals(saved.indices.filter { saved[it] != null && creative.sync.send(36, saved[it]) }, expected.map { it.first().digitToInt() }, "sent, $protocol")
+            while (network.take() != null) Unit
+            creative.loadHotbar(row, hotbars)
+            assertEquals(List(9) { session.player.items.inventory.getHotbarSlot(it) }.names(), expected, "loaded, $protocol")
+            val sent = generateSequence { network.take() }.filterIsInstance<ItemStackCreateC2SP>().filter { it.item != null }.map { "${it.slot - 36} ${it.item!!.id}" }.toList()
+            assertEquals(sent, expected, "sent by loading, $protocol")
+        }
+    }
+
+    /** Measured on 1.20.6: only the menu of a server lacks them, one that was given is moved like any other. */
+    fun `what the server takes with its experiment off is still loaded and sent`() {
+        fun saved(id: String, vararg components: Pair<String, Any>) = mapOf("id" to "minecraft:$id", "count" to 1, "components" to mapOf(*components))
+        val path = file()
+        val row = listOf(saved("bundle"), saved("potion", "minecraft:potion_contents" to mapOf("potion" to "minecraft:oozing")), saved("mace"))
+        write(path, mapOf("DataVersion" to 5136, "0" to row + List(6) { emptyMap<String, Any>() }))
+        val session = CreativeTestUtil.session()
+        (session.connection as TestNetwork).serverProtocol = 766
+        session.player.items.creative.loadHotbar(0, SavedHotbars(path))
+        assertEquals(List(9) { session.player.items.inventory.getHotbarSlot(it)?.id }.filterNotNull(), listOf("bundle", "potion"))
     }
 
     fun `a stack with a hover event of an unregistered id is empty, the others load`() {

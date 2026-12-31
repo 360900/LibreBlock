@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.via
 
+import com.viaversion.nbt.stringified.SNBT
 import com.viaversion.nbt.tag.CompoundTag
 import com.viaversion.nbt.tag.StringTag
 import com.viaversion.viaversion.api.Via
@@ -26,6 +27,8 @@ import com.viaversion.viaversion.api.minecraft.chunks.ChunkSection
 import com.viaversion.viaversion.api.minecraft.chunks.ChunkSectionImpl
 import com.viaversion.viaversion.api.minecraft.chunks.DataPaletteImpl
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType
+import com.viaversion.viaversion.api.minecraft.item.DataItem
+import com.viaversion.viaversion.api.minecraft.item.Item
 import com.viaversion.viaversion.api.protocol.packet.Direction
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper
 import com.viaversion.viaversion.api.protocol.packet.State
@@ -36,10 +39,21 @@ import com.viaversion.viaversion.api.type.types.chunk.ChunkType1_18
 import com.viaversion.viaversion.api.type.types.chunk.ChunkType26_4
 import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.exception.CancelException
+import com.viaversion.viaversion.libs.gson.JsonArray
+import com.viaversion.viaversion.libs.gson.JsonObject
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
+import com.viaversion.viaversion.protocols.v1_11_1to1_12.Protocol1_11_1To1_12
+import com.viaversion.viaversion.protocols.v1_12_2to1_13.Protocol1_12_2To1_13
+import com.viaversion.viaversion.protocols.v1_12_2to1_13.packet.ClientboundPackets1_13
+import com.viaversion.viaversion.protocols.v1_12to1_12_1.Protocol1_12To1_12_1
+import com.viaversion.viaversion.protocols.v1_14_4to1_15.packet.ClientboundPackets1_15
+import com.viaversion.viaversion.protocols.v1_15_2to1_16.Protocol1_15_2To1_16
+import com.viaversion.viaversion.protocols.v1_16_4to1_17.Protocol1_16_4To1_17
+import com.viaversion.viaversion.protocols.v1_16_4to1_17.packet.ServerboundPackets1_17
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
+import com.viaversion.viaversion.protocols.v1_9_1to1_9_3.packet.ClientboundPackets1_9_3
 import com.viaversion.viaversion.protocols.v1_19_3to1_19_4.packet.ClientboundPackets1_19_4
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import io.netty.buffer.Unpooled
@@ -50,6 +64,7 @@ import io.netty.channel.embedded.EmbeddedChannel
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketEncoder
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
@@ -79,7 +94,7 @@ class ViaTranslationTest {
     }
 
     /** A pipeline like the client's, with recorders in place of the packet codec. */
-    private fun channel(protocol: Int, received: MutableList<Any>): EmbeddedChannel {
+    private fun channel(received: MutableList<Any>): EmbeddedChannel {
         val channel = EmbeddedChannel()
         channel.pipeline().addLast(PacketDecoder.NAME, object : ChannelInboundHandlerAdapter() {
             override fun channelRead(context: ChannelHandlerContext, message: Any) {
@@ -87,9 +102,10 @@ class ViaTranslationTest {
             }
         })
         channel.pipeline().addLast(PacketEncoder.NAME, ChannelOutboundHandlerAdapter())
-        ViaTranslation.inject(channel, protocol, null)
         return channel
     }
+
+    private fun channel(protocol: Int, received: MutableList<Any>) = channel(received).also { ViaTranslation.inject(it, protocol, null) }
 
     @Test
     fun `older releases are translated, this client's own and unknown ones are not`() {
@@ -173,6 +189,28 @@ class ViaTranslationTest {
         assertSame(placeholder, ViaTranslation.registryEntries(ProtocolVersion.v1_21_11.version, registry, placeholder))
         assertSame(placeholder, ViaTranslation.registryEntries(778, registry, placeholder))
         assertSame(placeholder, ViaTranslation.registryEntries(ProtocolVersion.v1_21_4.version, minecraft("pig_variant"), placeholder))
+    }
+
+    /** data/core-pack-items: the description of a horn, title and author of a painting; the ids are those the translation counts. */
+    @Test
+    fun `made up horns and paintings of old servers have their names`() {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        val instrument = minecraft("instrument")
+        val horn = mapOf("sound_event" to "item.goat_horn.sound.0", "use_duration" to 7.0f, "range" to 256, "description" to "")
+        val horns = listOf(minecraft("ponder_goat_horn") to horn, minecraft("admire_goat_horn") to horn, ResourceLocation("test", "horn") to horn)
+        val named = ViaTranslation.registryEntries(ProtocolVersion.v1_20_3.version, instrument, horns)
+        assertEquals(horns.map { it.first }, named.map { it.first })
+        assertEquals("instrument.minecraft.ponder_goat_horn", ((named[0].second as Map<*, *>)["description"] as Map<*, *>)["translate"])
+        assertEquals("instrument.minecraft.admire_goat_horn", ((named[1].second as Map<*, *>)["description"] as Map<*, *>)["translate"])
+        assertSame(horn, named[2].second)
+        assertSame(horns, ViaTranslation.registryEntries(ProtocolVersion.v1_21_2.version, instrument, horns))
+
+        val painting = minecraft("painting_variant")
+        val paintings = listOf(minecraft("kebab") to mapOf("width" to 1, "height" to 1, "asset_id" to "kebab"))
+        val kebab = ViaTranslation.registryEntries(ProtocolVersion.v1_8.version, painting, paintings).single().second as Map<*, *>
+        assertEquals("painting.minecraft.kebab.title", (kebab["title"] as Map<*, *>)["translate"])
+        assertEquals("painting.minecraft.kebab.author", (kebab["author"] as Map<*, *>)["translate"])
+        assertSame(paintings, ViaTranslation.registryEntries(ProtocolVersion.v1_21.version, painting, paintings))
     }
 
     @Test
@@ -329,6 +367,96 @@ class ViaTranslationTest {
         manager.completeMappingDataLoading(protocol.javaClass)
         assertEquals(false, early)
         assertTrue(protocol.hasRegisteredClientbound(acknowledgement))
+    }
+
+    /** The item of a click after the step to 1.16.4. */
+    private fun clicked(protocol: ProtocolVersion, mode: Int): Item? {
+        ViaTranslation.prepare(protocol.version)
+        val user = UserConnectionImpl(EmbeddedChannel(), true)
+        user.protocolInfo.setServerProtocolVersion(protocol)
+        val buffer = Unpooled.buffer()
+        buffer.writeByte(1) // container
+        buffer.writeShort(5)
+        buffer.writeByte(0)
+        Types.VAR_INT.writePrimitive(buffer, mode)
+        Types.VAR_INT.writePrimitive(buffer, 1) // changed slots
+        buffer.writeShort(5)
+        Types.ITEM1_13_2.write(buffer, null)
+        Types.ITEM1_13_2.write(buffer, DataItem(1, 10, null))
+        val packet = PacketWrapper.create(ServerboundPackets1_17.CONTAINER_CLICK, buffer, user)
+        Via.getManager().protocolManager.getProtocol(Protocol1_16_4To1_17::class.java)!!.transform(Direction.SERVERBOUND, State.PLAY, packet)
+        assertEquals(1, packet.get(Types.BYTE, 0))
+        assertEquals(5, packet.get(Types.SHORT, 0))
+        assertEquals(mode, packet.get(Types.VAR_INT, 0))
+        return packet.get(Types.ITEM1_13_2, 0)
+    }
+
+    /** Servers before 1.12 reject a shift-click that does not name the moved stack. */
+    @Test
+    fun `the item of a click reaches an old server`() {
+        assertEquals(10, clicked(ProtocolVersion.v1_8, 1)?.amount())
+        assertEquals(10, clicked(ProtocolVersion.v1_8, 0)?.amount())
+        assertEquals(10, clicked(ProtocolVersion.v1_16_4, 0)?.amount())
+    }
+
+    /** Servers before 1.12 never say which items a furnace takes. */
+    @Test
+    fun `joining a server before 1_12 brings the recipes`() {
+        ViaTranslation.prepare(ProtocolVersion.v1_8.version)
+        val received = ArrayList<Any>()
+        val channel = channel(received)
+        val user = ViaTranslation.inject(channel, ProtocolVersion.v1_8.version, null)
+        val manager = Via.getManager().protocolManager
+        val login = manager.getProtocol(Protocol1_11_1To1_12::class.java)!!
+        user.protocolInfo.setServerProtocolVersion(ProtocolVersion.v1_8)
+        user.protocolInfo.pipeline!!.add(listOf(manager.getProtocol(Protocol1_12_2To1_13::class.java)!!, manager.getProtocol(Protocol1_12To1_12_1::class.java)!!, login))
+        for (entry in user.protocolInfo.pipeline!!.pipes()) entry.init(user)
+        val buffer = Unpooled.buffer()
+        buffer.writeInt(1) // entity
+        buffer.writeByte(0) // game mode
+        buffer.writeInt(0) // dimension
+        buffer.writeByte(1) // difficulty
+        buffer.writeByte(20) // players
+        Types.STRING.write(buffer, "default")
+        buffer.writeBoolean(false)
+        login.transform(Direction.CLIENTBOUND, State.PLAY, PacketWrapper.create(ClientboundPackets1_9_3.LOGIN, buffer, user))
+        channel.runPendingTasks()
+        val recipes = received.map { InByteBuffer(it as ArbitraryByteArray) }.last { it.readVarInt() == ClientboundPackets1_13.UPDATE_RECIPES.id }
+        assertTrue(recipes.readVarInt() > 400)
+    }
+
+    /** The entity type a hover of an old server's chat names after the step to 1.16. */
+    private fun hovered(data: String, boxed: Boolean): String? {
+        ViaTranslation.prepare(ProtocolVersion.v1_8.version)
+        val hover = JsonObject()
+        hover.addProperty("action", "show_entity")
+        if (boxed) hover.add("value", JsonObject().apply { addProperty("text", data) }) else hover.addProperty("value", data)
+        val name = JsonObject().apply { addProperty("text", "Bob"); add("hoverEvent", hover) }
+        val message = JsonObject().apply { addProperty("translate", "commands.kill.successful"); add("with", JsonArray().apply { add(name) }) }
+        val buffer = Unpooled.buffer()
+        Types.COMPONENT.write(buffer, message)
+        buffer.writeByte(1)
+        val packet = PacketWrapper.create(ClientboundPackets1_15.CHAT, buffer, UserConnectionImpl(EmbeddedChannel(), true))
+        Via.getManager().protocolManager.getProtocol(Protocol1_15_2To1_16::class.java)!!.transform(Direction.CLIENTBOUND, State.PLAY, packet)
+        val value = (packet.get(Types.COMPONENT, 0) as JsonObject).getAsJsonArray("with")[0].asJsonObject.getAsJsonObject("hoverEvent").get("value")
+        val entity = SNBT.deserializeCompoundTag(if (value.isJsonObject) value.asJsonObject.get("text").asString else value.asString)
+        assertEquals("Bob", entity.getString("name"))
+        assertEquals("76ee5dbe-3389-4e8a-8f9b-7e1f9eaac695", entity.getString("id"))
+        return entity.getString("type")
+    }
+
+    /** Unknown types turn into pigs further on, or the hover gets lost. */
+    @Test
+    fun `entities in the hovers of old servers keep their type`() {
+        fun entity(type: String?) = "{name:\"Bob\",id:\"76ee5dbe-3389-4e8a-8f9b-7e1f9eaac695\"${if (type == null) "" else ",type:\"$type\""}}"
+        assertEquals("minecraft:zombie", hovered(entity("Zombie"), false)) // 1.8
+        assertEquals("minecraft:zombified_piglin", hovered(entity("PigZombie"), false))
+        assertEquals("minecraft:iron_golem", hovered(entity("VillagerGolem"), false))
+        assertEquals("minecraft:player", hovered(entity(null), false))
+        assertEquals("minecraft:iron_golem", hovered(entity("minecraft:villager_golem"), true)) // 1.12
+        assertEquals("minecraft:evoker", hovered(entity("minecraft:evocation_illager"), true))
+        assertEquals("minecraft:pig", hovered(entity("minecraft:pig"), true))
+        assertEquals("minecraft:zombified_piglin", hovered(entity("minecraft:zombie_pigman"), true)) // 1.13
     }
 
     private fun sign(vararg lines: String): CompoundTag {

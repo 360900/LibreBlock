@@ -13,20 +13,23 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import org.libreblock.data.registries.FeatureFlags
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.via.OlderContent
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class FeaturesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val features = LinkedHashSet<org.libreblock.data.registries.identified.ResourceLocation>().apply {
+class FeaturesS2CP(val features: Set<ResourceLocation>) : PlayS2CPacket {
+
+    constructor(buffer: PlayInByteBuffer) : this(LinkedHashSet<ResourceLocation>().apply {
         val count = buffer.readVarInt()
         require(count >= 0) { "Negative feature count: $count" }
         repeat(count) { add(buffer.readResourceLocation()) }
-    }
+    })
 
     fun write(buffer: PlayOutByteBuffer) {
         buffer.writeVarInt(features.size)
@@ -34,7 +37,7 @@ class FeaturesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        session.features = FeatureFlags.enabled(features)
+        session.features = FeatureFlags.enabled(features, OlderContent.features(session.connection.serverProtocol))
     }
 
     override fun log(reducedLog: Boolean) {

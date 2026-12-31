@@ -203,10 +203,14 @@ abstract class Container(
         return stack
     }
 
-    /** One quick-move step from result [index] that takes the result as crafted; with [keep] a partial move keeps the remainder until the server's update and swings the main hand, else the remainder vanishes. */
-    protected fun moveResult(index: Int, start: Int, end: Int, keep: Boolean = true): ItemStack? {
+    /**
+     * One quick-move step from result [index] that takes the result as crafted; with [keep] a partial move keeps the remainder until the server's update and swings the main hand, else the remainder vanishes.
+     * Servers before 1.17 repeat the step as often as [inputs] last and tell nothing of it: with the same inputs left the result is there again, otherwise nothing is.
+     */
+    protected fun moveResult(index: Int, start: Int, end: Int, keep: Boolean = true, inputs: IntRange? = null): ItemStack? {
         val slot = slots[index]
         val stack = slot.stack ?: return null
+        val before = inputs?.takeIf { ViaTranslation.older(session.connection, ProtocolVersion.v1_17) }?.map { slots[it].stack }
         val left = moveTo(stack, start, end, true)
         if (left?.count == stack.count) return null
         slot.stack = null
@@ -215,8 +219,11 @@ abstract class Container(
             slot.stack = left
             drop(left)
         }
+        if (before != null) slot.stack = stack.takeIf { inputs.withIndex().all { (cell, input) -> sameKind(before[cell], slots[input].stack) } }
         return stack
     }
+
+    private fun sameKind(a: ItemStack?, b: ItemStack?) = if (a == null || b == null) a == b else ItemRules.same(a, b)
 
     /** Uses one item of every filled cell of the [size] crafting grid slots from [start]; a leftover goes into the cell or the inventory, and one that does not fit is dropped or, with infinite materials, lost. */
     protected fun useGrid(start: Int, size: Int) {
@@ -236,6 +243,8 @@ abstract class Container(
 
     /** The click handler (Client click model, rules 7 to 14) applied to this menu. */
     open fun click(slotIndex: Int, button: Int, mode: Int) {
+        quickMoved = null
+        quickRepeated = null
         when {
             mode == QUICK_CRAFT -> quickCraft(slotIndex, button)
             quickCraftStatus != 0 -> resetQuickCraft()
@@ -266,7 +275,12 @@ abstract class Container(
             if (!slot.mayPickup()) return
             slot.stack?.let { lastQuickMoved = it }
             var moved = quickMove(slotIndex)
-            while (moved != null && ItemRules.sameItem(slot.stack, moved)) moved = quickMove(slotIndex)
+            while (moved != null) {
+                quickMoved = moved
+                if (!ItemRules.sameItem(slot.stack, moved)) break
+                quickRepeated = moved
+                moved = quickMove(slotIndex)
+            }
             return
         }
         if (bundleOverride(slot, button)) return
@@ -291,6 +305,14 @@ abstract class Container(
             floating = carried.with(count = carried.count + taken.count)
         }
     }
+
+    /** The stack the last step of the latest click moved by shift-clicking, null when nothing moved. */
+    var quickMoved: ItemStack? = null
+        private set
+
+    /** The same for the last step that left the item in the slot, so that another one was tried. */
+    var quickRepeated: ItemStack? = null
+        private set
 
     /** The last shift-clicked stack, for the Shift double-click collect. */
     var lastQuickMoved: ItemStack? = null

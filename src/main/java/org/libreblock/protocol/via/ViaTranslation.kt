@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.via
 
+import com.viaversion.nbt.stringified.SNBT
 import com.viaversion.nbt.tag.CompoundTag
 import com.viaversion.nbt.tag.StringTag
 import com.viaversion.viaversion.ViaManagerImpl
@@ -28,13 +29,26 @@ import com.viaversion.viaversion.api.type.Types
 import com.viaversion.viaversion.api.type.types.chunk.ChunkType1_18
 import com.viaversion.viaversion.commands.ViaCommandHandler
 import com.viaversion.viaversion.connection.UserConnectionImpl
+import com.viaversion.viaversion.libs.gson.JsonArray
+import com.viaversion.viaversion.libs.gson.JsonElement
+import com.viaversion.viaversion.libs.gson.JsonObject
+import com.viaversion.viaversion.libs.gson.JsonPrimitive
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl
+import com.viaversion.viaversion.protocols.v1_10to1_11.data.EntityMappings1_11
+import com.viaversion.viaversion.protocols.v1_11_1to1_12.Protocol1_11_1To1_12
+import com.viaversion.viaversion.protocols.v1_11_1to1_12.packet.ClientboundPackets1_12
+import com.viaversion.viaversion.protocols.v1_14_4to1_15.packet.ClientboundPackets1_15
+import com.viaversion.viaversion.protocols.v1_15_2to1_16.Protocol1_15_2To1_16
+import com.viaversion.viaversion.protocols.v1_16_4to1_17.Protocol1_16_4To1_17
+import com.viaversion.viaversion.protocols.v1_16_4to1_17.packet.ServerboundPackets1_17
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
 import com.viaversion.viaversion.protocols.v1_19_3to1_19_4.packet.ClientboundPackets1_19_4
 import com.viaversion.viaversion.protocols.v1_19_4to1_20.Protocol1_19_4To1_20
+import com.viaversion.viaversion.protocols.v1_20to1_20_2.Protocol1_20To1_20_2
+import com.viaversion.viaversion.protocols.v1_9_1to1_9_3.packet.ClientboundPackets1_9_3
 import com.viaversion.viaversion.util.MathUtil
 import io.netty.channel.Channel
 import org.libreblock.data.builtin.CorePackTable
@@ -43,9 +57,13 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
+import org.libreblock.protocol.network.network.client.netty.packet.receiver.QueuedS2CP
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketEncoder
+import org.libreblock.protocol.packets.registry.DefaultPackets
+import org.libreblock.protocol.packets.s2c.common.FeaturesS2CP
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.VersionTypes
@@ -66,12 +84,34 @@ object ViaTranslation {
 
     private val INTRODUCED = mapOf(minecraft("zombie_nautilus_variant") to ProtocolVersion.v1_21_11)
 
+    /** Registries the translation makes up without the texts of their entries, by the release that brought them. */
+    private val UNNAMED = mapOf(minecraft("instrument") to ProtocolVersion.v1_21_2, minecraft("painting_variant") to ProtocolVersion.v1_21)
+
     private val ATTACK_RANGE = minecraft("attack_range")
     private val TOOLTIP_DISPLAY = minecraft("tooltip_display")
     private val CUSTOM_DATA = minecraft("custom_data")
 
     /** Prefix of the keys ViaVersion keeps its notes under in the custom data. */
     private const val NOTE = "VV|"
+
+    private val NESTED_TEXTS = arrayOf("extra", "with")
+
+    /** Entity types renamed in 1.13 and 1.16. */
+    private val ENTITY_TYPES = mapOf(
+        "commandblock_minecart" to "command_block_minecart",
+        "ender_crystal" to "end_crystal",
+        "evocation_fangs" to "evoker_fangs",
+        "evocation_illager" to "evoker",
+        "eye_of_ender_signal" to "eye_of_ender",
+        "fireworks_rocket" to "firework_rocket",
+        "illusion_illager" to "illusioner",
+        "snowman" to "snow_golem",
+        "villager_golem" to "iron_golem",
+        "vindication_illager" to "vindicator",
+        "xp_bottle" to "experience_bottle",
+        "xp_orb" to "experience_orb",
+        "zombie_pigman" to "zombified_piglin",
+    )
 
     private val SIGN_SIDES = arrayOf("front_text", "back_text")
     private val SIGN_LINES = arrayOf("messages", "filtered_messages")
@@ -89,7 +129,7 @@ object ViaTranslation {
     /** Whether the server behind [connection] is joined through the translation and older than [release]. */
     fun older(connection: ServerConnection, release: ProtocolVersion) = older(connection.serverProtocol, release)
 
-    private fun older(protocol: Int, release: ProtocolVersion) = supports(protocol) && ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(release)
+    internal fun older(protocol: Int, release: ProtocolVersion) = supports(protocol) && ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(release)
 
     /** The protocol of the release called [name] (1.8.9, 1.20.4), this client's own included; null when it can not be joined. */
     fun protocol(name: String): Int? {
@@ -110,10 +150,12 @@ object ViaTranslation {
     /**
      * The entries of synchronized [registry] for a server speaking [protocol]. For a release older than the registry, the translation makes it up with placeholder entries
      * (the zombie nautilus variants as one `minecraft:pale` entry with the missing texture `entity/zombie_nautilus/temperate`); the client's own core pack entries replace them.
+     * Horns and paintings are the right ones in the order the translation counts them, but come without names: each entry is replaced by the core pack's.
      */
     fun registryEntries(protocol: Int, registry: ResourceLocation, entries: List<Pair<ResourceLocation, Any?>>): List<Pair<ResourceLocation, Any?>> {
+        UNNAMED[registry]?.let { since -> return if (older(protocol, since)) entries.map { (name, data) -> name to (CorePackTable[registry, name] ?: data) } else entries }
         val since = INTRODUCED[registry] ?: return entries
-        if (!supports(protocol) || !ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(since)) return entries
+        if (!older(protocol, since)) return entries
         return CorePackTable.entries(registry.path).map { (name, data) -> minecraft(name) to data }
     }
 
@@ -125,6 +167,12 @@ object ViaTranslation {
 
     /** Whether a server speaking [protocol] only notes the chosen trade: moving the payment by itself is newer (1.14), before that the client clicks it in. */
     internal fun fillsTradesOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_14)
+
+    /** Whether the server behind [connection] is told the clicked item instead of the one at the cursor (before 1.17). */
+    internal fun namesClickedItem(connection: ServerConnection) = older(connection, ProtocolVersion.v1_17)
+
+    /** Whether the server behind [connection] is told the stack of every shift-click (before 1.12), not only of one that left some of the item in the slot. */
+    internal fun namesMovedItem(connection: ServerConnection) = older(connection, ProtocolVersion.v1_12)
 
     /** Whether the item models of a pack for a server speaking [protocol] hold `overrides`: item definitions are newer (1.21.4). */
     internal fun hasModelOverrides(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
@@ -205,6 +253,10 @@ object ViaTranslation {
         val protocol = manager.protocolManager.getProtocol(Protocol1_18_2To1_19::class.java) ?: throw IllegalStateException("No translation from 1.18.2 to 1.19")
         updateAcknowledgedDigging(manager.protocolManager, protocol)
         keepSignLines(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_19_4To1_20::class.java) ?: throw IllegalStateException("No translation from 1.19.4 to 1.20"))
+        keepClickedItem(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_16_4To1_17::class.java) ?: throw IllegalStateException("No translation from 1.16.4 to 1.17"))
+        sendRecipes(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_11_1To1_12::class.java) ?: throw IllegalStateException("No translation from 1.11.1 to 1.12"))
+        nameHoveredEntities(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_15_2To1_16::class.java) ?: throw IllegalStateException("No translation from 1.15.2 to 1.16"))
+        keepFeatures(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_20To1_20_2::class.java) ?: throw IllegalStateException("No translation from 1.20 to 1.20.2"))
         loaded = true
         Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "ViaVersion ${Via.getPlatform().pluginVersion} loaded in ${(System.nanoTime() - start) / 1_000_000} ms" }
     }
@@ -221,6 +273,86 @@ object ViaTranslation {
             packet.read(Types.VAR_INT) // action
             packet.read(Types.BOOLEAN) // successful
         }, true)
+    }
+
+    /** The translation leaves out the item of every shift-click, which servers before 1.12 then refuse: the client's own choice is kept. */
+    private fun keepClickedItem(manager: ProtocolManager, protocol: Protocol1_16_4To1_17) {
+        manager.completeMappingDataLoading(protocol.javaClass)
+        protocol.replaceServerbound(ServerboundPackets1_17.CONTAINER_CLICK) { packet ->
+            packet.passthrough(Types.BYTE) // container
+            packet.passthrough(Types.SHORT) // slot
+            packet.passthrough(Types.BYTE) // button
+            packet.write(Types.SHORT, 0) // action id, only refusals are answered
+            packet.passthrough(Types.VAR_INT) // mode
+            repeat(packet.read(Types.VAR_INT)) {
+                packet.read(Types.SHORT)
+                packet.read(Types.ITEM1_13_2)
+            }
+            packet.write(Types.ITEM1_13_2, protocol.itemRewriter!!.handleItemToServer(packet.user(), packet.read(Types.ITEM1_13_2)))
+        }
+    }
+
+    /** For servers before 1.12 the translation empties the recipes, which also tell what a furnace takes: an empty recipe book as a 1.12 server sends it brings them. */
+    private fun sendRecipes(manager: ProtocolManager, protocol: Protocol1_11_1To1_12) {
+        manager.completeMappingDataLoading(protocol.javaClass)
+        protocol.appendClientbound(ClientboundPackets1_9_3.LOGIN) { packet ->
+            val book = packet.create(ClientboundPackets1_12.RECIPE)
+            book.write(Types.VAR_INT, 0) // init
+            book.write(Types.BOOLEAN, false) // open
+            book.write(Types.BOOLEAN, false) // filtering
+            repeat(2) { book.write(Types.VAR_INT_ARRAY_PRIMITIVE, IntArray(0)) } // shown, unlocked
+            book.scheduleSend(protocol.javaClass)
+        }
+    }
+
+    /**
+     * Servers before 1.20.2 announce their experiments after the join, when this client no longer takes them as a packet: the translation would drop them.
+     * They go the way of what the translation makes up itself, already decoded, so they are handled in order with the packets around them.
+     */
+    private fun keepFeatures(manager: ProtocolManager, protocol: Protocol1_20To1_20_2) {
+        manager.completeMappingDataLoading(protocol.javaClass)
+        protocol.registerClientbound(ClientboundPackets1_19_4.UPDATE_ENABLED_FEATURES, null, { packet ->
+            val names = packet.read(Types.STRING_ARRAY)
+            packet.cancel()
+            val type = DefaultPackets.S2C[ProtocolStates.CONFIGURATION]!!["update_enabled_features"]!!
+            packet.user().channel!!.pipeline().context(ViaDecoder.NAME)?.fireChannelRead(QueuedS2CP(type, FeaturesS2CP(names.mapTo(LinkedHashSet(), ResourceLocation::of))))
+        }, true)
+    }
+
+    /** Hovers of servers before 1.16 name entity types as the server does, and none for players: the translation drops those before 1.11 and takes others it does not know for pigs. */
+    private fun nameHoveredEntities(manager: ProtocolManager, protocol: Protocol1_15_2To1_16) {
+        manager.completeMappingDataLoading(protocol.javaClass)
+        protocol.appendClientbound(ClientboundPackets1_15.CHAT) { packet ->
+            packet.resetReader()
+            nameHoveredEntities(packet.passthrough(Types.COMPONENT))
+        }
+    }
+
+    private fun nameHoveredEntities(text: JsonElement?) {
+        if (text is JsonArray) return text.forEach(::nameHoveredEntities)
+        if (text !is JsonObject) return
+        for (key in NESTED_TEXTS) nameHoveredEntities(text.get(key))
+        val hover = text.get("hoverEvent") as? JsonObject ?: return
+        if ((hover.get("action") as? JsonPrimitive)?.asString != "show_entity") return
+        val value = hover.get("value")
+        val data = ((value as? JsonObject)?.get("text") ?: value) as? JsonPrimitive ?: return
+        val entity = try {
+            SNBT.deserializeCompoundTag(data.asString)
+        } catch (_: Exception) {
+            return
+        }
+        entity.putString("type", entityType(entity.getString("type")))
+        val named = SNBT.serialize(entity)
+        if (value is JsonObject) value.addProperty("text", named) else hover.addProperty("value", named)
+    }
+
+    /** Today's name of an entity type of a server before 1.16. */
+    private fun entityType(type: String?): String {
+        if (type == null) return "minecraft:player"
+        val tag = CompoundTag().apply { putString("id", type) }
+        EntityMappings1_11.toClient(tag)
+        val name = tag.getString("id")!!
+        return ENTITY_TYPES[name.removePrefix("minecraft:")]?.let { "minecraft:$it" } ?: name
     }
 
     /** Servers before 1.20 store a sign line they never got as `null`, which a later step of the translation leaves out: the lines behind it would move up. */

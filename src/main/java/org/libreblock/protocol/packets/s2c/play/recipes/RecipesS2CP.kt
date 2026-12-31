@@ -22,6 +22,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.SlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.readItemIdSet
 import org.libreblock.protocol.protocol.buffers.play.readSlotDisplay
+import org.libreblock.protocol.via.OlderContent
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -37,7 +38,7 @@ class RecipesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val recipes = session.player.items.recipes
-        recipes.propertySets = propertySets
+        recipes.propertySets = OlderContent.recipes(session.connection.serverProtocol, propertySets, session.registries)
         recipes.stonecutter = stonecutterRecipes
     }
 

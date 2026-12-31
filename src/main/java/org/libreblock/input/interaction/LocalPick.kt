@@ -33,6 +33,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.via.OlderContent
 import org.libreblock.protocol.via.ViaTranslation
 
 /** Picking an item without the server's help, as the server does it since 1.21.4. */
@@ -89,7 +90,7 @@ class LocalPick(private val session: PlaySession) {
     /** The item called [name], or null if the server's release lacks it. */
     fun stack(name: ResourceLocation): ItemStack? {
         val item = session.registries.item[name] ?: return null
-        if (!ViaTranslation.hasItem(session.connection.serverProtocol, session.registries.item.getId(item))) return null
+        if (!OlderContent.hasItem(session.connection.serverProtocol, item, session.registries, session.features)) return null
         return ItemStack(item)
     }
 

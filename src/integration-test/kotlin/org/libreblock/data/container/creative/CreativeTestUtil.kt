@@ -95,7 +95,13 @@ object CreativeTestUtil {
         ),
     )
 
-    fun parameters(hasPermissions: Boolean = false, registries: Registries = registries(), tags: TagManager = tags(), protocol: Int = ProtocolDefinition.PROTOCOL_VERSION) = CreativeParameters(VANILLA, hasPermissions, registries, tags, protocol)
+    fun parameters(
+        hasPermissions: Boolean = false,
+        registries: Registries = registries(),
+        tags: TagManager = tags(),
+        protocol: Int = ProtocolDefinition.PROTOCOL_VERSION,
+        features: Set<ResourceLocation> = VANILLA,
+    ) = CreativeParameters(features, hasPermissions, registries, tags, protocol)
 
     fun contents(hasPermissions: Boolean = false, registries: Registries = registries()) = CreativeContents(parameters(hasPermissions, registries))
 

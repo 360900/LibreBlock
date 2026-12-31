@@ -30,11 +30,11 @@ object FeatureFlags {
     private val MINECART_IMPROVEMENTS = setOf(minecraft("minecart_improvements"))
     private val REQUIRES_VANILLA = setOf(VANILLA)
 
-    /** The set an `update_enabled_features` packet gives: the listed flags the client knows. */
-    fun enabled(flags: Collection<ResourceLocation>): Set<ResourceLocation> {
+    /** The set an `update_enabled_features` packet gives: the listed flags the client knows, or that are [older] releases' own. */
+    fun enabled(flags: Collection<ResourceLocation>, older: Set<ResourceLocation> = emptySet()): Set<ResourceLocation> {
         val enabled = LinkedHashSet<ResourceLocation>()
         for (flag in flags) {
-            if (flag in KNOWN) enabled += flag else Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unknown feature flag $flag" }
+            if (flag in KNOWN || flag in older) enabled += flag else Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unknown feature flag $flag" }
         }
         return enabled
     }

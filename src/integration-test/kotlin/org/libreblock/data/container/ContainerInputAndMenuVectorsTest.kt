@@ -505,6 +505,50 @@ class ContainerInputAndMenuVectorsTest {
         }
     }
 
+    /** Which item servers before 1.17 accept with a click was measured on 1.8.9, 1.11.2, 1.12, 1.12.2 and 1.16.5: with another one they ignore the clicks that follow. */
+    fun `clicks name the item that a server before 1_17 expects`() {
+        fun click(protocol: Int, stack: ItemStack?, carried: ItemStack?, slot: Int, button: Int, mode: Int): ItemStack? {
+            val s = createSession()
+            (s.connection as TestNetwork).serverProtocol = protocol
+            if (mode == Container.CLONE) s.player.testInfiniteMaterials()
+            val chest = ContainerTestUtil.createChest(s, id = 1)
+            chest.setItem(0, stack?.let { s.stone(it.count) })
+            chest.floating = carried?.let { s.stone(it.count) }
+            ContainerClicks.click(chest, slot, button, mode)
+            return s.takeClick().item
+        }
+
+        val stone = createSession().stone()
+        val ten = stone.with(count = 10)
+        for (protocol in listOf(47, 340, 754)) {
+            assertEquals(click(protocol, ten, null, 0, 0, Container.PICKUP)?.count, 10, "take, $protocol")
+            assertEquals(click(protocol, ten, null, 0, 1, Container.PICKUP)?.count, 10, "take half, $protocol")
+            assertEquals(click(protocol, ten, stone, 0, 0, Container.PICKUP)?.count, 10, "add, $protocol")
+            assertEquals(click(protocol, ten, ten, 0, 1, Container.PICKUP)?.count, 10, "add one, $protocol")
+            assertNull(click(protocol, null, ten, 0, 1, Container.PICKUP), "place one, $protocol")
+            assertNull(click(protocol, ten, ten, Container.OUTSIDE, 1, Container.PICKUP), "throw one, $protocol")
+            assertNull(click(protocol, ten, null, 0, 2, Container.CLONE), "clone, $protocol")
+            assertNull(click(protocol, ten, stone, 1, 0, Container.PICKUP_ALL), "collect, $protocol")
+            assertNull(click(protocol, ten, stone, Container.OUTSIDE, 0, Container.QUICK_CRAFT), "drag, $protocol")
+        }
+        assertEquals(click(316, ten, null, 0, 0, Container.QUICK_MOVE)?.count, 10)
+        for (protocol in listOf(335, 754)) assertNull(click(protocol, ten, null, 0, 0, Container.QUICK_MOVE), "$protocol")
+        for (protocol in listOf(755, ProtocolDefinition.PROTOCOL_VERSION)) {
+            assertEquals(click(protocol, ten, null, 0, 1, Container.PICKUP)?.count, 5, "$protocol")
+            assertEquals(click(protocol, null, ten, 0, 1, Container.PICKUP)?.count, 9, "$protocol")
+        }
+    }
+
+    fun `a quick move that moves nothing names no item on servers before 1_12`() {
+        val s = createSession()
+        (s.connection as TestNetwork).serverProtocol = 47
+        val chest = ContainerTestUtil.createChest(s, id = 1)
+        chest.setItem(0, s.stone(10))
+        for (slot in chest.playerStart until chest.slots.size) chest.setItem(slot, s.item("dirt", 64))
+        ContainerClicks.click(chest, 0, 0, Container.QUICK_MOVE)
+        assertNull(s.takeClick().item)
+    }
+
     fun `vector 650 greedy drag wins over the pick-item clone on the right button`() {
         val s = createSession()
         s.player.testInfiniteMaterials()

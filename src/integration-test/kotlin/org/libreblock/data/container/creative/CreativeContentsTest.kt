@@ -23,13 +23,17 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.s2c.common.FeaturesS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.EntityEventS2CP
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -73,6 +77,101 @@ class CreativeContentsTest {
         val old = offered(47)
         for (id in listOf("stone", "granite", "blue_wool", "diamond_sword", "creeper_spawn_egg", "enchanted_book", "skeleton_skull", "white_banner")) assertTrue(id in old, id)
         for (id in listOf("shield", "elytra", "shulker_box", "white_concrete", "magma_block", "netherite_sword", "copper_ingot")) assertFalse(id in old, id)
+    }
+
+    /** Measured: servers from 1.20.5 to 26.3 throw a player out who takes a freezing potion; the older ones do nothing with what they do not know. */
+    fun `an older server is offered only the potions it has`() {
+        fun potions(protocol: Int, vararg features: String): Set<String> {
+            val parameters = CreativeTestUtil.parameters(protocol = protocol, features = CreativeTestUtil.VANILLA + features.map(::minecraft))
+            val stacks = CreativeContents(parameters)[CreativeTabs.SEARCH].items.filter { it.id == "potion" }
+            return stacks.mapTo(HashSet()) { (parameters.registries.potion[(it.component("potion_contents") as Map<*, *>)["potion_id"] as Int] as ResourceLocation).path }
+        }
+
+        val all = potions(ProtocolDefinition.PROTOCOL_VERSION)
+        assertEquals(all.size, 48)
+        val freezing = setOf("freezing", "long_freezing")
+        for (protocol in listOf(777, 769, 767)) assertEquals(all - potions(protocol), freezing, "protocol $protocol")
+        val trial = freezing + setOf("wind_charged", "weaving", "oozing", "infested")
+        for (protocol in listOf(766, 765, 393)) assertEquals(all - potions(protocol), trial, "protocol $protocol")
+        assertEquals(all - potions(766, "update_1_21"), freezing)
+        assertEquals(all - potions(765, "update_1_21"), trial, "the experiment of 1.20.4 had none")
+        val aquatic = trial + setOf("strong_slowness", "turtle_master", "long_turtle_master", "strong_turtle_master", "slow_falling", "long_slow_falling")
+        for (protocol in listOf(340, 110)) assertEquals(all - potions(protocol), aquatic, "protocol $protocol")
+        assertEquals(all - potions(47), aquatic + "luck")
+    }
+
+    /** Measured with the servers' own completions of `/enchant`. */
+    fun `an older server is offered only the enchantments it has`() {
+        val since = linkedMapOf(
+            47 to listOf("sharpness", "silk_touch", "lure"),
+            107 to listOf("mending", "frost_walker"),
+            315 to listOf("binding_curse", "vanishing_curse"),
+            316 to listOf("sweeping_edge"),
+            393 to listOf("loyalty", "impaling", "riptide", "channeling"),
+            477 to listOf("multishot", "quick_charge", "piercing"),
+            735 to listOf("soul_speed"),
+            759 to listOf("swift_sneak"),
+        )
+        val mace = listOf("density", "breach", "wind_burst")
+        val registries = CreativeTestUtil.registries()
+        registries.synced[minecraft("enchantment")] = (since.values.flatten() + mace).map { minecraft(it) to CreativeTestUtil.element("max_level" to 1) }
+        fun books(protocol: Int, vararg features: String): List<String> {
+            val parameters = CreativeTestUtil.parameters(registries = registries, protocol = protocol, features = CreativeTestUtil.VANILLA + features.map(::minecraft))
+            val books = CreativeContents(parameters)[CreativeTabs.SEARCH].items.filter { it.id == "enchanted_book" }
+            return books.map { registries.synced[minecraft("enchantment")]!![(it.component("stored_enchantments") as Map<*, *>).keys.single() as Int].first.path }
+        }
+        for (protocol in since.keys + 340 + 765 + 766) assertEquals(books(protocol), since.filterKeys { it <= protocol }.values.flatten(), "protocol $protocol")
+        assertEquals(books(765, "update_1_21"), since.values.flatten())
+        for (protocol in listOf(767, ProtocolDefinition.PROTOCOL_VERSION)) assertEquals(books(protocol), since.values.flatten() + mace, "protocol $protocol")
+        assertEquals(books(766, "update_1_21"), since.values.flatten() + mace)
+    }
+
+    fun `enchantments the server sends itself are all offered`() {
+        val names = listOf("sharpness", "density", "custom")
+        val registries = CreativeTestUtil.registries()
+        registries.synced[minecraft("enchantment")] = names.map { minecraft(it) to CreativeTestUtil.element("max_level" to 1) }
+        val books = CreativeContents(CreativeTestUtil.parameters(registries = registries, protocol = 767))[CreativeTabs.SEARCH].items.filter { it.id == "enchanted_book" }
+        assertEquals(books.map { (it.component("stored_enchantments") as Map<*, *>).keys.single() }, listOf(0, 1, 2))
+    }
+
+    /** Measured: a server with the experiment off drops the item without a word. */
+    fun `items of an older server's experiment are offered only when it is on`() {
+        fun offered(protocol: Int, vararg features: String): Set<String> {
+            val parameters = CreativeTestUtil.parameters(protocol = protocol, features = CreativeTestUtil.VANILLA + features.map(::minecraft))
+            return CreativeContents(parameters)[CreativeTabs.SEARCH].items.mapTo(HashSet()) { it.id }
+        }
+        val experiments = listOf(
+            Triple(761..762, "update_1_20", listOf("bamboo_planks", "oak_hanging_sign", "chiseled_bookshelf", "camel_spawn_egg")),
+            Triple(765..766, "update_1_21", listOf("crafter", "waxed_oxidized_copper_bulb", "trial_key", "breeze_spawn_egg")),
+            Triple(768..768, "winter_drop", listOf("pale_oak_log", "pale_moss_carpet", "creaking_heart", "creaking_spawn_egg")),
+            Triple(761..767, "bundle", listOf("bundle")),
+        )
+        for ((protocols, feature, ids) in experiments) {
+            for (protocol in protocols) {
+                val off = offered(protocol)
+                val on = offered(protocol, feature)
+                for (id in ids) {
+                    assertFalse(id in off, "$id on $protocol")
+                    assertTrue(id in on, "$id on $protocol with $feature")
+                }
+                assertTrue("stone" in off)
+            }
+            val released = offered(protocols.last + 1)
+            for (id in ids) assertTrue(id in released, "$id on ${protocols.last + 1}")
+        }
+    }
+
+    fun `experiments of older servers are known only there`() {
+        val session = CreativeTestUtil.session()
+        val buffer = PlayOutByteBuffer(session)
+        buffer.writeVarInt(2)
+        for (feature in listOf("vanilla", "update_1_21")) buffer.writeResourceLocation(minecraft(feature))
+        val packet = FeaturesS2CP(PlayInByteBuffer(buffer.toArray(), session))
+        packet.handle(session)
+        assertEquals(session.features, setOf(minecraft("vanilla")))
+        (session.connection as TestNetwork).serverProtocol = 765
+        packet.handle(session)
+        assertEquals(session.features, setOf(minecraft("vanilla"), minecraft("update_1_21")))
     }
 
     fun `another server's items rebuild the contents`() {

@@ -40,7 +40,7 @@ class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     }
 
     override fun quickMove(index: Int): ItemStack? = when (index) {
-        0 -> moveResult(index, 10, 46)
+        0 -> moveResult(index, 10, 46, inputs = 1..9)
         in 10 until 46 -> move(index, 1, 10, false) ?: if (index < 37) move(index, 37, 46, false) else move(index, 10, 37, false)
         else -> move(index, 10, 46, false)
     }
@@ -209,7 +209,7 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
     override fun quickMove(index: Int): ItemStack? {
         val stack = slots[index].stack ?: return null
         return when {
-            index == 1 -> moveResult(index, 2, 38)
+            index == 1 -> moveResult(index, 2, 38, inputs = 0..0)
             index == 0 -> move(index, 2, 38, false)
             recipes(stack).isNotEmpty() -> move(index, 0, 1, false)
             index in 2 until 29 -> move(index, 29, 38, false)
