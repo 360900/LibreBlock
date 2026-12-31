@@ -297,7 +297,7 @@ class CorePackTest {
         assertEquals(sent, emptyList<Any>())
         assertEquals((session.connection as NetworkConnection).state, ProtocolStates.CONFIGURATION)
 
-        val report = DisconnectReport.build(session, PacketHandleException(error).apply { packet = "finish_configuration" to ProtocolStates.CONFIGURATION })
+        val report = DisconnectReport.build(session, PacketHandleException(error).apply { packet = "finish_configuration" to ProtocolStates.CONFIGURATION }).text()
         val lines = report.lines()
         assertEquals(lines[0], "---- LibreBlock Network Protocol Error Report ----")
         assertEquals(lines.filter { it.startsWith("-- ") }, listOf("-- Loading info --", "-- Received Elements and Tags --", "-- Incoming Packet --", "-- Connection --", "-- System Details --"))
@@ -314,7 +314,7 @@ class CorePackTest {
     /** Failures outside the entries have neither the loading info nor the received elements. */
     fun `disconnect report of a missing required entry`() {
         val error = runCatching { SyncedRegistryCollector.checkRequired(registries(), TagManager()) }.exceptionOrNull()!!
-        val report = DisconnectReport.build(session(), PacketHandleException(error).apply { packet = "finish_configuration" to ProtocolStates.CONFIGURATION })
+        val report = DisconnectReport.build(session(), PacketHandleException(error).apply { packet = "finish_configuration" to ProtocolStates.CONFIGURATION }).text()
         assertTrue("Description: Packet handling error\n" in report, report)
         assertFalse("Loading info" in report)
         assertFalse("Received Elements" in report)

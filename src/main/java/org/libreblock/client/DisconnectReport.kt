@@ -13,6 +13,7 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
@@ -29,12 +30,28 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
+import java.time.LocalDateTime
 import java.util.*
+import kotlin.concurrent.thread
 
 object DisconnectReport {
 
-    fun build(session: PlaySession, error: Throwable): String {
+    /** A report whose text differs only by the entries added since when it is written again. */
+    internal class Content(private val report: CrashReport, private val comment: String) {
+        private val time = LocalDateTime.now()
+
+        fun text() = report.text(time, comment, "Network Protocol Error Report")
+
+        /** Adds what the system tells, which may take long. */
+        internal fun fillHost() = ClientCrashes.fillHost(report)
+    }
+
+    /** Everything that needs the [session]; [Content.fillHost] adds the rest. */
+    internal fun build(session: PlaySession, error: Throwable): Content {
         val handling = error as? PacketHandleException
         val cause = handling?.cause ?: error
         val loading = cause as? RegistryLoadException
@@ -42,9 +59,9 @@ object DisconnectReport {
         loading?.let { report.sections += it.sections }
         handling?.packet?.let { (name, state) -> ClientCrashes.packet(report, name, state, session) } ?: ClientCrashes.connection(report, (session.connection as? NetworkConnection)?.state, session)
         for (section in report.sections) section.frames = emptyArray()
-        ClientCrashes.fillSystem(report)
+        ClientCrashes.fillClient(report)
         val link = session.serverLinks.find(ServerLink.REPORT_BUG)?.let { "\n// Server bug reporting link: ${it.uri}" }.orEmpty()
-        return report.text(comment = CrashReport.comment(System.nanoTime()) + link, kind = "Network Protocol Error Report")
+        return Content(report, CrashReport.comment(System.nanoTime()) + link)
     }
 
     fun connection(session: PlaySession): Array<Pair<String, Any?>> {
@@ -62,15 +79,35 @@ object DisconnectReport {
         )
     }
 
+    /** Writes the report without waiting for what the system tells; a thread of its own adds that. */
     fun save(session: PlaySession, error: Throwable): File? {
         return try {
             val file = KeptFiles.report(RunConfiguration.home / "debug", "disconnect-${SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(Date())}-client").toFile()
-            file.writeText(build(session, error))
+            val content = build(session, error)
+            file.writeText(content.text())
             Log.log(LogMessageType.NETWORK, LogLevels.INFO) { "Saved disconnect report to $file" }
+            catchAll { thread(name = "Disconnect report", isDaemon = true) { complete(file.toPath(), content) } }
             file
         } catch (exception: Throwable) {
             Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Can not save disconnect report: $exception" }
             null
+        }
+    }
+
+    /** Replaces [file] by the whole report in one step; it stays as it is if that fails or the client ends before. */
+    private fun complete(file: Path, content: Content) {
+        try {
+            content.fillHost()
+            if (!Files.exists(file)) return // deleted meanwhile
+            val temporary = KeptFiles.temporary(file)
+            try {
+                KeptFiles.write(temporary, content.text().toByteArray(), file)
+                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                Files.deleteIfExists(temporary)
+            }
+        } catch (exception: Throwable) {
+            Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Can not add the system details to $file: $exception" }
         }
     }
 }

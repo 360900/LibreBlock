@@ -443,13 +443,15 @@ object ClientCrashes {
         }
     }
 
-    /** Only the entries of the system section. */
-    internal fun fillSystem(report: CrashReport, client: Client? = Client.active) {
-        try {
-            host(report)
-            clientDetails(report.system, client)
-        } catch (_: Throwable) {
-        }
+    /** The client entries of the system section, which need the session; without the processor text, whose first read may wait for another program. */
+    internal fun fillClient(report: CrashReport, client: Client? = Client.active) {
+        catchAll { clientEntries(report.system, client) }
+    }
+
+    /** The rest of the system section after [fillClient]; other programs tell some of it, so this may take long. */
+    internal fun fillHost(report: CrashReport) {
+        catchAll { host(report) }
+        catchAll { processor(report.system) }
     }
 
     /** The host entries, placed right after the version entries, so they precede the client entries of an earlier fill. Entries written before a failure stay. */
@@ -478,6 +480,11 @@ object ClientCrashes {
      * code, null while no language is loaded; [optionsLoaded] whether the options entries are written.
      */
     fun clientDetails(section: CrashReportSection, client: Client?, language: String? = selectedLanguage(client), optionsLoaded: Boolean = GameOptionsManager.enabled) {
+        clientEntries(section, client, language, optionsLoaded)
+        processor(section)
+    }
+
+    private fun clientEntries(section: CrashReportSection, client: Client?, language: String? = selectedLanguage(client), optionsLoaded: Boolean = GameOptionsManager.enabled) {
         section["Launched Version"] = launchedVersion()
         section.detail("Backend library") { "LWJGL version ${Version.getVersion()}" }
         val context = client?.context
@@ -525,6 +532,9 @@ object ClientCrashes {
         section["Locale"] = Locale.getDefault()
         section["System encoding"] = System.getProperty("sun.jnu.encoding") ?: "<not set>"
         section["File encoding"] = System.getProperty("file.encoding") ?: "<not set>"
+    }
+
+    private fun processor(section: CrashReportSection) {
         section["CPU"] = if (NativeLibraries.jnaFailure != null) "<unknown>" else CPU
     }
 

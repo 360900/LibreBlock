@@ -133,14 +133,14 @@ class ServerLinksTest {
 
     fun `disconnect report`() {
         val session = createSession()
-        val empty = DisconnectReport.build(session, IllegalStateException("test"))
+        val empty = DisconnectReport.build(session, IllegalStateException("test")).text()
         assertFalse(empty.contains("Custom Server Details"))
         assertFalse(empty.contains("Server bug reporting link"))
         assertTrue(empty.contains("Server brand: "))
 
         details(session, "a" to "1")
         links(session, 1 to "https://c.test", 0 to "https://a.test/1", 0 to "https://b.test").handle(session)
-        val report = DisconnectReport.build(session, IllegalStateException("test"))
+        val report = DisconnectReport.build(session, IllegalStateException("test")).text()
         assertTrue(report.lines()[2] == "// Server bug reporting link: https://a.test/1", report)
         assertTrue(report.contains("-- Connection --"))
         assertTrue(report.contains("Is Local: true"))
@@ -152,7 +152,7 @@ class ServerLinksTest {
         val session = createSession()
         for ((kind, type) in listOf(ServerData.Kinds.LAN to "LAN", ServerData.Kinds.REALM to "REALM", ServerData.Kinds.OTHER to "OTHER")) {
             session.server = ServerData("A", "a", kind)
-            assertTrue(DisconnectReport.build(session, IllegalStateException("test")).contains("Server type: $type"))
+            assertTrue(DisconnectReport.build(session, IllegalStateException("test")).text().contains("Server type: $type"))
         }
     }
 }

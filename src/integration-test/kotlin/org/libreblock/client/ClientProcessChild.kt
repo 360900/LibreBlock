@@ -25,8 +25,12 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.LibreBlock
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.crash.CrashReportSection
+import org.libreblock.client.crash.CrashSystemDetails
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
 import org.libreblock.config.options.GameOptions
@@ -38,9 +42,14 @@ import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.config.profile.profiles.audio.AudioProfileManager
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.sound.AudioPlayer
@@ -55,19 +64,31 @@ import org.libreblock.gui.rendering.system.window.glfw.GlfwWindow
 import org.libreblock.main.BootTasks
 import org.libreblock.main.LibreBlockBoot
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.terminal.commands.ConnectCommand
+import org.libreblock.test.IT
+import org.libreblock.test.ITUtil
 import org.libreblock.util.KUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
+import java.io.DataInputStream
 import java.io.File
 import java.io.PrintStream
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 
@@ -77,14 +98,14 @@ object ClientProcessChild {
     const val DESTROYED = "The window was destroyed"
     const val SHUTDOWN_LOG = "Saving final settings during shutdown"
 
-    /** Starts the child in [mode] with [properties] and returns its exit code and output; OpenAL plays to its silent null device. */
-    fun run(mode: String, home: Path, properties: Map<String, String> = emptyMap()): Pair<Int, String> {
+    /** Starts the child in [mode] with [properties] and [environment] and returns its exit code and output; OpenAL plays to its silent null device. */
+    fun run(mode: String, home: Path, properties: Map<String, String> = emptyMap(), environment: Map<String, String> = emptyMap()): Pair<Int, String> {
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
         val command = listOf(java, "-Xmx1G", "--enable-native-access=ALL-UNNAMED", "-Djava.io.tmpdir=${System.getProperty("java.io.tmpdir")}") +
             properties.map { "-D${it.key}=${it.value}" } +
             listOf("-cp", System.getProperty("java.class.path"), ClientProcessChild::class.java.name, mode, home.toString())
         val output = home.resolve("output.log").toFile()
-        val process = ProcessBuilder(command).apply { environment()["ALSOFT_DRIVERS"] = "null" }.redirectErrorStream(true).redirectOutput(output).start()
+        val process = ProcessBuilder(command).apply { environment()["ALSOFT_DRIVERS"] = "null"; environment() += environment }.redirectErrorStream(true).redirectOutput(output).start()
         try {
             check(process.waitFor(180, TimeUnit.SECONDS)) { "The child process did not end:\n${output.readText()}" }
         } finally {
@@ -126,9 +147,89 @@ object ClientProcessChild {
             "device-arrives" -> deviceArrives()
             "audio" -> startWithAudio(Client(createProfiles().apply { System.getProperty("libreblock.test.device")?.let { audio.device = it } }))
             "crash" -> crashOnTitle(Client(createProfiles()))
+            "broken-packet" -> runCatching { Client(createProfiles()).run { asActive { breakPacket(this, File(args[1])) } } }.getOrElse {
+                it.printStackTrace()
+                Runtime.getRuntime().halt(1)
+            }
             else -> error("Unknown child mode: ${args[0]}")
         }
         Runtime.getRuntime().halt(0)
+    }
+
+    /** The programs listing the graphics cards that `lspci` in [home] noted; they wait for a line from its `never`. */
+    fun cardLists(home: File): List<ProcessHandle> = File(home, "lspci.pids").takeIf { it.exists() }?.readLines().orEmpty().mapNotNull { ProcessHandle.of(it.toLong()).orElse(null) }.filter { it.isAlive && "$home" in it.info().commandLine().orElse("") }
+
+    private fun until(what: String, condition: () -> Boolean) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
+        while (!condition()) {
+            check(System.nanoTime() - end < 0) { "Waited too long for $what" }
+            Thread.sleep(5)
+        }
+    }
+
+    /**
+     * Joins a server of its own that sends a packet that does not exist, up to the disconnected screen, while the graphics cards are not listed.
+     * With `libreblock.test.answer` the list answers after that and the whole report is awaited. Ends like the game does.
+     */
+    private fun breakPacket(client: Client, home: File) {
+        thread(isDaemon = true) { CrashSystemDetails.fill(CrashReportSection("Hanging")) }
+        until("the card list to hang") { cardLists(home).size == 1 }
+        val blocked = cardLists(home).single()
+        IntegratedLanguage.load("en_us")
+        client.start(audio = false, assets = false)
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 60_000
+            val connection = NetworkConnection(ServerAddress("127.0.0.1", server.localPort), native = true)
+            val session = PlaySession(connection, OfflineAccount("Test", null), Versions[VersionLoader.VANILLA]!!, client.profiles)
+            session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
+            session.registries.parent = ITUtil.loadRegistries(IT.VERSION) // the login only needs a player
+            session::player.forceSet(LocalPlayerEntity(session.account, session, SignatureKeyManagement(session, session.account)))
+            session.state = PlaySessionStates.LOADING
+            client.connect(session, starter = { connection.connect(it) })
+            val socket = server.accept().apply { soTimeout = 60_000 }
+            val input = DataInputStream(socket.getInputStream())
+            fun read(): ByteArray {
+                var length = 0
+                var shift = 0
+                do {
+                    val byte = input.readUnsignedByte()
+                    length = length or ((byte and 0x7F) shl shift)
+                    shift += 7
+                } while (byte and 0x80 != 0)
+                return ByteArray(length).also(input::readFully)
+            }
+            fun send(body: ByteArray) = socket.getOutputStream().run { write(byteArrayOf(body.size.toByte()) + body); flush() }
+            read() // handshake
+            read() // hello
+            send(byteArrayOf(0x02) + ByteArray(16) + byteArrayOf(4) + "Test".toByteArray() + byteArrayOf(0) + ByteArray(16) + byteArrayOf(0)) // login finished: id, name, no properties, session, no options
+            read() // login acknowledged
+            while (connection.state != ProtocolStates.CONFIGURATION) {
+                check(connection.active) { "The login failed: ${session.error}" }
+                Thread.sleep(1)
+            }
+            GameOptionsManager.enabled = true // the report has their entries
+            check(blocked.isAlive)
+            send(byteArrayOf(0xC8.toByte(), 0x01))
+            val gui = client.context.renderer[GUIRenderer]!!
+            fun screen() = (gui.gui.elementOrderSnapshot().firstOrNull() as? LayoutedGUIElement<*>)?.layout as? DisconnectedScreen
+            until("the disconnected screen") { screen() != null }
+            println("title: ${screen()!!.titleText.message}")
+        }
+        val report = File(home, "debug").listFiles()!!.single()
+        until("the card list of the report") { cardLists(home).size == 2 }
+        report.copyTo(File(home, "first.txt"))
+        check(cardLists(home).size == 2) { "The card list did not hang" }
+        if (System.getProperty("libreblock.test.answer") != null) {
+            val first = report.readText()
+            File(home, "answered").createNewFile()
+            blocked.destroyForcibly()
+            File(home, "never").writeText("\n")
+            until("the whole report") { report.readText() != first }
+            val filled = CrashReport("Filled at once", IllegalStateException()).also { ClientCrashes.fill(it, client) }
+            File(home, "entries.txt").writeText(filled.system.entries.joinToString("\n") { it.first })
+        }
+        client.stop()
+        exitProcess(0)
     }
 
     private fun headlessDisplayError() {
