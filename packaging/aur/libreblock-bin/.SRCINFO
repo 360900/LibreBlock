@@ -19,6 +19,7 @@ pkgbase = libreblock-bin
 	depends = fontconfig
 	depends = ttf-font
 	depends = hicolor-icon-theme
+	optdepends = xdg-utils: open web pages and folders
 	provides = libreblock
 	conflicts = libreblock
 	source = libreblock-0.0.1.desktop::https://raw.githubusercontent.com/360900/LibreBlock/v0.0.1/packaging/linux/org.libreblock.LibreBlock.desktop

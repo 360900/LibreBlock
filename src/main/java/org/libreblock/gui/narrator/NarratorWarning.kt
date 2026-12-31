@@ -25,10 +25,10 @@ object NarratorWarning {
 
     fun needed(mode: NarratorModes, active: Boolean) = mode != NarratorModes.OFF && !active
 
-    /** Whether startup continues: true without the warning, else only for `Yes`; a box that can not be shown stops it. */
-    fun confirm(mode: NarratorModes, active: Boolean, show: () -> Int = ::show): Boolean {
+    /** Whether startup continues: true without the warning, else only for `Yes`; a box that can not be shown stops it, and [failed] hears why. */
+    fun confirm(mode: NarratorModes, active: Boolean, failed: (Throwable) -> Unit = {}, show: () -> Int = ::show): Boolean {
         if (!needed(mode, active)) return true
-        return runCatching(show).getOrDefault(-1) == 0
+        return runCatching(show).onFailure(failed).getOrDefault(-1) == 0
     }
 
     private fun show() = JOptionPane.showOptionDialog(null, MESSAGE, TITLE, JOptionPane.YES_NO_OPTION, JOptionPane.ERROR_MESSAGE, null, BUTTONS, BUTTONS[0])

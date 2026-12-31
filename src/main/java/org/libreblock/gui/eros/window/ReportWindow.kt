@@ -14,6 +14,7 @@
 package org.libreblock.gui.eros.window
 
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.client.crash.Hangup
 import org.libreblock.client.crash.Restart
 import org.libreblock.util.system.DesktopAPI
 import java.awt.GraphicsEnvironment
@@ -74,6 +75,7 @@ object ReportWindow {
     /** The first argument is the time in milliseconds that this window has until it is on the screen. */
     @JvmStatic
     fun main(arguments: Array<String>) {
+        if (!WindowProcess.bound) Hangup.survive() // a bound one ends with the client
         val limit = arguments[0].toLong()
         val end = System.nanoTime() + limit * 1_000_000L
         try {
@@ -149,6 +151,7 @@ object ReportWindow {
         val builder = ProcessBuilder(WindowProcess.command(limit)).redirectError(ProcessBuilder.Redirect.INHERIT)
         builder.environment() -= "DISPLAY"
         val environment = content.environment + ("DISPLAY" to System.getenv("DISPLAY"))
+        if (!WindowProcess.bound) Hangup.ignore()
         val window = WindowProcess.launch(builder, content.copy(environment = environment), report, limit, follows = true)
         if (!window.shown()) {
             window.end()

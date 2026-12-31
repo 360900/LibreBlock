@@ -45,7 +45,7 @@ overrides:
       libgl1, libx11-6, libxext6, libxrender1, libxi6, libxtst6, libxcursor1, libxinerama1, libxrandr2, libfontconfig1, libegl1,
       libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0
     ]
-    recommends: [libpulse0 | libasound2t64 | libasound2]
+    recommends: [libpulse0 | libasound2t64 | libasound2, xdg-utils]
   rpm:
     depends: [
       libGL.so.1()(64bit), libX11.so.6()(64bit), libXext.so.6()(64bit), libXrender.so.1()(64bit), libXi.so.6()(64bit),
@@ -54,4 +54,4 @@ overrides:
       libwayland-egl.so.1()(64bit), libxkbcommon.so.0()(64bit), findutils,
       font(cantarell) # openSUSE's fontconfig brings no font, and Java draws no text without one; Fedora's brings this one
     ]
-    recommends: [libpulse.so.0()(64bit)]
+    recommends: [libpulse.so.0()(64bit), xdg-utils]

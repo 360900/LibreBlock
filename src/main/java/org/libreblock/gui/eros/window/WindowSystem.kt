@@ -27,6 +27,8 @@ class WindowSystem(
     private val environment: Map<String, String?>,
     private val variables: Map<String, String> = System.getenv(),
     private val os: OSTypes = PlatformInfo.OS,
+    /** How many milliseconds a new client may take to its `main` */
+    private val patience: Long = START_MS,
 ) {
     private val linux = os != OSTypes.WINDOWS && os != OSTypes.MAC
     private val programs = DesktopEntries(variables)
@@ -88,13 +90,17 @@ class WindowSystem(
     fun restart(restart: Restart) {
         while (running(restart)) Thread.sleep(WAIT_MS)
         val file = Restart.file(arguments(restart))
+        file.deleteOnExit() // the window may be ended meanwhile
         val builder = builder(listOf(WindowProcess.java(File(System.getProperty("java.home")), os), "@$file"))
         builder.environment() += mapOf(Restart.RESTARTED to "true", Restart.FILE to file.path)
         try {
             val process = start(restart, builder)
-            val end = System.nanoTime() + READ_NS
+            val end = System.nanoTime() + patience * 1_000_000L
             while (file.exists() && process.isAlive && System.nanoTime() < end) Thread.sleep(WAIT_MS)
-            if (file.exists() && !process.isAlive) throw IOException("Java ends with code ${process.exitValue()}")
+            if (!file.exists()) return
+            if (!process.isAlive) throw IOException("Java ends with code ${process.exitValue()}")
+            process.destroyForcibly().waitFor(QUERY_MS, TimeUnit.MILLISECONDS)
+            throw IOException("Java does not get ready in time")
         } finally {
             file.delete()
         }
@@ -129,8 +135,7 @@ class WindowSystem(
         private const val QUERY_MS = 2000L
         private const val WAIT_MS = 50L
 
-        /** How long a new client may take to its `main`. */
-        private const val READ_NS = 20_000_000_000L
+        private const val START_MS = 20_000L
         private const val NATIVE = "--enable-native-access"
         private val ENDED = setOf("Z", "X")
 

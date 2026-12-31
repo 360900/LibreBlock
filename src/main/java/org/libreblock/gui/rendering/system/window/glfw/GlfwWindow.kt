@@ -95,7 +95,7 @@ class GlfwWindow(
 
     /** Whether [window] is a window of GLFW, which does not check the handles it gets. */
     private val created get() = window != MemoryUtil.NULL && window != -1L
-    private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode, ::layoutKeyName) }
+    private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode) { if (namable()) layoutKeyName(it) else null } }
     private var keymapPoll = 0L
     override val keymap get() = keyNames.revision
     private val events = WindowEventOrder<RenderEvent> { it.context.events.fire(it) }
@@ -1039,6 +1039,9 @@ class GlfwWindow(
             }
         }
     }
+
+    /** See [WaylandClient.named]. */
+    private fun namable() = wayland?.named ?: (glfwGetPlatform() != GLFW_PLATFORM_WAYLAND)
 
     /** Layout names may only be queried on the window thread; other threads get the last names seen there. */
     override fun keyName(code: KeyCodes): String? {

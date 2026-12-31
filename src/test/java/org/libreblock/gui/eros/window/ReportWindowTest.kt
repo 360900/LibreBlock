@@ -86,7 +86,7 @@ abstract class ReportWindowTest {
     private fun said(window: Process) = window.inputStream.bufferedReader().lineSequence().filter { !it.startsWith("No plugins found") }
 
     /** The exit code of the window after [steps]. */
-    private fun close(vararg steps: String, content: WindowContent = content()): Int = use(content) { window ->
+    protected fun close(vararg steps: String, content: WindowContent = content()): Int = use(content) { window ->
         display.user("wait", *steps)
         assertTrue(window.waitFor(20, TimeUnit.SECONDS), "still open after ${steps.toList()}")
         assertEquals(listOf("shown", "closed"), said(window).toList())
@@ -362,6 +362,44 @@ class GlfwReportWindowTest : ReportWindowTest() {
                 assertFalse("shown" in output.lines(), output)
             }
         }
+    }
+
+    @Test
+    fun `the window ends with its compositor, and the client hears it`() = use(content().copy(bound = true)) { window ->
+        val opened = WindowProcess.Opened(window, System.nanoTime() + WindowProcess.LIMIT_MS * 1_000_000L, follows = true)
+        display.user("wait")
+        assertTrue(opened.shown())
+        (display as WindowCompositor).end()
+        assertTrue(window.waitFor(10, TimeUnit.SECONDS))
+        assertEquals(0, window.exitValue())
+        opened.closed()
+    }
+
+    /** The copy waits for its text meanwhile, so the keys after it are still queued. */
+    @Test
+    fun `nothing the user did is handled once the compositor is gone`(): Unit = use { window ->
+        val display = display as WindowCompositor
+        display.user("wait")
+        display.pastes = false
+        display.user("back:4", "enter", "tab", "enter") // copy, then open the folder
+        display.end()
+        assertTrue(window.waitFor(10, TimeUnit.SECONDS))
+        assertEquals(0, window.exitValue())
+        assertFailsWith<IllegalStateException> { display.opened(1) }
+    }
+
+    @Test
+    fun `a closed window with a copied report ends with its compositor`() = use { window ->
+        display.user("wait", "button:0", "pause", "button:4", "gone")
+        assertFalse(window.waitFor(1, TimeUnit.SECONDS))
+        (display as WindowCompositor).end()
+        assertTrue(window.waitFor(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `a keyboard without a keymap does no harm`() {
+        (display as WindowCompositor).layout = null
+        assertEquals(0, close("button:0", "pause", "button:4", "take"))
     }
 
     @Test

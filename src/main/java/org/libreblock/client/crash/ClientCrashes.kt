@@ -34,6 +34,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.eros.crash.CrashReportState
 import org.libreblock.gui.eros.window.WindowContent
 import org.libreblock.gui.eros.window.WindowProcess
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
 import org.libreblock.gui.rendering.system.window.SurfaceState
@@ -87,6 +88,7 @@ object ClientCrashes {
     /** And this long after that the system ends it, if the halt itself does not come through. */
     private const val NATIVE_MS = 5000L
     private const val PRINT_MS = 3000L
+    private const val REST_MS = 50L
     const val MAX_SUPPRESSED = 8
     private val reload = ReloadRecord()
     private var stored: CrashReport? = null
@@ -716,6 +718,17 @@ object ClientCrashes {
             held = false
             arm()
         }
+    }
+
+    /**
+     * At the end of each frame of [context]: when another thread crashed, the game goes silent and draws nothing as long as the window is open. That
+     * thread may still close the session then.
+     */
+    fun rest(context: RenderContext) {
+        val window = window ?: return
+        if (!window.open) return
+        catchAll { context.rendering.audioPlayer?.stopAll() }
+        while (window.open && context.state.active) Thread.sleep(REST_MS) // any exit stops the game first
     }
 
     private fun stop(client: Client?) {

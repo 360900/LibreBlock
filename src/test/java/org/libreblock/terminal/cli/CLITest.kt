@@ -13,26 +13,67 @@
 
 package org.libreblock.terminal.cli
 
+import org.jline.reader.EndOfFileException
 import org.jline.reader.LineReader
+import org.jline.reader.LineReaderBuilder
+import org.jline.terminal.TerminalBuilder
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import java.io.IOError
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class CLITest {
+
+    /** How often the input is asked for when each try fails with [error]. */
+    private fun reads(error: Throwable): Int {
+        var reads = 0
+        val reader = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(LineReader::class.java)) { _, method, _ ->
+            check(method.name == "readLine")
+            if (++reads > 100) throw EndOfFileException()
+            throw error
+        } as LineReader
+        CLI::class.java.getDeclaredMethod("pollLines", LineReader::class.java).apply { isAccessible = true }.invoke(CLI, reader)
+        return reads
+    }
 
     @Test
     @Timeout(10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     fun `a terminal that can not be read ends the input`() {
-        var reads = 0
-        val reader = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(LineReader::class.java)) { _, method, _ ->
-            check(method.name == "readLine")
-            reads++
-            throw IOError(IOException("Input/output error"))
-        } as LineReader
-        CLI::class.java.getDeclaredMethod("pollLines", LineReader::class.java).apply { isAccessible = true }.invoke(CLI, reader)
-        assertEquals(1, reads)
+        assertEquals(1, reads(IOError(IOException("Input/output error"))))
+    }
+
+    @Test
+    fun `a closed terminal ends the input`() { // it is as soon as the process begins to end, which may take as long as the crash window is open
+        assertEquals(1, reads(IllegalStateException("Terminal has been closed")))
+    }
+
+    @Test
+    fun `any other error of the reader does not end the input`() {
+        assertEquals(101, reads(IllegalStateException("something else")))
+    }
+
+    @Test
+    fun `a terminal that closes during a call is closed too`() {
+        val error = IllegalStateException("Already closed") // of the memory for the call
+        assertTrue(CLI.closed(error, ending = true))
+        assertFalse(CLI.closed(error, ending = false))
+        assertFalse(CLI.closed(IOException(), ending = true))
+    }
+
+    @Test
+    @Timeout(20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    fun `the terminal of the library ends the input once it is closed`() {
+        val terminal = TerminalBuilder.builder().system(false).streams(InputStream.nullInputStream(), OutputStream.nullOutputStream()).build()
+        val reader = LineReaderBuilder.builder().terminal(terminal).build()
+        terminal.close()
+        val error = assertFailsWith<IllegalStateException> { reader.readLine() }
+        assertEquals(1, reads(error))
     }
 }

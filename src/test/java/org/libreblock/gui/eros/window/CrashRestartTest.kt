@@ -14,6 +14,8 @@
 package org.libreblock.gui.eros.window
 
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -24,10 +26,16 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashActivity
+import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.Restart
 import org.libreblock.client.quickplay.QuickPlay
+import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.eros.crash.ErosCrashReport.crash
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.RenderingOptions
+import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.CommandLineArguments
 import org.libreblock.util.logging.ArgumentSecrets
@@ -141,6 +149,162 @@ class CrashRestartTest {
             } finally {
                 client.descendants().forEach(ProcessHandle::destroyForcibly)
                 client.destroyForcibly()
+            }
+        }
+    }
+
+    /** What [process] writes, read beside the test. */
+    private fun output(process: Process) = CompletableFuture<String>().apply {
+        Thread {
+            val text = StringBuilder()
+            runCatching { process.inputStream.bufferedReader().forEachLine(text::appendLine) }
+            complete(text.toString())
+        }.apply { isDaemon = true; start() }
+    }
+
+    /** All that this test started, also through others: the folder is in the variables of each. */
+    private fun own(type: String) = ProcessHandle.allProcesses().toList().filter { process ->
+        fun read(name: String) = runCatching { File("/proc/${process.pid()}/$name").readText() }.getOrDefault("")
+        dir.path in read("environ") && type in read("cmdline")
+    }
+
+    private fun windows() = own(ReportWindow::class.java.name)
+
+    private fun clean(client: Process) {
+        client.descendants().forEach(ProcessHandle::destroyForcibly)
+        client.destroyForcibly()
+        own("java").forEach(ProcessHandle::destroyForcibly)
+    }
+
+    private fun send(signal: String, process: ProcessHandle) = assertEquals(0, ProcessBuilder("kill", "-$signal", "${process.pid()}").start().waitFor())
+
+    private fun ends(process: ProcessHandle) = runCatching { process.onExit().get(15, TimeUnit.SECONDS) }.isSuccess
+
+    /** A shell ignores Ctrl+C for what it starts in the background, and that goes on to the processes here. */
+    private fun assumeInterrupts() {
+        val ignored = File("/proc/self/status").readLines().first { it.startsWith("SigIgn:") }.substringAfter(':').trim().toULong(16)
+        assumeTrue(ignored and 2UL == 0UL, "Ctrl+C is ignored here")
+    }
+
+    /** Of `xterm -e libreblock` for example: the end of the client hangs up what still runs there. The library for native calls may be what failed. */
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `the window outlives a terminal that ends with the client`(natives: Boolean) {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        assumeTrue(File("/usr/bin/script").canExecute(), "script is needed")
+        WindowDisplay(dir).use { display ->
+            display.replaceClient(Again::class.java.name)
+            val options = listOf("-Xmx300M") + if (natives) emptyList() else listOf("-Djna.nosys=true", "-Djna.nounpack=true")
+            val client = display.child(Crashing::class.java.name, *arguments("loop"), options = options, variables = mapOf("SHELL" to "/bin/sh")) { command ->
+                listOf("/usr/bin/script", "-qec", "exec " + command.joinToString(" ") { "'$it'" }, "/dev/null")
+            }
+            val output = output(client)
+            try {
+                assertTrue(client.waitFor(60, TimeUnit.SECONDS))
+                val text = output.get(10, TimeUnit.SECONDS)
+                display.user("wait", "button:3")
+                assertEquals("", ReportWindowTest.Started.read(started).split('|')[8], text) // no terminal is left
+            } finally {
+                clean(client)
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["HUP", "INT", "TERM"])
+    fun `a hangup leaves the window, and each signal ends the new client`(signal: String) {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        if (signal == "INT") assumeInterrupts()
+        WindowDisplay(dir).use { display ->
+            display.replaceClient(Again::class.java.name)
+            val client = display.child(Crashing::class.java.name, *arguments("loop"), options = listOf("-Xmx300M"), variables = mapOf(STAY to "true"))
+            output(client)
+            try {
+                display.user("wait")
+                val window = windows().single()
+                repeat(2) { send("HUP", window) }
+                Thread.sleep(500)
+                assertTrue(window.isAlive)
+                display.user("wait", "button:3")
+                ReportWindowTest.Started.read(started)
+                assertTrue(ends(window))
+                val again = own("java").single()
+                send(signal, again)
+                assertTrue(ends(again))
+                assertEquals(emptyList(), own("java"))
+            } finally {
+                clean(client)
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["INT", "TERM"])
+    fun `other signals end the window`(signal: String) {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        if (signal == "INT") assumeInterrupts()
+        WindowDisplay(dir).use { display ->
+            val client = display.child(Crashing::class.java.name, *arguments("loop"), options = listOf("-Xmx300M"))
+            output(client)
+            try {
+                display.user("wait")
+                val window = windows().single()
+                send(signal, window)
+                assertTrue(ends(window))
+            } finally {
+                clean(client)
+            }
+        }
+    }
+
+    @Test
+    fun `a restart that fails leaves the window, which still outlives its terminal, and nothing else`() {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        fun files() = File(System.getProperty("java.io.tmpdir")).list().orEmpty().filter { it.startsWith("libreblock") && it.endsWith(".args") }.toSet()
+        val before = files()
+        WindowDisplay(dir).use { display ->
+            display.replaceClient("not.There")
+            val client = display.child(Crashing::class.java.name, *arguments("loop"), options = listOf("-Xmx300M"))
+            output(client)
+            try {
+                display.user("wait", "button:3")
+                Thread.sleep(3000)
+                val window = own("java").single()
+                assertEquals(emptySet(), files() - before)
+                send("HUP", window)
+                Thread.sleep(500)
+                assertTrue(window.isAlive)
+                display.user("wait", "escape")
+                assertTrue(ends(window))
+                assertEquals(emptyList(), own("java"))
+            } finally {
+                clean(client)
+            }
+        }
+    }
+
+    /** An AppImage waits until the window is closed: its game rests meanwhile, also when another thread crashed. */
+    @ParameterizedTest
+    @ValueSource(strings = ["command", "teardown"])
+    fun `a client does not draw behind its window, also while its session does not close`(phase: String) {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        WindowDisplay(dir).use { display ->
+            val client = display.child(Crashing::class.java.name, *arguments(phase), options = listOf("-Xmx300M"), variables = mapOf("APPIMAGE" to "/some.AppImage"))
+            val output = output(client)
+            try {
+                display.user("wait")
+                Thread.sleep(1000)
+                val frames = dir.resolve("frames").readText()
+                assertTrue(frames.toInt() > 0)
+                Thread.sleep(1000)
+                assertEquals(frames, dir.resolve("frames").readText())
+                assertTrue(client.isAlive)
+                if (phase == "teardown") return
+                display.user("wait", "escape")
+                assertTrue(client.waitFor(10, TimeUnit.SECONDS))
+                assertEquals(1, client.exitValue(), output.get(10, TimeUnit.SECONDS))
+            } finally {
+                clean(client)
             }
         }
     }
@@ -276,6 +440,10 @@ class CrashRestartTest {
                 "loop" -> ClientCrashes.crash(error)
                 "shutdown" -> ClientCrashes.shutdown(error)
                 "command" -> error.crash()
+                "teardown" -> ClientCrashes.sequence(
+                    CrashReport("crash test", error), null, fill = {}, stop = { Thread.sleep(60_000) },
+                    show = { file, text -> ClientCrashes.show(CrashActivity.UNKNOWN, error, file, text) },
+                )
                 "memory" -> try {
                     fill()
                 } catch (error: OutOfMemoryError) {
@@ -297,8 +465,25 @@ class CrashRestartTest {
             }
         }
 
+        /** A game that only counts its frames in [file]; as one that recovers from low memory it runs no tasks. */
+        private fun draw(file: File) {
+            fun set(type: Class<*>, name: String, instance: Any, value: Any) = type.getDeclaredField(name).apply { isAccessible = true }.set(instance, value)
+            val context = UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext
+            set(RenderContext::class.java, "state\$delegate", context, observed(RenderingStates.RUNNING))
+            set(RenderContext::class.java, "rendering", context, UnsafeUtil.UNSAFE.allocateInstance(Rendering::class.java))
+            var frames = 0
+            Thread {
+                while (true) RenderLoop.frame(context, draw = {
+                    file.resolveSibling("frame").apply { writeText("${++frames}") }.renameTo(file)
+                    Thread.sleep(10)
+                    if (frames % 2 == 0) throw IllegalStateException()
+                }, fail = {})
+            }.apply { isDaemon = true; start() }
+        }
+
         @JvmStatic
         fun main(arguments: Array<String>) {
+            if (WindowProcess.bound) draw(File(arguments[1]).resolveSibling("frames"))
             RunConfiguration.home = Path.of(arguments[3])
             Restart.begin(arguments.drop(1))
             ArgumentSecrets.register(arguments.toList())
@@ -355,6 +540,7 @@ class CrashRestartTest {
             part.writeText(values.joinToString("|"))
             part.renameTo(File(arguments[0]))
             System.out.flush()
+            if (System.getenv(STAY) != null) Thread.sleep(60_000)
             Runtime.getRuntime().halt(0)
         }
     }
@@ -362,6 +548,7 @@ class CrashRestartTest {
     private companion object {
         const val SECRET = "quite-a-secret"
         const val FLAG = "another-secret"
+        const val STAY = "STAY_OPEN"
         const val FULL = "FULL_OUTPUT"
         const val MESSAGE = "ERROR_MESSAGE"
     }

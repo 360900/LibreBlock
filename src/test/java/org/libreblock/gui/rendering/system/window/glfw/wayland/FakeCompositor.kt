@@ -28,7 +28,7 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
     private val wayland = runCatching { NativeLibrary.getInstance("libwayland-client.so.0") }.getOrNull().also { assumeTrue(it != null, "No libwayland") }!!
     private val sockets = IntArray(2).also { check(c.getFunction("socketpair").invokeInt(arrayOf(1, 1, 0, it)) == 0) }
     private val globals = globals.toMutableList()
-    private var registry = 0
+    private val registries = LinkedHashSet<Int>()
 
     @Volatile
     private var seat = 0
@@ -39,6 +39,11 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
     /** Whether it still answers. */
     @Volatile
     var running = true
+
+    /** Whether each seat has a keyboard with a keymap by itself. */
+    @Volatile
+    var plugged = false
+    private val seats = HashSet<Int>()
 
     /** The globals the program uses. */
     val bound: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
@@ -79,20 +84,26 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
             send(callback, 0) { putInt(0) }
             send(1, 1) { putInt(callback) }
         } else if (target == 1) {
-            registry = arguments.getInt()
-            globals.indices.forEach(::announce)
-        } else if (target == registry) {
+            val registry = arguments.getInt()
+            registries += registry
+            globals.indices.forEach { announce(registry, it) }
+        } else if (target in registries) {
             val global = globals[arguments.getInt() - 1]
             if (global == "wl_seat") seat = arguments.getInt(arguments.limit() - 4)
             bound += global
             objects[global] = arguments.getInt(arguments.limit() - 4)
+            if (global == "wl_seat" && plugged) {
+                seats += seat
+                capabilities(2)
+            }
         } else {
+            if (target in seats && opcode == 1) keymap(arguments.getInt(0))
             requests += listOf(target, opcode) + List(arguments.remaining() / 4) { arguments.getInt() }
         }
     }
 
     /** All globals are offered in version 3. */
-    private fun announce(index: Int) = send(registry, 0) {
+    private fun announce(registry: Int, index: Int) = send(registry, 0) {
         val name = globals[index].toByteArray() + 0
         putInt(index + 1).putInt(name.size).put(name)
         position((position() + 3) / 4 * 4)
@@ -102,7 +113,7 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
     @Synchronized
     fun offer(global: String) {
         globals += global
-        announce(globals.lastIndex)
+        registries.forEach { announce(it, globals.lastIndex) }
     }
 
     /** Bit 0 is a pointer, bit 1 a keyboard. */
@@ -112,14 +123,27 @@ class FakeCompositor(vararg globals: String) : AutoCloseable {
     @Synchronized
     fun event(target: Int, opcode: Int, vararg arguments: Int) = send(target, opcode) { arguments.forEach(::putInt) }
 
-    private fun send(target: Int, opcode: Int, arguments: ByteBuffer.() -> Unit) {
+    /** Tells the keyboard [target] of a keymap, for which there is an empty file; format 0 and size 0 are none. */
+    @Synchronized
+    fun keymap(target: Int, format: Int = 1, size: Int = 1) {
+        val file = c.getFunction("open").invokeInt(arrayOf<Any>("/dev/null", 0))
+        send(target, 0, file) { putInt(format).putInt(size) }
+        c.getFunction("close").invokeInt(arrayOf(file))
+    }
+
+    private fun send(target: Int, opcode: Int, file: Int? = null, arguments: ByteBuffer.() -> Unit) {
         val buffer = ByteBuffer.allocate(256).order(ByteOrder.nativeOrder())
         buffer.position(8)
         buffer.arguments()
         val size = buffer.position()
         buffer.putInt(0, target).putInt(4, (size shl 16) or opcode)
         val memory = Memory(size.toLong()).apply { write(0L, buffer.array(), 0, size) }
-        c.getFunction("write").invoke(NativeLong::class.java, arrayOf(sockets[1], memory, NativeLong(size.toLong())))
+        // struct iovec, cmsghdr with SCM_RIGHTS and msghdr
+        val part = Memory(16L).apply { setPointer(0L, memory); setLong(8L, size.toLong()) }
+        val control = Memory(24L).apply { clear(); setLong(0L, 20L); setInt(8L, 1); setInt(12L, 1); setInt(16L, file ?: 0) }
+        val message = Memory(56L).apply { clear(); setPointer(16L, part); setLong(24L, 1L) }
+        if (file != null) message.apply { setPointer(32L, control); setLong(40L, 24L) }
+        c.getFunction("sendmsg").invoke(NativeLong::class.java, arrayOf<Any>(sockets[1], message, 0))
     }
 
     /** Reads all events that were sent, as the window library does. */

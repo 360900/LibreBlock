@@ -21,8 +21,11 @@ import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.client.crash.Restart
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.CompletableFuture
 import javax.swing.JButton
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -152,6 +155,32 @@ class WindowSystemTest {
             assertFalse(system().running(ended))
         } finally {
             parent.destroyForcibly().waitFor()
+        }
+    }
+
+    /** It waits for a debugger before its `main`. */
+    @Test
+    fun `a new client that does not get ready is ended and counts as a failure`() {
+        fun files() = File(System.getProperty("java.io.tmpdir")).list().orEmpty().filter { it.startsWith("libreblock") && it.endsWith(".args") }.toSet()
+        val hanging = "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:0"
+        val restart = RESTART.copy(pid = Long.MAX_VALUE, options = listOf(hanging))
+        val children = ProcessHandle.current().children().toList().toSet()
+        val before = files()
+        val system = WindowSystem(emptyMap(), patience = 3000L)
+        val started = CompletableFuture.supplyAsync {
+            val end = System.nanoTime() + 3_000_000_000L
+            var found: ProcessHandle? = null
+            while (found == null && System.nanoTime() < end) found = ProcessHandle.current().children().filter { it !in children }.findFirst().orElse(null)
+            found
+        }
+        try {
+            val error = assertFailsWith<IOException> { system.restart(restart) }
+            assertEquals("Java does not get ready in time", error.message)
+            assertFalse(started.join()!!.isAlive)
+            assertEquals(emptySet(), ProcessHandle.current().children().toList().toSet() - children)
+            assertEquals(emptySet(), files() - before)
+        } finally {
+            started.join()?.destroyForcibly()
         }
     }
 

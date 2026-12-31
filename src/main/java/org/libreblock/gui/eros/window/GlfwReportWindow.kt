@@ -123,6 +123,7 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
                 }
             }
             events()
+            if (wayland?.lost == true) return lost(shown)
         }
         glfwHideWindow(window)
         val stays = WindowProcess.close(content, copied)
@@ -135,6 +136,14 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
         if (stays) clip?.hold(WindowProcess.LINGER_MS)
         glfwTerminate()
         Runtime.getRuntime().halt(0) // nothing is left to save, and the threads of the driver do not matter
+    }
+
+    /** The compositor is gone, and the window with it. GLFW must not be called any more: it can look for events for ever. */
+    private fun lost(shown: Boolean) {
+        check(shown) { "The compositor is gone" }
+        System.err.println("The compositor is gone")
+        WindowProcess.closed()
+        WindowProcess.exit()
     }
 
     private fun open(): WindowPicture {
@@ -164,7 +173,7 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
     /** Never waits in GLFW: its text input and KWin answer each other's answers without end, and it would only return in between. */
     private fun events() {
         poll()
-        while (true) (tasks.poll() ?: break)()
+        while (wayland?.lost != true) (tasks.poll() ?: break)() // they call GLFW, and one that copies polls
     }
 
     private fun poll(pause: Long = POLL_MS) {
@@ -327,7 +336,7 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
         dirty = true
     }
 
-    /** The letter that [key] types in the layout of the user */
+    /** The letter that [key] types in the layout of the user; only asked together with a modifier, which GLFW knows from its keymap */
     private fun letter(key: Int) = glfwGetKeyName(key, 0)?.lowercase()
 
     /** Moves the caret and the selection, as the text area does it by itself in a window of Swing. */

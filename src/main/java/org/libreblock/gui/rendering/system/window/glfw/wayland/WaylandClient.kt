@@ -39,7 +39,14 @@ class WaylandClient(
     private var keyboardLost = false
     private var keyboardReported = true
     private var keyboardDevice = 0L
+    private var keymap = false
+    private var answer = 0L
+    private var answers = 0
     private var clipboard: WaylandClipboard? = null
+
+    /** Whether GLFW has a keymap, which it keeps then: it ends the process when it is asked for the name of a key before. */
+    var named = false
+        private set
 
     /** See [WaylandConnection.lost]. GLFW must not look for events then: it can do so for ever. */
     val lost get() = connection.lost
@@ -97,6 +104,10 @@ class WaylandClient(
             if (keyboardDevice != 0L) {
                 connection.drop(keyboardDevice)
                 keyboardDevice = 0L
+                if (answer != 0L) connection.drop(answer)
+                answer = 0L
+                answers = 0
+                keymap = false
             }
             return
         }
@@ -104,11 +115,33 @@ class WaylandClient(
         keyboardDevice = connection.create(seat, SEAT_GET_KEYBOARD, "keyboard", 1, 0)
         connection.listen(keyboardDevice) { opcode, arguments ->
             when (opcode) {
-                KEYBOARD_KEYMAP -> LibC.close(arguments.uint(1))
+                KEYBOARD_KEYMAP -> {
+                    LibC.close(arguments.uint(1))
+                    if (arguments.uint(0) == KEYMAP_XKB && arguments.uint(2) > 0) keymap = true
+                }
                 KEYBOARD_KEY -> realKey(arguments.uint(2), arguments.uint(3) == KEY_PRESSED)
             }
         }
         connection.flush()
+    }
+
+    /**
+     * After each time that GLFW handled its events. GLFW tells nobody that it has a keymap, and asking for a name is what fails without one, so this
+     * follows from the order: the compositor answers one request after the other, and GLFW handles all that came before an answer.
+     * It may be behind with a seat that came later, as waiting for a frame only handles the events here. By now it has asked for the seat, after the
+     * first answer it asks for the keyboard, and after the second one it has the keymap.
+     */
+    private fun followKeymap() {
+        if (named || !keymap || lost) return
+        if (answers == ANSWERS) {
+            named = true
+        } else if (answer == 0L) {
+            answer = connection.sync {
+                answer = 0L
+                answers++
+            }
+            connection.flush()
+        }
     }
 
     private fun reportPointer(present: Boolean) {
@@ -182,6 +215,7 @@ class WaylandClient(
             if (lost) return
             reportLoss()
             library()
+            followKeymap()
         }
         connection.dispatch()
         if (lost) return
@@ -204,6 +238,10 @@ class WaylandClient(
         private const val POINTER = 1
         private const val KEYBOARD = 2
         private const val KEYBOARD_KEYMAP = 0
+        private const val KEYMAP_XKB = 1
+
+        /** See [followKeymap]. */
+        private const val ANSWERS = 2
         private const val KEYBOARD_KEY = 3
         private const val KEY_PRESSED = 1
         private const val PRESENTATION_FEEDBACK = 1

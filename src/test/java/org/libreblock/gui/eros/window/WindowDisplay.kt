@@ -82,8 +82,8 @@ abstract class WindowDesktop(protected val folder: File) : AutoCloseable {
     abstract fun user(vararg steps: String): String
 
     /** The line the programs of the system wrote down, once there is one. */
-    fun opened(): String {
-        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    fun opened(seconds: Long = 10): String {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
         while (!opened.exists() || !opened.readText().endsWith('\n')) {
             check(System.nanoTime() < end) { "nothing was opened" }
             Thread.sleep(20)

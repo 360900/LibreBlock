@@ -357,6 +357,16 @@ class RenderLoop(
             open()
         }
 
+        /** One turn of the loop; the client may have crashed on another thread meanwhile. */
+        internal inline fun frame(context: RenderContext, draw: () -> Unit, fail: (Throwable) -> Unit) {
+            try {
+                draw()
+            } catch (error: Throwable) {
+                fail(error)
+            }
+            ClientCrashes.rest(context)
+        }
+
         fun flattenProfiler(segment: StackedSegment): Map<String, Long> {
             val map = linkedMapOf<String, Long>()
             fun visit(node: StackedSegment, path: String) {
@@ -377,11 +387,7 @@ class RenderLoop(
             if (context.state == RenderingStates.QUITTING || !context.state.active || (exitOnSessionEnd && context.session?.established == true)) {
                 break
             }
-            try {
-                loop()
-            } catch (error: Throwable) {
-                fail(error)
-            }
+            frame(context, ::loop, ::fail)
         }
     }
 

@@ -80,8 +80,8 @@ internal class WindowClipboard(display: Long, private val poll: (milliseconds: L
     fun hold(limit: Long) {
         val end = System.nanoTime() + limit * 1_000_000L
         while (held && !connection.lost && System.nanoTime() < end) {
-            poll(0L)
             connection.await(HOLD_MS)
+            if (!connection.lost) poll(0L)
         }
     }
 

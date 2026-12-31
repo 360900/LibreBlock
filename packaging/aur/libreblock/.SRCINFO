@@ -21,6 +21,7 @@ pkgbase = libreblock
 	depends = fontconfig
 	depends = ttf-font
 	depends = hicolor-icon-theme
+	optdepends = xdg-utils: open web pages and folders
 	source = libreblock::git+https://github.com/360900/LibreBlock.git#tag=v0.0.1
 	sha256sums = SKIP
 

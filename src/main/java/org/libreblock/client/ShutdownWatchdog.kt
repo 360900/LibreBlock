@@ -17,6 +17,7 @@ import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.shutdown.ShutdownManager
+import de.bixilon.kutil.shutdown.ShutdownReason
 import org.libreblock.util.crash.CrashReportUtil
 import org.libreblock.util.crash.ReportPrivacy
 import org.libreblock.util.crash.freeze.FreezeDumpUtil
@@ -33,6 +34,10 @@ object ShutdownWatchdog {
     const val POOL_WAIT_MS = 3000L
     const val NOT_EXITED = "Not exited ${TIMEOUT_MS / 1000} s after shutdown"
     var enabled = false
+
+    /** What a client that closes by itself ends with. */
+    @Volatile
+    var code = 0
 
     @Volatile
     private var closing: Thread? = null
@@ -51,7 +56,7 @@ object ShutdownWatchdog {
      */
     fun closed(exit: () -> Unit = {
         DefaultIOPool.shutdownNow()
-        ShutdownManager.shutdown()
+        if (code == 0) ShutdownManager.shutdown() else ShutdownManager.shutdown(reason = ShutdownReason("closed", code))
     }): Thread? {
         if (!enabled) return null
         val watchdog = start("Shutdown watchdog") {

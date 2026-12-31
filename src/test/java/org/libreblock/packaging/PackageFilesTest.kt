@@ -13,6 +13,7 @@
 
 package org.libreblock.packaging
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -56,6 +57,32 @@ class PackageFilesTest {
         val modules = File("build.gradle.kts").readText().substringAfter("val JLINK_MODULES").substringBefore("\n)")
         for (module in listOf("java.desktop", "java.net.http", "java.compiler", "jdk.crypto.ec", "jdk.unsupported")) assertTrue("\"$module\"" in modules, module)
         assertFalse("java.scripting" in modules, modules) // only JavaFX had scripts
+    }
+
+    @Test
+    fun `the packages name the program that opens pages and folders`() {
+        val (deb, rpm) = File("packaging/linux/nfpm.yaml").readText().substringAfter("  deb:\n").split("  rpm:\n")
+        for (list in listOf(deb, rpm)) assertTrue("xdg-utils" in list.substringAfter("recommends: [").substringBefore(']'), list)
+        for (name in listOf("libreblock", "libreblock-bin")) {
+            assertTrue("\noptdepends=('xdg-utils: " in File("packaging/aur/$name/PKGBUILD").readText(), name)
+        }
+    }
+
+    @Test
+    fun `the data of the AUR packages follows their recipes`() {
+        for (name in listOf("libreblock", "libreblock-bin")) {
+            val recipe = File("packaging/aur/$name/PKGBUILD").readText()
+            val data = File("packaging/aur/$name/.SRCINFO").readLines()
+            val variables = Regex("(?m)^(\\w+)=([^(\"\n]+|\"[^\"\n]*\")$").findAll(recipe).associate { it.groupValues[1] to it.groupValues[2].trim('"') }
+            fun fill(text: String): String = Regex("\\$\\{?(\\w+)}?").replace(text) { fill(variables.getValue(it.groupValues[1])) }
+            fun written(key: String) = data.filter { it.trim().startsWith("$key = ") }.map { it.substringAfter(" = ") }
+            for (key in listOf("pkgver", "pkgrel", "pkgdesc", "url")) assertEquals(listOf(fill(variables.getValue(key))), written(key), "$name: $key")
+            val lists = Regex("(?m)^(\\w+)=\\(([^)]*)\\)$").findAll(recipe).associate { list ->
+                list.groupValues[1] to Regex("'([^']*)'|\"([^\"]*)\"").findAll(list.groupValues[2]).map { it.groupValues[1].ifEmpty { fill(it.groupValues[2]) } }.toList()
+            }
+            assertTrue(listOf("depends", "optdepends", "source", "sha256sums").all { it in lists }, "$name: ${lists.keys}")
+            for ((key, values) in lists) assertEquals(values, written(key), "$name: $key")
+        }
     }
 
     @Test

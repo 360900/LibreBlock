@@ -202,7 +202,11 @@ class Client(
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
         val narrator = context.narrator
-        if (!NarratorWarning.confirm(narrator.mode, narrator.backend.active)) {
+        val confirmed = NarratorWarning.confirm(narrator.mode, narrator.backend.active, failed = {
+            Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { "The text-to-speech library could not be started, and the question whether to continue can not be shown: $it" }
+            ShutdownWatchdog.code = 1
+        })
+        if (!confirmed) {
             stop()
             return
         }

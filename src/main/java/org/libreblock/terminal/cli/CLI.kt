@@ -97,6 +97,7 @@ object CLI {
                 ShutdownManager.shutdown(reason = AbstractShutdownReason.DEFAULT)
                 break
             } catch (exception: Throwable) {
+                if (closed(exception)) break
                 exception.printStackTrace()
                 continue
             }
@@ -104,6 +105,14 @@ object CLI {
 
             execute(line)
         }
+    }
+
+    /**
+     * Whether [exception] is that of a closed terminal, for which JLine has no type. It closes the terminal while the process is [ending]: then the
+     * memory of a call may be gone in the middle of that.
+     */
+    internal fun closed(exception: Throwable, ending: Boolean = ShutdownManager.shuttingDown): Boolean {
+        return exception is IllegalStateException && (ending || exception.message == "Terminal has been closed")
     }
 
     private fun eol(exception: Throwable) {

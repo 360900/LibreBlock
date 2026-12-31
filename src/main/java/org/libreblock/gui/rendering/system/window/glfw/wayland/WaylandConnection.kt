@@ -127,18 +127,27 @@ class WaylandConnection(private val display: Long, private val patience: Long = 
         return count > 0
     }
 
+    /** Runs [action] once the compositor handled all requests before this one; the result can be dropped until then. */
+    fun sync(action: () -> Unit): Long {
+        val sync = request(DISPLAY_SYNC, "callback")
+        listen(sync) { _, _ ->
+            drop(sync)
+            action()
+        }
+        return sync
+    }
+
     /** Handles all that is on its way; false if the compositor does not answer within [patience]. */
     fun settle(): Boolean {
         if (lost) return false
         var settled = false
-        val sync = request(DISPLAY_SYNC, "callback")
-        listen(sync) { _, _ -> settled = true }
+        val sync = sync { settled = true }
         val end = System.nanoTime() + patience * 1_000_000L
         while (!settled) {
             val left = (end - System.nanoTime()) / 1_000_000L
             if (left <= 0L || !await(left.toInt())) break
         }
-        drop(sync)
+        if (!settled) drop(sync)
         return settled
     }
 

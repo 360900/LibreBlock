@@ -42,6 +42,18 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     @Volatile
     var delay = 0L
 
+    /** The symbols of the keyboard, null: it sends no keymap. */
+    @Volatile
+    var layout: String? = "us"
+
+    /** Whether there is a keyboard when a program starts, see [keyboard]. */
+    @Volatile
+    var plugged = true
+
+    /** False: a program gets no answer when it asks for the text of the clipboard. */
+    @Volatile
+    var pastes = true
+
     enum class Answers { ALL, ERROR, NONE }
 
     /** What comes back for the first picture of a window. */
@@ -211,8 +223,10 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
                 "wl_data_offer" to 1 -> {
                     val type = arguments.string()
                     val file = files.removeFirst()
-                    if (selection != 0) send(selection, 1, file) { string(type) }
-                    call("close", file)
+                    if (pastes) {
+                        if (selection != 0) send(selection, 1, file) { string(type) }
+                        call("close", file)
+                    }
                 }
             }
         }
@@ -237,13 +251,13 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
             types[id] = type
             if (type == "wl_seat") {
                 seats += id
-                send(id, 0) { putInt(3) } // a pointer and a keyboard
+                send(id, 0) { putInt(if (plugged) 3 else 1) } // a pointer and a keyboard
             }
             if (type == "wl_shm") for (format in 0..1) send(id, 0) { putInt(format) }
         }
 
         private fun keymap(keyboard: Int) {
-            val text = KEYMAP.toByteArray() + 0
+            val text = KEYMAP.replace("LAYOUT", layout ?: return).toByteArray() + 0
             val file = call("memfd_create", "keymap", 1)
             val memory = Memory(text.size.toLong()).apply { write(0L, text, 0, text.size) }
             call("write", file, memory, NativeLong(text.size.toLong()))
@@ -347,6 +361,9 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
             if (!present) keyboards.clear()
         }
 
+        /** The compositor crashed. */
+        fun end() = call("shutdown", socket, 2)
+
         @Synchronized
         fun keyboardReady() = keyboards.isNotEmpty()
 
@@ -357,6 +374,11 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     @Synchronized
     fun keyboard(present: Boolean, leave: Boolean = false) {
         client?.capabilities(present, leave)
+    }
+
+    /** The connection of the program ends, as when the compositor crashed. */
+    fun end() {
+        client!!.end()
     }
 
     fun keyboardReady() = synchronized(this) { client?.keyboardReady() == true }
@@ -468,7 +490,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
             xkb_keycodes { include "evdev+aliases(qwerty)" };
             xkb_types { include "complete" };
             xkb_compatibility { include "complete" };
-            xkb_symbols { include "pc+us+inet(evdev)" };
+            xkb_symbols { include "pc+LAYOUT+inet(evdev)" };
         };"""
 
         // see linux/input-event-codes.h

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.glfw.PointerCursor
+import org.libreblock.gui.rendering.system.window.glfw.wayland.LibWayland.uint
 import org.libreblock.util.system.clipboard.WaylandClipboard
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -342,6 +343,111 @@ class WaylandConnectionTest {
             it.capabilities(2)
             client.poll { events += "poll" }
             assertEquals(listOf("poll", "poll", "keyboard true"), events)
+            client.close()
+        }
+    }
+
+    /** The keyboard that the client asked for last, once the compositor has read that. */
+    private fun FakeCompositor.keyboard(): Int {
+        poll()
+        return requests.last { it[0] == objects["wl_seat"] && it[1] == 1 }[2]
+    }
+
+    private fun WaylandClient.follow(compositor: FakeCompositor) = repeat(5) {
+        poll {}
+        compositor.poll()
+    }
+
+    /** The library ends the process when it is asked for the name of a key without a keymap. */
+    @Test
+    fun `keys have names once the library has its keymap, not with the one of the client`() {
+        FakeCompositor("wl_seat").use {
+            val client = WaylandClient(it.address, it.address, {})
+            client.follow(it)
+            assertFalse(client.named) // no keyboard
+            it.capabilities(3)
+            client.follow(it)
+            assertFalse(client.named) // no keymap
+            it.keymap(it.keyboard(), format = 0)
+            it.keymap(it.keyboard(), size = 0)
+            client.follow(it)
+            assertFalse(client.named)
+
+            it.keymap(it.keyboard())
+            val names = ArrayList<Boolean>()
+            client.poll { names += client.named }
+            assertEquals(listOf(false, false), names)
+            client.follow(it)
+            assertTrue(client.named)
+
+            it.capabilities(1)
+            client.follow(it)
+            assertTrue(client.named) // the library keeps it
+            client.close()
+        }
+    }
+
+    /** While the client waits for a frame it handles its own events, but not those of the library. */
+    @Test
+    fun `keys have no names yet when the library is behind with a new seat`() {
+        FakeCompositor("wl_compositor").use {
+            it.plugged = true
+            var keymap = false
+            val library = WaylandConnection(it.address)
+            library.changed = {
+                val seat = library.bind("wl_seat", 1)
+                if (seat != 0L) library.listen(seat) { event, _ ->
+                    if (event == 0) library.listen(library.create(seat, 1, "keyboard", 1, 0)) { type, arguments ->
+                        if (type == 0) {
+                            LibC.close(arguments.uint(1))
+                            keymap = true
+                        }
+                    }
+                }
+            }
+            val surface = library.create(library.bind("wl_compositor", 1), 0, "surface", 1, 0)
+            val client = WaylandClient(it.address, surface, {})
+            client.frame(1, 60)
+            it.offer("wl_seat")
+            repeat(5) { client.frame(1, 60) }
+            assertEquals(1, it.requests.count { request -> request[0] == it.objects["wl_seat"] && request[1] == 1 })
+            var polls = 0
+            while (!client.named) {
+                assertTrue(polls++ < 1000)
+                client.poll {
+                    library.dispatch()
+                    library.flush()
+                }
+                assertTrue(keymap || !client.named)
+                Thread.sleep(2)
+            }
+            client.close()
+            library.close()
+        }
+    }
+
+    @Test
+    fun `a keyboard that goes before the library has its keymap does not count`() {
+        FakeCompositor("wl_seat").use {
+            val client = WaylandClient(it.address, it.address, {})
+            client.follow(it)
+            it.capabilities(3)
+            client.follow(it)
+            it.keymap(it.keyboard())
+            it.running = false // no answer
+            repeat(5) { client.poll {} }
+            assertFalse(client.named)
+            it.capabilities(1)
+            client.poll {}
+            it.running = true
+            client.follow(it)
+            assertFalse(client.named)
+            it.capabilities(3)
+            client.follow(it)
+            assertFalse(client.named)
+            it.keymap(it.keyboard())
+            client.follow(it)
+            assertTrue(client.named)
             client.close()
         }
     }

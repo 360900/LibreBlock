@@ -16,6 +16,7 @@ package org.libreblock.gui.eros.window
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.client.crash.CrashActivity
+import org.libreblock.client.crash.Hangup
 import org.libreblock.client.crash.Restart
 import org.libreblock.gui.eros.Eros
 import java.io.File
@@ -65,6 +66,7 @@ object WindowProcess {
     /** Loads what [open] needs while there is memory. */
     fun prepare() {
         if (!available()) return
+        Hangup.prepare()
         command(LIMIT_MS)
         WindowContent.crash(CrashActivity.UNKNOWN, true, "").write(OutputStream.nullOutputStream(), "")
         ProcessBuilder("").environment()
@@ -103,6 +105,7 @@ object WindowProcess {
             // whoever reads the output of the client waits for its end, not for that of the window
             builder.redirectOutput(if (bound) ProcessBuilder.Redirect.PIPE else ProcessBuilder.Redirect.DISCARD)
             builder.redirectError(ProcessBuilder.Redirect.DISCARD)
+            if (!bound) Hangup.ignore() // the window stays when the terminal goes with the client, also before it can care for itself
             return launch(builder, content.copy(environment = Restart.VARIABLES.associateWith(System::getenv)), report, LIMIT_MS, bound)
         } catch (error: Throwable) {
             try {
@@ -166,6 +169,9 @@ object WindowProcess {
         private val shown = CountDownLatch(1)
         private val closed = CountDownLatch(1)
         @Volatile private var visible = false
+
+        /** Whether the window is on the screen; only known to a client that follows it. */
+        val open get() = visible && closed.count > 0L
 
         init {
             if (follows) Thread(::follow, "Report window end").apply { isDaemon = true; start() }

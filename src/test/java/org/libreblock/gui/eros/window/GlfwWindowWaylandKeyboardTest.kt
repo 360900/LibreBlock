@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
@@ -95,8 +96,46 @@ class GlfwWindowWaylandKeyboardTest {
         }
     }
 
+    /** GLFW ends the process when it is asked for the name of a key before it has a keymap. */
+    @Test
+    fun `keys have the names of the layout once there is one`() {
+        for (plugged in listOf(false, true)) {
+            val compositor = WindowCompositor(File(dir, "names-$plugged"))
+            compositor.plugged = plugged
+            compositor.layout = null
+            val process = compositor.child(Child::class.java.name)
+            val out = CopyOnWriteArrayList<String>()
+            val reader = thread(isDaemon = true) { process.inputStream.bufferedReader().forEachLine { out += it } }
+            fun names() = out.mapNotNull { NAME.find(it)?.groupValues?.get(1) }
+            try {
+                wait(process, out, "ready")
+                Thread.sleep(1000)
+                check(process.isAlive) { "$out" }
+                assertEquals(listOf("null"), names())
+                for ((layout, name) in listOf("us" to "w", "us(dvorak)" to ",")) {
+                    compositor.keyboard(false)
+                    Thread.sleep(300)
+                    compositor.layout = layout
+                    compositor.keyboard(true)
+                    val end = System.nanoTime() + 10_000_000_000L
+                    while (names().last() != name) {
+                        check(process.isAlive && System.nanoTime() < end) { "no name $name: $out" }
+                        Thread.sleep(20)
+                    }
+                }
+                assertEquals(listOf("null", "w", ","), names())
+            } finally {
+                process.destroyForcibly()
+                process.waitFor()
+                reader.join(1000)
+                compositor.close()
+            }
+        }
+    }
+
     /** The log may colour its lines. */
     private val EVENT = Regex("EVENT ([\\w ]+)")
+    private val NAME = Regex("NAME ([\\w,]+)")
 
     private fun wait(process: Process, lines: List<String>, text: String, skip: Int = 0) {
         val needle = "EVENT $text"
@@ -130,8 +169,12 @@ class GlfwWindowWaylandKeyboardTest {
             picture.show(BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB))
             picture.confirm()
             println("EVENT ready")
+            var name: String? = ""
             while (true) {
                 window.pollEvents()
+                val now = window.keyName(KeyCodes.KEY_W)
+                if (now != name) println("NAME $now")
+                name = now
                 Thread.sleep(10)
             }
         }
