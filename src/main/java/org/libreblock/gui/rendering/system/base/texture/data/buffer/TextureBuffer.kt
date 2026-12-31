@@ -18,7 +18,6 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
-import example.jonathan2520.SRGBAverager
 import java.nio.ByteBuffer
 
 interface TextureBuffer {
@@ -38,7 +37,7 @@ interface TextureBuffer {
                 val xOffset = x * 2
                 val yOffset = y * 2
 
-                val output = SRGBAverager.average(
+                val output = TexelMean.average(
                     getRGBA(xOffset + 0, yOffset + 0).rgba,
                     getRGBA(xOffset + 1, yOffset + 0).rgba,
                     getRGBA(xOffset + 0, yOffset + 1).rgba,

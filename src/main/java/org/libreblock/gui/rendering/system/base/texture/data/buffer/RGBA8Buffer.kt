@@ -18,6 +18,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class RGBA8Buffer(
     override var size: Vec2i,
@@ -89,6 +90,29 @@ class RGBA8Buffer(
     private fun offset(x: Int, y: Int): Int {
         if (x < 0 || y < 0 || x >= size.x || y >= size.y) throw IndexOutOfBoundsException("Can not access pixel at ($x,$y), exceeds size: $size")
         return ((size.x * y) + x) * bytes
+    }
+
+    override fun mipmap(): RGBA8Buffer {
+        val target = create(size shr 1)
+        // big endian integers are packed like RGBAColor; the duplicates leave order and position of the buffers alone
+        val source = data.duplicate().order(ByteOrder.BIG_ENDIAN)
+        val output = target.data.duplicate().order(ByteOrder.BIG_ENDIAN)
+
+        val stride = size.x * bytes
+        val width = target.size.x
+        var index = 0
+        for (y in 0 until target.size.y) {
+            val upper = y * 2 * stride
+            val lower = upper + stride
+            for (x in 0 until width) {
+                val left = x * 2 * bytes
+                val right = left + bytes
+                output.putInt(index, TexelMean.average(source.getInt(upper + left), source.getInt(upper + right), source.getInt(lower + left), source.getInt(lower + right)))
+                index += bytes
+            }
+        }
+
+        return target
     }
 
     override fun interpolate(a: TextureBuffer, b: TextureBuffer, progress: Float) {
