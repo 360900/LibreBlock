@@ -47,8 +47,10 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
-/** OpenAL 1.1 / OpenAL Soft voices; every OpenAL call runs on the audio thread through [queue] (sound/engine 4.4, 7, 9 and 12.5). */
+/** OpenAL 1.1 / OpenAL Soft voices; device and context changes run on the audio thread through [queue]. */
 class OpenALBackend(
     private val assets: () -> AssetsManager,
     val queue: Queue,
@@ -63,11 +65,12 @@ class OpenALBackend(
     private var context = MemoryUtil.NULL
     private var name: String? = null
     private var systemDefault: String? = null
-    private var lastPoll = 0L
+    private var nextPoll = TimeSource.Monotonic.markNow()
+    @Volatile
     private var lost = false
     private var absent: String? = null
 
-    /** The device list and system default when no device opened; a change to either is worth another try. */
+    /** Last enumeration when no device opened. */
     @Volatile
     private var missing: Pair<List<String>, String?>? = null
     override val restarting get() = !running && missing == null
@@ -105,15 +108,19 @@ class OpenALBackend(
     fun open() {
         val devices = system.list()
         val default = system.default()
-        val candidates: List<String?> = listOf(preferred(), null) + devices
+        val preferred = preferred()?.takeIf { it in devices }
+        val candidates = listOf(preferred, null) + devices
         for (candidate in candidates.distinct()) {
             val device = system.open(candidate)
             if (device == MemoryUtil.NULL) continue
-            if (create(device)) return warnAbsent()
-            alcCloseDevice(device)
+            try {
+                if (create(device)) return warnAbsent()
+            } finally {
+                if (this.device != device) alcCloseDevice(device)
+            }
         }
+        if (missing == null) Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "No usable OpenAL device, sound stays off" }
         missing = devices to default
-        Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "No usable OpenAL device, sound stays off" }
     }
 
     /** Once until the device is back: the engine opens again on every resource reload. */
@@ -132,28 +139,31 @@ class OpenALBackend(
         attributes.put(0).flip()
         val context = alcCreateContext(device, attributes)
         if (context == MemoryUtil.NULL) return false
-        alcSetThreadContext(context)
-        val al = AL.createCapabilities(capabilities)
-        if (!al.OpenAL11 || !al.AL_EXT_source_distance_model || !al.AL_EXT_LINEAR_DISTANCE) {
-            alcSetThreadContext(MemoryUtil.NULL)
-            alcDestroyContext(context)
-            return false
+        try {
+            if (!alcSetThreadContext(context)) return false
+            val al = AL.createCapabilities(capabilities)
+            if (!al.OpenAL11 || !al.AL_EXT_source_distance_model || !al.AL_EXT_LINEAR_DISTANCE) return false
+            alEnable(AL_SOURCE_DISTANCE_MODEL)
+            val mono = alcGetInteger(device, ALC_MONO_SOURCES).takeIf { it > 0 } ?: VoicePools.DEFAULT_SOURCES
+            streamingLimit = VoicePools.streaming(mono)
+            staticLimit = VoicePools.static(mono)
+            alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f)
+            alListenerfv(AL_ORIENTATION, floatArrayOf(0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f))
+            this.name = alcGetString(device, ALC_ALL_DEVICES_SPECIFIER)
+            this.systemDefault = system.default()
+            this.device = device
+            this.context = context
+            lost = false
+            missing = null
+            running = true
+            Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "OpenAL device $name: $staticLimit static and $streamingLimit streaming voices" }
+            return true
+        } finally {
+            if (this.context != context) {
+                alcSetThreadContext(MemoryUtil.NULL)
+                alcDestroyContext(context)
+            }
         }
-        alEnable(AL_SOURCE_DISTANCE_MODEL)
-        val mono = alcGetInteger(device, ALC_MONO_SOURCES).takeIf { it > 0 } ?: VoicePools.DEFAULT_SOURCES
-        streamingLimit = VoicePools.streaming(mono)
-        staticLimit = VoicePools.static(mono)
-        alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f)
-        alListenerfv(AL_ORIENTATION, floatArrayOf(0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f))
-        this.device = device
-        this.context = context
-        this.name = alcGetString(device, ALC_ALL_DEVICES_SPECIFIER)
-        this.systemDefault = system.default()
-        this.lost = false
-        this.missing = null
-        running = true
-        Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "OpenAL device $name: $staticLimit static and $streamingLimit streaming voices" }
-        return true
     }
 
     private fun capabilities(): ALCCapabilities? = if (device == MemoryUtil.NULL) null else ALC.createCapabilities(device)
@@ -168,12 +178,15 @@ class OpenALBackend(
 
     override fun deviceChanged(): Boolean {
         if (running && lost) return true
-        val now = System.currentTimeMillis()
-        if (now - lastPoll < 1000) return false
-        lastPoll = now
+        if (!nextPoll.hasPassedNow()) return false
+        nextPoll = TimeSource.Monotonic.markNow() + 1.seconds
+
         if (!running) {
             val missing = this.missing ?: return false
-            return system.list() != missing.first || system.default() != missing.second
+            if (system.list() != missing.first || system.default() != missing.second) return true
+            // A restarted server can advertise the same devices as before.
+            queue += { if (this.missing === missing) resetDevice() }
+            return false
         }
         val devices = system.list()
         val preferred = preferred()
@@ -196,16 +209,19 @@ class OpenALBackend(
 
     private fun reopen() {
         val reopened = this.reopened.getAndSet(null) ?: return
+        resetDevice()
+        reopened()
+    }
+
+    private fun resetDevice() {
         try {
             close()
             open()
             preload(preload)
         } catch (error: Throwable) {
-            // the same as no device at all: a change of the devices is worth another try
-            if (!running) missing = system.list() to system.default()
+            if (!running && missing == null) missing = system.list() to system.default()
             Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not reopen the OpenAL device: $error" }
         }
-        reopened()
     }
 
     override fun acquire(stream: Boolean): SoundVoice? {
