@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.account
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.libreblock.client.account.AccountService
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountStates
@@ -44,9 +45,11 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val profile = guiRenderer.context.environment.profiles.account
+    private val changed = AtomicBoolean(true)
     private val list = ScrollListElement(guiRenderer, ROW_HEIGHT)
     private val addOffline = ButtonElement(guiRenderer, "main.account.button.add_offline".i18n()) { OfflineAccountScreen.open(guiRenderer) }
     private val addMicrosoft = ButtonElement(guiRenderer, "main.account.button.add_microsoft".i18n()) { MicrosoftAccountScreen.open(guiRenderer) }
@@ -60,16 +63,22 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
         add(addOffline, addMicrosoft)
         add(check, remove)
         this += ButtonElement(guiRenderer, "general.done".i18n()) { guiRenderer.gui.pop() }
+        profile::entries.observeMap(this) { changed.set(true) }
     }
 
     override fun onOpen() {
-        refresh() // before the first focus
+        refreshIfChanged() // before the first focus
         super.onOpen()
     }
 
     override fun tick() {
         super.tick()
+        refreshIfChanged()
         updateButtons()
+    }
+
+    private fun refreshIfChanged() {
+        if (changed.getAndSet(false)) refresh()
     }
 
     private fun updateButtons() {
