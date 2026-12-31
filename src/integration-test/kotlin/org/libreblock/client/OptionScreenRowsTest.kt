@@ -61,7 +61,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MouseSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
-import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OnlineOptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
@@ -99,8 +98,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.pow
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationTriggers
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 
-/** The rows of the option screens, their labels and their `options.txt` lines (spec ui/screens statements 40, 42, 45, 46 and 48; ui/options-video). */
+/** The rows of the option screens, their labels and their `options.txt` lines. */
 @Test(groups = ["rendering"])
 class OptionScreenRowsTest {
     private lateinit var context: RenderContext
@@ -166,6 +168,15 @@ class OptionScreenRowsTest {
 
     private fun tooltips() = (PopperManager::class.java.getDeclaredField("poppers").apply { isAccessible = true }.get(gui.popper) as List<*>).map {
         (TextPopper::class.java.getDeclaredMethod("getTextElement").apply { isAccessible = true }.invoke((it as PopperGUIElement).layout) as TextElement).chatComponent.message
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun placed(screen: SpecScreen) = SpecScreen::class.java.getDeclaredField("placed").apply { isAccessible = true }.get(screen) as List<SpecScreen.Placed>
+
+    private fun narration(button: AbstractButtonElement): String {
+        val collector = NarrationCollector()
+        collector.update(NarrationTriggers.KEYBOARD, { key, data -> t(key, *data) }) { button.narrate(it, true) }
+        return collector.collect(true)
     }
 
     private fun saved() = Files.readAllLines(options.file!!)
@@ -531,16 +542,31 @@ class OptionScreenRowsTest {
         assertEquals(reloaded().musicFrequency.value, "FREQUENT")
     }
 
-    fun `online rows open from options`() = run { profiles ->
+    /** The switch sits beside the field of view slider and opens no screen. */
+    fun `the options screen switches the server listing`() = run { profiles ->
         fire { gui.gui.push(OptionsMenu(gui)) }
         awaitFrames(2)
-        val parent = top<OptionsMenu>()
-        fire { (parent.widgets.first { it is AbstractButtonElement && label(it) == t("options.online") } as AbstractButtonElement).submit() }
-        awaitFrames(2)
-        val screen = top<OnlineOptionsMenu>()
-        assertEquals(rows(screen), listOf(t("options.online.servers.header"), on("options.allowServerListing", true)))
-        press(screen, on("options.allowServerListing", true))
+        val screen = top<OptionsMenu>()
+        val placed = placed(screen).first { label(it.element) == on("options.allowServerListing", true) }
+        val button = placed.element as AbstractButtonElement
+        val layout = OptionsSpec.options(gui.scaledSize.x.toInt(), gui.scaledSize.y.toInt())
+        assertEquals(Pair(placed.x, placed.y), Pair(layout.serverListing.x, layout.serverListing.y))
+        assertEquals(button.size, Vec2f(150.0f, 20.0f))
+        val narrated = narration(button)
+        for (part in listOf(t("gui.narrate.button", on("options.allowServerListing", true)), t("options.allowServerListing.tooltip"), t("narration.cycle_button.usage.focused", on("options.allowServerListing", false)))) assertTrue(part in narrated, "$part: $narrated")
+
+        fire { button.onMouseEnter(Vec2f(5.0f, 5.0f), Vec2f(placed.x + 5.0f, placed.y + 5.0f)) }
+        assertEquals(tooltips(), listOf(t("options.allowServerListing.tooltip")))
+        fire { button.onMouseLeave() }
+        assertEquals(tooltips(), emptyList<String>())
+
+        fire { button.submit() }
+        awaitFrames(1)
+        assertTrue(top<Any>() === screen)
+        assertEquals(label(button), on("options.allowServerListing", false))
         assertFalse(profiles.session.playerListing)
+        fire { gui.gui.pop() }
+        awaitFrames(1)
         assertTrue(saved().containsAll(listOf("allowServerListing:false", "inGameNotification:false", "realmsNotifications:true")))
     }
 
@@ -616,12 +642,22 @@ class OptionScreenRowsTest {
         }
     }
 
+    /** The screen has these rows on every system; it asks for none. */
+    fun `video settings show neither the DXGI nor the macOS menu bar option`() = run { _ ->
+        val captions = listOf(
+            "options.video.display.header", "options.fullscreen.exclusive.mode", "options.framerateLimit", "options.vsync", "options.inactivityFpsLimit", "options.guiScale", "options.fullscreen", "options.exclusiveFullscreen", "options.gamma", "options.graphicsApi",
+            "options.video.quality.header", "options.graphics.preset", "options.biomeBlendRadius", "options.renderDistance", "options.prioritizeChunkUpdates", "options.simulationDistance", "options.ao", "options.renderClouds", "options.particles", "options.mipmapLevels",
+            "options.entityShadows", "options.entityDistanceScaling", "options.accessibility.menu_background_blurriness", "options.renderCloudsDistance", "options.cutoutLeaves", "options.weatherRadius", "options.textureFiltering", "options.maxAnisotropy", "options.improvedFog", "options.improvedTransparency",
+            "options.video.preferences.header", "options.autosaveIndicator", "options.vignette", "options.attackIndicator", "options.chunkFade", "menu.options.video.gui", "menu.options.video.clouds", "menu.options.video.fog", "menu.options.video.fullbright", "options.fovEffectScale", "menu.pause.options.debug", "profiles.title",
+        ).map { t(it) }
+        val rows = rows(open { VideoSettingsMenu(gui) })
+        assertEquals(rows.mapIndexed { index, row -> captions.getOrNull(index)?.takeIf { row == it || row.startsWith("$it: ") } ?: row }, captions)
+    }
+
     fun `video rows expose supported features and preserve unsupported options`() = run { profiles ->
         val screen = open { VideoSettingsMenu(gui) }
         val rows = rows(screen)
         assertTrue(rows.any { it.startsWith(t("options.graphicsApi")) })
-        assertFalse(rows.any { it.startsWith(t("options.preferDXGIPresent.experimental")) })
-        assertFalse(rows.any { it.startsWith(t("options.macFullscreenMenuVisibility")) })
         assertEquals(rows.indexOf(t("options.video.quality.header")), rows.indexOfFirst { it.startsWith(t("options.gamma")) } + 2)
         val preferences = rows.indexOf(t("options.video.preferences.header"))
         assertEquals(rows.subList(preferences - 2, preferences), listOf(on("options.improvedFog", true), on("options.improvedTransparency", false)))
@@ -770,7 +806,7 @@ class OptionScreenRowsTest {
     fun `inactive widgets have grey labels`() = run { _ ->
         fire { gui.gui.push(OptionsMenu(gui)) }
         awaitFrames(2)
-        val telemetry = top<OptionsMenu>().widgets.first { it is TooltipButtonElement } as TooltipButtonElement
+        val telemetry = top<OptionsMenu>().widgets.first { it is TooltipButtonElement && label(it) == t("options.telemetry") } as TooltipButtonElement
         assertTrue(telemetry.disabled)
         assertEquals(telemetry.tooltip?.message, t("options.telemetry.disabled"))
         assertEquals(telemetry.textElement.properties.fallbackColor, SliderElement.INACTIVE_LABEL)

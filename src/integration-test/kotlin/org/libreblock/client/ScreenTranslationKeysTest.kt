@@ -37,7 +37,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MouseSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
-import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OnlineOptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.SkinCustomizationMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
@@ -142,7 +141,6 @@ class ScreenTranslationKeysTest {
             { LanguageSettingsMenu(gui) },
             { AccessibilityMenu(gui) },
             { FontSettingsMenu(gui) },
-            { OnlineOptionsMenu(gui) },
             { SkinCustomizationMenu(gui) },
             { LanguageErrorMenu(gui, LanguageUtil.loadBuiltin(context.environment.assets), "xx_xx") },
         )

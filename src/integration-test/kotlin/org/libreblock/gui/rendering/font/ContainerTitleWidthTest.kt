@@ -147,7 +147,7 @@ class ContainerTitleWidthTest {
             "accessibility.onboarding.screen.title", "controls.keybinds.title", "controls.title", "createWorld.customize.buffet.title", "createWorld.customize.flat.title", "createWorld.customize.presets.title",
             "credits_and_attribution.screen.title", "deathScreen.title", "deathScreen.title.hardcore", "difficulty.lock.title", "editGamerule.title", "editGamerule.inGame.discardChanges.title",
             "gui.advancements", "gui.stats", "gui.waitingForResponse.title", "hanging_sign.edit", "lanServer.title", "menu.game", "menu.paused", "multiplayer.title", "multiplayerWarning.header",
-            "optimizeWorld.title", "options.accessibility.title", "options.chat.title", "options.font.title", "options.language.title", "options.mouse_settings.title", "options.online.title",
+            "optimizeWorld.title", "options.accessibility.title", "options.chat.title", "options.font.title", "options.language.title", "options.mouse_settings.title",
             "options.skinCustomisation.title", "options.sounds.title", "options.title", "options.videoTitle", "options.worldOptions.title", "outOfMemory.title", "pack.incompatible.confirm.title", "recover_world.title",
             "resourcePack.title", "selectWorld.create", "selectWorld.edit.title", "selectWorld.experimental.details.title", "selectWorld.experimental.title", "selectWorld.experiments", "selectWorld.title",
             "selectWorld.warning.lowDiskSpace.title", "sign.edit", "telemetry_info.screen.title", "upgradeWorld.title",

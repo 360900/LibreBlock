@@ -125,7 +125,7 @@ class OptionsSpecTest {
     fun `options screen corners`() {
         val small = OptionsSpec.options(427, 240)
         assertEquals(Point(59, 29), small.fov)
-        assertEquals(Point(217, 29), small.online)
+        assertEquals(Point(217, 29), small.serverListing)
         assertEquals(Point(55, 87), small.grid)
         assertEquals(listOf(59, 217), small.buttons.map { it.x }.distinct())
         assertEquals(listOf(87, 111, 135, 159, 183), small.buttons.map { it.y }.distinct())
@@ -134,7 +134,7 @@ class OptionsSpecTest {
 
         val large = OptionsSpec.options(480, 270)
         assertEquals(Point(86, 29), large.fov)
-        assertEquals(Point(244, 29), large.online)
+        assertEquals(Point(244, 29), large.serverListing)
         assertEquals(listOf(86, 244), large.buttons.map { it.x }.distinct())
         assertEquals(listOf(91, 115, 139, 163, 187), large.buttons.map { it.y }.distinct())
         assertEquals(Point(140, 244), large.done)

@@ -50,6 +50,15 @@ class GameOptionsTest {
     }
 
     @Test
+    fun `the options without a row keep their lines`() {
+        for (value in listOf("true", "false")) {
+            val saved = saved(loaded("preferDXGIPresent:$value", "macFullscreenMenuVisibility:$value"))
+            assertEquals(value, saved["preferDXGIPresent"])
+            assertEquals(value, saved["macFullscreenMenuVisibility"])
+        }
+    }
+
+    @Test
     fun `fov 0_5 decodes to 90 degrees`() {
         assertEquals(90, loaded("fov:0.5").fov.value)
     }

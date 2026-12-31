@@ -14,8 +14,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.os.OSTypes
-import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.FullscreenResolutionOption
 import org.libreblock.config.options.GameOption
@@ -69,8 +67,6 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             toggle("options.exclusiveFullscreen", options.exclusiveFullscreen) { options.exclusiveFullscreen.set(it); window.refreshFullscreen() },
             tr("options.gamma").message.let { caption -> slider(caption, 0.0, 1.0, options.gamma.value, { OptionsSpec.brightness(it, optionLabels) }) { changed(null) { options.gamma.set(it) } } },
             cycle("options.graphicsApi", options.preferredGraphicsBackend, listOf("default", "opengl", "vulkan")) { tr("options.graphicsApi.${if (it == "vulkan") "vulkanNonExperimental" else it}").message }.apply { disabled = true }, // only one graphics API exists
-            *(if (PlatformInfo.OS == OSTypes.WINDOWS) arrayOf(toggle("options.preferDXGIPresent.experimental", options.preferDXGIPresent)) else emptyArray()),
-            *(if (PlatformInfo.OS == OSTypes.MAC) arrayOf(toggle("options.macFullscreenMenuVisibility", options.macFullscreenMenuVisibility)) else emptyArray()),
         )
         header(tr("options.video.quality.header"))
         big(preset())

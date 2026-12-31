@@ -64,11 +64,9 @@ object GameOptionsManager : ObserverOwner {
 
     @Volatile
     private var startupBackend = "default"
-    @Volatile
-    private var startupDxgi = false
 
-    /** Whether a graphics option differs from its startup value and needs a restart. */
-    fun restartRequired() = options.preferredGraphicsBackend.value != startupBackend || options.preferDXGIPresent.value != startupDxgi
+    /** Whether the graphics API differs from its startup value and needs a restart. */
+    fun restartRequired() = options.preferredGraphicsBackend.value != startupBackend
 
     /** Called after each save, for the client information broadcast. */
     @Volatile
@@ -211,7 +209,6 @@ object GameOptionsManager : ObserverOwner {
         if (previousOptions !== options) previousOptions.onChange = {}
         this.options = options
         startupBackend = options.preferredGraphicsBackend.value
-        startupDxgi = options.preferDXGIPresent.value
         this.profiles = profiles
         options.onChange = ::changed
         val rendering = profiles.rendering

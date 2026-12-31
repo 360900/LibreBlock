@@ -93,12 +93,12 @@ class GameOptions(
     val glintSpeed = unit("glintSpeed", 0.5)
     val glintStrength = unit("glintStrength", 0.75)
     val preferredGraphicsBackend = enum("preferredGraphicsBackend", "default", "default", "opengl", "vulkan")
-    val preferDXGIPresent = bool("preferDXGIPresent", false)
+    private val preferDXGIPresent = bool("preferDXGIPresent", false) // only kept in the file
     val graphicsPreset = enum("graphicsPreset", FANCY, FAST, FANCY, FABULOUS, CUSTOM)
     val prioritizeChunkUpdates = mod("prioritizeChunkUpdates", 0, 3, true)
     val fullscreen = bool("fullscreen", false)
     val exclusiveFullscreen = bool("exclusiveFullscreen", false)
-    val macFullscreenMenuVisibility = bool("macFullscreenMenuVisibility", false)
+    private val macFullscreenMenuVisibility = bool("macFullscreenMenuVisibility", false) // only kept in the file
     val gamma = unit("gamma", 0.5)
     val guiScale = add(ClampedIntOption("guiScale", 0, 0) { maxGuiScale() })
     val debugGuiScale = add(ClampedIntOption("debugGuiScale", 0, -1) { maxGuiScale() })

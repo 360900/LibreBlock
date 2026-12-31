@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -47,7 +48,13 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         slider.onRelease = { slider.value = raw(current()) }
         add(slider)
     }
-    private val online = trButton("options.online") { guiRenderer.gui.push(OnlineOptionsMenu(guiRenderer)) }
+    private val serverListing: TooltipButtonElement = relabelled(add(TooltipButtonElement(guiRenderer, serverListingText(), tr(SERVER_LISTING_TOOLTIP)) {
+        GameOptionsManager.options.allowServerListing.let { it.set(!it.value) }
+        relabelServerListing()
+    }.apply {
+        size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT)
+        cycle = { GameOptionsManager.options.allowServerListing.value.let { CycleNarration(tr(SERVER_LISTING).message, onOff(it), onOff(!it)) } }
+    }), ::serverListingText)
     private val telemetry = TooltipButtonElement(guiRenderer, tr("options.telemetry"), tr(TELEMETRY_TOOLTIP)) {}.apply { size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT); disabled = true }
     private val grid: List<Element> = listOf(
         trButton("options.skinCustomisation") { guiRenderer.gui.push(SkinCustomizationMenu(guiRenderer)) },
@@ -70,8 +77,15 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     val buttons get() = grid
     private val titleWidth by lazy(LazyThreadSafetyMode.NONE) { TextLayout.width(tr("options.title"), context.font) }
 
+    private fun onOff(on: Boolean) = tr(if (on) "options.on" else "options.off").message
+    private fun serverListingText() = OptionsSpec.onOff(tr(SERVER_LISTING).message, GameOptionsManager.options.allowServerListing.value, optionLabels)
+    private fun relabelServerListing() {
+        serverListing.textElement.text = serverListingText()
+    }
+
     override fun relabel() {
         super.relabel()
+        serverListing.tooltip = tr(SERVER_LISTING_TOOLTIP)
         telemetry.tooltip = tr(TELEMETRY_TOOLTIP)
     }
 
@@ -88,7 +102,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override fun layout(width: Int, height: Int) {
         val layout = OptionsSpec.options(width, height)
         move(fov, layout.fov.x, layout.fov.y)
-        move(online, layout.online.x, layout.online.y)
+        move(serverListing, layout.serverListing.x, layout.serverListing.y)
         for ((index, button) in grid.withIndex()) move(button, layout.buttons[index].x, layout.buttons[index].y)
         move(done, layout.done.x, layout.done.y)
     }
@@ -107,6 +121,8 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<OptionsMenu>> {
+        private const val SERVER_LISTING = "options.allowServerListing"
+        private const val SERVER_LISTING_TOOLTIP = "$SERVER_LISTING.tooltip"
         private const val TELEMETRY_TOOLTIP = "options.telemetry.disabled"
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<OptionsMenu> {

@@ -51,7 +51,7 @@ class SmallWindowTest {
         assertEquals(0, WorldListSpec.layout(160, 120, 60).search.x)
         val options = OptionsSpec.options(160, 120)
         assertEquals(0, options.fov.x)
-        assertEquals(158, options.online.x)
+        assertEquals(158, options.serverListing.x)
         assertEquals(0, options.grid.x)
         val memory = OutOfMemoryScreen.layout(160, 240, 3)
         assertEquals(0, memory.panel.x)

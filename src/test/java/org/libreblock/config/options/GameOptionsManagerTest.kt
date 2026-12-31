@@ -1201,15 +1201,16 @@ class GameOptionsManagerTest {
     }
 
     @Test
-    fun `restart is required after changing the startup graphics backend or dxgi preference`() {
+    fun `restart is required after changing the startup graphics backend but not the dxgi preference`() {
         val options = attach("preferredGraphicsBackend:\"opengl\"", "preferDXGIPresent:true")
         assertFalse(GameOptionsManager.restartRequired())
         options.preferredGraphicsBackend.set("default")
         assertTrue(GameOptionsManager.restartRequired())
         options.preferredGraphicsBackend.set("opengl")
         assertFalse(GameOptionsManager.restartRequired())
-        options.preferDXGIPresent.set(false)
-        assertTrue(GameOptionsManager.restartRequired())
+        options.load(listOf("version:5136", "preferredGraphicsBackend:\"opengl\"", "preferDXGIPresent:false"))
+        assertTrue("preferDXGIPresent:false" in options.lines())
+        assertFalse(GameOptionsManager.restartRequired())
     }
 
     private companion object {

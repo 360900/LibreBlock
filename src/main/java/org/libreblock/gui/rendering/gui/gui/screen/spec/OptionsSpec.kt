@@ -145,8 +145,8 @@ object OptionsSpec {
         return values[Math.floorMod(index + delta, values.size)]
     }
 
-    /** Options screen corners: FOV, Online, the ten grid buttons in order, Done. */
-    data class Options(val fov: Point, val online: Point, val grid: Point, val buttons: List<Point>, val done: Point)
+    /** Options screen corners: FOV, the server listing switch, the ten grid buttons in order, Done. */
+    data class Options(val fov: Point, val serverListing: Point, val grid: Point, val buttons: List<Point>, val done: Point)
 
     fun options(width: Int, height: Int): Options {
         val layout = ScreenSpec.HeaderFooter(width, height, header = HEADER)
