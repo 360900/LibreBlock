@@ -13,6 +13,7 @@
 
 package org.libreblock.packaging
 
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -42,6 +43,19 @@ class PackageFilesTest {
             "libX11.so.6", "libXext.so.6", "libXrender.so.1", "libXi.so.6", "libXtst.so.6", "libfontconfig.so.1", "libXcursor.so.1",
             "libXrandr.so.2", "libxkbcommon.so.0", "libwayland-client.so.0", "libEGL.so.1",
         )) assertTrue("$library()(64bit)" in rpm, library)
+    }
+
+    @Test
+    fun `the rpm brings a font`() { // Java draws no text without one, and openSUSE's fontconfig has none
+        val rpm = File("packaging/linux/nfpm.yaml").readText().substringAfter("  rpm:\n").substringAfter("depends: [").substringBefore("]\n")
+        assertTrue("font(cantarell)" in rpm, rpm)
+    }
+
+    @Test
+    fun `the bundled Java has the modules that are used`() {
+        val modules = File("build.gradle.kts").readText().substringAfter("val JLINK_MODULES").substringBefore("\n)")
+        for (module in listOf("java.desktop", "java.net.http", "java.compiler", "jdk.crypto.ec", "jdk.unsupported")) assertTrue("\"$module\"" in modules, module)
+        assertFalse("java.scripting" in modules, modules) // only JavaFX had scripts
     }
 
     @Test

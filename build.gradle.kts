@@ -787,7 +787,7 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
 
 // Trimmed runtime for self-contained packages. The hosted server also uses java.compiler through Fabric's mixin loader.
 val JLINK_MODULES = listOf(
-    "java.base", "java.compiler", "java.desktop", "java.instrument", "java.management", "java.naming", "java.net.http", "java.scripting", "java.sql", "jdk.httpserver", "jdk.jfr", "jdk.unsupported",
+    "java.base", "java.compiler", "java.desktop", "java.instrument", "java.management", "java.naming", "java.net.http", "java.sql", "jdk.httpserver", "jdk.jfr", "jdk.unsupported",
     "jdk.crypto.ec", "jdk.localedata", "jdk.charsets", "jdk.zipfs", "jdk.management",
 )
 
