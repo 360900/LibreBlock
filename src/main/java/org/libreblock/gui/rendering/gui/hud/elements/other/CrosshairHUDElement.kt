@@ -72,7 +72,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
             this.state = state
             apply()
         }
-        if (state?.crosshair3d == true) return draw3d()
+        if (state?.crosshair3d == true) draw3d()
         if (mesh == null) return
         context.framebuffer.overWorld = ::drawInverted
     }
@@ -134,12 +134,12 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         this.mesh = null
         this.reapply = false
         val state = state ?: return
-        if (state.crosshair3d) return
+        if (state.crosshair3d && state.indicator == Indicator.NONE) return
 
         val builder = GuiMeshBuilder(context, guiRenderer.halfSize, this.data, this.index)
         val canvas = HudCanvas(guiRenderer, Vec2f.EMPTY, builder, null)
         val color = crosshairProfile.color.rgba().argb
-        canvas.sprite("hud/crosshair", HudSpec.crosshairX(canvas.width), HudSpec.crosshairY(canvas.height), CROSSHAIR_SIZE, CROSSHAIR_SIZE, color)
+        if (!state.crosshair3d) canvas.sprite("hud/crosshair", HudSpec.crosshairX(canvas.width), HudSpec.crosshairY(canvas.height), CROSSHAIR_SIZE, CROSSHAIR_SIZE, color)
         val x = HudSpec.crosshairAttackX(canvas.width)
         val y = HudSpec.crosshairAttackY(canvas.height)
         when (state.indicator) {
