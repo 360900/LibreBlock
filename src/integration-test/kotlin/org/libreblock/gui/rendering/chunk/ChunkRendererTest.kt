@@ -88,7 +88,7 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.camera.MatrixHandler
 import org.libreblock.gui.rendering.camera.WorldOffset
-import org.libreblock.gui.rendering.camera.frustum.Frustum1
+import org.libreblock.gui.rendering.camera.frustum.ViewFrustum
 import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
@@ -750,7 +750,7 @@ class ChunkRendererTest {
         fun turn(yaw: Float) {
             view.rotation = EntityRotation(yaw, 0.0f)
             view.front = view.rotation.front
-            frustum[renderer.context.camera.frustum] = Frustum1.calculate(MatrixHandler.cullingProjection(70.0f, Vec2f(1920, 1080), 768.0f) * CameraUtil.lookAt(Vec3f.EMPTY, view.front, Vec3f(0.0f, 1.0f, 0.0f)))
+            frustum[renderer.context.camera.frustum] = ViewFrustum.calculate(MatrixHandler.cullingProjection(70.0f, Vec2f(1920, 1080), 768.0f) * CameraUtil.lookAt(Vec3f.EMPTY, view.front, Vec3f(0.0f, 1.0f, 0.0f)))
         }
         turn(180.0f)
         assertTrue(renderer.frames { renderer.loaded[behind] != null }, "meshed")

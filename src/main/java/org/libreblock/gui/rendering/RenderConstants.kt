@@ -22,7 +22,6 @@ object RenderConstants {
 
 
     const val FRUSTUM_CULLING_ENABLED = true
-    const val FRUSTUM_CULLING_SPHERE = false
 
     const val CPU_OCCLUSION_CULLING = true
     const val SHOW_FPS_IN_WINDOW_TITLE = true

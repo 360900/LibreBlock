@@ -22,8 +22,8 @@ import org.libreblock.data.entities.entities.EntityDistanceGates
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.camera.MatrixHandler
-import org.libreblock.gui.rendering.camera.frustum.Frustum1
 import org.libreblock.gui.rendering.camera.frustum.FrustumResults
+import org.libreblock.gui.rendering.camera.frustum.ViewFrustum
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
 /** Test vectors of spec other/gaps-8 Part 4 (camera at (0, 64, 0), yaw 0, pitch 0, field of view 70, window 1920 by 1080). */
 class EntityCullingTest {
     private val camera = Vec3d(0.0, 64.0, 0.0)
-    private val frustum = Frustum1.calculate(MatrixHandler.cullingProjection(70.0f, Vec2f(1920, 1080), 768.0f) * CameraUtil.lookAt(Vec3f.EMPTY, Vec3f(0.0f, 0.0f, 1.0f), Vec3f(0.0f, 1.0f, 0.0f)))
+    private val frustum = ViewFrustum.calculate(MatrixHandler.cullingProjection(70.0f, Vec2f(1920, 1080), 768.0f) * CameraUtil.lookAt(Vec3f.EMPTY, Vec3f(0.0f, 0.0f, 1.0f), Vec3f(0.0f, 1.0f, 0.0f)))
 
     private fun d2(distance: Double) = distance * distance
 
@@ -39,9 +39,7 @@ class EntityCullingTest {
 
     private fun visible(box: AABB): Boolean {
         val grown = VisibilityManager.cullingBox(box, box.min)
-        val min = grown.min - camera
-        val max = grown.max - camera
-        return frustum.containsAABB(min.x.toFloat(), min.y.toFloat(), min.z.toFloat(), max.x.toFloat(), max.y.toFloat(), max.z.toFloat()) != FrustumResults.OUTSIDE
+        return frustum.containsBox(grown.min.x, grown.min.y, grown.min.z, grown.max.x, grown.max.y, grown.max.z, camera.x, camera.y, camera.z, false) != FrustumResults.OUTSIDE
     }
 
     @Test

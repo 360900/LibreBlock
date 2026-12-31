@@ -30,6 +30,8 @@ import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.math.BigDecimal
+import kotlin.random.Random
 
 @Test(groups = ["frustum", "rendering"])
 class FrustumTest {
@@ -40,7 +42,7 @@ class FrustumTest {
 
     private fun create(matrix: Mat4f, offset: BlockPosition = BlockPosition.EMPTY): FrustumCulling {
         val frustum = FrustumCulling::class.java.allocate()
-        FRUSTUM[frustum] = Frustum1.calculate(matrix)
+        FRUSTUM[frustum] = ViewFrustum.calculate(matrix)
         val handler = MatrixHandler::class.java.allocate()
         EYE_POSITION[handler] = Vec3d(offset.x.toDouble(), offset.y.toDouble(), offset.z.toDouble())._0
         CULLING_MATRIX[handler] = matrix._0
@@ -55,6 +57,114 @@ class FrustumTest {
         EYE_POSITION[MATRIX_HANDLER[frustum]] = Vec3d(0.0, 64.0, 0.0)._0
         assertTrue(frustum.containsBox(-1.0, 65.0, 10.0, 1.0, 67.0, 12.0))
         assertFalse(frustum.containsBox(-1.0, -10.0, 10.0, 1.0, -8.0, 12.0))
+    }
+
+    /** The cube from -1/3 to 1/3 around [eye]. A third is neither a float nor a double. */
+    private fun third(eye: Vec3d = Vec3d.EMPTY): FrustumCulling {
+        val frustum = create(Mat4f(3.0f, 3.0f, 3.0f, 1.0f))
+        EYE_POSITION[MATRIX_HANDLER[frustum]] = eye._0
+        return frustum
+    }
+
+    /** From [near] to [far] on one axis, [swapped] exchanges bounds by bits. */
+    private fun FrustumCulling.contains(eye: Vec3d, axis: Int, near: Double, far: Double, swapped: Int): Boolean {
+        val position = doubleArrayOf(eye.x, eye.y, eye.z)
+        val from = DoubleArray(3) { position[it] + if (it == axis) near else -0.25 }
+        val to = DoubleArray(3) { position[it] + if (it == axis) far else 0.25 }
+        for (index in 0 until 3) if ((swapped shr index) and 1 != 0) from[index] = to[index].also { to[index] = from[index] }
+        return containsBox(from[0], from[1], from[2], to[0], to[1], to[2])
+    }
+
+    fun `boxes that touch a plane between two floats`() {
+        // the nearest float of the first is beyond the plane
+        val frustum = third()
+        for (axis in 0 until 3) for (sign in doubleArrayOf(-1.0, 1.0)) for (swapped in 0 until 8) {
+            val name = "$axis $sign $swapped"
+            assertTrue(frustum.contains(Vec3d.EMPTY, axis, sign * 0.33333333, sign, swapped), name)
+            assertTrue(frustum.contains(Vec3d.EMPTY, axis, sign * 0.3333333, sign, swapped), name)
+            assertFalse(frustum.contains(Vec3d.EMPTY, axis, sign * 0.33333334, sign, swapped), name)
+        }
+        assertTrue(frustum.containsPoint(0.33333333, -0.33333333, 0.33333333))
+        assertFalse(frustum.containsPoint(0.33333333, -0.33333334, 0.33333333))
+    }
+
+    fun `boxes at a plane match exact numbers`() {
+        val random = Random(1)
+        val counts = IntArray(2)
+        repeat(20_000) {
+            val eye = Vec3d(random.nextDouble(-3.0E7, 3.0E7), random.nextDouble(-64.0, 320.0), random.nextInt(-100, 100) / 8.0)
+            val axis = random.nextInt(3)
+            val sign = if (random.nextBoolean()) 1.0 else -1.0
+            val near = sign * (1.0 / 3.0 + random.nextInt(-20, 21) * 2.0E-9)
+            // without any rounding: 3 * (bound - eye) <= 1
+            val position = doubleArrayOf(eye.x, eye.y, eye.z)[axis]
+            val distance = (BigDecimal(position + near) - BigDecimal(position)) * BigDecimal(3.0 * sign)
+            val visible = third(eye).contains(eye, axis, near, sign * 2.0, random.nextInt(8))
+            if (distance <= BigDecimal.ONE) {
+                assertTrue(visible, "$eye $axis $near")
+                counts[0]++
+            } else if (distance > BigDecimal("1.000000000001")) {
+                assertFalse(visible, "$eye $axis $near")
+                counts[1]++
+            }
+        }
+        assertTrue(counts.all { it > 1000 }, counts.joinToString())
+    }
+
+    fun `parts lost by subtracting the eye position count`() {
+        // all planes: x + y <= -5e-21
+        val none = 0.0f
+        val frustum = create(Mat4f(none, none, none, none, none, none, none, none, none, none, none, none, -1.0f, -1.0f, none, -5.0E-21f))
+        assertFalse(frustum.containsPoint(64.0, -64.0, 0.0))
+        EYE_POSITION[MATRIX_HANDLER[frustum]] = Vec3d(0.0, 1.0E-20, 0.0)._0
+        assertTrue(frustum.containsPoint(64.0, -64.0, 0.0))
+    }
+
+    fun `culling from the inside keeps what touches a plane`() {
+        // without a direction the cube stays where it is
+        val culling = third().culling(Vec3d.EMPTY, Vec3f(0.0f, 0.0f, 0.0f))
+        assertEquals(culling.test(0, 0, 0, 1, 1, 1), FrustumResults.PARTLY_INSIDE)
+        assertEquals(culling.test(1, 0, 0, 2, 1, 1), FrustumResults.OUTSIDE)
+
+        val eye = Vec3d(0.66666667, 0.0, 0.0)
+        // 1 - 0.66666667 = 0.33333333
+        assertEquals(third(eye).culling(Vec3d.EMPTY, Vec3f(0.0f, 0.0f, 0.0f)).test(1, 0, 0, 2, 1, 1), FrustumResults.PARTLY_INSIDE)
+    }
+
+    /** Planes at 16/3, 8 and 8 blocks from the eye, which is 16/3 (rounded down) from the border of the cell. */
+    private fun narrow(): FrustumCulling {
+        val frustum = create(Mat4f(3.0f / 16.0f, 1.0f / 8.0f, 1.0f / 8.0f, 1.0f))
+        EYE_POSITION[MATRIX_HANDLER[frustum]] = Vec3d(16.0 / 3.0, 4.0, 4.0)._0
+        return frustum
+    }
+
+    fun `culling keeps its place if the cell is contained but not its rounded bounds`() {
+        val culling = narrow().culling(Vec3d(16.0 / 3.0, 4.0, 4.0), Vec3f(0.0f, 0.0f, 1.0f))
+        assertEquals(culling.test(1, 1, 1, 2, 2, 2), FrustumResults.FULLY_INSIDE)
+        assertEquals(culling.test(1, 1, 13, 2, 2, 14), FrustumResults.OUTSIDE)
+    }
+
+    fun `culling moves back only until the cell is contained`() {
+        // the cell behind the one of the eye: one step is needed
+        val culling = narrow().culling(Vec3d(16.0 / 3.0, 4.0, -4.0), Vec3f(0.0f, 0.0f, 1.0f))
+        assertEquals(culling.test(1, 1, -8, 2, 2, -6), FrustumResults.FULLY_INSIDE)
+        assertEquals(culling.test(1, 1, -10, 2, 2, -9), FrustumResults.OUTSIDE)
+    }
+
+    fun `culling with an unusable plane does not move`() {
+        val frustum = create(Mat4f(Float.NaN, 1.0f / 8.0f, 1.0f / 8.0f, 1.0f))
+        val eye = Vec3d(4.0, 4.0, 4.0)
+        EYE_POSITION[MATRIX_HANDLER[frustum]] = eye._0
+        val culling = frustum.culling(eye, Vec3f(0.0f, 0.0f, 1.0f))
+        assertEquals(culling.test(1, 1, 1, 2, 2, 2), FrustumResults.PARTLY_INSIDE)
+        assertEquals(culling.test(1, 1, 13, 2, 2, 14), FrustumResults.OUTSIDE)
+    }
+
+    fun `culling does not move if no step contains the cell`() {
+        // the volume is narrower than a cell
+        val culling = third().culling(Vec3d.EMPTY, Vec3f(0.0f, 0.0f, 1.0f))
+        assertEquals(culling.test(0, 0, 0, 1, 1, 1), FrustumResults.PARTLY_INSIDE)
+        assertEquals(culling.test(0, 0, 1, 1, 1, 2), FrustumResults.OUTSIDE)
     }
 
     fun test() {

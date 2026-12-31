@@ -14,9 +14,11 @@
 package org.libreblock.gui.rendering.camera.frustum
 
 interface Frustum {
-
-    fun containsSphere(x: Float, y: Float, z: Float, radius: Float): FrustumResults
-    fun containsAABB(minX: Float, minY: Float, minZ: Float, maxX: Float, maxY: Float, maxZ: Float): FrustumResults
-
-    fun containsAABB(minX: Float, minY: Float, minZ: Float, maxX: Float, maxY: Float, maxZ: Float, full: Boolean): FrustumResults
+    /** Positions are relative to the origin and never rounded in a way that could hide a box that touches the view. Bounds may be swapped. */
+    fun containsBox(
+        minX: Double, minY: Double, minZ: Double,
+        maxX: Double, maxY: Double, maxZ: Double,
+        originX: Double, originY: Double, originZ: Double,
+        full: Boolean,
+    ): FrustumResults
 }
