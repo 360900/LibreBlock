@@ -34,12 +34,15 @@ class WaylandConnection(private val display: Long, private val patience: Long = 
     private val wrappers = ArrayList<Long>()
     private val registry: Long
 
-    /** Set once reading or writing failed; nothing can be done with the connection then. */
+    /** Set once the compositor is gone; nothing is sent any more then, objects are only freed. */
     var lost = false
         private set
 
     /** The compositor offers another global, as when the first keyboard is plugged in. */
     var changed: () -> Unit = {}
+
+    /** The connection is [lost]. */
+    var ended: () -> Unit = {}
 
     init {
         registry = request(DISPLAY_GET_REGISTRY, "registry")
@@ -93,7 +96,9 @@ class WaylandConnection(private val display: Long, private val patience: Long = 
         LibWayland.listen(proxy, dispatcher)
     }
 
-    fun request(proxy: Long, opcode: Int, vararg arguments: Any) = LibWayland.request(proxy, opcode, *arguments)
+    fun request(proxy: Long, opcode: Int, vararg arguments: Any) {
+        if (!lost) LibWayland.request(proxy, opcode, *arguments)
+    }
 
     fun drop(proxy: Long) {
         handlers -= proxy
@@ -104,18 +109,27 @@ class WaylandConnection(private val display: Long, private val patience: Long = 
 
     /** Handles the events that GLFW's polling read. */
     fun dispatch() {
-        if (LibWayland.dispatchPending(display, queue) < 0) lost = true
+        if (LibWayland.dispatchPending(display, queue) < 0) lose()
     }
 
-    /** Waits up to [timeout] ms for events and handles them; false when none came or will come. */
+    private fun lose() {
+        if (lost) return
+        lost = true
+        ended()
+        LibWayland.dispatchPending(display, queue) // libwayland prints the error the compositor may have sent
+    }
+
+    /** Waits up to [timeout] ms for events and handles them; false when none came or will come. With 0 it notices a lost connection behind waiting events too. */
     fun await(timeout: Int): Boolean {
+        if (lost) return false
         val count = LibWayland.waitEvents(display, queue, timeout)
-        if (count < 0) lost = true
+        if (count < 0) lose()
         return count > 0
     }
 
     /** Handles all that is on its way; false if the compositor does not answer within [patience]. */
     fun settle(): Boolean {
+        if (lost) return false
         var settled = false
         val sync = request(DISPLAY_SYNC, "callback")
         listen(sync) { _, _ -> settled = true }

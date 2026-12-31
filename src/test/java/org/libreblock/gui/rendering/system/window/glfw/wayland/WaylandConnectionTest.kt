@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.system.window.glfw.wayland
 
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
@@ -32,7 +33,13 @@ import kotlin.test.assertTrue
 @EnabledOnOs(OS.LINUX)
 @Timeout(20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // a wait without an end would hang the run
 class WaylandConnectionTest {
+    private val wayland by lazy { NativeLibrary.getInstance("libwayland-client.so.0") }
     private val FakeCompositor.address get() = Pointer.nativeValue(display)
+
+    @AfterEach
+    fun reset() {
+        WaylandClipboard.lost = false
+    }
 
     @Test
     fun `a stopped compositor ends the start`() {
@@ -105,10 +112,8 @@ class WaylandConnectionTest {
     fun `the library gets to its timers although a frame read its events`() {
         FakeCompositor().use {
             val client = WaylandClient(it.address, it.address) {}
-            val wayland = NativeLibrary.getInstance("libwayland-client.so.0")
             var timers = 0
-            LibWayland.create(it.address, 0, LibWayland.coreInterface("callback"), 1, 0) // an object of the library: its event waits in the default queue
-            wayland.getFunction("wl_display_roundtrip_queue").invokeInt(arrayOf(it.display, wayland.getFunction("wl_display_create_queue").invokePointer(arrayOf(it.display))))
+            it.libraryEvent()
             client.poll {
                 if (wayland.getFunction("wl_display_prepare_read").invokeInt(arrayOf(it.display)) != 0) {
                     wayland.getFunction("wl_display_dispatch_pending").invokeInt(arrayOf(it.display))
@@ -119,6 +124,133 @@ class WaylandConnectionTest {
             }
             assertEquals(1, timers)
             client.close()
+        }
+    }
+
+    /** Event for the library read, then the end: GLFW asks such a connection for ever. */
+    private fun FakeCompositor.endWithEvent() {
+        libraryEvent()
+        end()
+    }
+
+    /** An object of the library: its event waits in the default queue, those for others in theirs. */
+    private fun FakeCompositor.libraryEvent() {
+        LibWayland.create(address, 0, LibWayland.coreInterface("callback"), 1, 0)
+        val queue = wayland.getFunction("wl_display_create_queue").invokePointer(arrayOf(display))
+        try {
+            wayland.getFunction("wl_display_roundtrip_queue").invokeInt(arrayOf(display, queue))
+        } finally {
+            wayland.getFunction("wl_event_queue_destroy").invokeVoid(arrayOf(queue))
+        }
+    }
+
+    /** The id of a new object: they count up. */
+    private fun FakeCompositor.nextId(): Int {
+        val proxy = LibWayland.create(address, 0, LibWayland.coreInterface("callback"), 1, 0)
+        return wayland.getFunction("wl_proxy_get_id").invokeInt(arrayOf(Pointer(proxy))).also { LibWayland.destroy(proxy) }
+    }
+
+    @Test
+    fun `the library is not asked for events once the compositor is gone`() {
+        FakeCompositor().use {
+            val client = WaylandClient(it.address, it.address) {}
+            it.endWithEvent()
+            var polls = 0
+            repeat(2) { client.poll { polls++ } }
+            assertTrue(client.lost)
+            assertEquals(0, polls)
+            client.close()
+        }
+    }
+
+    @Test
+    fun `a compositor that goes during the first poll gets no second one`() {
+        FakeCompositor().use {
+            val client = WaylandClient(it.address, it.address) {}
+            var polls = 0
+            client.poll {
+                polls++
+                it.endWithEvent()
+                it.poll() // the library notices the end
+            }
+            assertTrue(client.lost)
+            assertEquals(1, polls)
+            client.close()
+        }
+    }
+
+    @Test
+    fun `a loss behind queued events and unread data is noticed before the library is asked`() {
+        FakeCompositor("wl_seat").use {
+            val client = WaylandClient(it.address, it.address) {}
+            it.offer("wl_output")
+            it.libraryEvent() // reads the offer into our queue, too
+            it.offer("wl_data_device_manager")
+            it.end()
+            var polls = 0
+            client.poll { polls++ }
+            assertTrue(client.lost)
+            assertEquals(0, polls)
+            assertNull(WaylandClipboard.current) // the last data opens nothing
+            client.close()
+        }
+    }
+
+    @Test
+    fun `a loss that the first poll misses ends before the second one`() {
+        FakeCompositor().use {
+            val client = WaylandClient(it.address, it.address) {}
+            var polls = 0
+            client.poll {
+                polls++
+                it.libraryEvent()
+                it.end()
+            }
+            assertTrue(client.lost)
+            assertEquals(1, polls)
+            client.close()
+        }
+    }
+
+    @Test
+    fun `nothing is asked of a compositor that is gone`() {
+        FakeCompositor("wl_compositor", "wl_seat", "wl_data_device_manager").use {
+            val library = WaylandConnection(it.address)
+            val surface = library.create(library.bind("wl_compositor", 1), 0, "surface", 1, 0)
+            val client = WaylandClient(it.address, surface) {}
+            val clipboard = assertNotNull(WaylandClipboard.current)
+            client.frame(1, 60)
+            assertFalse(WaylandClipboard.lost)
+            it.end()
+            client.poll {}
+            assertTrue(WaylandClipboard.lost)
+
+            val id = it.nextId()
+            client.shown() // the next frame would ask again
+            client.frame(1, 60)
+            assertNull(clipboard.request().join())
+            client.close()
+            assertEquals(id + 1, it.nextId())
+            assertNull(WaylandClipboard.current)
+            library.close()
+        }
+    }
+
+    @Test
+    fun `a frame that notices the loss asks for no callback`() {
+        FakeCompositor("wl_compositor").use {
+            val library = WaylandConnection(it.address)
+            val surface = library.create(library.bind("wl_compositor", 1), 0, "surface", 1, 0)
+            val client = WaylandClient(it.address, surface) {}
+            client.frame(1, 60)
+            it.end()
+            val id = it.nextId()
+            client.shown()
+            client.frame(1, 60)
+            assertTrue(client.lost)
+            assertEquals(id + 1, it.nextId())
+            client.close()
+            library.close()
         }
     }
 

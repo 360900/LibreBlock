@@ -75,18 +75,24 @@ internal object LibWayland {
     fun unwrap(wrapper: Long) = destroyWrapper.invokeWithArguments(wrapper)
     fun destroy(proxy: Long) = destroyProxy.invokeWithArguments(proxy)
 
-    /** Waits up to [timeout] ms for events and dispatches those of [queue]; 0 when none came, below 0 when the connection is lost. */
+    /**
+     * Waits up to [timeout] ms for events and dispatches those of [queue]; 0 when none came, below 0 when the connection is lost: then what was read last is not
+     * dispatched yet. A [timeout] of 0 looks at the connection even if events were waiting already.
+     */
     fun waitEvents(display: Long, queue: Long, timeout: Int): Int {
+        var waiting = 0
         while ((prepareRead.invokeWithArguments(display, queue) as Int) != 0) {
             val count = dispatchPending(display, queue)
-            if (count != 0) return count
+            if (count < 0 || count > 0 && timeout > 0) return count
+            waiting += count
         }
         flush(display)
-        if (!LibC.readable(displayFd.invokeWithArguments(display) as Int, timeout)) {
+        val state = LibC.poll(displayFd.invokeWithArguments(display) as Int, timeout)
+        if (state == 0) {
             cancelRead.invokeWithArguments(display)
-            return 0
+            return waiting
         }
-        if ((readEvents.invokeWithArguments(display) as Int) < 0) return -1
+        if ((readEvents.invokeWithArguments(display) as Int) < 0 || state and LibC.CLOSED != 0) return -1
         return if (dispatchPending(display, queue) < 0) -1 else 1
     }
 

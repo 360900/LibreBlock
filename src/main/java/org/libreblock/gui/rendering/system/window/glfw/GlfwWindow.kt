@@ -30,6 +30,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.events.RenderEvent
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.events.input.CharInputEvent
@@ -663,22 +664,23 @@ class GlfwWindow(
 
     override fun begin() = applyTextInput()
 
-    /** The connection is gone: GLFW notices that itself and closes the window. */
-    private fun closeWayland() {
-        wayland?.close()
-        wayland = null
-        applySwapInterval()
+    /** The compositor is gone, as after a crash: nothing can be shown again, so the game ends as with a closed window. */
+    private fun closeLost() {
+        if (!context.state.active) return
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "The display is gone, closing" }
+        if (fire(WindowCloseEvent(context, window = this))) context.state = RenderingStates.QUITTING
     }
 
     override fun end() {
-        if (wayland?.lost == true) closeWayland()
         if (visible) wayland?.frame(swapInterval, refreshRate)
+        if (wayland?.lost == true) return
         glfwSwapBuffers(window)
     }
 
     override fun pollEvents() {
         applyTextInput()
         wayland?.poll(::glfwPollEvents) ?: glfwPollEvents()
+        if (wayland?.lost == true) return closeLost()
         releasedPointer.polled()?.let { onMouseMove(window, it.x, it.y) }
         composingKeys?.polled()
         events.flush()
@@ -908,7 +910,7 @@ class GlfwWindow(
 
     /** Applies the latest text-input requests on the render thread, which owns the window. */
     private fun applyTextInput() {
-        if (Thread.currentThread() !== context.thread || !created) return
+        if (Thread.currentThread() !== context.thread || !created || wayland?.lost == true) return
         if (textInputReset) resetPreedit() // not while the input method reports it
         val previous = textInputAreaApplied
         val stopped = textInputStopped

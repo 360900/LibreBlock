@@ -31,7 +31,7 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
     private var pointerReported = true
     private var clipboard: WaylandClipboard? = null
 
-    /** See [WaylandConnection.lost]. */
+    /** See [WaylandConnection.lost]. GLFW must not look for events then: it can do so for ever. */
     val lost get() = connection.lost
 
     /** The `wl_output` objects of the screen the last frame was shown on: each library on this connection has its own. */
@@ -43,6 +43,8 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
 
     init {
         try {
+            WaylandClipboard.lost = false
+            connection.ended = { WaylandClipboard.lost = true }
             queued = connection.wrap(surface)
             openSeat()
             connection.changed = ::openSeat
@@ -58,6 +60,7 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
 
     /** The compositor may have a seat only once there is a keyboard. */
     private fun openSeat() {
+        if (lost) return
         if (seat == 0L) {
             seat = connection.bind("wl_seat", 1)
             if (seat == 0L) return
@@ -85,6 +88,7 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
     }
 
     private fun requestFrame() {
+        if (lost) return
         if (callback != 0L) connection.drop(callback)
         callback = connection.create(queued, SURFACE_FRAME, "callback", 1, 0)
         connection.listen(callback) { _, _ ->
@@ -113,8 +117,9 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
 
     /** Before each buffer swap; an [interval] of 0 does not wait, see [FramePacer]. */
     fun frame(interval: Int, refreshRate: Int) {
+        if (lost) return
         if (interval != 0) pacer.frame(interval, refreshRate)
-        requestOutputs()
+        if (!lost) requestOutputs()
     }
 
     /** The window may be on the screen again. */
@@ -125,13 +130,14 @@ class WaylandClient(display: Long, private val surface: Long, private val pointe
      * Clear a lost cursor before the next poll, even if the pointer came back in the same batch.
      */
     fun poll(library: () -> Unit) {
-        connection.await(0)
-        reportLoss()
-        library()
+        repeat(2) {
+            connection.await(0)
+            if (lost) return
+            reportLoss()
+            library()
+        }
         connection.dispatch()
-        reportLoss()
-        library()
-        connection.dispatch()
+        if (lost) return
         reportLoss()
         reportPointer(pointerPresent)
     }

@@ -70,6 +70,7 @@ open class DesktopAPI : SystemAPI {
     /** Never asks the owner on the calling thread: it may answer late or not at all. */
     override fun requestClipboard(): CompletableFuture<String?> {
         if (PlatformInfo.OS == OSTypes.LINUX) {
+            if (WaylandClipboard.lost) return CompletableFuture.completedFuture(null)
             if (!GraphicsEnvironment.isHeadless()) return X11Clipboard.request()
             return WaylandClipboard.current?.request() ?: CompletableFuture.completedFuture(glfwGetClipboardString(MemoryUtil.NULL))
         }
@@ -79,6 +80,7 @@ open class DesktopAPI : SystemAPI {
 
     override fun setClipboard(data: String) {
         if (PlatformInfo.OS == OSTypes.LINUX) { // the window answers those who paste it
+            if (WaylandClipboard.lost) return
             val text = MemoryUtil.memUTF8(data) // the stack of lwjgl is too small for long ones
             try {
                 return glfwSetClipboardString(MemoryUtil.NULL, text)
