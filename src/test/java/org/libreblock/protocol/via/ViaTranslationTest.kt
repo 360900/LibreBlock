@@ -210,7 +210,7 @@ class ViaTranslationTest {
         val kebab = ViaTranslation.registryEntries(ProtocolVersion.v1_8.version, painting, paintings).single().second as Map<*, *>
         assertEquals("painting.minecraft.kebab.title", (kebab["title"] as Map<*, *>)["translate"])
         assertEquals("painting.minecraft.kebab.author", (kebab["author"] as Map<*, *>)["translate"])
-        assertSame(paintings, ViaTranslation.registryEntries(ProtocolVersion.v1_21.version, painting, paintings))
+        assertSame(paintings, ViaTranslation.registryEntries(ProtocolVersion.v1_21_2.version, painting, paintings))
     }
 
     @Test

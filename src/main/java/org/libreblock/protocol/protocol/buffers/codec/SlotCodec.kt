@@ -22,6 +22,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readItemComponents
 import org.libreblock.protocol.protocol.buffers.play.writeItemComponents
+import org.libreblock.protocol.via.ViaTranslation
 
 /** An item stack ("Slot"); null is an empty stack. Needs play buffers, for the session's registries. */
 object SlotCodec : NetworkCodec<ItemStack?> {
@@ -59,7 +60,7 @@ object SlotCodec : NetworkCodec<ItemStack?> {
         val registries = buffer.session.registries
         buffer.writeVarInt(value.count)
         buffer.writeVarInt(registries.item.getId(value.item))
-        buffer.writeItemComponents(value.components, lengthPrefixed)
+        buffer.writeItemComponents(ViaTranslation.componentsToServer(buffer.session.connection, value.components, value.item, registries), lengthPrefixed)
     }
 }
 

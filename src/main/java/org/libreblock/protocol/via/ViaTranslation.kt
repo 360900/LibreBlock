@@ -51,10 +51,13 @@ import com.viaversion.viaversion.protocols.v1_20to1_20_2.Protocol1_20To1_20_2
 import com.viaversion.viaversion.protocols.v1_9_1to1_9_3.packet.ClientboundPackets1_9_3
 import com.viaversion.viaversion.util.MathUtil
 import io.netty.channel.Channel
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.QueuedS2CP
@@ -64,6 +67,7 @@ import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.common.FeaturesS2CP
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.VersionTypes
@@ -84,12 +88,18 @@ object ViaTranslation {
 
     private val INTRODUCED = mapOf(minecraft("zombie_nautilus_variant") to ProtocolVersion.v1_21_11)
 
-    /** Registries the translation makes up without the texts of their entries, by the release that brought them. */
-    private val UNNAMED = mapOf(minecraft("instrument") to ProtocolVersion.v1_21_2, minecraft("painting_variant") to ProtocolVersion.v1_21)
+    private val INSTRUMENT = minecraft("instrument")
 
     private val ATTACK_RANGE = minecraft("attack_range")
     private val TOOLTIP_DISPLAY = minecraft("tooltip_display")
     private val CUSTOM_DATA = minecraft("custom_data")
+    private val ENTITY_DATA = minecraft("entity_data")
+    private val SUSPICIOUS_STEW = minecraft("suspicious_stew")
+    private val STEW_EFFECTS = minecraft("suspicious_stew_effects")
+    private val PAINTING = minecraft("painting")
+    private val PAINTING_VARIANT = minecraft("painting/variant")
+    private val PAINTING_VARIANT_REGISTRY = minecraft("painting_variant")
+    private const val OLD_PAINTING_ID = "minecraft:painting"
 
     /** Prefix of the keys ViaVersion keeps its notes under in the custom data. */
     private const val NOTE = "VV|"
@@ -150,13 +160,22 @@ object ViaTranslation {
     /**
      * The entries of synchronized [registry] for a server speaking [protocol]. For a release older than the registry, the translation makes it up with placeholder entries
      * (the zombie nautilus variants as one `minecraft:pale` entry with the missing texture `entity/zombie_nautilus/temperate`); the client's own core pack entries replace them.
-     * Horns and paintings are the right ones in the order the translation counts them, but come without names: each entry is replaced by the core pack's.
+     * Horns before 1.21.2 are the right ones in the order the translation counts them, but come without names: each entry is replaced by the core pack's.
+     * Paintings before 1.21.2 lack title and author.
      */
     fun registryEntries(protocol: Int, registry: ResourceLocation, entries: List<Pair<ResourceLocation, Any?>>): List<Pair<ResourceLocation, Any?>> {
-        UNNAMED[registry]?.let { since -> return if (older(protocol, since)) entries.map { (name, data) -> name to (CorePackTable[registry, name] ?: data) } else entries }
+        if (registry == INSTRUMENT || registry == PAINTING_VARIANT_REGISTRY) {
+            if (!older(protocol, ProtocolVersion.v1_21_2)) return entries
+            return entries.map { (name, data) -> name to if (registry == INSTRUMENT) CorePackTable[registry, name] ?: data else withPaintingText(name, data) }
+        }
         val since = INTRODUCED[registry] ?: return entries
         if (!older(protocol, since)) return entries
         return CorePackTable.entries(registry.path).map { (name, data) -> minecraft(name) to data }
+    }
+
+    private fun withPaintingText(name: ResourceLocation, data: Any?): Any? {
+        val core = CorePackTable[PAINTING_VARIANT_REGISTRY, name] as? Map<*, *> ?: return data
+        return core.filterKeys { it == "title" || it == "author" } + (data as? Map<*, *> ?: return data)
     }
 
     /** Whether a server speaking [protocol] has the smithing table with two inputs (1.16 to 1.19.4), a menu this client lacks: the translation opens it as an anvil. */
@@ -179,6 +198,96 @@ object ViaTranslation {
 
     /** Whether a stack of a server speaking [protocol] can name its item model (1.21.2). */
     internal fun namesItemModels(protocol: Int) = !older(protocol, ProtocolVersion.v1_21_2)
+
+    /** Adds the components of the old item forms that older servers keep in their item tag and the translation leaves in custom data and entity data. */
+    fun itemComponents(connection: ServerConnection, components: ItemComponents, item: Item, registries: Registries): ItemComponents {
+        if (components.added.isEmpty()) return components
+        val stew = item.identifier == SUSPICIOUS_STEW && STEW_EFFECTS !in components.added && STEW_EFFECTS !in components.removed && older(connection, ProtocolVersion.v1_20_5)
+        val painting = item.identifier == PAINTING && PAINTING_VARIANT !in components.added && PAINTING_VARIANT !in components.removed && older(connection, ProtocolVersion.v1_21_5)
+        if (!stew && !painting) return components
+        val added = LinkedHashMap(components.added)
+        var changed = false
+        if (stew) {
+            val effects = stewEffects(added[CUSTOM_DATA], registries)
+            if (effects != null) {
+                added[STEW_EFFECTS] = effects
+                changed = true
+            }
+        }
+        if (painting) {
+            val variant = paintingVariant(added[ENTITY_DATA], added[CUSTOM_DATA], registries)
+            if (variant != null) {
+                added[PAINTING_VARIANT] = variant
+                changed = true
+            }
+        }
+        return if (changed) components.copy(added = added) else components
+    }
+
+    /** Removes the components [itemComponents] added from old item forms before a stack goes back to such a server. */
+    fun componentsToServer(connection: ServerConnection, components: ItemComponents, item: Item, registries: Registries): ItemComponents {
+        if (components.added.isEmpty()) return components
+        val stew = item.identifier == SUSPICIOUS_STEW && STEW_EFFECTS in components.added && older(connection, ProtocolVersion.v1_20_5) && oldStewForm(components[CUSTOM_DATA])
+        val painting = item.identifier == PAINTING && PAINTING_VARIANT in components.added && older(connection, ProtocolVersion.v1_21_5) &&
+            (entityVariant(components[ENTITY_DATA], registries) != null || paintingTagVariant(components[CUSTOM_DATA]) != null)
+        if (!stew && !painting) return components
+        val added = LinkedHashMap(components.added)
+        if (stew) added -= STEW_EFFECTS
+        if (painting) added -= PAINTING_VARIANT
+        return components.copy(added = added)
+    }
+
+    private fun oldStewForm(customData: Any?): Boolean {
+        val root = customData as? Map<*, *> ?: return false
+        return root["Effects"] is List<*> || root["effects"] is List<*>
+    }
+
+    private fun stewEffects(customData: Any?, registries: Registries): List<Map<String, Any?>>? {
+        val root = customData as? Map<*, *> ?: return null
+        val old = root["Effects"] as? List<*>
+        if (old != null) return stewEffectList(old, "EffectId", "EffectDuration", true, registries)
+        val newer = root["effects"] as? List<*> ?: return null
+        return stewEffectList(newer, "id", "duration", false, registries)
+    }
+
+    private fun stewEffectList(entries: List<*>, idKey: String, durationKey: String, oldId: Boolean, registries: Registries): List<Map<String, Any?>>? {
+        val effects = entries.mapNotNull { raw ->
+            val entry = raw as? Map<*, *> ?: return@mapNotNull null
+            val effect = when (val id = entry[idKey]) {
+                is Number -> if (oldId) BuiltinRegistries["mob_effect"].get(id.toInt() - 1)?.let { registries.statusEffect[it] } else null
+                is String -> runCatching { ResourceLocation.of(id) }.getOrNull()?.let { registries.statusEffect[it] }
+                else -> null
+            } ?: return@mapNotNull null
+            val duration = (entry[durationKey] as? Number)?.toInt() ?: 160
+            mapOf<String, Any?>("type_id" to registries.statusEffect.getId(effect), "duration" to duration)
+        }
+        return effects.takeIf { it.isNotEmpty() }
+    }
+
+    private fun paintingVariant(entityData: Any?, customData: Any?, registries: Registries): Codecs.IdOr<Any?>? {
+        val name = entityVariant(entityData, registries) ?: paintingTagVariant(customData) ?: return null
+        val location = runCatching { ResourceLocation.of(name) }.getOrNull() ?: return null
+        val id = registries.synced[PAINTING_VARIANT_REGISTRY]?.indexOfFirst { it.first == location }?.takeIf { it >= 0 }
+            ?: runCatching { registries.motif[location]?.let { registries.motif.getId(it) } }.getOrNull()?.takeIf { it >= 0 }
+            ?: return null
+        return Codecs.IdOr(id, null)
+    }
+
+    private fun entityVariant(entityData: Any?, registries: Registries): String? {
+        val entity = entityData as? Map<*, *> ?: return null
+        val variant = (entity["data"] as? Map<*, *>)?.get("variant") as? String ?: return null
+        val type = (entity["entity_type"] as? Number)?.toInt() ?: return null
+        val painting = registries.entityType[PAINTING] ?: return null
+        if (registries.entityType.getId(painting) != type) return null
+        return variant
+    }
+
+    private fun paintingTagVariant(customData: Any?): String? {
+        val root = customData as? Map<*, *> ?: return null
+        val tag = root["EntityTag"] as? Map<*, *> ?: return null
+        if (tag["id"]?.toString() != OLD_PAINTING_ID) return null
+        return tag["variant"] as? String
+    }
 
     /** Items by id each older protocol lacks. */
     private val lacking = ConcurrentHashMap<Int, BitSet>()

@@ -24,6 +24,7 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.via.ViaTranslation
 
 object ItemStackUtil {
 
@@ -63,14 +64,15 @@ object ItemStackUtil {
         if (count == 0) return null
         if (components == ItemComponents.EMPTY) return ItemStack(item, count)
 
-        val name = components[CUSTOM_NAME]?.let { ChatComponent.ofTree(it, session.languageView, null, false) }
-        val lore = components[LORE]?.unsafeCast<List<Any?>>()?.map { ChatComponent.ofTree(it, session.languageView, null, false) } ?: emptyList()
-        val color = components[DYED_COLOR]?.let { (it as Int).rgb() }
+        val translated = ViaTranslation.itemComponents(session.connection, components, item, session.registries)
+        val name = translated[CUSTOM_NAME]?.let { ChatComponent.ofTree(it, session.languageView, null, false) }
+        val lore = translated[LORE]?.unsafeCast<List<Any?>>()?.map { ChatComponent.ofTree(it, session.languageView, null, false) } ?: emptyList()
+        val color = translated[DYED_COLOR]?.let { (it as Int).rgb() }
         val display = DisplayProperty(name, lore, color)
 
-        val enchanting = components[ENCHANTMENTS]?.unsafeCast<Map<Int, Int>>()?.let { EnchantingProperty(it.mapKeys { (id, _) -> session.registries.enchantment[id] }) } ?: EnchantingProperty.DEFAULT
+        val enchanting = translated[ENCHANTMENTS]?.unsafeCast<Map<Int, Int>>()?.let { EnchantingProperty(it.mapKeys { (id, _) -> session.registries.enchantment[id] }) } ?: EnchantingProperty.DEFAULT
 
-        return ItemStack(item, count, display, enchanting = enchanting, components = components)
+        return ItemStack(item, count, display, enchanting = enchanting, components = translated)
     }
 
     private val CUSTOM_NAME = minecraft("custom_name")

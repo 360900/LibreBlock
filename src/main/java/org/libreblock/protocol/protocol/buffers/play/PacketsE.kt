@@ -16,6 +16,7 @@ package org.libreblock.protocol.protocol.buffers.play
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentHash
+import org.libreblock.protocol.via.ViaTranslation
 
 /** `Hashed Slot`: each added component's data form hashed with CRC32C. */
 fun PlayOutByteBuffer.writeHashedSlot(stack: ItemStack?) {
@@ -24,9 +25,10 @@ fun PlayOutByteBuffer.writeHashedSlot(stack: ItemStack?) {
         return
     }
     val types = session.registries.dataComponentType
-    require(stack.components.added.size <= 256) { "Too many added components in hashed slot" }
-    require(stack.components.removed.size <= 256) { "Too many removed components in hashed slot" }
-    val added = stack.components.added.map { (type, value) ->
+    val components = ViaTranslation.componentsToServer(session.connection, stack.components, stack.item, session.registries)
+    require(components.added.size <= 256) { "Too many added components in hashed slot" }
+    require(components.removed.size <= 256) { "Too many removed components in hashed slot" }
+    val added = components.added.map { (type, value) ->
         val form = ComponentDataForm.of(type, value, session.registries) ?: throw IllegalArgumentException("Component $type has no data form")
         types.getId(type) to ItemComponentHash.hashNode(form)
     }
@@ -38,6 +40,6 @@ fun PlayOutByteBuffer.writeHashedSlot(stack: ItemStack?) {
         writeVarInt(type)
         writeInt(hash)
     }
-    writeVarInt(stack.components.removed.size)
-    for (type in stack.components.removed) writeVarInt(types.getId(type))
+    writeVarInt(components.removed.size)
+    for (type in components.removed) writeVarInt(types.getId(type))
 }
