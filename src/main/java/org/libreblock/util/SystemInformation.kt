@@ -16,15 +16,25 @@ package org.libreblock.util
 import de.bixilon.kutil.string.WhitespaceUtil.removeMultipleWhitespaces
 import de.bixilon.kutil.unit.Bytes.Companion.bytes
 import oshi.SystemInfo
+import java.util.concurrent.CompletableFuture
 
 @Deprecated(message = "Will be refactored")
 object SystemInformation {
-    val RUNTIME = Runtime.getRuntime()
-    val SYSTEM_INFO = SystemInfo()
-    val HARDWARE_SYSTEM_INFO = SYSTEM_INFO.hardware
+    private class Details {
+        val hardware = SystemInfo().hardware
+        val memory = hardware.memory.total.bytes
+        val os = SystemInfo().operatingSystem.let { "${System.getProperty("os.name")}: ${it.family} ${it.bitness}bit" }
+        val processor = "${Runtime.getRuntime().availableProcessors()}x ${hardware.processor.processorIdentifier.name.removeMultipleWhitespaces()}"
+    }
 
-    val SYSTEM_MEMORY = HARDWARE_SYSTEM_INFO.memory.total.bytes
-    val OS_TEXT: String = "${System.getProperty("os.name")}: ${SYSTEM_INFO.operatingSystem.family} ${SYSTEM_INFO.operatingSystem.bitness}bit"
+    /** Reading them can take seconds. */
+    private val details = CompletableFuture.supplyAsync({ Details() }) { Thread(it, "System information").apply { isDaemon = true }.start() }
 
-    val PROCESSOR_TEXT = "${RUNTIME.availableProcessors()}x ${HARDWARE_SYSTEM_INFO.processor.processorIdentifier.name.removeMultipleWhitespaces()}"
+    val HARDWARE_SYSTEM_INFO get() = details.join().hardware
+    val SYSTEM_MEMORY get() = details.join().memory
+    val OS_TEXT get() = details.join().os
+    val PROCESSOR_TEXT get() = details.join().processor
+
+    /** For the render thread: null until known, or when reading failed. */
+    val LOADED_PROCESSOR_TEXT get() = if (details.isDone && !details.isCompletedExceptionally) details.join().processor else null
 }

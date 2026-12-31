@@ -20,8 +20,13 @@ import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DesktopAPITest {
     @Test
@@ -42,6 +47,30 @@ class DesktopAPITest {
     @Test
     fun `opens urls with the same command`() {
         assertEquals(listOf("xdg-open", "https://example.com"), DesktopAPI.command(OSTypes.LINUX, "https://example.com"))
+    }
+
+    @Test
+    fun `opening a url starts the external program off the calling thread`() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val opener = AtomicReference<Thread?>()
+        val desktop = object : DesktopAPI() {
+            override fun start(command: List<String>) {
+                assertTrue(command.isNotEmpty())
+                opener.set(Thread.currentThread())
+                entered.countDown()
+                release.await(1, TimeUnit.SECONDS)
+            }
+        }
+        try {
+            desktop.openURL("https://example.com")
+            assertTrue(entered.await(1, TimeUnit.SECONDS), "opener started")
+            val thread = opener.get()
+            assertNotEquals(Thread.currentThread(), thread)
+            assertTrue(thread!!.isDaemon)
+        } finally {
+            release.countDown()
+        }
     }
 
     @Test

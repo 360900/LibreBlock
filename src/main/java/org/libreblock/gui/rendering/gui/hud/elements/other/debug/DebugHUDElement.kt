@@ -203,7 +203,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             DebugEntries.SYSTEM_SPECS -> {
                 val (display, window) = DebugFormat.displaySizes(context.window.framebufferSize, context.window.windowSize, context.window.systemScale.x, context.system.vendorString)
                 builder.fact(DebugGroups.SYSTEM_SPECS, "Java", Runtime.version().toString())
-                builder.fact(DebugGroups.SYSTEM_SPECS, "CPU", SystemInformation.PROCESSOR_TEXT)
+                builder.fact(DebugGroups.SYSTEM_SPECS, "CPU", SystemInformation.LOADED_PROCESSOR_TEXT ?: "<unknown>")
                 builder.fact(DebugGroups.SYSTEM_SPECS, "Display", display)
                 builder.fact(DebugGroups.SYSTEM_SPECS, "Window", window)
                 DebugFormat.dxgi(PlatformInfo.OS)?.let { builder.fact(DebugGroups.SYSTEM_SPECS, "DXGI", it) }

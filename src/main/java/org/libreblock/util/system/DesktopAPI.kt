@@ -53,12 +53,19 @@ open class DesktopAPI : SystemAPI {
 
     override fun openURL(url: String) = launch(url, url)
 
+    protected open fun start(command: List<String>) {
+        ProcessBuilder(command).start()
+    }
+
     private fun launch(target: String, source: Any) {
-        try {
-            ProcessBuilder(command(PlatformInfo.OS, target)).start()
-        } catch (error: Throwable) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open $source: $error" }
-        }
+        val command = command(PlatformInfo.OS, target)
+        Thread({
+            try {
+                start(command)
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open $source: $error" }
+            }
+        }, "External opener").apply { isDaemon = true }.start()
     }
 
     /** The last copy still on its way to the system; a paste after it reads it. */
