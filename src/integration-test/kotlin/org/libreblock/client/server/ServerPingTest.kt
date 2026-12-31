@@ -127,12 +127,16 @@ class ServerPingTest {
         }
     }
 
-    /** Accepts connections and drops each one after reading the status request, with a reset or a plain close. */
+    /** Accepts connections and drops each one after reading the status request, with a reset or a plain close. Legacy pings are dropped at their first byte. */
     private fun dropping(reset: Boolean, test: (address: String) -> Unit) = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { socket ->
         val thread = Thread {
             runCatching {
                 while (true) socket.accept().use {
-                    val input = DataInputStream(BufferedInputStream(it.getInputStream()))
+                    val buffered = BufferedInputStream(it.getInputStream())
+                    buffered.mark(1)
+                    if (buffered.read() == 0xFE) return@use
+                    buffered.reset()
+                    val input = DataInputStream(buffered)
                     repeat(2) { input.readPacket() }
                     if (reset) it.setSoLinger(true, 0)
                 }
@@ -141,6 +145,18 @@ class ServerPingTest {
         test("127.0.0.1:${socket.localPort}")
         socket.close()
         thread.join(1000)
+    }
+
+    fun `dropping servers close legacy pings`() {
+        for (reset in listOf(false, true)) dropping(reset) { address ->
+            val host = address.substringBefore(':')
+            val port = address.substringAfter(':').toInt()
+            val socket = Socket()
+            socket.soTimeout = 2000
+            val ping = runCatching { LegacyPing.ping(InetSocketAddress(host, port), host, port, socket) }
+            assertTrue(ping.isSuccess, "the legacy ping was not answered or closed: ${ping.exceptionOrNull()}")
+            assertNull(ping.getOrNull())
+        }
     }
 
     fun `a version ping the server drops is one log line without a trace`() {

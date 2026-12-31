@@ -100,6 +100,7 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.lang.ref.WeakReference
 import java.net.InetAddress
@@ -634,6 +635,17 @@ class TransferHandoffTest {
             repeat(20) { source.send(STORE[ProtocolStates.PLAY]!!) { store(byteArrayOf(3)) } }
             source.hangUp()
             resume.join(30_000)
+        }
+    }
+
+    fun `a server write after the client closed the old connection on transfer is ignored`() = withClient { client, gui ->
+        handoff(client, gui, ProtocolStates.PLAY) { source, destination, first ->
+            source.send(STORE[ProtocolStates.PLAY]!!) { store(byteArrayOf(2)) }
+            source.send(TRANSFER[ProtocolStates.PLAY]!!) { transfer(destination.port) }
+            until("old connection closed") { !first.network.active }
+            Thread.sleep(100)
+            repeat(64) { source.send(STORE[ProtocolStates.PLAY]!!) { store(byteArrayOf(3)) } }
+            source.hangUp()
         }
     }
 
@@ -1202,6 +1214,7 @@ class TransferHandoffTest {
         var compressed = false
         private var connection: Socket? = null
         private lateinit var input: DataInputStream
+        private var peerClosed = false
 
         fun accept() {
             val connection = socket.accept()
@@ -1209,6 +1222,7 @@ class TransferHandoffTest {
             connection.tcpNoDelay = true
             input = DataInputStream(connection.getInputStream())
             this.connection = connection
+            peerClosed = false
         }
 
         fun send(id: Int, body: OutByteBuffer.() -> Unit = {}) {
@@ -1225,9 +1239,15 @@ class TransferHandoffTest {
                 }
             }.toArray()
             synchronized(this) {
-                val output = connection!!.getOutputStream()
-                output.write(bytes)
-                output.flush()
+                if (peerClosed) return
+                try {
+                    val output = connection!!.getOutputStream()
+                    output.write(bytes)
+                    output.flush()
+                } catch (_: IOException) {
+                    // A transfer or a kick lets the client close the old connection first; a real server drops writes after that.
+                    peerClosed = true
+                }
             }
         }
 
@@ -1266,7 +1286,16 @@ class TransferHandoffTest {
         fun next(session: PlaySession) = read() ?: throw AssertionError("The client closed the connection", session.error)
 
         /** Ends the stream like a server that hangs up: the client reads to its end, nothing is reset. */
-        fun hangUp() = connection!!.shutdownOutput()
+        fun hangUp() {
+            synchronized(this) {
+                if (peerClosed) return
+                try {
+                    connection!!.shutdownOutput()
+                } catch (_: IOException) {
+                    peerClosed = true
+                }
+            }
+        }
 
         /** Ends the connection like a server that is killed: the client's reads fail. */
         fun reset() {
