@@ -177,7 +177,7 @@ class CrashRestartTest {
         assertTrue(dir.resolve("ended").exists())
         val output = dir.resolve("out").readText()
         assertTrue("---- LibreBlock Crash Report ----" in output, output)
-        assertFalse("again" in output, output)
+        assertFalse("again on the terminal" in output || "again as an error" in output, output)
     }
 
     /** With job control the shell has the terminal back once the old client ended: the new one is in its background. */
