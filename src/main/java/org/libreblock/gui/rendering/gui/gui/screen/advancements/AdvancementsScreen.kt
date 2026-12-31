@@ -114,10 +114,17 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     private val doneX get() = ScreenSpec.frameX(guiRenderer.scaledSize.x.toInt(), 200)
     private val doneY get() = ScreenSpec.HeaderFooter(guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt()).footerButtonY
 
+    private fun applyInitialFocus() {
+        doneFocused = guiRenderer.widgetInput.inputType.isKeyboard
+    }
+
     override fun onOpen() {
         super.onOpen()
         state.open()
+        applyInitialFocus()
     }
+
+    override fun onGuiResize() = applyInitialFocus()
 
     override fun onClose() {
         super.onClose()

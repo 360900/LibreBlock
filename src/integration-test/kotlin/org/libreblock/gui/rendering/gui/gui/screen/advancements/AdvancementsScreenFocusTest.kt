@@ -54,4 +54,40 @@ class AdvancementsScreenFocusTest {
         screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
         assertTrue(screen.narratables().single().focused)
     }
+
+    fun `opening in keyboard mode focuses the done button`() {
+        val (renderer, screen) = screen()
+        ScreenSpriteTestUtil.loadButton(renderer.context.requireSession(), renderer)
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onOpen()
+        assertTrue(screen.narratables().single().focused)
+        val recording = RecordingGuiConsumer()
+        screen.forceRender(Vec2f.EMPTY, recording, null)
+        assertEquals(ScreenSpriteTestUtil.button(renderer, recording), "hovered")
+    }
+
+    fun `opening in mouse mode focuses nothing`() {
+        val (renderer, screen) = screen()
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.onOpen()
+        assertFalse(screen.narratables().single().focused)
+    }
+
+    fun `rebuilding in keyboard mode focuses the done button`() {
+        val (renderer, screen) = screen()
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.onOpen()
+        renderer.widgetInput.setType(InputType.KEYBOARD_ARROW)
+        screen.onGuiResize()
+        assertTrue(screen.narratables().single().focused)
+    }
+
+    fun `rebuilding in mouse mode drops the focus`() {
+        val (renderer, screen) = screen()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onOpen()
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.onGuiResize()
+        assertFalse(screen.narratables().single().focused)
+    }
 }

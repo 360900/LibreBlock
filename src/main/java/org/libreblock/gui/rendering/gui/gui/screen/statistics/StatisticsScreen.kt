@@ -118,13 +118,20 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private val doneX get() = ScreenSpec.frameX(width, 200)
     private val doneY get() = ScreenSpec.HeaderFooter(width, height).footerButtonY
 
+    private fun applyInitialFocus() {
+        focus = if (guiRenderer.widgetInput.inputType.isKeyboard) Focus.BAR else Focus.NONE
+    }
+
     override fun onOpen() {
         super.onOpen()
         counter.listener = { received = true }
+        applyInitialFocus()
         if (initialized) return
         initialized = true
         if (session.connection.active) session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.REQUEST_STATISTICS))
     }
+
+    override fun onGuiResize() = applyInitialFocus()
 
     override fun onClose() {
         super.onClose()

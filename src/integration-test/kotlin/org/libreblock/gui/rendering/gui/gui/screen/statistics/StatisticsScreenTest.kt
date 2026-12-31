@@ -568,4 +568,40 @@ class StatisticsScreenTest {
         screen.onKey(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
         assertEquals(screen.focus(), Pair(false, false))
     }
+
+    /** Opening the loading screen in keyboard mode runs the initial forward tab navigation to the tab bar. */
+    fun `opening in keyboard mode focuses the loading tab bar`() {
+        val (renderer, screen) = create()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onOpen()
+        assertTrue(screen.narratables().first().focused)
+        assertFalse(screen.narratables().last().focused)
+    }
+
+    fun `opening in mouse mode focuses nothing while loading`() {
+        val (renderer, screen) = create()
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.onOpen()
+        assertFalse(screen.narratables().first().focused)
+        assertFalse(screen.narratables().last().focused)
+    }
+
+    fun `rebuilding in keyboard mode focuses the tab bar`() {
+        val (renderer, screen) = create()
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.onOpen()
+        renderer.widgetInput.setType(InputType.KEYBOARD_ARROW)
+        screen.onGuiResize()
+        assertTrue(screen.narratables().first().focused)
+    }
+
+    fun `rebuilding in mouse mode drops the focus`() {
+        val (renderer, screen) = create()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onOpen()
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.onGuiResize()
+        assertFalse(screen.narratables().first().focused)
+        assertFalse(screen.narratables().last().focused)
+    }
 }
