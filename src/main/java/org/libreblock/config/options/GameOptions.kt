@@ -183,8 +183,8 @@ class GameOptions(
     val syncChunkWrites = rawBool("syncChunkWrites", windows)
     val showAutosaveIndicator = bool("showAutosaveIndicator", true)
     val allowServerListing = bool("allowServerListing", true)
-    val inGameNotification = bool("inGameNotification", false)
-    val sharePresence = enum("sharePresence", "all", "none", "limited", "all")
+    private val inGameNotification = add(RawStringOption("inGameNotification", "false")) // only kept in the file
+    private val sharePresence = add(RawStringOption("sharePresence", "\"all\"")) // only kept in the file
     val onlyShowSecureChat = bool("onlyShowSecureChat", false)
     val saveChatDrafts = bool("saveChatDrafts", false)
     val panoramaScrollSpeed = unit("panoramaScrollSpeed", 1.0)
@@ -196,6 +196,7 @@ class GameOptions(
     val musicFrequency = enum("musicFrequency", "DEFAULT", "DEFAULT", "FREQUENT", "CONSTANT")
 
     val keys: Map<String, KeyOption> = KEYS.associate { (id, name) -> id to add(KeyOption(id, name)) }
+    private val friendsKey = add(RawStringOption("key_key.friends", "key.keyboard.o")) // only kept in the file
     /** The controls profile the key lines belong to, empty when unknown. */
     val controlsProfile = add(RawStringOption("controlsProfile", ""))
     val sounds: Map<String, UnitOption> = SOUND_CATEGORIES.associateWith { add(UnitOption("soundCategory_$it", 1.0)) }
@@ -564,7 +565,7 @@ class GameOptions(
             "key.attack" to "key.mouse.left", "key.use" to "key.mouse.right", "key.forward" to "key.keyboard.w", "key.left" to "key.keyboard.a",
             "key.back" to "key.keyboard.s", "key.right" to "key.keyboard.d", "key.jump" to "key.keyboard.space", "key.sneak" to "key.keyboard.left.shift",
             "key.sprint" to "key.keyboard.left.control", "key.drop" to "key.keyboard.q", "key.inventory" to "key.keyboard.e", "key.chat" to "key.keyboard.t",
-            "key.playerlist" to "key.keyboard.tab", "key.pickItem" to "key.mouse.middle", "key.command" to "key.keyboard.slash", "key.friends" to "key.keyboard.o",
+            "key.playerlist" to "key.keyboard.tab", "key.pickItem" to "key.mouse.middle", "key.command" to "key.keyboard.slash",
             "key.otherPlayers" to "key.keyboard.p", "key.toggleGui" to "key.keyboard.f1", "key.toggleSpectatorShaderEffects" to "key.keyboard.f4", "key.screenshot" to "key.keyboard.f2",
             "key.togglePerspective" to "key.keyboard.f5", "key.smoothCamera" to KeyNames.UNKNOWN, "key.fullscreen" to "key.keyboard.f11", "key.spectatorOutlines" to KeyNames.UNKNOWN,
             "key.spectatorHotbar" to "key.mouse.middle", "key.swapOffhand" to "key.keyboard.f", "key.repeatRecipeOrTrade" to "key.keyboard.r", "key.saveToolbarActivator" to "key.keyboard.c",

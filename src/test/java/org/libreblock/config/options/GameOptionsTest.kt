@@ -140,12 +140,13 @@ class GameOptionsTest {
         assertEquals("musicFrequency:\"DEFAULT\"", lines[115])
         val keyCount = GameOptions.KEYS.size
         assertEquals("key_key.attack:key.mouse.left", lines[116])
-        assertEquals("key_key.debug.improvedTransparency:key.keyboard.x", lines[116 + 63 - 1])
-        assertEquals("key_key.debug.environmentAttributeOptions:key.keyboard.5", lines[116 + 63])
-        assertEquals("key_key.zoom:key.keyboard.c", lines[116 + 63 + 1])
-        assertEquals("soundCategory_master:1.0", lines[116 + keyCount])
+        assertEquals("key_key.debug.improvedTransparency:key.keyboard.x", lines[116 + 62 - 1])
+        assertEquals("key_key.debug.environmentAttributeOptions:key.keyboard.5", lines[116 + 62])
+        assertEquals("key_key.zoom:key.keyboard.c", lines[116 + 62 + 1])
+        assertEquals("soundCategory_master:1.0", lines[116 + keyCount + 1])
         assertEquals("modelPart_hat:true", lines.last())
-        assertEquals(116 + keyCount + 11 + 7, lines.size)
+        assertEquals("key_key.friends:key.keyboard.o", lines[116 + keyCount])
+        assertEquals(116 + keyCount + 1 + 11 + 7, lines.size)
         val saved = saved(options())
         assertEquals("\"fancy\"", saved["graphicsPreset"])
         assertEquals("0.4375", saved["chatHeightUnfocused"])
@@ -154,6 +155,17 @@ class GameOptionsTest {
         assertEquals("", saved["lastServer"])
         assertEquals("movement", saved["tutorialStep"])
         assertEquals("false", saved["syncChunkWrites"])
+    }
+
+    /** LibreBlock has no friends list, the original game reads the same file. */
+    @Test
+    fun `settings of the friends list are only kept in the file`() {
+        for (presence in listOf("limited", "from a newer game")) {
+            val lines = listOf("key_key.friends:key.keyboard.j", "inGameNotification:later", "sharePresence:\"$presence\"", "saveChatDrafts:true")
+            val options = loaded(*lines.toTypedArray())
+            assertTrue("key.friends" !in options.keys)
+            assertEquals(lines.toSet(), options.lines().filter { it in lines }.toSet())
+        }
     }
 
     @Test

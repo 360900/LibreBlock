@@ -82,10 +82,10 @@ class ScreenSpecTest {
     fun `title screen corners`() {
         data class Row(val w: Int, val h: Int, val single: Point, val multi: Point, val realms: Point, val iconsY: Int, val icons: List<Int>, val options: Point, val quit: Point)
         val rows = listOf(
-            Row(427, 240, Point(113, 108), Point(113, 132), Point(113, 156), 180, listOf(179, 203, 227), Point(113, 204), Point(215, 204)),
-            Row(480, 270, Point(140, 115), Point(140, 139), Point(140, 163), 187, listOf(206, 230, 254), Point(140, 211), Point(242, 211)),
-            Row(640, 360, Point(220, 138), Point(220, 162), Point(220, 186), 210, listOf(286, 310, 334), Point(220, 234), Point(322, 234)),
-            Row(960, 540, Point(380, 183), Point(380, 207), Point(380, 231), 255, listOf(446, 470, 494), Point(380, 279), Point(482, 279)),
+            Row(427, 240, Point(113, 108), Point(113, 132), Point(113, 156), 180, listOf(191, 215), Point(113, 204), Point(215, 204)),
+            Row(480, 270, Point(140, 115), Point(140, 139), Point(140, 163), 187, listOf(218, 242), Point(140, 211), Point(242, 211)),
+            Row(640, 360, Point(220, 138), Point(220, 162), Point(220, 186), 210, listOf(298, 322), Point(220, 234), Point(322, 234)),
+            Row(960, 540, Point(380, 183), Point(380, 207), Point(380, 231), 255, listOf(458, 482), Point(380, 279), Point(482, 279)),
         )
         for (row in rows) {
             val layout = ScreenSpec.Title.buttons(row.w, row.h)
@@ -250,7 +250,7 @@ class ScreenSpecTest {
         assertEquals(Point(107, 18), small.origin)
         assertEquals(listOf(Point(111, 68)), small.widgets[ScreenSpec.Pause.Row.BACK])
         assertEquals(listOf(Point(111, 92), Point(217, 92)), small.widgets[ScreenSpec.Pause.Row.ADVANCEMENTS])
-        assertEquals(listOf(Point(167, 116), Point(191, 116), Point(215, 116), Point(239, 116)), small.icons)
+        assertEquals(listOf(Point(179, 116), Point(203, 116), Point(227, 116)), small.icons)
         assertEquals(listOf(Point(111, 140), Point(217, 140)), small.widgets[ScreenSpec.Pause.Row.OPTIONS])
         assertEquals(listOf(Point(111, 164)), small.widgets[ScreenSpec.Pause.Row.DISCONNECT])
 
@@ -258,7 +258,7 @@ class ScreenSpecTest {
         assertEquals(Point(134, 26), large.origin)
         assertEquals(listOf(Point(138, 76)), large.widgets[ScreenSpec.Pause.Row.BACK])
         assertEquals(listOf(Point(138, 100), Point(244, 100)), large.widgets[ScreenSpec.Pause.Row.ADVANCEMENTS])
-        assertEquals(listOf(Point(194, 124), Point(218, 124), Point(242, 124), Point(266, 124)), large.icons)
+        assertEquals(listOf(Point(206, 124), Point(230, 124), Point(254, 124)), large.icons)
         assertEquals(listOf(Point(138, 148), Point(244, 148)), large.widgets[ScreenSpec.Pause.Row.OPTIONS])
         assertEquals(listOf(Point(138, 172)), large.widgets[ScreenSpec.Pause.Row.DISCONNECT])
     }

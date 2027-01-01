@@ -141,22 +141,20 @@ class ReloadLabelsTest {
         val (renderer, files) = renderer()
         try {
             files["minecraft:lang/en_us.json"] = """{"options.language.tooltip":"English language","options.accessibility.tooltip":"English access"}"""
-            files["libreblock:lang/en_us.json"] = """{"menu.mods_packs":"English packs","gui.friends.unavailable":"English friends"}"""
+            files["libreblock:lang/en_us.json"] = """{"menu.mods_packs":"English packs"}"""
             ScreenText.invalidate()
             val screen = TitleScreen(renderer, "Player", "26.4")
             assertEquals(screen.modsPacks.textElement.chatComponent.message, "English packs")
             assertEquals(screen.language.tooltip?.message, "English language")
             assertEquals(screen.accessibility.tooltip?.message, "English access")
-            assertEquals(screen.friends.tooltip?.message, "English friends")
 
             files["minecraft:lang/en_us.json"] = """{"options.language.tooltip":"Neue Sprache","options.accessibility.tooltip":"Neuer Zugang"}"""
-            files["libreblock:lang/en_us.json"] = """{"menu.mods_packs":"Neue Pakete","gui.friends.unavailable":"Neue Freunde"}"""
+            files["libreblock:lang/en_us.json"] = """{"menu.mods_packs":"Neue Pakete"}"""
             ScreenText.invalidate()
             screen.tick()
             assertEquals(screen.modsPacks.textElement.chatComponent.message, "Neue Pakete")
             assertEquals(screen.language.tooltip?.message, "Neue Sprache")
             assertEquals(screen.accessibility.tooltip?.message, "Neuer Zugang")
-            assertEquals(screen.friends.tooltip?.message, "Neue Freunde")
         } finally {
             ScreenText.invalidate()
         }

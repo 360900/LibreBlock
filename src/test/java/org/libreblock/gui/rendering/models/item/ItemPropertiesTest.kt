@@ -109,6 +109,7 @@ class ItemPropertiesTest {
         env.keys += "key.use"
         assertTrue(property.test(ctx(stack("a"))))
         assertThrows<ItemDefinitionParseException> { condition("""{"property":"minecraft:keybind_down","keybind":"key.unknown"}""") }
+        condition("""{"property":"minecraft:keybind_down","keybind":"key.friends"}""")
     }
 
     @Test

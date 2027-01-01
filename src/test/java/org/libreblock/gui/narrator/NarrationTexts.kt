@@ -124,7 +124,6 @@ object NarrationTexts {
         "gui.abuseReport.reason.narration" to "%s: %s",
         "gui.chatSelection.message.narrate" to "%s said: %s at %s",
         "gui.friends.my_profile_name.narration" to "Copy profile name %s to clipboard",
-        "gui.friends.narration.button.send_request" to "Press enter to send a friend request to %s",
         "chat.copy" to "Copy to Clipboard",
         "test_instance.description.failed" to "Failed: %s",
         "test_instance.description.invalid_id" to "Invalid test ID",

@@ -76,7 +76,7 @@ class ScreenReuseTest {
         fire(context) { gui.gui.push(PauseMenu(gui)) }
         awaitFrames(context, 2)
         val pause = screen<PauseMenu>(gui)!!
-        val options = pause.buttons[7]
+        val options = pause.buttons[6]
         click(context, gui, pause, options)
         val o1 = screen<OptionsMenu>(gui)!!
         click(context, gui, o1, o1.buttons[2])
@@ -87,10 +87,10 @@ class ScreenReuseTest {
         assertSame(o1.focusedElement, o1.buttons[2])
         click(context, gui, o1, o1.widgets.last())
         assertSame(screen<PauseMenu>(gui), pause)
-        assertNotSame(pause.buttons[7], options)
+        assertNotSame(pause.buttons[6], options)
         assertNull(pause.focusedElement)
 
-        click(context, gui, pause, pause.buttons[7])
+        click(context, gui, pause, pause.buttons[6])
         val o2 = screen<OptionsMenu>(gui)!!
         assertNotSame(o2, o1)
         click(context, gui, o2, o2.buttons[2])

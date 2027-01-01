@@ -36,7 +36,6 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.CloudSettingsMenu
-import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.OfflineAccountScreen
@@ -101,10 +100,6 @@ class OwnFeaturesTest {
     }
 
     private fun ButtonElement.label() = ChatComponent.of(textElement.text).message
-
-    fun `the friends button says that there is no friends list`() = run { _, gui ->
-        assertEquals(IconButtonElement.friends(gui).field<ChatComponent>("tooltip").message, "Friends list (not available in LibreBlock)")
-    }
 
     fun `the cloud settings name on and off in the language of the game`() = run("de_de") { _, gui ->
         val menu = CloudSettingsMenu(gui)

@@ -23,7 +23,8 @@ class KeyBindTableTest {
 
     @Test
     fun `every saved binding is listed once`() {
-        assertEquals(64 + 1, KeyBindTable.ENTRIES.size) // the game's and zoom
+        assertEquals(63 + 1, KeyBindTable.ENTRIES.size) // the game's without the friends list, and zoom
+        assertTrue(KeyBindTable.ENTRIES.none { it.id == "key.friends" })
         assertEquals(KeyBindTable.ENTRIES.size, KeyBindTable.ENTRIES.map { it.id }.toSet().size)
     }
 

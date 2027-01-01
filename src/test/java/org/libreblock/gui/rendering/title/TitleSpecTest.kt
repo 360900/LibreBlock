@@ -118,7 +118,7 @@ class TitleSpecTest {
         assertEquals(Point(113, 108), layout.first)
         assertEquals(Point(113, 132), layout.second)
         assertEquals(Point(113, 156), layout.realms)
-        assertEquals(listOf(179, 203, 227), layout.icons)
+        assertEquals(listOf(191, 215), layout.icons)
         assertEquals(180, layout.iconsY)
         assertEquals(Point(113, 204), layout.options)
         assertEquals(Point(215, 204), layout.quit)

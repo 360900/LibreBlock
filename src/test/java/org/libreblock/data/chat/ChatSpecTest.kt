@@ -90,16 +90,12 @@ class ChatSpecTest {
     }
 
     @Test
-    fun `blocked and friend only`() {
+    fun `blocked senders`() {
         val local = UUID(1, 1)
         val steve = UUID(2, 2)
         assertTrue(SessionChat.blocked(steve, local, setOf(steve)))
         assertFalse(SessionChat.blocked(SessionChat.NIL, local, setOf(SessionChat.NIL)))
         assertFalse(SessionChat.blocked(local, local, setOf(local)))
-        assertFalse(SessionChat.friendOnly(steve, local, false, null))
-        assertTrue(SessionChat.friendOnly(steve, local, true, null))
-        assertFalse(SessionChat.friendOnly(local, local, true, null))
-        assertFalse(SessionChat.friendOnly(steve, local, true, setOf(steve)))
     }
 
     @Test

@@ -47,7 +47,7 @@ import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.util.system.SystemUtil
 import kotlin.math.atan
 
-/** Friend, mute and report actions for one player. */
+/** Mute and report actions for one player. */
 class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialList.Entry, private val changed: () -> Unit) : SpecScreen(guiRenderer) {
     private val session = context.requireSession()
     private val social = session.social
@@ -57,10 +57,6 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
         narrationTitle = { WidgetNarration.buttonTitle(it, it.tr("gui.friends.my_profile_name.narration", entry.name)) }
     })
     val status = add(TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.LEFT)))
-    val friendAction = add(TooltipButtonElement(guiRenderer, text("gui.player_options.send_request"), null) {}.apply {
-        disabled = true
-        narrationTitle = { it.tr("gui.friends.narration.button.send_request", entry.name) }
-    })
     val mute = add(TooltipButtonElement(guiRenderer, text(if (social.manager.isMuted(entry.uuid)) "gui.player_options.unmute" else "gui.player_options.mute"), null) { toggleMute() })
     val report = add(TooltipButtonElement(guiRenderer, text("gui.player_options.report"), text("gui.player_options.report.tooltip.disabled")) {}.apply { disabled = true })
     val done = add(ButtonElement(guiRenderer, text("gui.done")) { guiRenderer.gui.pop() })
@@ -70,7 +66,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
     init {
         name.size = Vec2f(PROFILE_TEXT, BUTTON_HEIGHT)
         status.prefMaxSize = Vec2f(PROFILE_TEXT.toFloat(), -1.0f)
-        for (button in listOf(friendAction, mute, report, done)) button.size = Vec2f(STACK_WIDTH, BUTTON_HEIGHT)
+        for (button in listOf(mute, report, done)) button.size = Vec2f(STACK_WIDTH, BUTTON_HEIGHT)
         update()
     }
 
@@ -114,7 +110,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
         move(name, right + FACE_WIDTH + GAP, stackTop)
         move(status, right + FACE_WIDTH + GAP, stackTop + BUTTON_HEIGHT)
         var y = stackTop + PROFILE_HEIGHT + STACK_GAP
-        for (button in listOf(friendAction, mute, report)) {
+        for (button in listOf(mute, report)) {
             move(button, right, y)
             y += BUTTON_HEIGHT + STACK_GAP
         }
@@ -214,7 +210,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
         const val STATUS_HEIGHT = 9
         const val PROFILE_PADDING = 14
         val PROFILE_HEIGHT = maxOf(FACE_WIDTH, BUTTON_HEIGHT + STATUS_HEIGHT) + PROFILE_PADDING
-        val STACK_HEIGHT = PROFILE_HEIGHT + STACK_GAP + 3 * (BUTTON_HEIGHT + STACK_GAP) - STACK_GAP
+        val STACK_HEIGHT = PROFILE_HEIGHT + STACK_GAP + 2 * (BUTTON_HEIGHT + STACK_GAP) - STACK_GAP
         const val SCALE = 72.0f
         const val PLAYER_HEIGHT = 1.8f
         const val OFFSET = 0.0625f

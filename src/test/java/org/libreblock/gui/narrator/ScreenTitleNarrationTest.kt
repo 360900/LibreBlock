@@ -152,7 +152,6 @@ class ScreenTitleNarrationTest {
         assertEquals("Copy profile name Alex to clipboard button. Copy to Clipboard. Left-click to activate", pass(force = true) {
             WidgetNarration.button(it, WidgetNarration.buttonTitle(it, it.tr("gui.friends.my_profile_name.narration", "Alex")), true, false, it.tr("chat.copy"))
         })
-        assertEquals("Press enter to send a friend request to Alex", pass(force = true) { WidgetNarration.button(it, it.tr("gui.friends.narration.button.send_request", "Alex"), true, true) }.substringBefore(". "))
     }
 
     @Test

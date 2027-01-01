@@ -30,7 +30,6 @@ import org.libreblock.util.MonotonicClock
 object DefaultKeyBindings {
     val SCREENSHOT = libreblock("take_screenshot")
     val FULLSCREEN = libreblock("toggle_fullscreen")
-    val FRIENDS = libreblock("friends")
 
     /** Dispatched on press before the open screen handles the key. */
     val HOTKEYS = setOf(SCREENSHOT, FULLSCREEN)
@@ -71,11 +70,6 @@ object DefaultKeyBindings {
             context.input.globalKeyHandled = true
             toggleFullscreen(context)
         }
-
-        bindings.register(FRIENDS, KeyBinding(
-            KeyActions.PRESS to setOf(KeyCodes.KEY_O),
-            ignoreConsumer = true,
-        )) {}
     }
 
     /** F11 on [context]: requests the flipped state for the next frame and refreshes open video settings screens. */

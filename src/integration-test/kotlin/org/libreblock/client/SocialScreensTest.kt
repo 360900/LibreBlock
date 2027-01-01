@@ -30,6 +30,7 @@ import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.popper.PopperGUIElement
@@ -89,8 +90,8 @@ class SocialScreensTest {
             assertEquals(options.portrait.size, Vec2f(110.0f, 160.0f))
             assertEquals(options.position(options.portrait), Vec2f(53.0f, 33.0f))
             assertEquals(options.position(options.done), Vec2f(113.0f, 214.0f))
-            assertEquals(options.friendAction.size, Vec2f(200.0f, 20.0f))
-            assertTrue(options.friendAction.disabled)
+            assertEquals(options.widgets.filterIsInstance<ButtonElement>(), listOf(options.name, options.mute, options.report, options.done))
+            assertEquals(listOf(options.name, options.mute, options.report).map { options.position(it) }, listOf(Vec2f(203.0f, 65.0f), Vec2f(173.0f, 114.0f), Vec2f(173.0f, 140.0f)))
             assertTrue(options.report.disabled)
             assertEquals((options.report as TooltipButtonElement).tooltip?.message, language.forceTranslate(minecraft("gui.player_options.report.tooltip.disabled")).plain)
             assertEquals((options.status.text as ChatComponent).plain, language.forceTranslate(minecraft("gui.friends.presence.status.online")).plain)

@@ -128,6 +128,7 @@ sealed interface ItemConditionProperty {
     companion object {
         private val FISHING_ROD = minecraft("fishing_rod")
 
+        /** What packs may name, also key.friends, which LibreBlock has no key for. */
         val KEYBINDS = setOf(
             "key.attack", "key.use", "key.forward", "key.left", "key.back", "key.right", "key.jump", "key.sneak", "key.sprint", "key.drop",
             "key.inventory", "key.chat", "key.playerlist", "key.pickItem", "key.command", "key.friends", "key.otherPlayers", "key.toggleGui",

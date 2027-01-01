@@ -138,8 +138,6 @@ class SessionChat(private val session: PlaySession) {
         return blocked(uuid, local, hidden) || (uuid != NIL && uuid != local && session.social.isAccountBlocked(uuid))
     }
 
-    fun friendOnly(uuid: UUID) = friendOnly(uuid, session.player.uuid, false, null)
-
     private fun parameters(sender: ChatComponent, target: ChatComponent?, content: ChatComponent) = mapOf(ChatParameter.SENDER to sender, ChatParameter.TARGET to (target ?: TextComponent("")), ChatParameter.CONTENT to content)
 
     private fun display(message: ChatMessage) {
@@ -160,7 +158,7 @@ class SessionChat(private val session: PlaySession) {
         val text = signed.body.content
         val decorated = packet.type.chat.decorate(session.languageView, parameters(packet.senderName, packet.targetName, displayed))
         val trust = ChatTrust.evaluate(integrated && packet.sender == session.player.uuid, signature != null, arrival, signed.body.timestamp, decorated, text, signed.unsigned)
-        val shown = !(secureOnly && trust == ChatTrust.NOT_SECURE) && !blocked(packet.sender) && signed.filter !is FullFilter && !friendOnly(packet.sender) && receivesPlayer
+        val shown = !(secureOnly && trust == ChatTrust.NOT_SECURE) && !blocked(packet.sender) && signed.filter !is FullFilter && receivesPlayer
         if (!shown) {
             acknowledge(signature, false)
             return false
@@ -191,7 +189,7 @@ class SessionChat(private val session: PlaySession) {
     fun error(type: ChatMessageType, sender: ChatComponent, target: ChatComponent?, uuid: UUID, signature: ByteArray?) {
         queue.add(delay, null) {
             if (signature != null) acknowledge(signature, false)
-            if (blocked(uuid) || friendOnly(uuid) || !receivesPlayer) return@add false
+            if (blocked(uuid) || !receivesPlayer) return@add false
             val text = session.languageView.forceTranslate(minecraft("chat.validation_error"), TextComponent("").color(ChatColors.RED).italic())
             val message = ChatErrorMessage(session, type, parameters(sender, target, text))
             display(message)
@@ -205,7 +203,6 @@ class SessionChat(private val session: PlaySession) {
         val name = ChatText.guessName(ChatText.deformat(ChatText.raw(text)))
         val uuid = name?.let { session.tabList.exclusive { session.tabList.seen[it] } } ?: NIL
         if (profile.hideMatchedNames && blocked(uuid)) return
-        if (uuid != NIL && friendOnly(uuid)) return
         if (!receivesSystem) return
         display(SimpleChatMessage(text, session.registries.messageType[DefaultMessageTypes.CHAT]!!))
         narrator.narrate(ChatNarrator.Kind.SYSTEM_OR_CHAT, ChatText.raw(text))
@@ -254,12 +251,6 @@ class SessionChat(private val session: PlaySession) {
         fun blocked(uuid: UUID, local: UUID, hidden: Set<UUID>): Boolean {
             if (uuid == NIL || uuid == local) return false
             return uuid in hidden
-        }
-
-        /** Statement 8. */
-        fun friendOnly(uuid: UUID, local: UUID, friendsOnly: Boolean, friends: Set<UUID>?): Boolean {
-            if (!friendsOnly || uuid == local) return false
-            return friends == null || uuid !in friends
         }
     }
 }

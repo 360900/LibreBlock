@@ -97,10 +97,6 @@ class WidgetControlsTest {
         assertEquals(Pair(13, 13), ButtonWidgets.iconOnly(10, 10, 20, 20, 15, 15))
         assertEquals(Pair(133, 3), ButtonWidgets.textWithIcon(0, 0, 150, 20, 15, 15, 40, offsetIcon = true).third)
         assertEquals(Pair(99, 3), ButtonWidgets.textWithIcon(0, 0, 150, 20, 15, 15, 40, offsetIcon = false).third)
-        assertNull(ButtonWidgets.friendsBadge(active = true, requests = 0))
-        assertEquals(minecraft("notification/5"), ButtonWidgets.friendsBadge(active = true, requests = 5))
-        assertEquals(minecraft("notification/more"), ButtonWidgets.friendsBadge(active = true, requests = 6))
-        assertEquals(Pair(15, -3), ButtonWidgets.friendsBadgePosition(0, 0, 20))
 
         val a = minecraft("a")
         val b = minecraft("b")

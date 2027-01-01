@@ -116,7 +116,6 @@ object ScreenSpec {
         const val SPLASH_MARGIN = 2.0f
         const val ICON_SIZE = 20
         const val SMALL_ICON = 15
-        const val FRIENDS_ICON = 16
         const val REMOVED_SPLASH_HASH = 125780783
 
         data class Buttons(val first: Point, val second: Point, val realms: Point?, val iconsY: Int, val icons: List<Int>, val options: Point, val quit: Point)
@@ -131,7 +130,7 @@ object ScreenSpec {
             val r = if (demo) t + 24 else t + 48
             return Buttons(
                 Point(x, t), Point(x, t + 24), if (demo) null else Point(x, t + 48),
-                r + 24, listOf(width / 2 - 34, width / 2 - 10, width / 2 + 14),
+                r + 24, listOf(width / 2 - 22, width / 2 + 2),
                 Point(x, r + 48), Point(width / 2 + 2, r + 48),
             )
         }
@@ -263,13 +262,13 @@ object ScreenSpec {
         const val GRID_WIDTH = 212
         const val TITLE_MENU_Y = 40
         const val TITLE_PLAIN_Y = 10
-        const val ICON_ROW_WIDTH = 92
+        const val ICON_ROW_WIDTH = 68
 
         enum class Row { BACK, ADVANCEMENTS, ICONS, CUSTOM, OPTIONS, DISCONNECT }
 
         data class Layout(val origin: Point, val height: Int, val widgets: Map<Row, List<Point>>) {
-            /** The four icon button corners of the icon row. */
-            val icons get() = widgets[Row.ICONS]!!.first().let { start -> List(4) { Point(start.x + 24 * it, start.y) } }
+            /** The three icon button corners of the icon row. */
+            val icons get() = widgets[Row.ICONS]!!.first().let { start -> List(3) { Point(start.x + 24 * it, start.y) } }
         }
 
         /** Pause menu grid (statement 22). */

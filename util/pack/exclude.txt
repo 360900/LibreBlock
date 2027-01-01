@@ -207,6 +207,12 @@ textures/gui/sprites/container/bundle/slot_highlight_back.png.mcmeta
 textures/gui/sprites/container/bundle/slot_highlight_front.png.mcmeta
 textures/gui/sprites/container/slot_highlight_back.png.mcmeta
 textures/gui/sprites/container/slot_highlight_front.png.mcmeta
+textures/gui/sprites/notification/1.png
+textures/gui/sprites/notification/2.png
+textures/gui/sprites/notification/3.png
+textures/gui/sprites/notification/4.png
+textures/gui/sprites/notification/5.png
+textures/gui/sprites/notification/more.png
 textures/gui/sprites/realm_status/expires_soon.png.mcmeta
 textures/gui/sprites/recipe_book/overlay_recipe.png.mcmeta
 textures/gui/sprites/social_interactions/background.png.mcmeta

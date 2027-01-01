@@ -34,6 +34,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
@@ -434,23 +435,22 @@ class TitleScreenTest {
 
     fun `icon row tooltips name what they open`() {
         val screen = screen()
-        assertTrue(screen.friends.disabled)
-        assertEquals(screen.friends.tooltip?.message, "Friends list (not available in LibreBlock)")
         assertEquals(screen.language.tooltip?.message, "Language Settings")
         assertEquals(screen.accessibility.tooltip?.message, "Accessibility Settings")
     }
 
-    /** The pause menu's Friends button is the title screen's one: a 16 by 16 icon in a 20 by 20 button. */
-    fun `the pause friends button is the title one`() {
+    fun `the title and pause screens have no friends button`() {
         val title = screen()
-        val pause = PauseMenu(title.guiRenderer).widgets.filterIsInstance<IconButtonElement>().first()
-        fun icon(button: IconButtonElement) = listOf("iconWidth", "iconHeight").map { IconButtonElement::class.java.getDeclaredField(it).apply { isAccessible = true }.get(button) }
-        for (button in listOf(title.friends, pause)) {
-            assertEquals(button.sprite, "friends/friends")
-            assertEquals(icon(button), listOf(16, 16))
-            assertEquals(button.size, Vec2f(20, 20))
-            assertTrue(button.disabled)
-            assertEquals(button.tooltip?.message, "Friends list (not available in LibreBlock)")
+        title.forceSilentApply()
+        fun icons(widgets: List<Element>) = widgets.filterIsInstance<IconButtonElement>()
+        assertEquals(icons(title.widgets), listOf(title.language, title.accessibility))
+        val pause = PauseMenu(title.guiRenderer)
+        pause.forceSilentApply()
+        assertEquals(icons(pause.widgets).map { it.sprite }, listOf("pause_menu/other_players", "pause_menu/bug", "pause_menu/feedback"))
+        for (screen in listOf(title, pause)) {
+            val left = icons(screen.widgets).map { screen.position(it)!!.x }
+            assertEquals(left.zipWithNext { a, b -> b - a }.toSet(), setOf(24.0f))
+            assertEquals(left.first() + left.last() + 20, screen.width / 2 * 2.0f)
         }
     }
 
@@ -522,7 +522,7 @@ class TitleScreenTest {
         val layout = ScreenSpec.Title.buttons(screen.width, screen.height)
         val placed = listOf(
             screen.singleplayer to layout.first, screen.multiplayer to layout.second, screen.modsPacks to layout.realms!!,
-            screen.friends to ScreenSpec.Point(layout.icons[0], layout.iconsY), screen.language to ScreenSpec.Point(layout.icons[1], layout.iconsY), screen.accessibility to ScreenSpec.Point(layout.icons[2], layout.iconsY),
+            screen.language to ScreenSpec.Point(layout.icons[0], layout.iconsY), screen.accessibility to ScreenSpec.Point(layout.icons[1], layout.iconsY),
             screen.options to layout.options, screen.quit to layout.quit,
         )
         for ((element, corner) in placed) {

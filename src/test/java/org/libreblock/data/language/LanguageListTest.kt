@@ -128,6 +128,17 @@ class LanguageListTest {
         assertEquals(emptyList<String>(), stale, "regenerate en_ud with util/lang/translate.py en_ud")
     }
 
+    @Test
+    fun `bundled languages have no texts of a friends list`() {
+        // the social screen and the player options use these
+        val used = setOf("gui.friends.my_profile_name.narration", "gui.friends.player_options", "gui.friends.presence.status.offline",
+            "gui.friends.presence.status.online", "gui.friends.sort", "gui.friends.sort.alphabetical", "gui.friends.sort.presence")
+        val prefixes = listOf("gui.friends.", "key.friends", "options.friendsList", "options.allowFriendRequests", "options.sharePresence",
+            "options.inGameNotification", "gui.player_options.send_request", "gui.player_options.cancel_request", "gui.player_options.unfriend")
+        val texts = BundledLanguages.texts { key -> prefixes.any { key.startsWith(it) } || "friends_only" in key }
+        for ((code, language) in texts) assertEquals(used, language.keys, code)
+    }
+
     /** The slider shows these at 70 and 110. */
     @Test
     fun `bundled field of view names are not another angle`() {

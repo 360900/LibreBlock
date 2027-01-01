@@ -127,7 +127,7 @@ class ScreenFirstFocusTest {
         for (keyboard in listOf(true, false)) {
             run { gui.gui.open(PauseMenu(gui)) }
             val pause = gui.gui.screens.single() as PauseMenu
-            val options = pause.buttons[7]
+            val options = pause.buttons[6]
             if (keyboard) {
                 run { gui.widgetInput.setType(InputType.KEYBOARD_TAB); pause.focus(options) }
                 tap(KeyCodes.KEY_ENTER)

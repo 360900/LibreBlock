@@ -197,13 +197,14 @@ class ItemWorldDrawingTest {
         val context = blank(RenderContext::class.java) as RenderContext
         val input = blank(InputManager::class.java)
         val bindings = blank(BindingsManager::class.java)
-        set(bindings, "pressed", mutableSetOf(libreblock("local_inventory"), libreblock("hotbar_slot_3")))
+        set(bindings, "pressed", mutableSetOf(libreblock("local_inventory"), libreblock("hotbar_slot_3"), libreblock("friends")))
         set(input, "bindings", bindings)
         set(context, "input", input)
         val models = ItemModels(context)
         assertTrue(models.keyDown("key.inventory"))
         assertTrue(models.keyDown("key.hotbar.3"))
         assertFalse(models.keyDown("key.chat"))
+        assertFalse(models.keyDown("key.friends")) // packs may name it, LibreBlock has no such key
     }
 
     private fun model(json: String) = BlockModel.deserialize(null, ItemTestUtil.json(json))

@@ -135,6 +135,15 @@ class GeneratePackTest(unittest.TestCase):
         self.assertFalse([name for name in fidelity if name.startswith(("texts/", "textures/gui/title/")) or "mojang" in name])
         self.assertFalse([name for name in own if name.startswith("textures/gui/title/") and not name.endswith("panorama_overlay.png")])
 
+    def test_no_friends_list_pictures(self):
+        prefix = "textures/gui/sprites/friends/"
+        used = {"background", "background_light", "list_separator_top", "profile", "profile_highlighted", "sort_alphabetical", "sort_presence",
+                "tab", "tab_focused", "tab_highlighted", "tab_selected"}
+        names = {name.removeprefix(prefix).split(".")[0] for name in [*pack.read_list(pack.FIDELITY), *pack.own_files()] if name.startswith(prefix)}
+        self.assertEqual(names, used)
+        for name in ("1", "2", "3", "4", "5", "more"):  # the badge with the number of requests
+            self.assertIn(f"textures/gui/sprites/notification/{name}.png", pack.read_list(pack.EXCLUDE))
+
     def test_redraws_replace_upstream(self):
         from PIL import Image
 

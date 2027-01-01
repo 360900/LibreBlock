@@ -41,7 +41,6 @@ object ButtonWidgets {
     val BUTTON = WidgetSprites(minecraft("widget/button"), minecraft("widget/button_disabled"), minecraft("widget/button_highlighted"), minecraft("widget/button_disabled"))
     val REALMS = WidgetSprites(minecraft("widget/realms_button"), minecraft("widget/realms_button_disabled"), minecraft("widget/realms_button_highlighted"), minecraft("widget/realms_button_disabled"))
     val LOADING = minecraft("widget/loading")
-    val FRIENDS = minecraft("friends/friends")
 
     fun background(enabled: Boolean, highlighted: Boolean) = BUTTON[enabled, highlighted]
 
@@ -67,14 +66,6 @@ object ButtonWidgets {
         val iconX = if (!offsetIcon && textWidth < right - left + 2) x + width / 2 + textWidth / 2 + 4 else x + width - iconWidth - 2
         return Triple(left, right, Pair(iconX, iconY))
     }
-
-    fun friendsBadge(active: Boolean, requests: Int): ResourceLocation? = when {
-        !active || requests <= 0 -> null
-        requests >= 6 -> minecraft("notification/more")
-        else -> minecraft("notification/$requests")
-    }
-
-    fun friendsBadgePosition(x: Int, y: Int, width: Int) = Pair(x + width - 5, y - 3)
 }
 
 class CheckboxLayout(label: String, glyphs: GlyphWidths, maxWidth: Int? = null, tooltip: Any? = null) {
