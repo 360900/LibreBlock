@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s файл кире ҡағылды",
   "gui.fileDropFailure.title": "Файлдарҙы өҫтәп булманы",
-  "gui.friends.my_profile_name.narration": "Профилдәге исемегеҙ %1$s",
+  "gui.friends.my_profile_name.narration": "Профилдәге «%1$s» исемен алмаштырыу буферына күсереү",
   "gui.friends.player_options": "Уйынсы опциялары",
   "gui.friends.presence.status.offline": "Офлайн",
   "gui.friends.presence.status.online": "Онлайн",

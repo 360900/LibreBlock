@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s файл ылынылынмата",
   "gui.fileDropFailure.title": "Файллары эбии сатаммата",
-  "gui.friends.my_profile_name.narration": "Профилиҥ аата %1$s",
+  "gui.friends.my_profile_name.narration": "«%1$s» профил аатын буферга көһөр",
   "gui.friends.player_options": "Оонньооччу туруоруулара",
   "gui.friends.presence.status.offline": "Оффлайн",
   "gui.friends.presence.status.online": "Онлайн",

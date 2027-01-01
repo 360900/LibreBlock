@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "Adchilena fajłaŭ: %1$s",
   "gui.fileDropFailure.title": "Nie ŭdałosia dadać fajły",
-  "gui.friends.my_profile_name.narration": "Vaše imia ŭ profili — %1$s",
+  "gui.friends.my_profile_name.narration": "Kapijavać imia profila %1$s ŭ abmienny bufer",
   "gui.friends.player_options": "Opcyi hrača",
   "gui.friends.presence.status.offline": "Nie ŭ sietcy",
   "gui.friends.presence.status.online": "U sietcy",
