@@ -38,6 +38,7 @@ import org.libreblock.client.Client
 import org.libreblock.client.ClientOptions
 import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashActivity
 import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.NativeLibraries
 import org.libreblock.client.crash.ProcessEnd
@@ -91,7 +92,7 @@ object LibreBlock {
         parsed = true
         ProfileOptions.create()?.let {
             Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { it }
-            exitProcess(-1)
+            ClientCrashes.refuse(CrashActivity.UNWRITABLE, -1, it)
         }
         SaveQueue.init()
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.LOW) { PrivateFiles.close(RunConfiguration.home, RunConfiguration.home.resolve("singleplayer").resolve("worlds")) }
@@ -231,7 +232,7 @@ object LibreBlock {
     private fun failStartup(error: Throwable): Nothing {
         ClientCrashes.release() // memory may be what failed
         if (!parsed) catchAll { Eros.disabled = CommandLineArguments.headless(Restart.arguments!!) }
-        if (ClientCrashes.warnWindowFailure(error)) exitProcess(0)
+        ClientCrashes.warnWindowFailure(error)?.let { ClientCrashes.refuse(CrashActivity.NO_WINDOW, 0, it) }
         ClientCrashes.startup(stage, error)
     }
 

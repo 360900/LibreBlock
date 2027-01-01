@@ -17,15 +17,20 @@ import org.libreblock.gui.rendering.system.window.glfw.wayland.LibC
 import org.libreblock.gui.rendering.system.window.glfw.wayland.WaylandConnection
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
+import java.util.concurrent.TimeUnit
 
 /**
  * Brings painted pictures into a window. The pixels go to the Wayland compositor in shared memory, see the public core protocol: no driver of a
- * graphics card is loaded, which may be what failed and would keep the card busy as long as the process stays.
+ * graphics card is loaded, which may be what failed and would keep the card busy as long as the process stays. The compositor has [patience]
+ * milliseconds for each answer.
  */
-internal class WindowPicture(display: Long, surface: Long) {
-    private val connection = WaylandConnection(display)
+internal class WindowPicture(display: Long, surface: Long, patience: Long) {
+    private val connection = WaylandConnection(display, patience)
     private val surface = connection.wrap(surface)
     private val memory = connection.bind("wl_shm", 1)
+
+    /** Whether the compositor drew a picture. */
+    private var drawn = false
 
     init {
         if (memory == 0L) {
@@ -51,6 +56,13 @@ internal class WindowPicture(display: Long, surface: Long) {
             connection.drop(pool)
             connection.request(surface, ATTACH, buffer, 0, 0)
             connection.request(surface, DAMAGE, 0, 0, Int.MAX_VALUE, Int.MAX_VALUE)
+            if (!drawn) {
+                val frame = connection.create(surface, FRAME, "callback", 1, 0)
+                connection.listen(frame) { _, _ ->
+                    drawn = true
+                    connection.drop(frame)
+                }
+            }
             connection.request(surface, COMMIT)
             connection.flush()
         } finally {
@@ -58,8 +70,27 @@ internal class WindowPicture(display: Long, surface: Long) {
         }
     }
 
-    /** Throws unless the compositor took the picture. It may never tell when it draws it: the window can be on another desktop. */
-    fun confirm() = check(connection.settle() && !connection.lost) { "The compositor does not take the picture" }
+    /**
+     * Throws unless the compositor took the picture. Then waits until it drew it, which it may never tell: the window can be on another desktop. False
+     * without that in time.
+     */
+    fun confirm(): Boolean {
+        check(connection.settle() && !connection.lost) { "The compositor does not take the picture" }
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DRAW_MS)
+        while (!drawn && !connection.lost) {
+            val left = TimeUnit.NANOSECONDS.toMillis(end - System.nanoTime())
+            if (left <= 0) break
+            connection.await(left.toInt())
+        }
+        check(!connection.lost) { "The compositor is gone" }
+        return drawn
+    }
+
+    /** Whether it did meanwhile. */
+    fun drawn(): Boolean {
+        connection.dispatch()
+        return drawn
+    }
 
     fun close() = connection.close()
 
@@ -71,8 +102,11 @@ internal class WindowPicture(display: Long, surface: Long) {
         const val DESTROY_BUFFER = 0
         const val ATTACH = 1
         const val DAMAGE = 2
+        const val FRAME = 3
         const val COMMIT = 6
 
         const val XRGB = 1
+
+        const val DRAW_MS = 1_000L
     }
 }

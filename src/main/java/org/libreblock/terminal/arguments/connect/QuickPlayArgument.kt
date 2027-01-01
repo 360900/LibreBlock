@@ -20,15 +20,17 @@ import com.github.ajalt.clikt.parameters.options.optionalValue
 import org.libreblock.client.quickplay.QuickPlay
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashActivity
+import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.Restart
 import org.libreblock.config.KeptFiles
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.AppliedArgument
 import org.libreblock.util.crash.CrashReportUtil
 import java.nio.file.Files
+import java.nio.file.Path
 import java.text.SimpleDateFormat
 import java.util.Date
-import kotlin.system.exitProcess
 
 /** The quick play launch options (spec ui/world-options-remote statements 25, 26 and 31). */
 class QuickPlayArgument : OptionGroup(), AppliedArgument {
@@ -49,9 +51,16 @@ class QuickPlayArgument : OptionGroup(), AppliedArgument {
 
     private fun crash(error: Throwable): Nothing {
         var failure: Throwable? = null
+        var file: Path? = null
+        val report = try {
+            CrashReportUtil.createCrashReport(error, TITLE)
+        } catch (thrown: Throwable) {
+            CrashReport.least(TITLE, error, thrown) // the options are what went wrong, and this one is saved like the full one
+        }
         try {
-            val file = KeptFiles.report(RunConfiguration.home.resolve("crash-reports"), "crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format(Date())}")
-            Files.writeString(file, CrashReportUtil.createCrashReport(error, "Failed to parse the quick play options"))
+            val target = KeptFiles.report(RunConfiguration.home.resolve("crash-reports"), "crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format(Date())}")
+            Files.writeString(target, report)
+            file = target
         } catch (thrown: Throwable) {
             failure = thrown
         }
@@ -59,6 +68,10 @@ class QuickPlayArgument : OptionGroup(), AppliedArgument {
             error.printStackTrace()
             failure?.printStackTrace()
         }
-        exitProcess(if (failure == null) -1 else -2)
+        ClientCrashes.refuse(CrashActivity.OPTIONS, if (failure == null) -1 else -2, report, file?.toFile(), reported = true)
+    }
+
+    private companion object {
+        const val TITLE = "Failed to parse the quick play options"
     }
 }

@@ -21,24 +21,29 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.singleplayer.SingleplayerSessions
 
-/** What the client did when it crashed, in words for its player. No translations: nothing can be relied on then. */
+/** What the client did when it crashed. [sentence] is the text that tells it to the player; only the window looks it up, nothing can be relied on here. */
 enum class CrashActivity(val sentence: String) {
-    STARTING("LibreBlock crashed while starting."),
-    LIBRARY("LibreBlock could not start, because one of its libraries did not load."),
-    MENU("LibreBlock crashed while showing the menu."),
-    PACKS("LibreBlock crashed while loading resource packs."),
-    LOADING_WORLD("LibreBlock crashed while loading a world."),
-    JOINING("LibreBlock crashed while joining a game."),
-    JOINING_SERVER("LibreBlock crashed while joining a server."),
-    WORLD("LibreBlock crashed while you were playing in a world."),
-    SERVER("LibreBlock crashed while you were playing on a server."),
-    LEAVING("LibreBlock crashed while leaving the game."),
-    CLOSING("LibreBlock crashed while closing."),
-    UNKNOWN("LibreBlock crashed."),
+    STARTING("crash.starting"),
+    LIBRARY("crash.library"),
+    MENU("crash.menu"),
+    PACKS("crash.packs"),
+    LOADING_WORLD("crash.loading_world"),
+    JOINING("crash.joining"),
+    JOINING_SERVER("crash.joining_server"),
+    WORLD("crash.world"),
+    SERVER("crash.server"),
+    LEAVING("crash.leaving"),
+    CLOSING("crash.closing"),
+    UNKNOWN("crash.unknown"),
+
+    // no crash, but no start either
+    NO_WINDOW("crash.no_window"),
+    OPTIONS("crash.options"),
+    UNWRITABLE("crash.unwritable"),
     ;
 
     companion object {
-        const val MEMORY = "It ran out of memory."
+        const val MEMORY = "crash.memory"
         private const val MAX_CAUSES = 32
 
         /** [local]: a world of this computer; null without a session. */

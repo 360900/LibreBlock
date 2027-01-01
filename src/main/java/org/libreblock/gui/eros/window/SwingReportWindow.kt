@@ -73,6 +73,7 @@ object SwingReportWindow {
         val frame = frame ?: return
         val screen = frame.graphicsConfiguration.bounds
         val insets = frame.insets
+        panel.space = Dimension(screen.width - insets.left - insets.right, screen.height - insets.top - insets.bottom)
         fun size(panel: Dimension) = Dimension(
             minOf(panel.width + insets.left + insets.right, screen.width),
             minOf(panel.height + insets.top + insets.bottom, screen.height),
@@ -130,31 +131,34 @@ object SwingReportWindow {
         return (value / 1024.0 / 96.0 / scale).toFloat().coerceIn(1.0f, 4.0f)
     }
 
-    fun open(content: WindowContent, report: String) = SwingUtilities.invokeAndWait {
+    fun open(content: WindowContent, report: String, texts: WindowTexts) = SwingUtilities.invokeAndWait {
         UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName()) // the one that needs no library of the system
         val configuration = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
         val dpi = Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Xft/DPI")
         val actions = Host(content)
-        panel = ReportPanel(content, report, actions, fontScale(dpi, configuration.defaultTransform.scaleX))
-        val frame = JFrame(WindowContent.TITLE)
+        panel = ReportPanel(content, report, actions, fontScale(dpi, configuration.defaultTransform.scaleX), texts)
+        val frame = JFrame(texts[WindowContent.TITLE])
         this.frame = frame
         frame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
         frame.addWindowListener(object : WindowAdapter() {
             override fun windowClosing(event: WindowEvent) = actions.close()
             override fun windowOpened(event: WindowEvent) {
                 if (!ReportWindow.shown()) return frame.dispose()
-                panel.close.requestFocusInWindow()
+                panel.requestFocusInWindow()
             }
         })
         frame.iconImages = ReportWindow.ICONS.mapNotNull { ReportWindow.icon(it)?.let { bytes -> ImageIcon(bytes).image } }
         frame.background = ReportPanel.BACKGROUND
         frame.contentPane = panel
-        frame.rootPane.defaultButton = panel.close
+        frame.focusTraversalPolicy = panel.focusTraversalPolicy
         frame.rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "close")
         frame.rootPane.actionMap.put("close", object : AbstractAction() {
             override fun actionPerformed(event: java.awt.event.ActionEvent?) = actions.close()
         })
+        panel.space = configuration.bounds.size
+        panel.preferredSize = panel.wanted() // a size that changes again may be lost while the window opens
         frame.pack()
+        panel.preferredSize = null
         fit(larger = false)
         frame.setLocationRelativeTo(null)
         frame.isVisible = true

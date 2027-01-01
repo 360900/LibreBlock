@@ -19,10 +19,20 @@ import org.libreblock.client.crash.CrashActivity
 import org.libreblock.client.crash.Hangup
 import org.libreblock.client.crash.Restart
 import org.libreblock.gui.eros.Eros
+import org.libreblock.util.crash.ReportNames
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -40,8 +50,12 @@ object WindowProcess {
     private const val SANDBOX = "/.flatpak-info"
 
     // what the process of the window says on its output
+    /** The system has the first picture, but did not say in time that it drew it: the window may be on another desktop. */
+    private const val READY = "ready"
     private const val SHOWN = "shown"
     private const val CLOSED = "closed"
+    /** With the folder of the font it made */
+    private const val FONT = "font="
 
     /** The file for the start script with the number and the start time of a process that holds a copied report. */
     private const val CLIPBOARD = "clipboard"
@@ -49,6 +63,12 @@ object WindowProcess {
     /** All a window has until its first picture is on the screen: for the start of its process, its input and a second kind of window. */
     const val LIMIT_MS = 18_000L
     private const val EXIT_MS = 2_000L
+
+    /** How long whoever ends a window waits for its process to go, and for what it leaves behind. */
+    const val GONE_MS = 1_000L
+
+    /** The most bytes of its error output that are kept, from the end. */
+    const val ERRORS = 16 * 1024
     const val LINGER_MS = 5 * 60 * 1000L
 
     /** Whether there is a screen to open a window on. */
@@ -68,7 +88,7 @@ object WindowProcess {
         if (!available()) return
         Hangup.prepare()
         command(LIMIT_MS)
-        WindowContent.crash(CrashActivity.UNKNOWN, true, "").write(OutputStream.nullOutputStream(), "")
+        WindowContent.crash(CrashActivity.UNKNOWN, true, "") { ReportNames(setOf(""), setOf(""), setOf("")) }.write(OutputStream.nullOutputStream(), "")
         ProcessBuilder("").environment()
         Class.forName("java.lang.ProcessImpl")
         Class.forName(Opened::class.java.name)
@@ -102,11 +122,9 @@ object WindowProcess {
             val builder = ProcessBuilder(command(LIMIT_MS))
             // options for the client, a debugger's port for example, would only disturb the window
             Restart.VARIABLES.forEach(builder.environment()::remove)
-            // whoever reads the output of the client waits for its end, not for that of the window
-            builder.redirectOutput(if (bound) ProcessBuilder.Redirect.PIPE else ProcessBuilder.Redirect.DISCARD)
-            builder.redirectError(ProcessBuilder.Redirect.DISCARD)
+            // both outputs stay pipes of their own: whoever reads that of the client waits for its end, not for that of the window
             if (!bound) Hangup.ignore() // the window stays when the terminal goes with the client, also before it can care for itself
-            return launch(builder, content.copy(environment = Restart.VARIABLES.associateWith(System::getenv)), report, LIMIT_MS, bound)
+            return launch(builder, content.copy(environment = Restart.VARIABLES.associateWith(System::getenv)), report, LIMIT_MS, follows = true, failed = ::failed)
         } catch (error: Throwable) {
             try {
                 System.err.println("Can not open a window for the report: $error")
@@ -116,11 +134,31 @@ object WindowProcess {
         }
     }
 
-    /** Starts the process of a window and gives it its input. It has [limit] milliseconds until its first picture, and is stopped when it hangs before. */
-    internal fun launch(builder: ProcessBuilder, content: WindowContent, report: String?, limit: Long, follows: Boolean): Opened {
+    /** Nobody else would hear why there is no window. */
+    private fun failed(message: String) {
+        try {
+            Log.log(LogMessageType.OTHER, LogLevels.WARN) { message }
+        } catch (_: Throwable) {
+            System.err.println(message)
+        }
+    }
+
+    /**
+     * Starts the process of a window and gives it its input. It has [limit] milliseconds until its first picture, and is stopped when it hangs before.
+     * [font] gets the folder of the font it makes, [failed] why it ended without a window.
+     */
+    internal fun launch(
+        builder: ProcessBuilder,
+        content: WindowContent,
+        report: String?,
+        limit: Long,
+        follows: Boolean,
+        font: (Path) -> Unit = {},
+        failed: (String) -> Unit = {},
+    ): Opened {
         val end = System.nanoTime() + limit * 1_000_000L
         val process = start(limit) { builder.start() } ?: throw TimeoutException("its process does not start")
-        val opened = Opened(process, end, follows)
+        val opened = Opened(process, end, follows, font, failed)
         if (!feed(process, content, report, end)) {
             opened.end()
             throw TimeoutException("its process does not read")
@@ -148,7 +186,8 @@ object WindowProcess {
         return started.join()
     }
 
-    private fun left(end: Long) = maxOf((end - System.nanoTime()) / 1_000_000L, 1L)
+    /** The milliseconds until [end], at least one. */
+    fun left(end: Long) = maxOf((end - System.nanoTime()) / 1_000_000L, 1L)
 
     /** Whether the text went over before [end], or the window is gone already: one that hangs must not hold the client. */
     private fun feed(process: Process, content: WindowContent, report: String?, end: Long): Boolean {
@@ -164,45 +203,122 @@ object WindowProcess {
         return !thread.isAlive
     }
 
-    /** The process of a window, which has until [end] for its first picture. A client that waits for the window follows what it says. */
-    class Opened(val process: Process, private val end: Long, follows: Boolean) {
+    /** The process of a window, which has until [end] for its first picture. Its starter follows what it says, and deletes the fonts it leaves. */
+    class Opened(val process: Process, private val end: Long, follows: Boolean, private val font: (Path) -> Unit = {}, private val failed: (String) -> Unit = {}) {
         private val shown = CountDownLatch(1)
+        private val settled = CountDownLatch(1)
         private val closed = CountDownLatch(1)
+        private val gone = CountDownLatch(1)
         @Volatile private var visible = false
 
-        /** Whether the window is on the screen; only known to a client that follows it. */
+        /** Whether the system said that it drew the window */
+        @Volatile var drawn = false
+            private set
+        private val fonts = CopyOnWriteArrayList<Path>()
+
+        /** Those that [end] ended */
+        @Volatile private var ended = emptyList<ProcessHandle>()
+        private val errors = ByteArrayOutputStream()
+        private val listener = if (follows) thread("Report window errors", ::listen) else null
+
+        /** Whether the window is there; only known to a client that follows it. */
         val open get() = visible && closed.count > 0L
 
         init {
-            if (follows) Thread(::follow, "Report window end").apply { isDaemon = true; start() }
+            if (!follows || thread("Report window end", ::follow) == null) gone.countDown()
+        }
+
+        /** Null when the system has none left: the window may still come. */
+        private fun thread(name: String, action: () -> Unit) = try {
+            Thread(action, name).apply { isDaemon = true; start() }
+        } catch (_: Throwable) {
+            null
+        }
+
+        /** The process would wait if nobody read them. */
+        private fun listen() {
+            try {
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val count = process.errorStream.read(buffer)
+                    if (count < 0) break
+                    synchronized(errors) {
+                        errors.write(buffer, 0, count)
+                        if (errors.size() > 2 * ERRORS) trim()
+                    }
+                }
+            } catch (_: Throwable) { // it ended
+            }
+        }
+
+        private fun trim() {
+            val bytes = errors.toByteArray()
+            errors.reset()
+            errors.write(bytes, maxOf(bytes.size - ERRORS, 0), minOf(bytes.size, ERRORS))
         }
 
         private fun follow() {
             try {
                 process.inputStream.bufferedReader().forEachLine {
-                    if (it == SHOWN) {
+                    if (it == READY || it == SHOWN) {
+                        if (it == SHOWN) drawn = true
                         visible = true
                         shown.countDown()
-                    } else if (it == CLOSED) closed.countDown()
+                        if (drawn) settled.countDown()
+                    } else if (it == CLOSED) {
+                        closed.countDown()
+                        settled.countDown()
+                    } else if (it.startsWith(FONT)) Path.of(URLDecoder.decode(it.removePrefix(FONT), StandardCharsets.UTF_8)).let { folder -> fonts.add(folder); font(folder) }
                 }
             } catch (_: Throwable) { // it ended
             }
-            shown.countDown()
-            closed.countDown()
+            for (latch in listOf(shown, settled, closed)) latch.countDown()
+            try {
+                val code = process.waitFor()
+                if (!visible) tell(code)
+                for (process in ended) process.onExit().join()
+                fonts.forEach(WindowFont::delete)
+            } catch (_: Throwable) {
+            }
+            gone.countDown()
         }
 
-        /** Waits until the window is on the screen; false when it does not come. */
+        private fun tell(code: Int) {
+            listener?.join(GONE_MS / 2) // another process may still have its error output
+            val text = synchronized(errors) {
+                trim()
+                errors.toString(StandardCharsets.UTF_8).trim()
+            }
+            failed("The window for the report ended with code $code before it was there" + if (text.isEmpty()) "" else ":\n$text")
+        }
+
+        /** Waits until the window is there, if only on another desktop; false when it does not come. */
         fun shown(): Boolean {
             shown.await(left(end), TimeUnit.MILLISECONDS)
             return visible
         }
 
+        /** Waits until the window that is there was also [drawn], or is closed without that. */
+        fun settled() = settled.await()
+
         /** Waits until the window is closed; its process may stay on, see [close]. */
         fun closed() = closed.await()
 
+        /** Waits until the process ended, and for a moment until the fonts it left are deleted; returns its exit code. */
+        fun exited(): Int {
+            val code = process.waitFor()
+            gone.await(GONE_MS, TimeUnit.MILLISECONDS)
+            return code
+        }
+
+        /**
+         * Ends the process, with the one it may have left the window to. The fonts they named go once both are gone; this waits for that, but no longer
+         * than [GONE_MS].
+         */
         fun end() {
-            process.descendants().forEach(ProcessHandle::destroyForcibly) // it may have left the window to another one
-            process.destroyForcibly()
+            ended = listOf(process.toHandle()) + process.descendants().toList()
+            ended.forEach(ProcessHandle::destroyForcibly)
+            gone.await(GONE_MS, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -213,7 +329,9 @@ object WindowProcess {
         System.out.flush()
     }
 
+    fun ready() = say(READY)
     fun shown() = say(SHOWN)
+    fun font(folder: Path) = say(FONT + URLEncoder.encode(folder.toString(), StandardCharsets.UTF_8))
     fun closed() = say(CLOSED)
 
     /**
@@ -239,9 +357,10 @@ object WindowProcess {
         try {
             Thread { Thread.sleep(EXIT_MS); Runtime.getRuntime().halt(0) }.apply { isDaemon = true; start() }
         } catch (_: Throwable) {
+            WindowFont.delete()
             Runtime.getRuntime().halt(0)
         }
-        exitProcess(0)
+        exitProcess(0) // the font goes with it
     }
 
     // endregion

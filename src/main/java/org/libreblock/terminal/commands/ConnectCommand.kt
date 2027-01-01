@@ -77,7 +77,7 @@ object ConnectCommand : Command {
         val client = try {
             Client.obtain(SelectedProfiles())
         } catch (error: Throwable) {
-            if (!ClientCrashes.warnWindowFailure(error)) throw error
+            ClientCrashes.warnWindowFailure(error) ?: throw error
             return
         }
         client.afterStartup {

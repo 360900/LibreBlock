@@ -692,9 +692,10 @@ object ClientCrashes {
         while (true) LockSupport.park()
     }
 
-    /** Opens the window of the only report a process ends with; whether there is one. */
-    internal fun show(activity: CrashActivity, error: Throwable?, file: File?, text: String): Boolean {
-        val content = WindowContent.crash(activity, CrashActivity.memory(error), file?.absolutePath)
+    /** Opens the window of the only report a process ends with, or, not [reported], that of a start that fails with [text]; whether there is one. */
+    internal fun show(activity: CrashActivity, error: Throwable?, file: File?, text: String?, reported: Boolean = true): Boolean {
+        if (!WindowProcess.available()) return false // the names of all worlds and players take time
+        val content = WindowContent.crash(activity, CrashActivity.memory(error), file?.absolutePath).copy(reported = reported)
         window = WindowProcess.open(content, if (file == null) text else null)
         return window != null
     }
@@ -728,7 +729,8 @@ object ClientCrashes {
      */
     fun rest(context: RenderContext) {
         val window = window ?: return
-        if (WindowProcess.bound) catchAll { hide(context.window) }
+        if (!WindowProcess.bound) return
+        catchAll { hide(context.window) }
         if (!window.open) return
         catchAll { context.rendering.audioPlayer?.stopAll() }
         while (window.open && context.state.active) Thread.sleep(REST_MS) // any exit stops the game first
@@ -751,11 +753,23 @@ object ClientCrashes {
     /** A failure while starting up, in the stage [stage]. */
     fun startup(stage: String, error: Throwable): Nothing = closing(-1, CrashActivity.STARTING, stage, error) { startupReport(stage, error) }
 
-    /** Warns when window creation failed during startup, before the process exits without a report. */
-    internal fun warnWindowFailure(error: Throwable): Boolean {
-        val window = WindowCreationException.find(error) ?: return false
+    /** Warns when window creation failed, before a process that starts exits without a report; what the terminal has of it, null for any other [error]. */
+    internal fun warnWindowFailure(error: Throwable): String? {
+        val window = WindowCreationException.find(error) ?: return null
         catchAll { Log.log(LogMessageType.RENDERING, LogLevels.WARN) { window.message } }
-        return true
+        return listOfNotNull(window.reason, window.message).joinToString("\n")
+    }
+
+    /**
+     * Ends a start that fails for a reason that is no crash. The window tells it in one sentence, with the [text] of the terminal in its details; that is
+     * a report where it is [reported].
+     */
+    fun refuse(reason: CrashActivity, code: Int, text: String, file: File? = null, reported: Boolean = false): Nothing {
+        this.code = code
+        release()
+        catchAll { show(reason, null, file, if (reported) text else ReportPrivacy.hide(text), reported) }
+        catchAll { hold() }
+        exitProcess(code)
     }
 
     /** A native library or one of its folders failed at startup. */

@@ -180,7 +180,7 @@
       "OFL-1.1.txt"
     ],
     "source": "https://unifoundry.com/unifont/",
-    "note": "Its glyphs are unchanged in unifont.zip and unifont_jp.zip and fitted to a smaller grid in the pictures."
+    "note": "Its glyphs are unchanged in unifont.zip and unifont_jp.zip and fitted to a smaller grid in the pictures. On systems without a font for English the crash window makes a TrueType font of some of them while it runs."
   },
   {
     "name": "Gradle start scripts",

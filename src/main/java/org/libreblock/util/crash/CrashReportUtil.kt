@@ -27,6 +27,8 @@ import kotlin.time.Clock
 
 object CrashReportUtil {
     const val INTENT = "    "
+    const val MEMORY = "Technoblade never dies"
+
     val CRASH_REPORT_COMMENTS = listOf(
         "Let's blame Bixilon for this",
         "But it worked once",
@@ -55,7 +57,7 @@ object CrashReportUtil {
         "You can't do this",
         "This message should not be visible...",
         "lmfao",
-        "Technoblade never dies", // In memorial to technoblade. RIP Technoblade 30.6.2022
+        MEMORY, // In memorial to technoblade. RIP Technoblade 30.6.2022
         "Please watch the tutorial: https://www.youtube.com/watch?v=dQw4w9WgXcQ", // rick
         "//TODO: What the hell is causing this?", // S H&R
         "If this happens, we're in big shit.", // S H&R

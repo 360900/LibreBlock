@@ -33,7 +33,10 @@ internal object LibC {
         return linker.downcallHandle(linker.defaultLookup().find(name).orElseThrow { UnsatisfiedLinkError(name) }, FunctionDescriptor.of(result, *arguments))
     }
 
-    private val poll = function("poll", JAVA_INT, ADDRESS, JAVA_LONG, JAVA_INT)
+    private val poll = linker.downcallHandle(
+        linker.defaultLookup().find("poll").orElseThrow { UnsatisfiedLinkError("poll") }, FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, JAVA_INT),
+        Linker.Option.captureCallState("errno"),
+    )
     private val pipe = function("pipe2", JAVA_INT, ADDRESS, JAVA_INT)
     private val read = function("read", JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG)
     private val close = function("close", JAVA_INT, JAVA_INT)
@@ -48,7 +51,15 @@ internal object LibC {
         val descriptor = it.allocate(8L, 4L)
         descriptor.set(JAVA_INT, 0L, fd)
         descriptor.set(JAVA_INT, 4L, POLLIN)
-        if ((poll.invokeWithArguments(descriptor, 1L, timeout) as Int) > 0) descriptor.get(JAVA_SHORT, 6L).toInt() else 0
+        val error = it.allocate(Linker.Option.captureStateLayout())
+        val end = System.nanoTime() + timeout * 1_000_000L
+        var left = timeout
+        do {
+            val count = poll.invokeWithArguments(error, descriptor, 1L, left) as Int
+            val interrupted = count < 0 && error.get(JAVA_INT, 0L) == EINTR // by a signal, which says nothing about it
+            if (interrupted && timeout > 0) left = ((end - System.nanoTime() + 999_999L) / 1_000_000L).toInt().coerceAtLeast(0)
+        } while (interrupted)
+        descriptor.get(JAVA_SHORT, 6L).toInt()
     }
 
     /** The reading and the writing end of a new pipe; null if the system gives none, as when too many files are open. */
@@ -97,6 +108,7 @@ internal object LibC {
     /** POLLHUP */
     const val CLOSED = 0x10
     private const val POLLIN = 1
+    private const val EINTR = 4
     private const val O_CLOEXEC = 0x80000
     private const val MFD_CLOEXEC = 1
 }

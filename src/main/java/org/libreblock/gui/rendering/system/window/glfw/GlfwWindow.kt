@@ -80,6 +80,7 @@ import org.lwjgl.glfw.GLFWNativeWayland
 import org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Display
 import org.lwjgl.glfw.GLFWVidMode
 import org.lwjgl.system.Configuration
+import org.lwjgl.system.MemoryStack
 import org.lwjgl.system.MemoryUtil
 import javax.swing.JOptionPane
 import kotlin.math.roundToInt
@@ -494,16 +495,29 @@ class GlfwWindow(
         windowedSize = WindowStartup.clampSize(size.x, size.y)
         window = glfwCreateWindow(size.x, size.y, RunConfiguration.APPLICATION_NAME, MemoryUtil.NULL, MemoryUtil.NULL)
         if (window == MemoryUtil.NULL) {
+            val reason = error()
             try {
                 destroy()
             } catch (_: Throwable) {
             }
-            throw WindowCreationException("Failed to create the GLFW window. Check the console for details. BEFORE opening any issue check that your GPU supports OpenGL 3.3+ and the most recent drivers are installed!")
+            throw WindowCreationException(
+                "Failed to create the GLFW window. Check the console for details. " +
+                    "BEFORE opening any issue check that your GPU supports OpenGL 3.3+ and the most recent drivers are installed!",
+                reason,
+            )
         }
 
         log { "Created window (window=$window)" }
 
-        glfwMakeContextCurrent(window)
+        try {
+            bind(window)
+        } catch (error: WindowCreationException) {
+            try {
+                destroy()
+            } catch (_: Throwable) {
+            }
+            throw error
+        }
         if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) openWayland()
 
         this::size.observeRendering(this) {
@@ -1086,6 +1100,19 @@ class GlfwWindow(
 
         @Volatile
         private var initFailure: Throwable? = null
+
+        /** What GLFW says about its last error on this thread. */
+        internal fun error(): String? = MemoryStack.stackPush().use { stack ->
+            val description = stack.mallocPointer(1)
+            if (glfwGetError(description) == GLFW_NO_ERROR) null else MemoryUtil.memUTF8Safe(description[0])
+        }
+
+        /** The first use of the graphics context of a new [window], which a broken driver may refuse. */
+        internal fun bind(window: Long) {
+            error() // of before
+            glfwMakeContextCurrent(window)
+            if (glfwGetCurrentContext() != window) throw WindowCreationException("Can not open a window: its graphics context can not be used", error())
+        }
 
         /** Ends the start with one line: the reason is the system's, not a fault to report. */
         internal fun unavailable(reason: Throwable) = WindowCreationException("Can not open a window: ${reason.message ?: reason}")

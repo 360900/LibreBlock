@@ -14,7 +14,10 @@
 package org.libreblock.gui.eros.window
 
 import org.libreblock.client.crash.CrashActivity
+import org.libreblock.client.crash.CrashNames
 import org.libreblock.client.crash.Restart
+import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.crash.ReportNames
 import org.libreblock.util.crash.ReportPrivacy
 import java.io.File
 import java.io.InputStream
@@ -25,6 +28,7 @@ import java.nio.charset.StandardCharsets
 
 /** What a crash window shows and does. */
 data class WindowContent(
+    /** The key of its first text, see [WindowTexts] */
     val header: String,
     val description: String? = null,
     /** The saved report */
@@ -37,12 +41,22 @@ data class WindowContent(
     val bound: Boolean = false,
     /** The variables of the client that are different in the process of the window; null: not set */
     val environment: Map<String, String?> = emptyMap(),
+    /** The folder of the client, with its options and worlds */
+    val home: String? = null,
+    /** Those that no copy of the report has */
+    val names: ReportNames = ReportNames(),
+    /** Else the client only does not start, and the text is that of the terminal */
+    val reported: Boolean = true,
 ) {
 
     private fun lines(): List<String> {
-        val values = mutableListOf("header" to header, "description" to description, "file" to file, "place" to place)
+        val values = mutableListOf("header" to header, "description" to description, "file" to file, "place" to place, "home" to home)
         if (bound) values += "bound" to "true"
+        if (!reported) values += "unreported" to "true"
         for ((name, value) in environment) values += if (value == null) "unset" to name else "set" to "$name=$value"
+        for (name in names.players) values += "player" to name
+        for (name in names.worlds) values += "world" to name
+        for (address in names.addresses) values += "address" to address
         restart?.let {
             values += listOf("pid" to it.pid.toString(), "started" to it.started?.toString())
             for (option in it.options) values += "option" to option
@@ -62,7 +76,7 @@ data class WindowContent(
     }
 
     companion object {
-        const val TITLE = "Fatal Crash - LibreBlock"
+        const val TITLE = "crash.title"
         /** Opened by the report button: nothing of the report goes into the address. */
         const val ISSUES = "https://github.com/360900/LibreBlock/issues/new"
 
@@ -96,16 +110,19 @@ data class WindowContent(
             fun all(key: String) = values[key] ?: emptyList()
             val restart = one("pid")?.let { Restart(it.toLong(), one("started")?.toLong(), all("option"), all("argument"), all("stream")) }
             val environment = all("unset").associateWith { null } + all("set").associate { it.substringBefore('=') to it.substringAfter('=') }
-            return WindowContent(one("header")!!, one("description"), one("file"), one("place"), restart, one("bound") != null, environment)
+            val names = ReportNames(all("player").toSet(), all("world").toSet(), all("address").toSet())
+            return WindowContent(one("header")!!, one("description"), one("file"), one("place"), restart, one("bound") != null, environment, one("home"), names, one("unreported") == null)
         }
 
-        fun crash(activity: CrashActivity, memory: Boolean, file: String?) = WindowContent(
+        fun crash(activity: CrashActivity, memory: Boolean, file: String?, names: () -> ReportNames = CrashNames::collect) = WindowContent(
             header = activity.sentence,
             description = if (memory) CrashActivity.MEMORY else null,
             file = file,
             place = file?.let(ReportPrivacy::hide),
             restart = Restart.create(),
             bound = WindowProcess.bound,
+            home = RunConfiguration.home.toString(),
+            names = names(),
         )
     }
 }

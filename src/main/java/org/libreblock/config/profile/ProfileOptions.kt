@@ -18,6 +18,7 @@ import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.terminal.RunConfiguration
 import java.io.IOException
+import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -35,9 +36,14 @@ object ProfileOptions {
     fun create(): String? = try {
         Files.createDirectories(path)
         // one that holds settings may be read-only on purpose
-        if (Files.isWritable(path) || Files.newDirectoryStream(path).use { it.any() }) null else "The settings folder $path is not writable. Change that, $OTHER"
+        if (!Files.isReadable(path)) "The settings folder $path is not readable. Change that, $OTHER"
+        else if (!Files.isExecutable(path)) "The settings folder $path can not be entered. Change that, $OTHER"
+        else if (Files.isWritable(path) || Files.newDirectoryStream(path).use { it.any() }) null
+        else "The settings folder $path is not writable. Change that, $OTHER"
     } catch (error: IOException) {
         "Can not create the settings folder $path (${error.javaClass.simpleName}: ${error.message}). Make the folder above it writable, $OTHER"
+    } catch (error: DirectoryIteratorException) {
+        "The settings folder $path can not be read (${error.cause}). Change that, $OTHER"
     }
 
     private const val OTHER = "or choose another place with --home or --profiles."

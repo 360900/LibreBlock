@@ -165,7 +165,7 @@ class GlfwWindowWaylandKeyboardTest {
             GlfwWindow::class.java.getDeclaredMethod("openWayland").apply { isAccessible = true }.invoke(window)
             context.events.listen<KeyInputEvent> { println("EVENT key ${it.code} ${it.change}") }
             context.events.listen<CharInputEvent> { println("EVENT char ${it.char}") }
-            val picture = WindowPicture(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(raw))
+            val picture = WindowPicture(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(raw), 3000)
             picture.show(BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB))
             picture.confirm()
             println("EVENT ready")

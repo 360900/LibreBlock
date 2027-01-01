@@ -13,17 +13,18 @@
 
 package org.libreblock.terminal.arguments.ui
 
-import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.deprecated
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.choice
 import com.github.ajalt.clikt.parameters.types.int
+import org.libreblock.client.crash.Restart
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.system.base.RenderSystemFactory
 import org.libreblock.gui.rendering.system.window.WindowFactory
 import org.libreblock.terminal.arguments.AppliedArgument
+import org.libreblock.terminal.arguments.ConflictError
 import org.libreblock.util.collections.MemoryOptions
 
 class RenderingArgument : OptionGroup(), AppliedArgument {
@@ -62,11 +63,16 @@ class RenderingArgument : OptionGroup(), AppliedArgument {
         RenderingOptions.fullscreen = fullscreen
     }
 
-    /** Runs once every option that switches rendering off is applied. */
+    /** Runs once every option that switches rendering off is applied. After a restart the client takes the usual libraries instead. */
     fun check() {
         if (RenderingOptions.disabled) return
-        if (windowApi == NONE) throw UsageError("--window-api none only works with --no-rendering or --headless", "--window-api")
-        if (renderApi == NONE) throw UsageError("--render-api none only works with --no-rendering or --headless", "--render-api")
+        if (Restart.restarted) {
+            if (windowApi == NONE) WindowFactory.factory = WindowFactory.factories.values.firstOrNull()
+            if (renderApi == NONE) RenderSystemFactory.factory = RenderSystemFactory.factories.values.firstOrNull()
+            return
+        }
+        if (windowApi == NONE) throw ConflictError("--window-api none only works with --no-rendering or --headless", "--window-api")
+        if (renderApi == NONE) throw ConflictError("--render-api none only works with --no-rendering or --headless", "--render-api")
     }
 
     companion object {

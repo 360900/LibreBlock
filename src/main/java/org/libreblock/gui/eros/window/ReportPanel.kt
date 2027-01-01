@@ -18,6 +18,7 @@ import org.libreblock.util.crash.HomePath
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
+import java.awt.ComponentOrientation
 import java.awt.Container
 import java.awt.Cursor
 import java.awt.Dimension
@@ -26,6 +27,7 @@ import java.awt.Font
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.Insets
+import java.awt.LayoutManager
 import java.awt.Point
 import java.awt.Rectangle
 import java.awt.RenderingHints
@@ -38,7 +40,6 @@ import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.JButton
 import javax.swing.JComponent
-import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.JTextArea
@@ -53,10 +54,11 @@ import javax.swing.text.DefaultEditorKit
 
 /** All of a report window but its frame: a window of Swing holds it, or it is painted into one of GLFW. */
 class ReportPanel(
-    content: WindowContent,
-    private val report: String,
+    private val content: WindowContent,
+    report: String,
     private val actions: ReportWindow.Actions,
     private val fontScale: Float = 1.0f,
+    private val texts: WindowTexts = WindowTexts.ENGLISH,
 ) : JPanel(BorderLayout(0, 0)) {
     /** The component with the keyboard where no window of Swing knows it */
     var focused: Component? = null
@@ -64,30 +66,19 @@ class ReportPanel(
     /** Whether the details are shown */
     var open = false
         private set
-    internal val status = label(" ", 13.0f)
+    internal val status = text(" ", 13.0f)
 
-    val details = JTextArea(ReportWindow.preview(report, content.file)).apply {
-        isEditable = false
-        font = font(Font.MONOSPACED, 13.0f)
-        margin = Insets(size(6), size(8), size(6), size(8))
-        colors(this, FIELD)
-        caretColor = ACCENT
-        selectionColor = SELECTION
-        selectedTextColor = TEXT
-        caretPosition = 0
-        // Tab goes on to the next component and Enter to the default button: nothing is typed here
-        setFocusTraversalKeys(java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null)
-        setFocusTraversalKeys(java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null)
-        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "none")
-        actionMap.put(DefaultEditorKit.copyAction, object : AbstractAction() {
-            override fun actionPerformed(event: java.awt.event.ActionEvent?) = copySelection()
-        })
-        addFocusListener(object : FocusAdapter() {
-            override fun focusGained(event: FocusEvent) {
-                caret.isVisible = true // a text that can not be changed shows none by itself
-            }
-        })
-        getAccessibleContext().accessibleName = "Details"
+    /** The most the screen has for this panel. */
+    var space = Dimension(Int.MAX_VALUE, Int.MAX_VALUE)
+
+    /** Without the names: what is shown is what is given out. */
+    private val report = content.names.hide(report)
+    val details = field(ReportWindow.preview(this.report, content.file, texts), Font.MONOSPACED, texts["crash.details"])
+
+    /** Where to report, shown when nothing opens it */
+    val address = field(WindowContent.ISSUES, Font.SANS_SERIF, texts["crash.report"]).apply {
+        alignmentX = Component.LEFT_ALIGNMENT
+        isVisible = false
     }
     val scroll = JScrollPane(this.details).apply {
         border = Ring(this@ReportPanel.details, LINE)
@@ -103,18 +94,20 @@ class ReportPanel(
         setCorner(ScrollPaneConstants.LOWER_RIGHT_CORNER, JPanel().also { colors(it, FIELD) })
     }
     /** A link where a program opens it, else only its text */
-    val file = content.file?.let { file -> if (actions.system.texts) link(content.place!!) { open(file, "the report") } else null }
-    val toggle = button(SHOW) { toggle() }
-    val copy = if (actions.clipboard) button("Copy report") { if (put(report)) say("The report is in the clipboard.") } else null
-    val folder = content.file?.takeIf { actions.system.folders }?.let { file -> button("Open folder") { open(ReportWindow.folder(file), "the folder") } }
-    val issue = if (actions.clipboard && actions.system.browser) button("Report") { report() } else null
-    val restart = content.restart?.let { button("Restart") { restart() } }
-    val close = button(EXIT) { actions.close() }.apply { border = Ring(this, ACCENT, this@ReportPanel.size(6), this@ReportPanel.size(18)) }
+    val file = content.file?.let { file -> if (actions.system.texts) link(content.place!!) { open(file) { say(texts["crash.file.failed"]) } } else null }
+    val toggle = button(texts[SHOW]) { toggle() }
+    val copy = if (content.reported && actions.clipboard) button(texts["crash.copy"]) { if (put(this.report)) say(texts["crash.copy.done"]) } else null
+    val folder = content.file?.takeIf { actions.system.folders }?.let { file -> button(texts["crash.folder"]) { open(ReportWindow.folder(file)) { say(texts["crash.folder.failed"]) } } }
+    private val browser = copy != null && actions.system.browser
+    val issue = if (copy != null) button(texts["crash.report"]) { report() } else null
+    val restart = content.restart?.let { button(texts["crash.restart"]) { restart() } }
+    val close = button(texts["crash.exit"]) { actions.close() }
 
-    private val buttons = row(listOfNotNull(copy, folder, issue, restart, close))
+    private val buttons = Row(listOfNotNull(copy, folder, issue, restart, close))
 
     /** What takes the keyboard, in the order of Tab. */
-    val stops: List<JComponent> get() = listOfNotNull(file, toggle, details.takeIf { open }, copy, folder, issue, restart, close)
+    val stops: List<JComponent>
+        get() = listOfNotNull(file, toggle.takeIf { it.parent != null }, details.takeIf { open }, address.takeIf { it.isVisible }, copy, folder, issue, restart, close)
 
     init {
         colors(this, BACKGROUND)
@@ -122,20 +115,26 @@ class ReportPanel(
         val top = JPanel().apply {
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
             isOpaque = false
-            add(text(content.header, 20.0f, Font.BOLD))
+            add(text(texts[content.header], 20.0f, Font.BOLD))
             content.description?.let {
                 add(gap(6))
-                add(text(it))
+                add(text(texts[it]))
             }
             add(gap(10))
-            if (content.file == null) {
-                add(text("The report could not be saved, only this window has it."))
-            } else {
-                add(text("The report is saved here:"))
-                add(file ?: text(content.place!!))
-            }
-            add(gap(12))
-            add(toggle.apply { alignmentX = Component.LEFT_ALIGNMENT })
+            if (content.reported) {
+                if (content.file == null) {
+                    add(text(texts["crash.report.unsaved"]))
+                } else {
+                    add(text(texts["crash.report.saved"]))
+                    add(file ?: text(content.place!!))
+                }
+                add(gap(12))
+            } else if (this@ReportPanel.report.isBlank()) return@apply
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                alignmentX = Component.LEFT_ALIGNMENT
+                add(toggle, BorderLayout.LINE_START)
+            })
             add(gap(8))
         }
         add(top, BorderLayout.NORTH)
@@ -144,13 +143,23 @@ class ReportPanel(
         add(JPanel(BorderLayout(0, size(6))).apply {
             isOpaque = false
             border = EmptyBorder(this@ReportPanel.size(6), 0, 0, 0)
-            add(status, BorderLayout.NORTH)
-            add(buttons, BorderLayout.EAST)
+            add(JPanel().apply {
+                layout = BoxLayout(this, BoxLayout.Y_AXIS)
+                isOpaque = false
+                add(status)
+                add(address)
+            }, BorderLayout.NORTH)
+            add(buttons, BorderLayout.CENTER)
         }, BorderLayout.SOUTH)
-        isFocusCycleRoot = true
+        if (texts.rightToLeft) turn(this)
+        // has the keyboard at first: nothing is pressed by accident
+        isFocusable = true
+        isFocusTraversalPolicyProvider = true
+        getAccessibleContext().accessibleName = texts[content.header]
         focusTraversalPolicy = object : FocusTraversalPolicy() {
             private fun step(component: Component, step: Int): Component {
                 var next = component
+                if (next !in stops) return if (step > 0) stops.first() else stops.last()
                 repeat(stops.size) {
                     next = stops[(stops.indexOf(next) + step).mod(stops.size)]
                     if (next.isEnabled) return next
@@ -162,16 +171,20 @@ class ReportPanel(
             override fun getComponentBefore(root: Container, component: Component) = step(component, -1)
             override fun getFirstComponent(root: Container) = stops.first()
             override fun getLastComponent(root: Container) = stops.last()
-            override fun getDefaultComponent(root: Container) = close
+            override fun getDefaultComponent(root: Container) = this@ReportPanel
         }
     }
 
     /** The size that shows everything, with some lines of the details when they are open. */
-    fun wanted() = if (open) Dimension(maxOf(size(800), least().width), size(640)) else least()
+    fun wanted(): Dimension {
+        val least = least()
+        val wanted = if (open) Dimension(maxOf(size(800), least.width), size(640)) else least
+        return Dimension(minOf(wanted.width, space.width), minOf(wanted.height, space.height))
+    }
 
     /** The smallest size with all texts and buttons. */
     fun least(): Dimension {
-        val width = maxOf(size(WIDTH), buttons.preferredSize.width + insets.left + insets.right)
+        val width = minOf(maxOf(size(WIDTH), buttons.line + insets.left + insets.right), space.width)
         val before = size
         setSize(width, size(640)) // the height of the texts follows from it
         layout(this)
@@ -188,13 +201,15 @@ class ReportPanel(
     private fun toggle() {
         open = !open
         scroll.isVisible = open
-        toggle.text = if (open) HIDE else SHOW
+        toggle.text = texts[if (open) HIDE else SHOW]
         actions.resize()
         if (open) scroll.viewport.viewPosition = Point(0, 0) // the caret hides the margin
     }
 
-    fun copySelection() {
-        details.selectedText?.let(::put)
+    /** Copies what is selected in [field]. */
+    fun copySelection(field: JTextArea = details) {
+        val text = field.selectedText ?: return
+        put(text)
     }
 
     /** Copies [text], or says why not. Most programs take a zero as the end of it. */
@@ -202,23 +217,31 @@ class ReportPanel(
         actions.copy(text.replace('\u0000', '\u2400'))
         true
     } catch (error: Throwable) {
-        say("The report can not be copied: ${error.message ?: error}")
+        say(texts["crash.copy.failed", error.message ?: "$error"])
         false
     }
 
     /** Nothing is sent: the player pastes the report into the page. */
     private fun report() {
         if (!put(report)) return
-        say("The report is in the clipboard: paste it into the page that opens.")
-        open(WindowContent.ISSUES, WindowContent.ISSUES)
+        if (!browser) return tell()
+        say(texts["crash.report.paste"])
+        open(WindowContent.ISSUES, ::tell)
+    }
+
+    /** No program opens the page: the player has to. */
+    private fun tell() {
+        address.isVisible = true
+        say(texts["crash.report.address"])
+        actions.resize()
     }
 
     private fun restart() {
         restart!!.isEnabled = false
-        say("LibreBlock starts again as soon as it has ended…")
+        say(texts["crash.restart.waiting"])
         actions.restart {
             restart.isEnabled = true
-            say("LibreBlock can not be started: ${it.message ?: it}")
+            say(texts["crash.restart.failed", it.message ?: "$it"])
         }
     }
 
@@ -226,10 +249,10 @@ class ReportPanel(
     private fun say(text: String) {
         status.text = HomePath.hide(text)
         status.accessibleContext.accessibleName = status.text
+        if (status.preferredSize.height > status.height) actions.resize()
     }
 
-    private fun open(target: String, name: String) {
-        val failed = { say("No program opens $name.") }
+    private fun open(target: String, failed: () -> Unit) {
         try {
             actions.open(target, failed)
         } catch (_: Throwable) {
@@ -239,7 +262,7 @@ class ReportPanel(
 
     private fun size(pixels: Int) = Math.round(pixels * fontScale)
 
-    private fun font(family: String, size: Float, style: Int = Font.PLAIN) = Font(family, style, 1).deriveFont(size * fontScale)
+    private fun font(family: String, size: Float, style: Int = Font.PLAIN) = Font(WindowFont.family(family), style, 1).deriveFont((if (WindowFont.own == null) size else WindowFont.PIXELS.toFloat()) * fontScale)
 
     private fun gap(height: Int) = Box.createVerticalStrut(size(height))
 
@@ -249,12 +272,38 @@ class ReportPanel(
         component.putClientProperty(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
     }
 
-    private fun label(text: String, size: Float, style: Int = Font.PLAIN) = JLabel(text).apply {
-        putClientProperty("html.disable", true)
-        colors(this, BACKGROUND)
-        font = font(Font.SANS_SERIF, size, style)
-        alignmentX = Component.LEFT_ALIGNMENT
-        minimumSize = Dimension(0, minimumSize.height)
+    /** Text to select and copy. */
+    private fun field(text: String, family: String, name: String) = object : JTextArea(text) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    }.apply {
+        isEditable = false
+        font = font(family, 13.0f)
+        margin = Insets(size(6), size(8), size(6), size(8))
+        colors(this, FIELD)
+        caretColor = ACCENT
+        selectionColor = SELECTION
+        selectedTextColor = TEXT
+        caretPosition = 0
+        // Tab goes on to the next component and Enter does nothing: nothing is typed here
+        setFocusTraversalKeys(java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null)
+        setFocusTraversalKeys(java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null)
+        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "none")
+        actionMap.put(DefaultEditorKit.copyAction, object : AbstractAction() {
+            override fun actionPerformed(event: java.awt.event.ActionEvent?) = copySelection(this@apply)
+        })
+        addFocusListener(object : FocusAdapter() {
+            override fun focusGained(event: FocusEvent) {
+                caret.isVisible = true // a text that can not be changed shows none by itself
+            }
+        })
+        getAccessibleContext().accessibleName = name
+    }
+
+    /** From right to left, but for the report, paths and addresses. */
+    private fun turn(component: Component) {
+        if (component === scroll || component === address) return
+        component.componentOrientation = ComponentOrientation.RIGHT_TO_LEFT
+        if (component is Container) component.components.forEach(::turn)
     }
 
     /** Text that wraps. */
@@ -300,7 +349,7 @@ class ReportPanel(
             font = font(Font.SANS_SERIF, 14.0f)
             isOpaque = false
             isContentAreaFilled = false
-            horizontalAlignment = LEFT
+            horizontalAlignment = LEADING
             border = Ring(this, null, this@ReportPanel.size(2), this@ReportPanel.size(2))
             alignmentX = Component.LEFT_ALIGNMENT
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
@@ -318,7 +367,8 @@ class ReportPanel(
             while (metrics.stringWidth(shown) > space && shown.length > 2) shown = "…" + shown.drop(2)
             graphics.color = foreground
             graphics.font = font
-            BasicGraphicsUtils.drawString(this, graphics as Graphics2D, shown, insets.left.toFloat(), (insets.top + metrics.ascent).toFloat())
+            val left = if (componentOrientation.isLeftToRight) insets.left else width - insets.right - metrics.stringWidth(shown)
+            BasicGraphicsUtils.drawString(this, graphics as Graphics2D, shown, left.toFloat(), (insets.top + metrics.ascent).toFloat())
         }
 
         override fun getAccessibleContext() = accessibleContext ?: object : AccessibleJButton() {
@@ -326,7 +376,7 @@ class ReportPanel(
         }.also { accessibleContext = it }
     }
 
-    /** Enter presses the button with the keyboard, not only the default one. */
+    /** Enter presses the button with the keyboard: there is no default one. */
     private fun press(button: JButton) {
         button.inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "press")
         button.actionMap.put("press", object : AbstractAction() {
@@ -334,13 +384,54 @@ class ReportPanel(
         })
     }
 
-    private fun row(buttons: List<JComponent>) = JPanel().apply {
-        layout = BoxLayout(this, BoxLayout.X_AXIS)
-        isOpaque = false
-        for ((index, button) in buttons.withIndex()) {
-            if (index > 0) add(Box.createHorizontalStrut(this@ReportPanel.size(8)))
-            add(button)
+    /** [buttons] at the end of a line, of more than one where the screen is too narrow. */
+    private inner class Row(buttons: List<JComponent>) : JPanel(null), LayoutManager {
+        private val gap = this@ReportPanel.size(8)
+
+        /** The width of all beside each other. */
+        val line get() = width(components.asList())
+
+        init {
+            isOpaque = false
+            buttons.forEach(::add)
+            layout = this
         }
+
+        private fun width(line: List<Component>) = line.sumOf { it.preferredSize.width } + gap * (line.size - 1)
+
+        private fun lines(): List<List<Component>> {
+            val space = this@ReportPanel.run { if (width > 0) width - insets.left - insets.right else Int.MAX_VALUE }
+            val lines = mutableListOf(mutableListOf<Component>())
+            for (button in components) {
+                if (lines.last().isNotEmpty() && width(lines.last() + button) > space) lines += mutableListOf<Component>()
+                lines.last() += button
+            }
+            return lines
+        }
+
+        override fun preferredLayoutSize(parent: Container): Dimension {
+            val lines = lines()
+            return Dimension(lines.maxOf(::width), lines.sumOf { line -> line.maxOf { it.preferredSize.height } } + gap * (lines.size - 1))
+        }
+
+        override fun minimumLayoutSize(parent: Container) = preferredLayoutSize(parent)
+
+        override fun layoutContainer(parent: Container) {
+            var y = 0
+            for (line in lines()) {
+                var x = maxOf(width - width(line), 0)
+                for (button in line) {
+                    val size = button.preferredSize
+                    val shown = minOf(size.width, width)
+                    button.setBounds(if (componentOrientation.isLeftToRight) x else width - x - shown, y, shown, size.height)
+                    x += shown + gap
+                }
+                y += line.maxOf { it.height } + gap
+            }
+        }
+
+        override fun addLayoutComponent(name: String?, component: Component) = Unit
+        override fun removeLayoutComponent(component: Component) = Unit
     }
 
     fun hasKeyboard(component: Component) = component.hasFocus() || focused === component
@@ -382,9 +473,8 @@ class ReportPanel(
     }
 
     companion object {
-        const val SHOW = "Show details"
-        const val HIDE = "Hide details"
-        private const val EXIT = "Exit"
+        const val SHOW = "crash.details.show"
+        const val HIDE = "crash.details.hide"
         private const val WIDTH = 600
         val BACKGROUND = Color(0x1C1F24)
         val FIELD = Color(0x121418)

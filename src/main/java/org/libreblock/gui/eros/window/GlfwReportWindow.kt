@@ -33,12 +33,19 @@ import java.awt.image.BufferedImage
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.swing.JButton
 import javax.swing.JScrollBar
+import javax.swing.JTextArea
 import javax.swing.KeyStroke
 import javax.swing.SwingUtilities
 
 /** The crash window in a session with Wayland alone: Java paints the panel into a picture, GLFW shows it and brings the input. */
-internal class GlfwReportWindow(private val content: WindowContent, report: String) : ReportWindow.Actions(content) {
-    private val panel = ReportPanel(content, report, this)
+internal class GlfwReportWindow(
+    private val content: WindowContent,
+    report: String,
+    private val texts: WindowTexts,
+    /** The time until which the window has to be there, as [System.nanoTime] */
+    private val end: Long,
+) : ReportWindow.Actions(content) {
+    private val panel = ReportPanel(content, report, this, texts = texts)
     private var window = 0L
     private var wayland: WaylandClient? = null
     private var clip: WindowClipboard? = null
@@ -97,10 +104,10 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
         }
         val pointer = follow()
         listen()
-        focus(panel.close)
         val hand = glfwCreateStandardCursor(GLFW_POINTING_HAND_CURSOR)
         val beam = glfwCreateStandardCursor(GLFW_IBEAM_CURSOR)
         var shown = false
+        var drawn = false
         while (!closing) {
             if (dirty) {
                 dirty = false
@@ -108,8 +115,9 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
                 if (image != null) try {
                     picture.show(image)
                     if (!shown) {
-                        picture.confirm()
-                        ReportWindow.shown()
+                        drawn = picture.confirm()
+                        if (!drawn) System.err.println("The compositor did not say that it drew the window")
+                        ReportWindow.shown(drawn)
                     }
                     shown = true
                 } catch (error: Throwable) {
@@ -118,12 +126,16 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
                 }
                 pointer.shape = when (hovered) {
                     is JButton -> hand
-                    panel.details -> beam
+                    is JTextArea -> if (hovered in panel.stops) beam else MemoryUtil.NULL
                     else -> MemoryUtil.NULL
                 }
             }
             events()
             if (wayland?.lost == true) return lost(shown)
+            if (shown && !drawn && picture.drawn()) {
+                drawn = true
+                WindowProcess.shown()
+            }
         }
         glfwHideWindow(window)
         val stays = WindowProcess.close(content, copied)
@@ -135,6 +147,7 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
         glfwDestroyWindow(window)
         if (stays) clip?.hold(WindowProcess.LINGER_MS)
         glfwTerminate()
+        WindowFont.delete()
         Runtime.getRuntime().halt(0) // nothing is left to save, and the threads of the driver do not matter
     }
 
@@ -151,12 +164,26 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API)
         glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE)
         glfwWindowHintString(GLFW_WAYLAND_APP_ID, LibreBlock.APP_ID)
+        panel.space = screen()
         val size = panel.wanted()
-        window = glfwCreateWindow(size.width, size.height, WindowContent.TITLE, MemoryUtil.NULL, MemoryUtil.NULL)
+        window = glfwCreateWindow(size.width, size.height, texts[WindowContent.TITLE], MemoryUtil.NULL, MemoryUtil.NULL)
         check(window != MemoryUtil.NULL) { "GLFW does not open a window" }
         val least = panel.least()
         glfwSetWindowSizeLimits(window, least.width, least.height, GLFW_DONT_CARE, GLFW_DONT_CARE)
-        return WindowPicture(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window))
+        return WindowPicture(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window), WindowProcess.left(end))
+    }
+
+    /** The size of the smallest screen: the compositor does not tell on which one the window opens. */
+    private fun screen(): Dimension {
+        val (x, y, width, height) = List(4) { IntArray(1) }
+        val screen = Dimension(Int.MAX_VALUE, Int.MAX_VALUE)
+        val monitors = glfwGetMonitors() ?: return screen
+        for (index in 0 until monitors.limit()) {
+            glfwGetMonitorWorkarea(monitors[index], x, y, width, height)
+            if (width[0] > 0) screen.width = minOf(screen.width, width[0])
+            if (height[0] > 0) screen.height = minOf(screen.height, height[0])
+        }
+        return screen
     }
 
     /** GLFW fails when it sets a cursor after the only mouse was unplugged on Wayland, see [PointerCursor]. */
@@ -307,15 +334,16 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
 
     private fun focus(component: Component) {
         panel.focused = component
-        val caret = panel.details.caret
-        caret.isVisible = component === panel.details
-        caret.isSelectionVisible = true
+        for (field in listOf(panel.details, panel.address)) {
+            field.caret.isVisible = component === field
+            field.caret.isSelectionVisible = true
+        }
         dirty = true
     }
 
     private fun next(step: Int) {
         val policy = panel.focusTraversalPolicy
-        val focused = panel.focused ?: panel.close
+        val focused = panel.focused ?: panel
         focus(if (step > 0) policy.getComponentAfter(panel, focused) else policy.getComponentBefore(panel, focused))
     }
 
@@ -325,11 +353,11 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
         when (key) {
             GLFW_KEY_ESCAPE -> close()
             GLFW_KEY_TAB -> next(if (mods and GLFW_MOD_SHIFT != 0) -1 else 1)
-            GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER -> (panel.focused as? JButton ?: panel.close).doClick(0)
+            GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER -> (panel.focused as? JButton)?.doClick(0)
             GLFW_KEY_SPACE -> (panel.focused as? JButton)?.doClick(0)
             else -> when {
-                control && letter(key) == "c" -> panel.copySelection()
-                control && letter(key) == "a" -> if (panel.open) { focus(panel.details); panel.details.selectAll() }
+                control && letter(key) == "c" -> panel.copySelection(panel.focused as? JTextArea ?: panel.details)
+                control && letter(key) == "a" -> (panel.focused as? JTextArea ?: panel.details.takeIf { panel.open })?.let { focus(it); it.selectAll() }
                 else -> KEYS[key]?.let { edit(it) }
             }
         }
@@ -341,11 +369,10 @@ internal class GlfwReportWindow(private val content: WindowContent, report: Stri
 
     /** Moves the caret and the selection, as the text area does it by itself in a window of Swing. */
     private fun edit(code: Int) {
-        val details = panel.details
-        if (panel.focused !== details) return
-        val name = details.inputMap.get(KeyStroke.getKeyStroke(code, modifiers)) ?: return
-        details.actionMap.get(name)?.actionPerformed(ActionEvent(details, ActionEvent.ACTION_PERFORMED, null))
-        details.scrollRectToVisible(details.modelToView2D(details.caretPosition)?.bounds ?: return)
+        val field = panel.focused as? JTextArea ?: return
+        val name = field.inputMap.get(KeyStroke.getKeyStroke(code, modifiers)) ?: return
+        field.actionMap.get(name)?.actionPerformed(ActionEvent(field, ActionEvent.ACTION_PERFORMED, null))
+        field.scrollRectToVisible(field.modelToView2D(field.caretPosition)?.bounds ?: return)
     }
 
     // endregion

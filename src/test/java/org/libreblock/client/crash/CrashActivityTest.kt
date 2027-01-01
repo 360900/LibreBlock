@@ -15,9 +15,11 @@ package org.libreblock.client.crash
 
 import org.junit.jupiter.api.Test
 import org.libreblock.client.ClientStates
+import org.libreblock.gui.eros.window.WindowTexts
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class CrashActivityTest {
@@ -39,7 +41,9 @@ class CrashActivityTest {
         assertEquals(CrashActivity.PACKS, of(ClientStates.PLAYING, PlaySessionStates.PLAYING, false, true))
         assertEquals(CrashActivity.LEAVING, of(ClientStates.DISCONNECTED))
         assertEquals(CrashActivity.CLOSING, of(ClientStates.QUITTING))
-        assertEquals("LibreBlock crashed while loading a world.", CrashActivity.LOADING_WORLD.sentence)
+        assertEquals("LibreBlock crashed while loading a world.", WindowTexts.ENGLISH[CrashActivity.LOADING_WORLD.sentence])
+        assertEquals("LibreBlock can't write to its folder.", WindowTexts.ENGLISH[CrashActivity.UNWRITABLE.sentence])
+        for (key in CrashActivity.entries.map { it.sentence } + CrashActivity.MEMORY) assertNotEquals(key, WindowTexts.ENGLISH[key])
     }
 
     @Test

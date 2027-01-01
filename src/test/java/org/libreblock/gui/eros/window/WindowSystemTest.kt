@@ -63,36 +63,44 @@ class WindowSystemTest {
     fun `everything is there where it works`() {
         program("xdg-open")
         assertEquals(listOf("/r/x.txt", "Show details", "Copy report", "Open folder", "Report", "Restart", "Exit"), names(system()))
-        for (os in listOf(OSTypes.WINDOWS, OSTypes.MAC)) assertEquals(7, names(system(os = os)).size)
+        assertTrue(system().browser)
+        for (os in listOf(OSTypes.WINDOWS, OSTypes.MAC)) assertTrue(names(system(os = os)).size == 7 && system(os = os).browser)
     }
 
     @Test
     fun `buttons that can not work are left out`() {
-        assertEquals(listOf("Show details", "Copy report", "Restart", "Exit"), names(system())) // nothing opens anything
+        assertEquals(listOf("Show details", "Copy report", "Report", "Restart", "Exit"), names(system())) // nothing opens anything
+        assertFalse(system().browser)
         program("xdg-open")
         program("xdg-mime", "case \$3 in inode/*) echo files.desktop ;; esac")
         program("files")
         entry("files.desktop", "Exec=files %u")
         program("x")
-        assertEquals(listOf("Show details", "Copy report", "Open folder", "Restart", "Exit"), names(system())) // no browser
+        assertEquals(listOf("Show details", "Copy report", "Open folder", "Report", "Restart", "Exit"), names(system())) // without a browser it shows the address
+        assertFalse(system().browser)
         assertEquals(listOf("Show details", "Open folder", "Restart", "Exit"), names(system("BROWSER" to "x"), clipboard = false))
         assertEquals(listOf("Show details", "Copy report", "Report", "Exit"), names(system("BROWSER" to "x"), file = null, restart = null))
+        assertTrue(system("BROWSER" to "x").browser)
     }
 
     @Test
     fun `a default program that is gone hides its button`() {
         program("xdg-open")
         program("xdg-mime", "case \$3 in inode/*) echo 'org-my-files.desktop' ;; text/*) echo editor.desktop ;; *) echo browser.desktop ;; esac")
-        assertEquals(listOf("Show details", "Copy report", "Restart", "Exit"), names(system())) // no entries
+        assertEquals(listOf("Show details", "Copy report", "Report", "Restart", "Exit"), names(system())) // no entries
+        assertFalse(system().browser)
         entry("org/my-files.desktop", "Exec=\"${dir.path}/my files\" %u")
         entry("editor.desktop", "TryExec=editor\nExec=xdg-open")
         entry("browser.desktop", "Exec=${dir.path}/browser --new")
-        assertEquals(listOf("Show details", "Copy report", "Restart", "Exit"), names(system())) // no programs
+        assertEquals(listOf("Show details", "Copy report", "Report", "Restart", "Exit"), names(system())) // no programs
+        assertFalse(system().browser)
         program("my files")
-        assertEquals(listOf("Show details", "Copy report", "Open folder", "Restart", "Exit"), names(system()))
+        assertEquals(listOf("Show details", "Copy report", "Open folder", "Report", "Restart", "Exit"), names(system()))
+        assertFalse(system().browser)
         program("editor")
         program("browser")
         assertEquals(7, names(system()).size)
+        assertTrue(system().browser)
         entry("editor.desktop", "DBusActivatable=true")
         assertTrue(system().texts)
     }

@@ -16,10 +16,12 @@ package org.libreblock.gui.eros.window
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.client.crash.Hangup
 import org.libreblock.client.crash.Restart
+import org.libreblock.util.crash.ReportPrivacy
 import org.libreblock.util.system.DesktopAPI
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.LockSupport
@@ -72,6 +74,10 @@ object ReportWindow {
     @Volatile
     private var shown = false
 
+    /** The client this window is for */
+    @Volatile
+    private var client: Restart? = null
+
     /** The first argument is the time in milliseconds that this window has until it is on the screen. */
     @JvmStatic
     fun main(arguments: Array<String>) {
@@ -79,19 +85,26 @@ object ReportWindow {
         val limit = arguments[0].toLong()
         val end = System.nanoTime() + limit * 1_000_000L
         try {
-            limit(limit, null)
+            limit(maxOf(limit - WindowFont.DELETE_MS, limit / 2), null) // the rest is for what has to be done then
             val (content, report) = WindowContent.read(System.`in`)
-            show(content, report, end)
+            client = content.restart
+            show(known(content), report, end)
         } catch (error: Throwable) {
             fail(error, null)
         }
     }
 
-    /** The window is on the screen; false when it was given up before, and there is another one. */
-    fun shown(): Boolean {
+    /** With the folders of all worlds, which the client may not have listed. */
+    private fun known(content: WindowContent): WindowContent {
+        val folders = content.home?.let { File(it, "singleplayer/worlds").list() } ?: return content
+        return content.copy(names = content.names.copy(worlds = content.names.worlds + folders))
+    }
+
+    /** The window is there, and also on the screen where it was [drawn]; false when it was given up before, and there is another one. */
+    fun shown(drawn: Boolean = true): Boolean {
         if (!waiting.compareAndSet(true, false)) return false
         shown = true
-        WindowProcess.shown()
+        if (drawn) WindowProcess.shown() else WindowProcess.ready()
         return true
     }
 
@@ -111,17 +124,37 @@ object ReportWindow {
     private fun end(error: Throwable, next: (() -> Int)?) {
         var code = WindowProcess.FAILED
         try {
+            val font = WindowFont.discard() // nothing runs when the process is halted
             error.printStackTrace()
             if (next != null) code = next()
+            val end = System.nanoTime() + WindowFont.DELETE_MS * 1_000_000L
+            if (next == null) tell(error, end)
+            WindowFont.await(font, WindowProcess.left(end))
         } finally {
             Runtime.getRuntime().halt(code)
         }
     }
 
-    fun preview(report: String, file: String?): String {
+    /** The client that reads the errors may have ended already. Then they go where its own went, if that is a terminal or a file. */
+    private fun tell(error: Throwable, end: Long) {
+        if (shown || !System.err.checkError()) return
+        val file = client?.streams?.lastOrNull()?.ifEmpty { null } ?: return
+        val done = Thread({
+            try {
+                val text = ReportPrivacy.hide("The window for the crash report does not open: ${error.stackTraceToString()}").take(WindowProcess.ERRORS)
+                FileOutputStream(file, true).use { it.write("$text\n".toByteArray()) }
+            } catch (_: Throwable) { // the terminal is gone too
+            }
+        }, "Window errors")
+        done.isDaemon = true // the terminal may be stopped
+        done.start()
+        done.join(WindowProcess.left(end))
+    }
+
+    fun preview(report: String, file: String?, texts: WindowTexts = WindowTexts.ENGLISH): String {
         if (report.length <= PREVIEW) return report
         val end = if (report[PREVIEW - 1].isHighSurrogate()) PREVIEW - 1 else PREVIEW
-        return report.substring(0, end) + "\n\n[cut here, \"Copy report\"${if (file == null) " has" else " and the file have"} all of it]"
+        return report.substring(0, end) + "\n\n" + texts[if (file == null) "crash.report.cut" else "crash.report.cut.file", texts["crash.copy"]]
     }
 
     private fun show(content: WindowContent, report: String, end: Long) {
@@ -132,14 +165,24 @@ object ReportWindow {
         try {
             if (alone) {
                 System.setProperty("java.awt.headless", "true")
-                return GlfwReportWindow(content, report).run()
+                return GlfwReportWindow(content, report, texts(content, report), end).run()
             }
             if (GraphicsEnvironment.isHeadless()) throw IllegalStateException("There is no display")
             Toolkit.getDefaultToolkit()
-            SwingReportWindow.open(content, report)
+            SwingReportWindow.open(content, report, texts(content, report))
         } catch (error: Throwable) {
             fail(error, next)
         }
+    }
+
+    /** Those in the language of the game, once the toolkit knows its fonts. */
+    private fun texts(content: WindowContent, report: String): WindowTexts {
+        val home = content.home?.let(::File)
+        WindowFont.prepare {
+            val chosen = WindowTexts.choose(home) { true }
+            (chosen.all + WindowFont.ENGLISH + preview(report, content.file) + content.place.orEmpty()).joinToString("")
+        }
+        return WindowTexts.choose(home) { texts -> texts.all.all(WindowFont::displays) }
     }
 
     /**
@@ -147,20 +190,22 @@ object ReportWindow {
      * client hears it through this one.
      */
     private fun again(content: WindowContent, report: String, end: Long): Int {
-        val limit = (end - System.nanoTime()) / 1_000_000L
+        val limit = maxOf(WindowProcess.left(end) - WindowProcess.GONE_MS, 1L) // the rest is for ending it
         val builder = ProcessBuilder(WindowProcess.command(limit)).redirectError(ProcessBuilder.Redirect.INHERIT)
         builder.environment() -= "DISPLAY"
         val environment = content.environment + ("DISPLAY" to System.getenv("DISPLAY"))
         if (!WindowProcess.bound) Hangup.ignore()
-        val window = WindowProcess.launch(builder, content.copy(environment = environment), report, limit, follows = true)
+        val window = WindowProcess.launch(builder, content.copy(environment = environment), report, limit, follows = true, font = WindowProcess::font)
         if (!window.shown()) {
             window.end()
             return WindowProcess.FAILED
         }
-        WindowProcess.shown()
+        if (!window.drawn) WindowProcess.ready()
+        window.settled()
+        if (window.drawn) WindowProcess.shown()
         window.closed()
         WindowProcess.closed()
-        return window.process.waitFor()
+        return window.exited()
     }
 
     fun folder(file: String): String = File(file).absoluteFile.parent

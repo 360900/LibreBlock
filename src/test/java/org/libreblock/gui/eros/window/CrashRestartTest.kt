@@ -25,6 +25,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.libreblock.LibreBlock
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashActivity
 import org.libreblock.client.crash.CrashReport
@@ -36,6 +37,7 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.system.window.Window
+import org.libreblock.gui.rendering.system.window.WindowCreationException
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.CommandLineArguments
 import org.libreblock.util.logging.ArgumentSecrets
@@ -106,18 +108,85 @@ class CrashRestartTest {
                 "-Dtest.shell=--password 'k4w'\\''k5w --k6w' --last 7", "-Dtest.list=--password k9w,tail=k0w",
             )
             val secrets = arrayOf("--password", "--k7w", "--proxyPass", "k8w")
-            val message = "refused k1w\"k2w k3w, k4w'k5w --k6w, --k7w and k8w, k9w,tail=k0w"
+            val message = "refused k1w\"k2w k3w, k4w'k5w --k6w, --k7w and k8w, k9w,tail=k0w by Tester"
             val client = display.child(Crashing::class.java.name, *arguments("command"), *secrets, options = listOf("-Xmx300M") + flags, variables = mapOf(MESSAGE to message))
             try {
                 display.user("wait", "button:0", "pause")
                 val copied = display.clipboard()
-                assertEquals(reports.single().readText(), copied)
+                val saved = reports.single().readText()
+                assertTrue("Tester" in saved)
+                assertEquals(saved.replace("Tester", "<player>"), copied)
                 assertTrue("refused <hidden>, <hidden>, <hidden> and <hidden>, <hidden>" in copied, copied)
                 assertTrue("JVM Flags: 1 total; -Xmx300M\n" in copied, copied) // none of the others
                 assertFalse(Regex("k\\dw") in copied, copied)
             } finally {
                 client.destroyForcibly()
             }
+        }
+    }
+
+    /** A start that ends without a crash, with one sentence in a window and the text in the terminal as before. */
+    @ParameterizedTest
+    @CsvSource(
+        "window,0,Can not open a window: no driver,false",
+        "arguments --connect --address localhost --singleplayer 00000000-0000-0000-0000-000000000000,251,--singleplayer can not be combined,false",
+        "arguments --window-api none,251,--window-api none only works with --no-rendering,false",
+        "arguments --render-api none,251,--render-api none only works with --no-rendering,false",
+        "arguments --quickPlayRealms x --quickPlayMultiplayer y,255,Only one quick play option can be used,true",
+        "arguments --quickPlayPath x --quickPlayPath y,255,--quickPlayPath was given more than once,true",
+    )
+    fun `a start that fails has its own window`(phase: String, code: Int, text: String, report: Boolean) {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        WindowDisplay(dir).use { display ->
+            display.replaceClient(Again::class.java.name)
+            val client = display.child(Crashing::class.java.name, *arguments(phase), options = listOf("-Xmx300M"))
+            try {
+                val output = client.inputStream.bufferedReader().readText()
+                assertTrue(client.waitFor(30, TimeUnit.SECONDS), output)
+                assertEquals(code, client.exitValue(), output)
+                assertTrue(text in output, output)
+                assertEquals(if (report) 1 else 0, reports.size)
+                if (!report) { // the text of the terminal
+                    display.user("wait", "tab", "enter", "pause", "tab", "all", "copy", "pause")
+                    val details = display.clipboard()
+                    assertTrue(text in details && details.lines().all { it in output }, "$details\n$output")
+                    if (phase == "window") assertEquals("no GLX\n$text", details)
+                }
+                display.user("wait", if (report) "button:3" else "button:0") // restart
+                assertTrue("false as Tester|Off|ended" in ReportWindowTest.Started.read(started), output)
+            } finally {
+                client.destroyForcibly()
+            }
+        }
+    }
+
+    /** The one of an AppImage waits for its window, so it is there to tell. */
+    @Test
+    fun `the client logs why there is no window`() {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        WindowDisplay(dir).use { display ->
+            val variables = mapOf("APPIMAGE" to "/some.AppImage", "DISPLAY" to ":4242")
+            val client = display.child(Crashing::class.java.name, *arguments("loop"), options = listOf("-Xmx300M"), variables = variables)
+            try {
+                val output = output(client).get(60, TimeUnit.SECONDS)
+                assertEquals(255, client.waitFor(), output)
+                assertTrue("The window for the report ended with code 1 before it was there" in output, output)
+                assertTrue("AWTError" in output, output)
+            } finally {
+                clean(client)
+            }
+        }
+    }
+
+    /** A mistyped option is no contradiction: the terminal has it. */
+    @Test
+    fun `a wrong option opens no window`() {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        WindowDisplay(dir).use { display ->
+            val client = display.child(Crashing::class.java.name, *arguments("arguments --width wide"), options = listOf("-Xmx300M"))
+            val output = client.inputStream.bufferedReader().readText()
+            assertEquals(251, client.waitFor(), output)
+            assertTrue("WINDOWS=0" in output, output)
         }
     }
 
@@ -375,8 +444,8 @@ class CrashRestartTest {
         }
     }
 
-    private fun crash(phase: String, code: Int): String {
-        val command = listOf(File(System.getProperty("java.home"), "bin/java").path, "-Xmx300M", "-cp", System.getProperty("java.class.path"))
+    private fun crash(phase: String, code: Int, vararg options: String): String {
+        val command = listOf(File(System.getProperty("java.home"), "bin/java").path, "-Xmx300M", *options, "-cp", System.getProperty("java.class.path"))
         val process = ProcessBuilder(command + Crashing::class.java.name + arguments(phase)).redirectErrorStream(true).apply {
             environment() -= setOf("DISPLAY", "WAYLAND_DISPLAY", WindowProcess.SWITCH, Restart.SCRIPT)
         }.start()
@@ -394,9 +463,13 @@ class CrashRestartTest {
 
     @Test
     fun `without a display the report is written and printed, and the code stays`() {
-        val output = crash("loop", 255)
+        val classes = dir.resolve("classes")
+        val output = crash("loop", 255, "-Xlog:class+load:file=${classes.path}")
         assertTrue("---- LibreBlock Crash Report ----" in output, output)
         assertTrue(reports.single().readText().trim() in output, output)
+        val loaded = classes.readText()
+        assertTrue("${ClientCrashes::class.java.name} " in loaded)
+        assertFalse("org.libreblock.client.crash.CrashNames " in loaded) // nobody needs the names
     }
 
     @ParameterizedTest
@@ -497,7 +570,14 @@ class CrashRestartTest {
         }
 
         @JvmStatic
-        fun main(arguments: Array<String>) {
+        fun main(arguments: Array<String>) = try {
+            run(arguments)
+        } catch (error: Throwable) {
+            error.printStackTrace()
+            Runtime.getRuntime().halt(99) // other threads would keep it
+        }
+
+        private fun run(arguments: Array<String>) {
             if (WindowProcess.bound) draw(File(arguments[1]).resolveSibling("frames"))
             RunConfiguration.home = Path.of(arguments[3])
             Restart.begin(arguments.drop(1))
@@ -513,6 +593,11 @@ class CrashRestartTest {
                 Thread.sleep(1000)
             }
             val words = arguments[0].split(' ')
+            if (words[0] == "arguments") CommandLineArguments.parse((listOf("--home", arguments[3]) + words.drop(1)).toTypedArray())
+            if (words[0] == "window") {
+                val error = RuntimeException(WindowCreationException("Can not open a window: no driver", "no GLX".also(::println)))
+                ClientCrashes.warnWindowFailure(error)?.let { ClientCrashes.refuse(CrashActivity.NO_WINDOW, 0, it) }
+            }
             crash(words[0], if (words.size == 1) IllegalStateException(System.getenv(MESSAGE) ?: "crash test") else if (words[1] == "broken") BrokenError() else Meanwhile(words[2]))
         }
     }

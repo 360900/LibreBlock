@@ -21,7 +21,9 @@ import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.Restart
+import org.libreblock.util.crash.ReportNames
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.ClipboardOwner
 import java.awt.datatransfer.DataFlavor
@@ -32,6 +34,8 @@ import java.lang.reflect.InvocationTargetException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -61,20 +65,20 @@ abstract class ReportWindowTest {
         if (::display.isInitialized) display.close()
     }
 
-    private val restart get() = Restart(Long.MAX_VALUE, null, listOf("-Xmx64M", "-Dtest.option=a \\\"b"), listOf(dir.resolve("started").path) + ARGUMENTS)
+    protected val restart get() = Restart(Long.MAX_VALUE, null, listOf("-Xmx64M", "-Dtest.option=a \\\"b"), listOf(dir.resolve("started").path) + ARGUMENTS)
 
     protected fun content(restart: Restart? = this.restart) =
         WindowContent("LibreBlock crashed while loading a world.", null, file.path, restart = restart, environment = mapOf("LIBGL_ALWAYS_SOFTWARE" to null))
 
-    private fun open(content: WindowContent, report: String = DETAILS): Process {
+    private fun open(content: WindowContent, report: String = DETAILS, limit: Long = WindowProcess.LIMIT_MS): Process {
         val variables = mapOf("LIBGL_ALWAYS_SOFTWARE" to "true", Restart.SCRIPT to dir.path)
-        val window = display.child(ReportWindow::class.java.name, "${WindowProcess.LIMIT_MS}", variables = variables)
+        val window = display.child(ReportWindow::class.java.name, "$limit", variables = variables)
         content.write(window.outputStream, report)
         return window
     }
 
-    protected fun <T> use(content: WindowContent = content(), report: String = DETAILS, action: (Process) -> T): T {
-        val window = open(content, report)
+    protected fun <T> use(content: WindowContent = content(), report: String = DETAILS, limit: Long = WindowProcess.LIMIT_MS, action: (Process) -> T): T {
+        val window = open(content, report, limit)
         try {
             return action(window)
         } finally {
@@ -94,14 +98,79 @@ abstract class ReportWindowTest {
     }
 
     @Test
-    fun `exit closes, by enter, escape and the mouse`() {
-        for (step in listOf("enter", "escape", "button:4")) assertEquals(0, close(step), step)
+    fun `exit closes, by escape, the mouse and the keyboard`() {
+        for (steps in listOf(arrayOf("escape"), arrayOf("button:4"), arrayOf("back:1", "enter"))) assertEquals(0, close(*steps), steps.toList().toString())
         assertFalse(dir.resolve("started").exists())
     }
 
     @Test
+    fun `enter does nothing until the user goes to a button`() = use { window ->
+        val size = display.user("wait", "enter", "enter", "pause", "size")
+        assertTrue(window.isAlive)
+        assertNotEquals(size, display.user("tab", "tab", "enter", "pause", "size")) // the details
+        assertTrue(window.isAlive)
+    }
+
+    /** The files of the font in the temporary folder. */
+    private fun fonts(temporary: File) = temporary.list().orEmpty().filter { it.startsWith("libreblock-font") }
+
+    /** A window with only the fonts in [folder], and with [temporary] for its files. */
+    private fun fontless(temporary: File, folder: String = "/nonexistent", limit: Long = WindowProcess.LIMIT_MS): Process {
+        val fonts = dir.resolve("fonts.conf").apply { writeText("<fontconfig><dir>$folder</dir><cachedir>${dir.path}/fontcache</cachedir></fontconfig>") }
+        temporary.mkdirs()
+        val options = listOf("-Xmx96M", "-Duser.home=${dir.path}", "-Djava.io.tmpdir=${temporary.path}")
+        val window = display.child(ReportWindow::class.java.name, "$limit", options = options, variables = mapOf("FONTCONFIG_FILE" to fonts.path))
+        content().write(window.outputStream, DETAILS)
+        return window
+    }
+
+    private fun withoutFonts(folder: String = "/nonexistent", use: (Process) -> Unit) {
+        val temporary = dir.resolve("tmp")
+        val window = fontless(temporary, folder)
+        try {
+            display.user("wait")
+            val font = temporary.resolve(fonts(temporary).single()).toPath()
+            assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(font)))
+            use(window)
+            assertTrue(window.waitFor(20, TimeUnit.SECONDS))
+            assertEquals(emptyList(), fonts(temporary))
+        } finally {
+            window.destroyForcibly().waitFor()
+        }
+    }
+
+    @Test
+    fun `a system without fonts has a window too`() = withoutFonts {
+        display.user("button:0", "pause")
+        assertEquals(DETAILS, display.clipboard())
+        display.user("button:4", "gone", "take")
+    }
+
+    @Test
+    fun `a window that a signal ends leaves no font`() = withoutFonts { it.destroy() }
+
+    @Test
+    fun `a system whose only font has no letters for English gets one too`() {
+        val folder = dir.resolve("fonts").apply { mkdirs() }
+        folder.resolve("other.ttf").writeBytes(WindowFont.make("日本"))
+        withoutFonts(folder.path) { display.user("escape") }
+    }
+
+    protected fun leavesNoFont() {
+        val temporary = dir.resolve("tmp")
+        val window = fontless(temporary, limit = SHORT)
+        try {
+            val output = window.inputStream.bufferedReader().readText()
+            assertEquals(WindowProcess.FAILED, window.waitFor(), output)
+            assertEquals(emptyList(), fonts(temporary), output)
+        } finally {
+            window.destroyForcibly().waitFor()
+        }
+    }
+
+    @Test
     fun `the details open, are copied and close again`() = use { window ->
-        val (closed, open) = display.user("wait", "size", "back:5", "enter", "pause", "size").lines()
+        val (closed, open) = display.user("wait", "size", "back:6", "enter", "pause", "size").lines()
         assertNotEquals(closed, open)
         assertEquals("800x640", open)
         display.user("tab", "all", "copy", "pause")
@@ -112,7 +181,7 @@ abstract class ReportWindowTest {
 
     @Test
     fun `a drag right after a click selects from line to line`() = use {
-        display.user("wait", "back:5", "enter", "pause", "drag", "copy", "pause")
+        display.user("wait", "back:6", "enter", "pause", "drag", "copy", "pause")
         assertTrue('\n' in display.clipboard())
     }
 
@@ -247,6 +316,8 @@ abstract class ReportWindowTest {
     companion object {
         /** All that is special in a file with arguments. */
         private val ARGUMENTS = listOf("a b", "", "@c", "#d", "'e", "\"f\\", "g\nh\ti", "ü")
+        /** Enough for a window that never comes to start. */
+        const val SHORT = 6000L
         val DETAILS = (1..200).joinToString("\n") { "\tat line $it ä" }
     }
 }
@@ -255,6 +326,52 @@ class SwingReportWindowTest : ReportWindowTest() {
     override fun desktop(): WindowDesktop {
         assumeTrue(WindowDisplay.available, "Xvfb is needed")
         return WindowDisplay(dir)
+    }
+
+    @Test
+    fun `a narrow screen with large text has all buttons`() {
+        val window = display.child(ReportWindow::class.java.name, "${WindowProcess.LIMIT_MS}", options = listOf("-Xmx96M", "-Dsun.java2d.uiScale=2"))
+        try {
+            content().write(window.outputStream, DETAILS)
+            assertTrue(display.user("wait", "size").startsWith("800x")) // twice that would be needed
+            display.user("button:1") // of the last line: exit, beside restart
+            assertTrue(window.waitFor(20, TimeUnit.SECONDS))
+            assertEquals(0, window.exitValue())
+        } finally {
+            window.destroyForcibly().waitFor()
+        }
+    }
+
+    @Test
+    fun `the largest report with many names fits into the memory of the window`() {
+        val names = ReportNames((1..5000).mapTo(HashSet()) { "Tester_$it" }, (1..200).mapTo(HashSet()) { "World of Tester $it" })
+        val line = "Tester_77 in World of Tester 5\n"
+        val report = line.repeat(CrashReport.MAX_TEXT / line.length)
+        val memory = WindowProcess.command(1).single { it.startsWith("-Xmx") }
+        val window = display.child(ReportWindow::class.java.name, "${WindowProcess.LIMIT_MS}", options = listOf(memory))
+        try {
+            content().copy(names = names).write(window.outputStream, report)
+            display.user("wait", "button:0", "pause", "pause", "pause")
+            assertEquals("<player> in <world>\n".repeat(CrashReport.MAX_TEXT / line.length), display.clipboard())
+        } finally {
+            window.destroyForcibly().waitFor()
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    fun `thousands of long names fit into the memory of the window`() {
+        val names = ReportNames(worlds = (1..16_000).mapTo(HashSet()) { "$it ".padEnd(240, 'n') })
+        val line = "77 ".padEnd(240, 'n') + "\n"
+        val report = line.repeat(CrashReport.MAX_TEXT / line.length)
+        val window = display.child(ReportWindow::class.java.name, "${WindowProcess.LIMIT_MS}", options = listOf(WindowProcess.command(1).single { it.startsWith("-Xmx") }))
+        try {
+            content().copy(names = names).write(window.outputStream, report)
+            display.user("wait", "button:0", "pause", "pause")
+            assertEquals("<world>\n".repeat(CrashReport.MAX_TEXT / line.length), display.clipboard())
+        } finally {
+            window.destroyForcibly().waitFor()
+        }
     }
 
     @Test
@@ -298,6 +415,40 @@ class GlfwReportWindowTest : ReportWindowTest() {
         return WindowCompositor(dir)
     }
 
+    @Test
+    fun `a window that is given up leaves no font`() {
+        (display as WindowCompositor).answers = WindowCompositor.Answers.NONE
+        leavesNoFont()
+    }
+
+    /** The time until the window says [word], and what it said before. */
+    private fun until(word: String): Pair<Long, List<String>> = use { window ->
+        val lines = window.inputStream.bufferedReader().lineSequence()
+        display.user("wait")
+        val start = System.nanoTime()
+        val before = lines.takeWhile { it != word }.toList()
+        assertTrue(window.isAlive)
+        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) to before
+    }
+
+    @Test
+    fun `a window counts as shown once it is drawn`() {
+        (display as WindowCompositor).drawing = 900
+        val (time, before) = until("shown")
+        assertTrue(time > 200, "$time")
+        assertFalse(before.any { "did not say" in it || it == "ready" }, "$before")
+    }
+
+    @Test
+    fun `a window that nobody sees is ready a little later, but not shown`() {
+        (display as WindowCompositor).drawing = null
+        val before = until("ready").second
+        assertTrue(before.any { "did not say that it drew the window" in it }, "$before")
+        assertFalse("shown" in before)
+        (display as WindowCompositor).drawing = 2500
+        assertTrue("ready" in until("shown").second) // once somebody does
+    }
+
     /** A window that has [limit] milliseconds and is sent to an X server that takes connections but never answers. */
     private fun hanging(limit: Long, action: (Process) -> Unit) = ServerSocket().use { server ->
         val number = (100..200).first { runCatching { server.bind(InetSocketAddress(InetAddress.getLoopbackAddress(), 6000 + it)) }.isSuccess }
@@ -319,9 +470,19 @@ class GlfwReportWindowTest : ReportWindowTest() {
             val opened = WindowProcess.Opened(window, start + WindowProcess.LIMIT_MS * 1_000_000L, follows = true) // as the client
             assertTrue(opened.shown())
             assertTrue(System.nanoTime() - start > TimeUnit.SECONDS.toNanos(9))
-            display.user("wait", "enter", "gone")
+            display.user("wait", "escape", "gone")
             opened.closed()
             assertEquals(0, window.waitFor())
+        }
+    }
+
+    @Test
+    fun `the client hears late that the second kind of window was drawn`() {
+        (display as WindowCompositor).drawing = 2500
+        hanging(WindowProcess.LIMIT_MS) { window ->
+            display.user("wait")
+            val said = window.inputStream.bufferedReader().lineSequence().filter { it == "ready" || it == "shown" }
+            assertEquals(listOf("ready", "shown"), said.take(2).toList())
         }
     }
 
@@ -356,12 +517,32 @@ class GlfwReportWindowTest : ReportWindowTest() {
     fun `a first picture the compositor does not take is no window`() {
         for (answer in listOf(WindowCompositor.Answers.ERROR, WindowCompositor.Answers.NONE)) {
             (display as WindowCompositor).answers = answer
-            use { window ->
+            use(limit = SHORT) { window ->
                 val output = window.inputStream.bufferedReader().readText()
                 assertEquals(WindowProcess.FAILED, window.waitFor(), output)
-                assertFalse("shown" in output.lines(), output)
+                assertFalse("shown" in output.lines() || "ready" in output.lines(), output)
             }
         }
+    }
+
+    /** The client ended: nobody reads the output of the window any more. */
+    @Test
+    fun `why there is no window goes where the errors of the client went`() {
+        (display as WindowCompositor).memory = false
+        val errors = dir.resolve("errors.txt").apply { writeText("before\n") }
+        use(content(restart.copy(streams = listOf("", "", errors.path)))) { window ->
+            window.inputStream.close()
+            assertEquals(WindowProcess.FAILED, window.waitFor())
+        }
+        val text = errors.readText()
+        assertTrue(text.startsWith("before\n"), text)
+        assertTrue("The window for the crash report does not open" in text && "The compositor takes no pictures from memory" in text, text)
+    }
+
+    @Test
+    fun `a compositor that is busy for seconds still gets its window`() {
+        (display as WindowCompositor).stall = 4500
+        assertEquals(0, close("escape"))
     }
 
     @Test
@@ -381,7 +562,7 @@ class GlfwReportWindowTest : ReportWindowTest() {
         val display = display as WindowCompositor
         display.user("wait")
         display.pastes = false
-        display.user("back:4", "enter", "tab", "enter") // copy, then open the folder
+        display.user("back:5", "enter", "tab", "enter") // copy, then open the folder
         display.end()
         assertTrue(window.waitFor(10, TimeUnit.SECONDS))
         assertEquals(0, window.exitValue())

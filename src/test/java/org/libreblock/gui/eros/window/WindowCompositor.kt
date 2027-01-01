@@ -42,6 +42,10 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     @Volatile
     var delay = 0L
 
+    /** So long the compositor does nothing before it takes the first picture of a window. */
+    @Volatile
+    var stall = 0L
+
     /** The symbols of the keyboard, null: it sends no keymap. */
     @Volatile
     var layout: String? = "us"
@@ -54,6 +58,10 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     @Volatile
     var pastes = true
 
+    /** So long the compositor needs to draw a picture; null: it never does. */
+    @Volatile
+    var drawing: Long? = 0L
+
     enum class Answers { ALL, ERROR, NONE }
 
     /** What comes back for the first picture of a window. */
@@ -63,19 +71,37 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     @Volatile
     private var client: Client? = null
 
+    @Volatile
+    private var ended = false
+
+    /** What went wrong here. */
+    @Volatile
+    private var failure: Throwable? = null
+
+    private val server: Thread
+
     init {
         val path = "${run.path}/$SOCKET".toByteArray()
         val address = Memory(ADDRESS_SIZE).apply { clear(); setShort(0, STREAM_SOCKET.toShort()); write(2L, path, 0, path.size) }
         check(path.size < ADDRESS_SIZE - 2 && call("bind", listener, address, ADDRESS_SIZE.toInt()) == 0 && call("listen", listener, 4) == 0) { "No socket at $run" }
-        thread(isDaemon = true, name = "Compositor") {
-            while (true) {
+        server = thread(isDaemon = true, name = "Compositor") {
+            while (!ended) {
                 val socket = call("accept4", listener, null, null, CLOEXEC)
-                if (socket < 0) break
-                Thread.sleep(delay)
-                Client(socket).also { client = it }.use(Client::run)
+                if (socket < 0) continue // closed, or a signal
+                try {
+                    Thread.sleep(delay)
+                    Client(socket).also { client = it; programs++ }.use(Client::run)
+                } catch (error: Throwable) { // the next program has to get in
+                    failure = error
+                }
             }
         }
     }
+
+    /** How many programs were let in so far. */
+    @Volatile
+    var programs = 0
+        private set
 
     override val variables = mapOf(
         "WAYLAND_DISPLAY" to SOCKET, "XDG_RUNTIME_DIR" to "/proc/${ProcessHandle.current().pid()}/cwd/${run.path}", "XDG_SESSION_TYPE" to "wayland",
@@ -93,6 +119,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         private val pools = HashMap<Int, Int>()
         private val buffers = HashMap<Int, Buffer>()
         private val pending = HashMap<Int, Int>()
+        private val frames = ArrayList<Int>()
         private val offers = HashMap<Int, MutableList<String>>()
         private var input = ByteArray(0)
         private var surface = 0
@@ -102,6 +129,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         private val keyboards = LinkedHashSet<Int>()
         private var focused = false
         private var silent = false
+        private var over = false
         private var selection = 0
         private var serial = 100
         private var made = SERVER_IDS
@@ -114,6 +142,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         // region wire
 
         private fun send(target: Int, opcode: Int, file: Int? = null, arguments: ByteBuffer.() -> Unit = {}) {
+            if (over) return // another one may have the number of the socket
             val buffer = ByteBuffer.allocate(1024).order(ByteOrder.nativeOrder())
             buffer.position(8)
             buffer.arguments()
@@ -181,6 +210,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         }
 
         override fun close() = synchronized(this) {
+            over = true
             image = null
             call("close", socket)
             (pools.values + files).forEach { call("close", it) }
@@ -198,7 +228,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
                 "wl_compositor" to 0 -> make("wl_surface")
                 "wl_compositor" to 1 -> make("wl_region")
                 "wl_surface" to 1 -> pending[target] = arguments.getInt()
-                "wl_surface" to 3 -> done(make("wl_callback"))
+                "wl_surface" to 3 -> frames += make("wl_callback")
                 "wl_surface" to 6 -> commit(target)
                 "wl_shm" to 0 -> pools[make("wl_shm_pool")] = files.removeFirst()
                 "wl_shm_pool" to 0 -> buffers[make("wl_buffer")] =
@@ -234,6 +264,17 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         private fun done(callback: Int) {
             send(callback, 0) { putInt(time()) }
             send(1, 1) { putInt(callback) }
+        }
+
+        /** The picture is committed: it is drawn after the time that needs. */
+        private fun draw() {
+            val frames = frames.toList()
+            this.frames.clear()
+            val drawing = drawing
+            if (drawing == 0L) frames.forEach(::done) else if (drawing != null) thread(isDaemon = true) {
+                Thread.sleep(drawing)
+                synchronized(this) { frames.forEach(::done) }
+            }
         }
 
         private fun announce(registry: Int) {
@@ -285,10 +326,12 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
                 silent = true
                 return
             }
+            if (image == null) Thread.sleep(stall)
             val buffer = buffers[attached]
             image = buffer?.let(::read)
             if (buffer == null) return
             send(attached, 0)
+            draw()
             if (focused) return
             focused = true
             keyboards.forEach(::focus)
@@ -362,7 +405,8 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         }
 
         /** The compositor crashed. */
-        fun end() = call("shutdown", socket, 2)
+        @Synchronized
+        fun end() = if (over) 0 else call("shutdown", socket, 2)
 
         @Synchronized
         fun keyboardReady() = keyboards.isNotEmpty()
@@ -398,7 +442,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     private fun until(what: String, condition: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
         while (!condition()) {
-            check(System.nanoTime() < end) { what }
+            check(System.nanoTime() < end) { "$what\n${failure?.stackTraceToString() ?: ""}\n${state()}" }
             Thread.sleep(10)
         }
     }
@@ -433,7 +477,13 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     override fun user(vararg steps: String): String {
         val output = StringBuilder()
         for (step in steps) when (val name = step.substringBefore(':')) {
-            "wait" -> { until("no window") { window() != null }; Thread.sleep(300) }
+            "wait" -> {
+                until("no window") {
+                    check(window?.isAlive != false || window() != null) { "the window ended\n${state()}" }
+                    window() != null
+                }
+                Thread.sleep(300)
+            }
             "gone" -> until("the window is still there") { window() == null }
             "enter" -> type(ENTER)
             "escape" -> type(ESCAPE)
@@ -468,8 +518,13 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     override fun clipboard() = client?.clipboard() ?: ""
 
     override fun close() {
+        ended = true
         call("shutdown", listener, 2)
-        call("close", listener)
+        client?.end()
+        server.interrupt()
+        server.join(TimeUnit.SECONDS.toMillis(10))
+        check(!server.isAlive) { "The compositor does not end" }
+        call("close", listener) // not before: the next one may get its number, and this thread would take the programs of that one
     }
 
     companion object {

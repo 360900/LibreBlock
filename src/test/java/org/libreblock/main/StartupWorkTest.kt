@@ -23,6 +23,7 @@ import org.libreblock.gui.eros.window.WindowDisplay
 import org.libreblock.gui.eros.window.WindowProcess
 import java.io.File
 import java.util.concurrent.TimeUnit
+import javax.tools.ToolProvider
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -135,10 +136,65 @@ class StartupWorkTest {
                     val process = start(first, *arguments, display = display.display)
                     val output = process.inputStream.bufferedReader().readText()
                     assertEquals(255, process.waitFor(), output)
-                    if (window) display.user("wait", "enter", "gone") else assertFailsWith<AssertionError> { display.user("wait:3") }
+                    if (window) display.user("wait", "escape", "gone") else assertFailsWith<AssertionError> { display.user("wait:3") }
                 }
             }
         }
+    }
+
+    /** A window in place of the real one only writes down what it is to show. */
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `a profiles folder that can not be entered is no crash for the window`() {
+        val source = dir.resolve("source/ReportWindow.java").apply { parentFile.mkdirs() }
+        source.writeText("""package org.libreblock.gui.eros.window; public class ReportWindow { public static void main(String[] arguments) throws Exception {
+            java.nio.file.Path file = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "content.part");
+            java.nio.file.Files.write(file, System.in.readAllBytes()); java.nio.file.Files.move(file, file.resolveSibling("content")); } }""")
+        val first = dir.resolve("first").apply { mkdirs() }
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "-proc:none", "-d", first.path, source.path))
+        val profiles = dir.resolve("profiles").apply { mkdirs() }
+        assumeTrue(profiles.setExecutable(false) && !profiles.canExecute()) // root enters everything
+        try {
+            val process = start(first, "--profiles", profiles.path, options = listOf("-Djava.io.tmpdir=${dir.path}"), display = ":4242")
+            val output = process.inputStream.bufferedReader().readText()
+            assertEquals(255, process.waitFor(), output)
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+            while (!dir.resolve("content").exists()) { assertTrue(System.nanoTime() < end, output); Thread.sleep(20) }
+            val lines = dir.resolve("content").readLines()
+            assertTrue("header=crash.unwritable" in lines && "unreported=true" in lines, lines.toString())
+        } finally {
+            profiles.setExecutable(true)
+        }
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `a profiles folder that can not be made opens the window`() {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        val profiles = dir.resolve("file").apply { writeText("no folder") }.resolve("profiles")
+        WindowDisplay(dir).use { display ->
+            val process = start(null, "--profiles", profiles.path, display = display.display)
+            val output = process.inputStream.bufferedReader().readText()
+            assertEquals(255, process.waitFor(), output)
+            val text = "Can not create the settings folder"
+            assertTrue(text in output, output)
+            display.user("wait", "tab", "enter", "pause", "tab", "all", "copy", "pause")
+            assertTrue(text in display.clipboard(), display.clipboard())
+            display.user("escape", "gone", "take")
+        }
+        assertEquals(0, dir.resolve("home/crash-reports").list()?.size ?: 0)
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `a report that can not be made keeps the options that failed and their exit code`() {
+        val first = broken("org/libreblock/util/crash/CrashReportBuilder.class", "no class")
+        val process = start(first, "--headless", "--quickPlaySingleplayer=a", "--quickPlayMultiplayer=b")
+        val output = process.inputStream.bufferedReader().readText()
+        assertEquals(255, process.waitFor(), output)
+        val report = dir.resolve("home/crash-reports").listFiles()!!.single().readText()
+        for (text in listOf(output, report)) assertTrue("Only one quick play option can be used" in text, text)
+        assertTrue("The full report could not be made: java.lang.ClassFormatError" in report, report)
     }
 
     @Test

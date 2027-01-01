@@ -34,7 +34,7 @@ class WindowPictureTest {
     @Test
     fun `without shared memory of the compositor there is no picture`() = FakeCompositor().use {
         val address = Pointer.nativeValue(it.display)
-        assertFailsWith<IllegalStateException> { WindowPicture(address, address) }
+        assertFailsWith<IllegalStateException> { WindowPicture(address, address, 3000) }
         Unit
     }
 
@@ -60,7 +60,7 @@ class WindowPictureTest {
             LibC.memory("test", IntArray(1 shl 16))
             val before = open()
             println("$works ${LibC.memory("test", IntArray(1 shl 16))} ${open() - before}")
-            val picture = WindowPicture(display, display)
+            val picture = WindowPicture(display, display, 3000)
             val open = open()
             try {
                 picture.show(BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB))

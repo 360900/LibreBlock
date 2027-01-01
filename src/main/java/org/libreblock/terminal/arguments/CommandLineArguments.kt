@@ -28,6 +28,7 @@ import com.github.ajalt.clikt.parameters.options.optionalValue
 import com.github.ajalt.clikt.parsers.CommandLineParser
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashActivity
 import org.libreblock.client.crash.Restart
 import org.libreblock.commands.stack.print.SystemPrintTarget
 import org.libreblock.properties.LibreBlockProperties
@@ -44,6 +45,9 @@ import org.libreblock.terminal.arguments.ui.RenderingArgument
 import org.libreblock.terminal.arguments.ui.UiArgument
 import org.libreblock.terminal.commands.AboutCommand.printAbout
 import kotlin.system.exitProcess
+
+/** Options that are right one by one but not together. */
+class ConflictError(message: String, option: String? = null) : UsageError(message, option)
 
 object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), AppliedArgument {
     val log by LogArgument()
@@ -70,6 +74,7 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     private val ignored by argument("ignored", help = "Unknown options and values, ignored").multiple()
     private val version by option("--version", help = "Print the version and exit; a value is ignored").convert { false }.optionalValue(true)
 
+    private val COLORS = Regex("\u001B\\[[0-9;]*m")
     var raw: List<String> = unsafeNull()
 
     fun parse(args: Array<String>) {
@@ -99,12 +104,11 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
             exitProcess(0)
         }
         ClientCrashes.printing { echoFormattedHelp(error) }
+        if (error is ConflictError) ClientCrashes.refuse(CrashActivity.OPTIONS, -5, getFormattedHelp(error).orEmpty().replace(COLORS, ""))
         exitProcess(-5)
     }
 
     override fun apply() {
-        if (connector != null && singleplayer.world != null) throw UsageError("--singleplayer can not be combined with --local or --connect")
-
         log.apply()
         mod.apply()
         mojang.apply()
@@ -115,6 +119,7 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         client.apply()
         rendering.apply()
         ui.apply()
+        if (!Restart.restarted && connector != null && singleplayer.world != null) throw ConflictError("--singleplayer can not be combined with --local or --connect")
         rendering.check()
         quickPlay.apply()
     }

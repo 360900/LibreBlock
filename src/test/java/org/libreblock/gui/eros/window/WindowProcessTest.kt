@@ -22,21 +22,31 @@ import org.junit.jupiter.api.io.TempDir
 import org.libreblock.client.crash.CrashActivity
 import org.libreblock.client.crash.Restart
 import org.libreblock.gui.eros.crash.CrashReportState
+import org.libreblock.util.crash.ReportNames
 import java.awt.Container
+import java.awt.Dimension
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import javax.swing.AbstractButton
+import javax.swing.JPanel
 import javax.swing.JTextArea
 import javax.swing.text.DefaultEditorKit
 import kotlin.concurrent.thread
+import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class WindowProcessTest {
@@ -49,7 +59,7 @@ class WindowProcessTest {
         val restart = Restart(12, 34L, listOf("-Da=b c", "-Xmx1G", "-Xmx1G"), arguments, listOf("/dev/pts/1", "", "/a b"))
         val environment = mapOf("A" to "b=c d", "B" to null, "C" to "")
         val file = dir.resolve("ü ser.txt").apply { writeText("saved ä") }
-        val content = WindowContent("a=b \"c\" %1 \\", "日本 ä\nsecond line", file.path, "~/ü ser.txt", restart, true, environment)
+        val content = WindowContent("a=b \"c\" %1 \\", "日本 ä\nsecond line", file.path, "~/ü ser.txt", restart, true, environment, "/home ü", ReportNames(setOf("a", "b=c"), setOf("日 本"), setOf("x:1")), false)
         assertEquals(content to "\n\nreport 日本", pass(content, "\n\nreport 日本"))
         assertEquals(content to "saved ä", pass(content, null))
         assertEquals(WindowContent("header") to "", pass(WindowContent("header"), ""))
@@ -103,6 +113,59 @@ class WindowProcessTest {
         hanging.closed()
     }
 
+    private fun font(name: String) = dir.resolve(name).apply { mkdirs(); resolve("window.ttf").writeText("font") }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    fun `a window that is ended leaves no font, and nothing else is touched`() {
+        val own = font("libreblock-font-1 ü")
+        val other = font("libreblock-font-12") // of another window
+        val linked = font("linked")
+        val link = Files.createSymbolicLink(dir.resolve("link").toPath(), linked.toPath())
+        val shared = font("shared").apply { resolve("other.txt").writeText("other") }
+        val target = dir.resolve("target").apply { writeText("target") }
+        Files.createSymbolicLink(own.resolve("fontconfig.properties").toPath(), target.toPath())
+        val said = listOf(own.path, link.toString(), shared.path).joinToString("; ") { "echo 'font=${URLEncoder.encode(it, StandardCharsets.UTF_8)}'" }
+        val heard = CopyOnWriteArrayList<Path>()
+        val command = ProcessBuilder("sh", "-c", "sleep 60 & $said; echo ready; wait") // the second process stands for another kind of window
+        val window = WindowProcess.Opened(command.start(), System.nanoTime() + 10_000_000_000L, follows = true, font = heard::add)
+        val processes = mutableListOf<ProcessHandle>()
+        try {
+            assertTrue(window.shown())
+            assertFalse(window.drawn)
+            processes += window.process.descendants().toList()
+            assertEquals(1, processes.size)
+            window.end()
+            assertFalse(window.process.isAlive || processes.single().isAlive)
+        } finally {
+            (processes + window.process.toHandle()).forEach(ProcessHandle::destroyForcibly)
+        }
+        assertEquals(listOf(own.toPath(), link, shared.toPath()), heard)
+        assertFalse(own.exists())
+        assertEquals("target", target.readText())
+        for (folder in listOf(other, linked)) assertEquals(listOf("window.ttf"), folder.list()!!.toList())
+        assertEquals(listOf("other.txt"), shared.list()!!.toList())
+        assertTrue(Files.isSymbolicLink(link))
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    fun `the end of the error output is told when a window never came`() {
+        fun told(script: String): List<String> {
+            val told = CopyOnWriteArrayList<String>()
+            val window = WindowProcess.Opened(ProcessBuilder("sh", "-c", script).start(), System.nanoTime() + 10_000_000_000L, follows = true, failed = told::add)
+            window.shown()
+            assertEquals(window.process.waitFor(), window.exited())
+            return told
+        }
+        assertEquals(listOf("The window for the report ended with code 3 before it was there:\nno display"), told("echo no display >&2; exit 3"))
+        assertEquals(listOf("The window for the report ended with code 0 before it was there"), told("exit 0"))
+        assertEquals(emptyList(), told("echo ready; echo later >&2; exit 1"))
+        val long = told("i=0; while [ \$i -lt 2000 ]; do echo \"line \$i of a library that says too much\" >&2; i=\$((i+1)); done; echo last >&2; exit 1").single()
+        assertTrue(long.endsWith("\nlast") && "line 1999 " in long && "line 0 " !in long)
+        assertTrue(long.length < WindowProcess.ERRORS + 100, "${long.length}")
+    }
+
     @Test
     fun `there is a window where there is a display`() {
         assertFalse(WindowProcess.display(OSTypes.LINUX, emptyMap()))
@@ -147,7 +210,7 @@ class WindowProcessTest {
         for (way in listOf<(ReportPanel) -> Unit>(
             { it.copy!!.doClick(0) },
             { it.details.actionMap.get(DefaultEditorKit.copyAction).actionPerformed(null) }, // Swing
-            ReportPanel::copySelection, // GLFW
+            { it.copySelection() }, // GLFW
         )) {
             val panel = panel(WindowContent("header"))
             panel.details.selectAll()
@@ -219,11 +282,125 @@ class WindowProcessTest {
     fun `the first view has the sentences and the place of the report but not the report`() {
         val home = System.getProperty("user.home")
         val panel = panel(WindowContent.crash(CrashActivity.LOADING_WORLD, true, "$home/crash-reports/crash.txt"))
-        val parts = (panel.getComponent(0) as Container).components.filter { it.isVisible }
+        val parts = (panel.getComponent(0) as Container).components.filter { it.isVisible }.flatMap { if (it is JPanel) it.components.toList() else listOf(it) }
         val shown = parts.mapNotNull { (it as? JTextArea)?.text ?: (it as? AbstractButton)?.text }
         val sentences = listOf("LibreBlock crashed while loading a world.", "It ran out of memory.")
         assertEquals(sentences + listOf("The report is saved here:", "~/crash-reports/crash.txt", "Show details"), shown)
     }
+
+    @Test
+    fun `without a report the window only tells why the client does not start`() {
+        val restart = Restart(1, null, emptyList(), emptyList())
+        val content = WindowContent(CrashActivity.NO_WINDOW.sentence, restart = restart, names = ReportNames(setOf("Tester")), reported = false)
+        val panel = panel(content, "Can not open a window for Tester")
+        val shown = (panel.getComponent(0) as Container).components.mapNotNull { (it as? JTextArea)?.text }
+        assertEquals(listOf("LibreBlock could not open the game window, because no graphics driver works."), shown)
+        assertEquals(listOf("Show details", "Restart", "Exit"), panel.stops.map { (it as AbstractButton).text })
+        assertEquals("Can not open a window for <player>", panel.details.text)
+        assertEquals(listOf("Restart", "Exit"), panel(content, "").stops.map { (it as AbstractButton).text })
+    }
+
+    @Test
+    fun `no button is the first one`() {
+        val panel = panel(WindowContent("header"))
+        val policy = panel.focusTraversalPolicy
+        assertSame(panel, policy.getDefaultComponent(panel))
+        assertFalse(panel in panel.stops)
+        assertSame(panel.toggle, policy.getComponentAfter(panel, panel))
+        assertSame(panel.close, policy.getComponentBefore(panel, panel))
+    }
+
+    @Test
+    fun `without a browser, or one that fails, report shows the address to copy`() {
+        val nothing = WindowSystem(emptyMap(), mapOf("PATH" to ""), OSTypes.LINUX)
+        for (system in listOf(nothing, null)) {
+            val panel = panel(WindowContent("header"), system = system ?: this.system, opens = false)
+            assertFalse(panel.address in panel.stops)
+            panel.issue!!.doClick(0)
+            assertEquals("details", copied)
+            assertEquals("The report is in the clipboard: paste it into a new issue at this address:", panel.status.text)
+            assertTrue(panel.address.isVisible && panel.address in panel.stops)
+            assertEquals("https://github.com/360900/LibreBlock/issues/new", panel.address.text)
+            panel.address.selectAll()
+            panel.copySelection(panel.address)
+            assertEquals(panel.address.text, copied)
+        }
+    }
+
+    @Test
+    fun `neither what is shown nor what is given out has names`() {
+        val report = "Account: Tester\n/worlds/My World/level.dat\nplay.Tester.net"
+        val names = ReportNames(setOf("Tester"), setOf("My World"), setOf("play.Tester.net"))
+        val panel = panel(WindowContent("header", names = names), report)
+        val hidden = "Account: <player>\n/worlds/<world>/level.dat\nplay.Tester.net"
+        assertEquals(hidden, panel.details.text)
+        panel.details.selectAll()
+        for (way in listOf<() -> Unit>({ panel.copy!!.doClick(0) }, { panel.issue!!.doClick(0) }, { panel.copySelection() })) {
+            copied = null
+            way()
+            assertEquals(hidden, copied)
+        }
+        panel.details.select(9, 13) // no part of a name either
+        panel.copySelection()
+        assertEquals("<pla", copied)
+    }
+
+    /** The line in memory of a player stays, a world with its name does not. */
+    @Test
+    fun `a world named like the line in memory is hidden`() {
+        for (name in listOf("Technoblade never dies", "Technoblade")) {
+            val report = "// Technoblade never dies\nTime: now\n/worlds/$name/level.dat\nWorld: $name\n$name joined"
+            val panel = panel(WindowContent("header", names = ReportNames(worlds = setOf(name))), report)
+            val hidden = "// Technoblade never dies\nTime: now\n/worlds/<world>/level.dat\nWorld: <world>\n<world> joined"
+            assertEquals(hidden, panel.details.text)
+            panel.copy!!.doClick(0)
+            assertEquals(hidden, copied)
+        }
+    }
+
+    @Test
+    fun `all buttons are there on a narrow screen with large text`() {
+        val content = WindowContent(CrashActivity.MENU.sentence, file = "/crash.txt", restart = Restart(1, null, emptyList(), emptyList()))
+        for (language in listOf("en_us", "de_de", "he_il")) {
+            val panel = panel(content, texts = texts(language), scale = 2.0f)
+            val buttons = listOfNotNull(panel.copy, panel.folder, panel.issue, panel.restart, panel.close)
+            assertEquals(5, buttons.size)
+            assertTrue(panel.least().width > 800)
+            panel.space = Dimension(800, 600)
+            assertEquals(800, panel.wanted().width)
+            panel.size = panel.wanted()
+            ReportPanel.layout(panel)
+            val places = buttons.map { SwingUtilities.convertRectangle(it.parent, it.bounds, panel) }
+            for ((index, place) in places.withIndex()) {
+                assertTrue(panel.bounds.contains(place), "$language: $place in ${panel.bounds}")
+                assertTrue(place.width >= buttons[index].preferredSize.width, "$language: $place")
+                for (other in places.drop(index + 1)) assertFalse(place.intersects(other), "$language: $place and $other")
+            }
+        }
+    }
+
+    @Test
+    fun `a language from right to left turns the window, but not the report`() {
+        val panel = panel(WindowContent(CrashActivity.MENU.sentence, file = "/crash.txt"), texts = texts("he_il"))
+        panel.setSize(700, 400)
+        ReportPanel.layout(panel)
+        assertTrue(panel.close.x < panel.copy!!.x)
+        assertTrue(SwingUtilities.convertPoint(panel.toggle, 0, 0, panel).x > 350) // begins where the texts do
+        assertFalse(panel.toggle.componentOrientation.isLeftToRight)
+        assertTrue(panel.details.componentOrientation.isLeftToRight)
+        assertEquals(texts("he_il")["crash.exit"], panel.close.text)
+    }
+
+    @Test
+    fun `the buttons fit on a small screen in every language`() {
+        val restart = Restart(1, null, emptyList(), emptyList())
+        for (code in WindowTextsTest.codes()) {
+            val panel = panel(WindowContent(CrashActivity.MENU.sentence, file = "/crash.txt", restart = restart), texts = texts(code))
+            assertTrue(panel.least().width <= 1000, "$code: ${panel.least()}")
+        }
+    }
+
+    private fun texts(code: String) = WindowTextsTest.of(code, dir)
 
     private var resized = 0
 
@@ -231,7 +408,18 @@ class WindowProcessTest {
     private var refusal: String? = null
     private val system = WindowSystem(emptyMap(), emptyMap(), OSTypes.WINDOWS)
 
-    private fun panel(content: WindowContent, report: String = "details") = ReportPanel(content, report, object : ReportWindow.Actions(content, system) {
+    private fun panel(
+        content: WindowContent,
+        report: String = "details",
+        system: WindowSystem = this.system,
+        opens: Boolean = true,
+        texts: WindowTexts = WindowTexts.ENGLISH,
+        scale: Float = 1.0f,
+    ) = ReportPanel(content, report, object : ReportWindow.Actions(content, system) {
+        override fun open(target: String, failed: () -> Unit) {
+            if (!opens) failed()
+        }
+
         override fun copy(text: String) {
             refusal?.let { throw IllegalStateException(it) }
             copied = text
@@ -243,5 +431,5 @@ class WindowProcessTest {
         }
 
         override fun later(action: () -> Unit) = action()
-    })
+    }, scale, texts)
 }

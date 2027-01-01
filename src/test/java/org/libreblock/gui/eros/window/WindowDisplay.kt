@@ -66,16 +66,33 @@ abstract class WindowDesktop(protected val folder: File) : AutoCloseable {
         prefix: (List<String>) -> List<String> = { it },
     ): Process {
         val path = listOf(folder.resolve("client").path, System.getProperty("java.class.path")).joinToString(File.pathSeparator)
-        val java = listOf(File(System.getProperty("java.home"), "bin/java").path) + options
+        val java = File(System.getProperty("java.home"), "bin/java").path
         val temporary = "-Djava.io.tmpdir=${System.getProperty("java.io.tmpdir")}"
-        val command = java + listOf("--enable-native-access=ALL-UNNAMED", temporary, "-cp", path, name) + arguments
+        val command = listOf(java, temporary) + options + listOf("--enable-native-access=ALL-UNNAMED", "-cp", path, name) + arguments
         return ProcessBuilder(prefix(command)).redirectErrorStream(true).apply {
             environment() -= setOf("DISPLAY", "WAYLAND_DISPLAY", WindowProcess.SWITCH, "APPIMAGE", "LIBGL_ALWAYS_SOFTWARE", Restart.SCRIPT, Restart.RESTARTED)
             environment() += "XDG_DATA_HOME" to folder.path
+            environment() += "LC_ALL" to "C.UTF-8"
             environment() += "PATH" to "${folder.path}/bin:${System.getenv("PATH")}"
             environment() += this@WindowDesktop.variables
             environment() += variables
-        }.start()
+        }.start().also { if (name == ReportWindow::class.java.name) window = it }
+    }
+
+    /** The last window that was started here, unless a client did it */
+    @Volatile
+    protected var window: Process? = null
+        private set
+
+    /** What [window] wrote so far, and what it does if it still runs. */
+    protected fun state(): String {
+        val window = window ?: return ""
+        if (window.isAlive) {
+            ProcessBuilder("kill", "-QUIT", "${window.pid()}").start().waitFor() // Java prints its threads then
+            window.waitFor(2, TimeUnit.SECONDS)
+        }
+        val output = window.inputStream.let { it.readNBytes(it.available()).decodeToString() }
+        return "${if (window.isAlive) "it runs" else "exit code ${window.exitValue()}"}:\n$output"
     }
 
     /** Does [steps], returns what they print. */
@@ -97,9 +114,11 @@ abstract class WindowDesktop(protected val folder: File) : AutoCloseable {
         /** Where to click for the button [index] of the row at the bottom: the lowest line with their colour is under their texts. */
         fun button(image: BufferedImage, index: Int): Point {
             val colour = ReportPanel.BUTTON.rgb and 0xFFFFFF
-            fun buttons(y: Int) = (1 until image.width).filter { image.getRGB(it, y) and 0xFFFFFF == colour && image.getRGB(it - 1, y) and 0xFFFFFF != colour }
+            fun inside(x: Int, y: Int) = image.getRGB(x, y) and 0xFFFFFF == colour
+            // a line that is one pixel wide belongs to the ring of a scaled one
+            fun buttons(y: Int) = (1 until image.width - 5).filter { x -> !inside(x - 1, y) && (x..x + 4).all { inside(it, y) } }
             val y = (image.height - 1 downTo 0).first { buttons(it).isNotEmpty() }
-            return Point(buttons(y - 2)[index] + 10, y - 5) // the ring of the one with the keyboard is thicker
+            return Point(buttons(y - 4)[index] + 10, y - 5) // the ring of the one with the keyboard is thicker
         }
     }
 }
@@ -185,7 +204,15 @@ object WindowUser {
                     check(System.nanoTime() < end) { "no window" }
                     window = window()
                 }
-                robot.delay(500)
+                var before: List<Int>? = null
+                while (true) { // painted whole
+                    robot.delay(500)
+                    val now = robot.createScreenCapture(screen).let { it.getRGB(0, 0, it.width, it.height, null, 0, it.width).toList() }
+                    if (now == before) break
+                    before = now
+                    check(System.nanoTime() < end) { "the window does not rest" }
+                }
+                window = window()!!
                 robot.mouseMove(window.x + window.width / 2, window.y + 8) // the keyboard goes to the window below without a window manager
             }
             "gone" -> {

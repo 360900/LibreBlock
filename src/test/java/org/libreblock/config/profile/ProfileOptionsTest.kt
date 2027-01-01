@@ -54,6 +54,30 @@ class ProfileOptionsTest {
     }
 
     @Test
+    fun `a folder that can not be read is named`() {
+        val path = Files.createDirectory(dir.resolve("libreblock"))
+        assumeTrue(path.toFile().setReadable(false) && !Files.isReadable(path)) // root reads everything
+        try {
+            assertTrue(create(path)!!.startsWith("The settings folder $path is not readable"))
+        } finally {
+            path.toFile().setReadable(true)
+        }
+    }
+
+    @Test
+    fun `a folder that can not be entered is named, also one with settings`() {
+        val path = Files.createDirectory(dir.resolve("libreblock"))
+        Files.createFile(path.resolve("a.json"))
+        assumeTrue(path.toFile().setExecutable(false) && !Files.isExecutable(path)) // root enters everything
+        try {
+            assertTrue(create(path)!!.startsWith("The settings folder $path can not be entered"))
+            assertTrue(create(path.resolve("profiles"))!!.startsWith("Can not create the settings folder"))
+        } finally {
+            path.toFile().setExecutable(true)
+        }
+    }
+
+    @Test
     fun `an empty folder that is not writable is named, one with settings is used`() {
         val path = Files.createDirectory(dir.resolve("libreblock"))
         assumeTrue(path.toFile().setWritable(false) && !Files.isWritable(path)) // root writes everywhere

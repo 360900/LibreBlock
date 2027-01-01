@@ -31,7 +31,8 @@ data class SurfaceState(
     val height: Int = 0,
 )
 
-class WindowCreationException(override val message: String) : IllegalStateException(message) {
+/** The [reason] is what the system said before: the terminal has it already. */
+class WindowCreationException(override val message: String, val reason: String? = null) : IllegalStateException(message) {
     companion object {
         internal fun find(error: Throwable): WindowCreationException? =
             generateSequence(error) { it.cause }.filterIsInstance<WindowCreationException>().firstOrNull()

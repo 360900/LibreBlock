@@ -20,7 +20,18 @@ Windows are not kept. It reads the terminal only while no shell has it. In a Fla
 the window leaves a file in the folder `LIBREBLOCK_START_SCRIPT`, and the start script starts the client once for each. Secrets in options
 are hidden in every report, with all that follows them in the same argument, see `ArgumentSecrets`.
 
-Reports write the home folder of the user as `~` (`HomePath`).
+The window also opens when the game window can not open, when start options contradict each other and when the folder of the profiles can not be used.
+Where no report is written, its details have the text of the terminal. Its texts are the `crash.` keys of `assets/libreblock/language`. The window
+reads them itself, in the language of `options.txt` or else that of the system; what a language lacks, and all of a language the system has no letters
+for, is English. On a system without any font for English it makes one of the glyphs of GNU Unifont, which the client ships for the game
+(`WindowFont`). When the process of the window ends without having shown one, the client logs the end of its error output. Where the client ended
+first, the window writes that to the terminal or file the client had for its errors.
+
+Reports write the home folder of the user as `~` (`HomePath`). The names of players and worlds are only replaced in what the window shows and copies
+(`ReportNames`), the saved file keeps them. A name that is a number, shorter than three letters or an ordinary word is only replaced where a name
+stands: in quotes, after what names a player or a world, as the folder or file of a world, and in sentences about a player.
+The line "Technoblade never dies" stays. Of names with thousands of letters, or of a great many long ones, only the beginning is searched; what
+follows it like one of these names is hidden with it.
 To only start the core, you can start the jar with the `--headless` parameter.
 
 ### Core
