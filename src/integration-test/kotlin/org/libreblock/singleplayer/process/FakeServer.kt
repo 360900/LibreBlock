@@ -273,7 +273,10 @@ object FakeServer {
         synchronized(lock) {
             val id = words.getOrNull(1)?.let { name -> names.entries.find { it.value == name }?.key ?: operators.entries.find { it.value.name == name }?.key }
             when {
-                words.size == 2 && words[0] == "op" && id != null -> operators[id] = Op(words[1], defaultLevel, operators[id]?.bypass ?: false).also { saveOperators() }
+                words.size == 2 && words[0] == "op" && id != null -> {
+                    operators[id] = Op(words[1], defaultLevel, operators[id]?.bypass ?: false)
+                    saveOperators()
+                }
                 words.size == 3 && words[0] == "gamerule" -> rules[words[1]] = words[2].toBooleanStrictOrNull() ?: words[2].toInt()
                 words[0] == "save-all" -> saveRules()
                 words.size == 2 && words[0] == "deop" && id != null -> operators.remove(id).also { saveOperators() }

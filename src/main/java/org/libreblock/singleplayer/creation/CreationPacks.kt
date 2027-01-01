@@ -190,6 +190,13 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
         result
     }
 
+    fun defaultDimensions(enabled: List<String>): Map<String, Map<*, *>> {
+        val preset = read(enabled) { packs ->
+            packs.entries(PRESETS)[WorldCreation.NORMAL]?.let { file -> packs.read(file) { WorldGenSettings.dimensions(it["dimensions"]) } }
+        }
+        return (preset ?: CreationFiles.normal) + dimensions(enabled)
+    }
+
     /** A data-driven registry entry from a non-vanilla/non-feature pack, or dimensions that are not vanilla-like. */
     fun unstable(enabled: List<String>, dimensions: Map<String, Map<*, *>>? = null): Boolean {
         val registry = read(enabled.filter { it != PackSources.FOLDER_PREFIX + CreationFiles.BIOME_PACK }) { packs -> DataPacks.WORLD.any { packs.entries(it).isNotEmpty() } }

@@ -139,6 +139,30 @@ class LanguageListTest {
         for ((code, language) in texts) assertEquals(used, language.keys, code)
     }
 
+    @Test
+    fun `the disk-full dialog has both sentences in every language`() {
+        val key = "selectWorld.diskSpace.failure"
+        val logKey = "selectWorld.crashLog"
+        val languages = BundledLanguages.texts(key, logKey)
+        val texts = languages.mapValues { it.value[key].orEmpty() }
+        assertEquals("The world's server ran out of disk space.\nFree some space before retrying.", texts["en_us"])
+        assertEquals(emptySet<String>(), texts.filterValues { text -> text.lines().let { it.size != 2 || it.any(String::isBlank) } }.keys)
+        assertEquals("Crash log: %s", languages.getValue("en_us")[logKey])
+        for ((code, entries) in languages) {
+            val log = entries[logKey].orEmpty()
+            assertEquals(2, log.split("%s").size, code)
+            assertTrue(log.replace("%s", "").codePoints().anyMatch(Character::isLetter), code)
+        }
+    }
+
+    @Test
+    fun `terrain recovery tells command line players to use the world list in every language`() {
+        val key = "selectWorld.openFromList"
+        val texts = BundledLanguages.texts(key).mapValues { it.value[key].orEmpty() }
+        assertEquals("Open the world from the world list.", texts.getValue("en_us"))
+        assertEquals(emptySet<String>(), texts.filterValues(String::isBlank).keys)
+    }
+
     /** The slider shows these at 70 and 110. */
     @Test
     fun `bundled field of view names are not another angle`() {

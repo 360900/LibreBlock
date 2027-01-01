@@ -27,6 +27,7 @@ import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
+import org.libreblock.singleplayer.creation.GenerationRepair
 import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.util.system.SystemUtil
 import java.nio.file.Files
@@ -94,6 +95,12 @@ class EditWorldScreen(
     /** Statement 37: the backup confirmation with the erase-cache checkbox; the server optimizes the world (protocol/server-management 68). */
     private fun optimize() {
         list.show(BackupConfirmScreen(guiRenderer, tr("optimizeWorld.confirm.title"), tr("optimizeWorld.confirm.description"), tr("optimizeWorld.confirm.proceed"), checkbox = true, onCancel = { list.show(this) }) { backup, eraseCache ->
+            if (GenerationRepair.needsConsent(save)) {
+                return@BackupConfirmScreen list.flows.confirmTerrain(world, { list.show(this) }) {
+                    list.show(this)
+                    optimize(eraseCache, repairTerrain = true)
+                }
+            }
             if (!backup) return@BackupConfirmScreen optimize(eraseCache)
             list.flows.backup(access, summary.folder) {
                 list.show(this)
@@ -103,16 +110,16 @@ class EditWorldScreen(
     }
 
     /** The locks stay until the optimizer takes the world, so declining the download returns to a locked screen. */
-    private fun optimize(eraseCache: Boolean) = ServerDownloadScreen.open(guiRenderer) {
+    private fun optimize(eraseCache: Boolean, repairTerrain: Boolean = false) = ServerDownloadScreen.open(guiRenderer) {
         if (!access.owns()) {
             guiRenderer.systemToast(tr("selectWorld.access_failure"), TextComponent(summary.folder))
             return@open leave()
         }
-        if (access.saved && WorldFiles.issue(save.resolve(WorldFiles.LEVEL)) != null && WorldFiles.issue(save.resolve(WorldFiles.LEVEL_OLD)) == null) WorldFiles.restore(save, LocalDateTime.now())
+        if (!repairTerrain && access.saved && WorldFiles.restorable(save)) WorldFiles.restore(save, LocalDateTime.now())
         // ui/world-list: the title is the save's LevelName, read while the locks hold it; a world not saved yet keeps the name its summary gives it
         val title = (if (access.saved) LevelData.name(save) else null) ?: summary.levelName
         access.close()
-        list.show(OptimizeScreen(guiRenderer, list, world, title, eraseCache))
+        list.show(OptimizeScreen(guiRenderer, list, world, title, eraseCache, repairTerrain = repairTerrain))
     }
 
     override fun layout(width: Int, height: Int) {

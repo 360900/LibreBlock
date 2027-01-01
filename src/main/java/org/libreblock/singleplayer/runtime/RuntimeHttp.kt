@@ -17,6 +17,7 @@ import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import org.libreblock.assets.util.HashTypes
 import org.libreblock.data.language.OwnText
 import org.libreblock.data.language.OwnTextError
+import org.libreblock.singleplayer.DiskSpaceFailure
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
@@ -54,7 +55,11 @@ class RuntimeHttp(
             }
             digest.digest().toHex().also(verify)
         } catch (error: Throwable) {
-            Files.deleteIfExists(target)
+            try {
+                Files.deleteIfExists(target)
+            } catch (cleanup: IOException) {
+                error.addSuppressed(cleanup)
+            }
             throw error
         }
     }
@@ -78,6 +83,7 @@ class RuntimeHttp(
                 if (!error.transient) throw RuntimeDownloadException(OwnText("singleplayer.error.download.failed", uri.toString(), error.message), error)
                 failure = error
             } catch (error: IOException) {
+                if (DiskSpaceFailure.causedBy(error)) throw error
                 failure = error
             }
             if (attempt < attempts) Thread.sleep(retryDelay.toMillis() * attempt)

@@ -15,6 +15,7 @@ package org.libreblock.singleplayer
 
 import org.libreblock.data.language.OwnText
 import org.libreblock.data.language.OwnTextError
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 open class SingleplayerException(
     override val text: OwnText,
@@ -34,3 +35,10 @@ class SingleplayerJavaException(val required: Int, val current: Int) : Singlepla
 class SingleplayerCancelledException : SingleplayerException(OwnText.plain("The start of the world was cancelled"))
 
 class SingleplayerCrashException(val crashReport: CrashReport) : SingleplayerException(crashReport.summary, crashReport.hint, crashReport)
+
+class SingleplayerDiskSpaceException(cause: Throwable? = null, report: CrashReport? = null) : SingleplayerException(CrashKind.DISK_SPACE.text, CrashKind.DISK_SPACE.hint, report, cause)
+
+class SingleplayerTerrainConsentException : SingleplayerException(
+    OwnText("singleplayer.terrain.title"),
+    OwnText.plain(ScreenText.current("selectWorld.openFromList").message),
+)

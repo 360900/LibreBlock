@@ -16,6 +16,7 @@ package org.libreblock.singleplayer.runtime
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.language.OwnText
+import org.libreblock.singleplayer.DiskSpaceFailure
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.server.ClassArchive
 import org.libreblock.singleplayer.server.FabricServer
@@ -71,7 +72,7 @@ class FabricRuntime(
         val runtime = try {
             installer.install(manifest, progress)
         } catch (error: Exception) {
-            if (installed == null || installed == manifest) throw error
+            if (installed == null || installed == manifest || DiskSpaceFailure.causedBy(error)) throw error
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: runtime update failed, keeping ${installed.serverVersion}: ${error.message}" }
             installer.install(installed, progress)
         }

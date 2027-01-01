@@ -18,6 +18,7 @@ import org.libreblock.data.language.OwnText
 enum class SingleplayerState {
     IDLE,
     PREPARING,
+    BACKING_UP,
     INSTALLING,
     STARTING_SERVER,
     WAITING_SERVER,
@@ -43,6 +44,7 @@ data class SingleplayerError(
     val hint: OwnText? = null,
     val retryable: Boolean = false,
     val crash: CrashReport? = null,
+    val kind: CrashKind? = crash?.kind,
 )
 
 data class SingleplayerEndpoint(

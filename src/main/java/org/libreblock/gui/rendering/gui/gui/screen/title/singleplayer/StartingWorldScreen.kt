@@ -42,9 +42,13 @@ import org.libreblock.singleplayer.CrashKind
 import org.libreblock.singleplayer.SingleplayerCrashException
 import org.libreblock.singleplayer.SingleplayerEndpoint
 import org.libreblock.singleplayer.SingleplayerEulaException
+import org.libreblock.singleplayer.SingleplayerDiskSpaceException
 import org.libreblock.singleplayer.SingleplayerException
+import org.libreblock.singleplayer.SingleplayerJavaException
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.SingleplayerState
+import org.libreblock.singleplayer.SingleplayerTerrainConsentException
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.server.LevelData
@@ -68,6 +72,7 @@ class StartingWorldScreen(
     private val open: Boolean = false,
     private val safeMode: Boolean = false,
     private val onFailure: (() -> Unit)? = null,
+    private val repairTerrain: Boolean = false,
     private val joined: (PlaySession) -> Unit = {},
 ) : Menu(guiRenderer), EscapeHandler {
     private val status = TextElement(guiRenderer, "singleplayer.starting".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
@@ -124,7 +129,8 @@ class StartingWorldScreen(
         }
         if (leaving && stopped) return leave()
         val progress = manager.progress
-        val detail = progress.status?.text()?.message ?: progress.detail ?: return
+        val detail = if (progress.state == SingleplayerState.BACKING_UP) ScreenText.tr(context, "selectWorld.waitingForBackup.title").message
+        else progress.status?.text()?.message ?: progress.detail ?: return
         if (shownDetail == detail) return
         shownDetail = detail
         status.text = detail
@@ -167,9 +173,10 @@ class StartingWorldScreen(
     /** Returns at once; [stopped] tells when the start and its server ended. */
     private fun stop() {
         val worker = worker
+        val cancelStart = manager.requestCancel(worker)
         val stop = {
             try {
-                manager.cancel(worker)
+                cancelStart()
             } finally {
                 stopped = true
             }
@@ -188,7 +195,7 @@ class StartingWorldScreen(
             val profiles = guiRenderer.environment.profiles
             val loading = context.rendering.client?.preload?.take(profiles, version) ?: SessionPreload(profiles, version).start()
             preload = loading
-            val endpoint = launch?.invoke(account) ?: manager.start(world, account, safeMode = safeMode)
+            val endpoint = launch?.invoke(account) ?: manager.start(world, account, safeMode = safeMode, repairTerrain = repairTerrain, requireTerrainConsent = open)
             if (flows != null && manager.upgrade != null) awaitJoin()
             if (cancelled) {
                 drop(loading)
@@ -213,7 +220,7 @@ class StartingWorldScreen(
                         SingleplayerSessions.attach(session, manager)
                         session.load.nextCloseDelay = if (manager.created) NEW_WORLD_CLOSE_DELAY else 0L
                         val levelName = LevelData.name(store.saveFolder(world)) ?: world.name
-                        QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.SINGLEPLAYER, world.directoryName, levelName)
+                        QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.SINGLEPLAYER, store.label(world), levelName)
                         joined(session)
                         context.rendering.client?.connect(session)
                     } catch (failure: Throwable) {
@@ -242,7 +249,7 @@ class StartingWorldScreen(
     private fun failed(failure: Throwable) {
         val flows = flows
         val upgrade = manager.upgrade
-        if (flows != null && upgrade != null) {
+        if (flows != null && upgrade != null && failure !is SingleplayerDiskSpaceException) {
             if (upgrade.failed || !upgrade.finished) return run { context.queue += { upgraded(UpgradeWorldScreen.Outcome.ABORTED) } }
             awaitJoin()
             if (cancelled) return
@@ -271,14 +278,18 @@ class StartingWorldScreen(
     }
 
     private fun showError(failure: Throwable) {
-        onFailure?.let {
-            it()
-            return
-        }
         val error = manager.error
+        val diskSpace = failure is SingleplayerDiskSpaceException || error?.kind == CrashKind.DISK_SPACE
+        if (!diskSpace && failure !is SingleplayerTerrainConsentException) {
+            onFailure?.let {
+                it()
+                return
+            }
+        }
         val lines = ArrayList<String>()
-        when (failure) {
-            is SingleplayerEulaException -> lines += failure.hint!!.text().message
+        when {
+            diskSpace -> lines += ScreenText.tr(context, CrashKind.DISK_SPACE_TEXT).message
+            failure is SingleplayerEulaException -> lines += failure.hint!!.text().message
             else -> {
                 lines += (error?.text ?: OwnText.of(failure) ?: OwnText.plain(failure.toString())).text().message
                 error?.hint?.let { lines += it.text().message }

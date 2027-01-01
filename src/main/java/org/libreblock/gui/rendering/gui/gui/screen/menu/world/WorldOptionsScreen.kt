@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.singleplayer.LanHost
+import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.WorldHost
 
@@ -294,7 +295,11 @@ class WorldOptionsScreen(
         val host = host
         if (worldHost == null || host == null) return packets.forEach(session.connection::send)
         val changes = host.changes().copy(difficulty = state.changedDifficulty)
-        if (changes.any || packets.isNotEmpty()) HostedWorld.apply(worldHost, changes, { packets.forEach(session.connection::send) }, { HostedWorld.rejected(guiRenderer, it) }) { scope(worldHost, it) }
+        val lock = {
+            val send = { packets.forEach(session.connection::send) }
+            if (packets.isNotEmpty() && worldHost is SingleplayerManager) worldHost.lockDifficulty(session, send) else send()
+        }
+        if (changes.any || packets.isNotEmpty()) HostedWorld.apply(worldHost, changes, lock, { HostedWorld.rejected(guiRenderer, it) }) { scope(worldHost, it) }
     }
 
     /** Statement 10. */
@@ -384,8 +389,8 @@ class WorldOptionsScreen(
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr("options.worldOptions.title")
         canvas.text(title, ScreenSpec.frameX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
-        ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, Spec.HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
-        ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, height - Spec.FOOTER, width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.separator(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, Spec.HEADER - 2, width)
+        ScreenBackground.separator(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, height - Spec.FOOTER, width)
         listBar.draw(canvas)
     }
 

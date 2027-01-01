@@ -14,10 +14,15 @@
 package org.libreblock.protocol.via
 
 import com.viaversion.viaversion.api.connection.UserConnection
+import com.viaversion.viaversion.api.protocol.packet.State
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
+import com.viaversion.viaversion.api.type.Types
 import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.exception.CancelCodecException
 import com.viaversion.viaversion.exception.CancelDecoderException
 import com.viaversion.viaversion.exception.CancelEncoderException
+import com.viaversion.viaversion.libs.gson.JsonObject
+import com.viaversion.viaversion.libs.gson.JsonPrimitive
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import io.netty.buffer.ByteBuf
 import io.netty.buffer.ByteBufAllocator
@@ -74,7 +79,10 @@ class ViaDecoder(private val user: TranslatedConnection) : MessageToMessageDecod
         if (!user.checkIncomingPacket(data.size)) throw CancelDecoderException.generate(null)
         val buffer = context.alloc().copy(data)
         try {
-            if (user.shouldTransformPacket()) user.transformIncoming(buffer, CancelDecoderException::generate)
+            if (user.shouldTransformPacket()) {
+                if (user.protocolInfo.serverState == State.PLAY && user.protocolInfo.serverProtocolVersion() == ProtocolVersion.v1_8) keepRuleConfirmation(buffer)
+                user.transformIncoming(buffer, CancelDecoderException::generate)
+            }
             out += buffer.retain()
         } finally {
             buffer.release()
@@ -87,8 +95,23 @@ class ViaDecoder(private val user: TranslatedConnection) : MessageToMessageDecod
         if (cause !is CancelCodecException) super.exceptionCaught(context, cause)
     }
 
+    /** 1.8 sends this key without arguments. Keep it translatable before Via rewrites it to a template that takes two. */
+    private fun keepRuleConfirmation(buffer: ByteBuf) {
+        val packet = buffer.duplicate()
+        if (Types.VAR_INT.readPrimitive(packet) != CHAT_1_8) return
+        val text = Types.COMPONENT.read(packet) as? JsonObject ?: return
+        if (text.get("translate") != JsonPrimitive("commands.gamerule.success") || packet.readableBytes() != 1) return
+        val position = packet.readByte()
+        text.addProperty("translate", "commands.gamerule.legacy.success")
+        buffer.clear()
+        Types.VAR_INT.writePrimitive(buffer, CHAT_1_8)
+        Types.COMPONENT.write(buffer, text)
+        buffer.writeByte(position.toInt())
+    }
+
     companion object {
         const val NAME = "via_decoder"
+        private const val CHAT_1_8 = 0x02
     }
 }
 

@@ -26,6 +26,7 @@ import kotlin.time.Instant
 enum class CrashKind(val retryable: Boolean) {
     BIND_CONFLICT(true),
     OUT_OF_MEMORY(false),
+    DISK_SPACE(false),
     PANIC(true),
     EXIT_WITHOUT_STOP(true),
     UNKNOWN(true),
@@ -34,8 +35,13 @@ enum class CrashKind(val retryable: Boolean) {
     UPGRADE(false),
     ;
 
-    val text = OwnText("singleplayer.crash.${name.lowercase()}")
-    val hint = OwnText("singleplayer.crash.${name.lowercase()}.hint")
+    /** [DISK_SPACE] is English for logs, its screen shows [DISK_SPACE_TEXT]. */
+    val text = if (name == "DISK_SPACE") OwnText.plain("server ran out of disk space") else OwnText("singleplayer.crash.${name.lowercase()}")
+    val hint = if (name == "DISK_SPACE") OwnText.plain("Free some space before retrying.") else OwnText("singleplayer.crash.${name.lowercase()}.hint")
+
+    companion object {
+        const val DISK_SPACE_TEXT = "selectWorld.diskSpace.failure"
+    }
 }
 
 data class CrashReport(
@@ -114,7 +120,8 @@ class CrashHandler(
         /** The server's warning before it ends a start whose data packs failed to load (spec ui/world-list statement 41 step 7). */
         const val DATA_PACK_FAILURE = "Failed to load datapacks, can't proceed with server load"
 
-        fun classify(lines: List<String>, exitCode: Int?): CrashKind {
+        fun classify(lines: List<String>, exitCode: Int?, cause: Throwable? = null): CrashKind {
+            if (cause?.let(DiskSpaceFailure::causedBy) == true || lines.any(DiskSpaceFailure::inLog)) return CrashKind.DISK_SPACE
             if (lines.any { DATA_PACK_FAILURE in it }) return CrashKind.DATA_PACKS
             if (lines.any { it.contains("Address already in use", ignoreCase = true) }) return CrashKind.BIND_CONFLICT
             if (lines.any { it.contains("OutOfMemoryError", ignoreCase = true) }) return CrashKind.OUT_OF_MEMORY

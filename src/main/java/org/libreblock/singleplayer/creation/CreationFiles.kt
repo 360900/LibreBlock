@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer.creation
 
+import org.libreblock.config.KeptFiles
 import org.libreblock.data.language.OwnFileError
 import org.libreblock.data.language.OwnText
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -24,6 +25,7 @@ import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.WorldLock
 import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldSummary
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -53,6 +55,12 @@ object CreationFiles {
     private val NETHER = noise("minecraft:the_nether", "minecraft:nether", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether"))
     private val END = noise("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:the_end"))
 
+    val normal = mapOf(
+        WorldCreation.OVERWORLD to noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:overworld")),
+        WorldCreation.NETHER to NETHER,
+        WorldCreation.END to END,
+    )
+
     /** The dimensions of `minecraft:single_biome_surface` with [biome] as the overworld's fixed biome. */
     fun singleBiome(biome: ResourceLocation): Map<String, Map<*, *>> = linkedMapOf(
         WorldCreation.OVERWORLD to noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:fixed", "biome" to biome.toString())),
@@ -81,12 +89,7 @@ object CreationFiles {
         folder(save)
         WorldLock.acquireSession(save).use {
             if (WorldFiles.initialized(save)) return false
-            val settings = save.resolve(WorldGenSettings.FILE)
-            var parent = save
-            for (name in settings.parent.let(save::relativize)) {
-                parent = parent.resolve(name)
-                folder(parent)
-            }
+            val settings = generationFile(save)
             val level = save.resolve(WorldFiles.LEVEL)
             if (Files.isDirectory(settings, NOFOLLOW_LINKS)) throw OwnFileError(OwnText("singleplayer.error.file.folder", settings.toString()))
             val stagedSettings = stage(settings, mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to settings(world, creation)))
@@ -95,6 +98,34 @@ object CreationFiles {
             Files.move(stagedLevel, level, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         }
         return true
+    }
+
+    fun newTerrainSettings(save: Path, seed: Long, dimensions: Map<String, Map<*, *>>) {
+        val data = mapOf("seed" to seed, "generate_structures" to byte(true), "bonus_chest" to byte(false), "dimensions" to tags(dimensions))
+        val bytes = ByteArrayOutputStream()
+        GZIPOutputStream(bytes).use { it.write(encode(mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to data))) }
+        replaceTerrainSettings(save, bytes.toByteArray())
+    }
+
+    fun replaceTerrainSettings(save: Path, settings: ByteArray) {
+        val file = generationFile(save)
+        val staged = KeptFiles.temporary(file)
+        try {
+            KeptFiles.write(staged, settings, file.takeIf(Files::exists), sync = true)
+            Files.move(staged, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(staged)
+        }
+    }
+
+    private fun generationFile(save: Path): Path {
+        val file = save.resolve(WorldGenSettings.FILE)
+        var parent = save
+        for (name in save.relativize(file.parent)) {
+            parent = parent.resolve(name)
+            folder(parent)
+        }
+        return file
     }
 
     /** [path] is a real folder, created when missing; a link or a file there is refused. */
@@ -108,11 +139,11 @@ object CreationFiles {
     private fun stage(target: Path, root: Map<String, Any>): Path {
         val staged = target.resolveSibling(target.fileName.toString() + STAGED)
         Files.deleteIfExists(staged)
-        val buffer = OutByteBuffer()
-        buffer.writeNBT(root, false, true)
-        GZIPOutputStream(Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, NOFOLLOW_LINKS)).use { it.write(buffer.toArray()) }
+        GZIPOutputStream(Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, NOFOLLOW_LINKS)).use { it.write(encode(root)) }
         return staged
     }
+
+    private fun encode(root: Map<String, Any>) = OutByteBuffer().apply { writeNBT(root, false, true) }.toArray()
 
     /** `level.dat` → `Data`: commands are recorded as not allowed, like in a world the server creates; the operator file grants them. */
     private fun data(world: SingleplayerWorld, creation: CreationSettings): Map<String, Any> {

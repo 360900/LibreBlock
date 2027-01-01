@@ -37,12 +37,10 @@ import org.libreblock.data.world.gamerule.GameRules
 import org.libreblock.test.BundledLanguages
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GameRuleNamesTest {
     private val rules = GameRules.enabled(emptyList())
-
-    /** No text of ours says surely that it is the same rule. */
-    private val unnamed = listOf("respawn_radius", "spawn_phantoms")
 
     @BeforeEach
     fun load() {
@@ -94,10 +92,51 @@ class GameRuleNamesTest {
 
     @Test
     fun `every rule and category has a name in every bundled language`() {
+        val described = listOf("respawn_radius", "mob_explosion_drop_decay", "tnt_explosion_drop_decay", "players_nether_portal_default_delay", "players_nether_portal_creative_delay")
         for (code in BundledLanguages.texts("gamerule.keepInventory").keys) {
             val texts = language(code)
-            assertEquals(unnamed, rules.filter { it.key !in texts }.map { it.id }, code)
+            assertEquals(emptyList(), rules.filter { it.key !in texts }.map { it.id }, code)
             assertEquals(emptyList(), GameRules.Category.entries.filter { it.key !in texts }, code)
+            assertEquals(emptyList(), described.filter { texts["gamerule.minecraft.$it.description"].isNullOrBlank() }, code)
+        }
+    }
+
+    @Test
+    fun `the phantom rule uses the same name as the mob in each bundled locale`() {
+        val mobKey = "entity.minecraft.phantom"
+        val ruleKey = "gamerule.doInsomnia"
+        for ((code, texts) in BundledLanguages.texts(mobKey, ruleKey)) {
+            val mob = texts[mobKey].orEmpty()
+            val rule = texts[ruleKey].orEmpty()
+            assertTrue(mob.isNotBlank() && rule.contains(mob, ignoreCase = true), "$code: '$rule' should use '$mob'")
+        }
+    }
+
+    @Test
+    fun `the revised rules name respawning phantoms and the drops of destroyed blocks`() {
+        val texts = language("en_us")
+        val expected = mapOf(
+            "respawn_radius" to "Respawn Radius",
+            "respawn_radius.description" to "How far from the world spawn players without a bed can appear.",
+            "spawn_phantoms" to "Phantom Spawning",
+            "mob_explosion_drop_decay" to "Mob Explosion Drop Decay",
+            "mob_explosion_drop_decay.description" to "Whether blocks destroyed by mob explosions lose some of their drops.",
+            "tnt_explosion_drop_decay" to "TNT Explosion Drop Decay",
+            "tnt_explosion_drop_decay.description" to "Whether blocks destroyed by TNT lose some of their drops.",
+        )
+        for ((key, text) in expected) assertEquals(text, texts["gamerule.minecraft.$key"], key)
+    }
+
+    @Test
+    fun `the portal rules describe time inside the portal in each mode`() {
+        val texts = language("en_us")
+        for ((id, label, mode) in listOf(
+            Triple("default", "Nether Portal Delay", "outside Creative mode"),
+            Triple("creative", "Nether Portal Delay in Creative Mode", "in Creative mode"),
+        )) {
+            val key = "gamerule.minecraft.players_nether_portal_${id}_delay"
+            assertEquals(label, texts[key])
+            assertEquals("Ticks a player $mode must stand in a Nether portal before it takes them along.", texts["$key.description"])
         }
     }
 

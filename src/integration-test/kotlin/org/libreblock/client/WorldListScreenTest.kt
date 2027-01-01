@@ -20,6 +20,7 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.client.quickplay.QuickPlayJoin
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.KeptFiles
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
@@ -41,6 +42,7 @@ import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -80,6 +82,7 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.CrashKind
+import org.libreblock.singleplayer.DiskSpaceFailure
 import org.libreblock.singleplayer.CrashReport
 import org.libreblock.singleplayer.PortAllocator
 import org.libreblock.singleplayer.RecordedProcess
@@ -95,6 +98,7 @@ import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.WorldLock
 import org.libreblock.singleplayer.WorldStore
+import org.libreblock.singleplayer.creation.CreationFiles
 import org.libreblock.singleplayer.WorldSummary
 import org.libreblock.singleplayer.process.FakeManagement
 import org.libreblock.singleplayer.process.ManagedProcess
@@ -119,6 +123,8 @@ import org.testng.SkipException
 import org.testng.annotations.Test
 import java.nio.file.Files
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.FileSystemException
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
@@ -217,7 +223,7 @@ class WorldListScreenTest {
     private fun saveLocked(store: WorldStore, world: SingleplayerWorld) = WorldLock.held(store.saveFolder(world) / WorldFiles.SESSION_LOCK)
 
     /** The world generation settings file of other/gaps-12 statement 14. */
-    private fun worldGen(store: WorldStore, world: SingleplayerWorld, data: Map<String, Any>) {
+    private fun worldGen(store: WorldStore, world: SingleplayerWorld, data: Map<String, Any> = mapOf("seed" to 1L, "dimensions" to CreationFiles.normal)) {
         val file = store.saveFolder(world) / WorldGenSettings.FILE
         Files.createDirectories(file.parent)
         val buffer = OutByteBuffer()
@@ -399,14 +405,16 @@ class WorldListScreenTest {
         }
     }
 
-    fun `editing a world whose folder vanished stays on the data read message`() = run { context, gui, store ->
+    fun `editing a world whose folder vanished returns to the list`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
+        world(store, "Beta", 50)
         val screen = open(context, gui, SelectWorldScreen(gui, store))
         await { !screen.model.loading }
         store.directory(alpha).toFile().deleteRecursively()
-        fire(context) { screen.flows.edit(screen.model.entries.single()) }
-        awaitFrames(context, 4)
-        assertNotNull(screen<WorldMessageScreen>(gui))
+        fire(context) { screen.flows.edit(screen.model.entries.first { it.world == alpha }) }
+        val failure = text(context, "selectWorld.access_failure")
+        await { gui.toasts?.showing?.filterIsInstance<ToastsElement.SystemToast>()?.any { it.title.message == failure && it.message?.message == alpha.directoryName } == true }
+        assertTrue(screen<SelectWorldScreen>(gui) === screen)
         assertTrue(Files.isDirectory(store.directory(alpha)))
     }
 
@@ -564,7 +572,7 @@ class WorldListScreenTest {
             val failure = text(context, "selectWorld.access_failure")
             await { gui.toasts?.showing?.filterIsInstance<ToastsElement.SystemToast>()?.any { it.title.message == failure && it.message?.message == "Alpha" } == true }
             awaitFrames(context, 2)
-            assertEquals(screen<WorldMessageScreen>(gui)?.text?.message, text(context, "selectWorld.data_read"))
+            assertEquals(screen<SelectWorldScreen>(gui), screen)
         } finally {
             save.setReadable(true, false)
         }
@@ -637,6 +645,96 @@ class WorldListScreenTest {
         await { screen<CreateWorldScreen>(gui) != null }
         fire(context) { gui.gui.popOrPause() }
         await { screen<TitleScreen>(gui) != null }
+    }
+
+    fun `damaged terrain settings with a good backup are said to be restored`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val save = store.saveFolder(alpha)
+        CreationFiles.newTerrainSettings(save, 77L, CreationFiles.normal)
+        store.access(alpha).use { it.backup() }
+        Files.write(save / WorldGenSettings.FILE, byteArrayOf(31, -117, 8, 0))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        fire(context) { list.open(list.model.entries.single()) }
+        val warning = awaitScreen<ConfirmScreen>(gui)
+        assertEquals(warning.message.chatComponent.message, "They will be restored from a backup.")
+        fire(context) { warning.noButton.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === list }
+    }
+
+    fun `missing or damaged terrain settings warn before opening and Cancel leaves the save alone`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val file = store.saveFolder(alpha) / WorldGenSettings.FILE
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        for (damage in listOf(null, byteArrayOf(31, -117, 8, 0))) {
+            if (damage != null) {
+                Files.createDirectories(file.parent)
+                Files.write(file, damage)
+            }
+            await { !list.model.loading }
+            fire(context) { list.open(list.model.entries.single()) }
+            await { screen<ConfirmScreen>(gui) != null }
+            val warning = screen<ConfirmScreen>(gui)!!
+            assertEquals(warning.yesButton.textElement.chatComponent.message, "Back up and open")
+            assertEquals(warning.noButton.textElement.chatComponent.message, "Cancel")
+            assertEquals(warning.message.chatComponent.message, "New areas may not match the old ones.")
+            fire(context) { warning.noButton.onSubmit() }
+            await { screen<SelectWorldScreen>(gui) === list }
+            assertEquals(file.takeIf(Files::exists)?.let(Files::readAllBytes)?.toList(), damage?.toList())
+            assertFalse(Files.exists(store.backups))
+            store.access(alpha).close()
+        }
+    }
+
+    fun `cancelling while the confirmed terrain backup is syncing leaves the world untouched`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val save = store.saveFolder(alpha)
+        val level = Files.readAllBytes(save / WorldFiles.LEVEL)
+        val file = save / WorldGenSettings.FILE
+        val damage = byteArrayOf(31, -117, 8, 0)
+        Files.createDirectories(file.parent)
+        Files.write(file, damage)
+        val syncing = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val disk = KeptFiles.disk
+        val runtime = BlockingRuntime()
+        val manager = SingleplayerManager(store, runtime, accepted = { true })
+        KeptFiles.disk = object : KeptFiles.Disk() {
+            override fun force(file: Path, channel: FileChannel) {
+                if (file.parent == store.backups) {
+                    syncing.countDown()
+                    check(release.await(30, TimeUnit.SECONDS))
+                }
+                super.force(file, channel)
+            }
+        }
+        try {
+            OtherProfileManager.selected.singleplayer.eula = true
+            val list = open(context, gui, SelectWorldScreen(gui, store, managers = { manager }))
+            await { !list.model.loading }
+            fire(context) { list.open(list.model.entries.single()) }
+            val warning = awaitScreen<ConfirmScreen>(gui, *openFailures)
+            fire(context) { warning.yesButton.onSubmit() }
+            val starting = awaitScreen<StartingWorldScreen>(gui, *openFailures)
+            assertTrue(syncing.await(10, TimeUnit.SECONDS))
+            val field = StartingWorldScreen::class.java.getDeclaredField("status").apply { isAccessible = true }
+            val status = field.get(starting) as TextElement
+            await { status.chatComponent.message == text(context, "selectWorld.waitingForBackup.title") }
+            fire(context) { buttons(starting).single().onSubmit() }
+            release.countDown()
+            await { screen<SelectWorldScreen>(gui) === list && manager.state == SingleplayerState.STOPPED && list.flows.stopping.isEmpty() }
+            assertEquals(Files.readAllBytes(file).toList(), damage.toList())
+            assertEquals(Files.readAllBytes(save / WorldFiles.LEVEL).toList(), level.toList())
+            assertFalse(Files.exists(file.resolveSibling("${file.fileName}.corrupt")))
+            assertTrue(Files.list(store.backups).use { it.findAny().isEmpty })
+            assertFalse(clientLocked(store, alpha))
+            assertFalse(saveLocked(store, alpha))
+        } finally {
+            release.countDown()
+            runtime.release.countDown()
+            manager.stop()
+            KeptFiles.disk = disk
+        }
     }
 
     fun `playing a world without an overworld fails the data pack step, also in safe mode`() = run { context, gui, store ->
@@ -865,14 +963,12 @@ class WorldListScreenTest {
         val session = Files.writeString(summary.save / WorldFiles.SESSION_LOCK, "☃")
         holder(store, "lock", session).use { holder ->
             fire(context) { list.flows.edit(summary) }
-            awaitFrames(context, 4)
-            assertNotNull(screen<WorldMessageScreen>(gui))
+            await { screen<SelectWorldScreen>(gui) === list }
+            val failure = text(context, "selectWorld.access_failure")
+            await { gui.toasts?.showing?.filterIsInstance<ToastsElement.SystemToast>()?.any { it.title.message == failure && it.message?.message == "Alpha" } == true }
             assertFalse(clientLocked(store, alpha))
 
-            fire(context) {
-                list.back(false)
-                list.flows.recreate(summary)
-            }
+            fire(context) { list.flows.recreate(summary) }
             await { screen<WorldAlertScreen>(gui) != null || screen<CreateWorldScreen>(gui) != null }
             assertEquals(screen<WorldAlertScreen>(gui)!!.title.message, text(context, "selectWorld.recreate.error.title"))
             fire(context) { screen<WorldAlertScreen>(gui)!!.button.onSubmit() }
@@ -1009,6 +1105,7 @@ class WorldListScreenTest {
     /** Statement 37: Cancel on the optimize confirmation returns to an Edit World screen that still holds the locks. */
     fun `declining the server download for optimize keeps the editor locked`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha)
         val list = open(context, gui, SelectWorldScreen(gui, store))
         await { !list.model.loading }
         for (backup in listOf(false, true)) {
@@ -1036,6 +1133,95 @@ class WorldListScreenTest {
         }
     }
 
+    fun `optimize warns about damaged terrain before starting and Cancel returns to the editor`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val file = store.saveFolder(alpha) / WorldGenSettings.FILE
+        val damage = byteArrayOf(31, -117, 8, 0)
+        Files.createDirectories(file.parent)
+        Files.write(file, damage)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        fire(context) { list.flows.edit(list.model.entries.single()) }
+        val edit = awaitScreen<EditWorldScreen>(gui)
+        fire(context) { edit.optimize.onSubmit() }
+        val options = awaitScreen<BackupConfirmScreen>(gui)
+        fire(context) { options.confirm.onSubmit() }
+        val warning = awaitScreen<ConfirmScreen>(gui, ServerDownloadScreen::class, OptimizeScreen::class)
+        assertEquals(warning.yesButton.textElement.chatComponent.message, "Back up and open")
+        assertEquals(warning.message.chatComponent.message, "New areas may not match the old ones.")
+        fire(context) { warning.noButton.onSubmit() }
+        await { screen<EditWorldScreen>(gui) === edit }
+        assertEquals(Files.readAllBytes(file).toList(), damage.toList())
+        assertFalse(Files.exists(store.backups))
+        assertTrue(clientLocked(store, alpha))
+        assertTrue(saveLocked(store, alpha))
+        fire(context) { edit.cancel.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === list }
+    }
+
+    fun `confirming terrain recovery in Optimize makes one complete backup before the optimizer starts`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        alpha.seed = "-91"
+        val file = store.saveFolder(alpha) / WorldGenSettings.FILE
+        val damage = byteArrayOf(31, -117, 8, 0)
+        Files.write(Files.createDirectories(file.parent) / file.fileName, damage)
+        val runtime = BlockingRuntime()
+        val manager = SingleplayerManager(store, runtime, accepted = { true })
+        try {
+            OtherProfileManager.selected.singleplayer.eula = true
+            val list = open(context, gui, SelectWorldScreen(gui, store, managers = { manager }))
+            await { !list.model.loading }
+            fire(context) { list.flows.edit(list.model.entries.single()) }
+            val edit = awaitScreen<EditWorldScreen>(gui)
+            fire(context) { edit.optimize.onSubmit() }
+            val options = awaitScreen<BackupConfirmScreen>(gui)
+            fire(context) { options.confirm.onSubmit() }
+            val warning = awaitScreen<ConfirmScreen>(gui, ServerDownloadScreen::class, OptimizeScreen::class)
+            fire(context) { warning.yesButton.onSubmit() }
+            val optimize = awaitScreen<OptimizeScreen>(gui)
+            await { manager.state == SingleplayerState.INSTALLING }
+            val zip = Files.list(store.backups).use { it.toList().single() }
+            java.util.zip.ZipFile(zip.toFile()).use { archive ->
+                val entry = archive.getEntry("${alpha.directoryName}/${WorldGenSettings.FILE}")
+                assertEquals(archive.getInputStream(entry).readAllBytes().toList(), damage.toList())
+            }
+            assertEquals((WorldGenSettings.read(store.saveFolder(alpha)) as WorldGenSettings.Result.Valid).settings.seed, -91L)
+            fire(context) { optimize.cancel.onSubmit() }
+            await { screen<SelectWorldScreen>(gui) === list && manager.state == SingleplayerState.STOPPED }
+        } finally {
+            runtime.release.countDown()
+            manager.stop()
+        }
+    }
+
+    fun `Optimize reports a full disk during its terrain backup and leaves the settings alone`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val file = store.saveFolder(alpha) / WorldGenSettings.FILE
+        val damage = byteArrayOf(31, -117, 8, 0)
+        Files.createDirectories(file.parent)
+        Files.write(file, damage)
+        val manager = SingleplayerManager(store, FailingRuntime, accepted = { true })
+        val disk = KeptFiles.disk
+        KeptFiles.disk = object : KeptFiles.Disk() {
+            override fun force(archive: Path, channel: FileChannel) {
+                if (archive.parent == store.backups) throw FileSystemException(archive.toString(), null, DiskSpaceFailure.reasons.first())
+                super.force(archive, channel)
+            }
+        }
+        try {
+            val list = open(context, gui, SelectWorldScreen(gui, store))
+            fire(context) { list.show(OptimizeScreen(gui, list, alpha, "Alpha", false, manager, repairTerrain = true)) }
+            await { screen<TitleScreen>(gui) != null }
+            val (title, hint) = text(context, CrashKind.DISK_SPACE_TEXT).split('\n')
+            await { gui.toasts?.showing?.filterIsInstance<ToastsElement.SystemToast>()?.any { it.title.message == title && it.message?.message == hint } == true }
+            assertEquals(Files.readAllBytes(file).toList(), damage.toList())
+            assertTrue(Files.list(store.backups).use { it.findAny().isEmpty })
+        } finally {
+            manager.stop()
+            KeptFiles.disk = disk
+        }
+    }
+
     fun `the erase cache checkbox label is light gray`() = run { context, gui, store ->
         val screen = BackupConfirmScreen(gui, TextComponent("t"), TextComponent("m"), checkbox = true, onCancel = {}) { _, _ -> }
         fire(context) { gui.gui.push(screen) }
@@ -1046,6 +1232,7 @@ class WorldListScreenTest {
     /** An optimizer that can not start opens the title screen and keeps the world locked; the list still shows it as locked. */
     fun `an optimizer start failure keeps the world locked`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha)
         val list = open(context, gui, SelectWorldScreen(gui, store))
         await { !list.model.loading }
         val manager = SingleplayerManager(store, FailingRuntime, accepted = { true })
@@ -1096,6 +1283,7 @@ class WorldListScreenTest {
     /** Without counts from the server only the status shows, as with another version's log. */
     fun `the optimizer shows the chunks the server counts`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha)
         val list = open(context, gui, SelectWorldScreen(gui, store))
         await { !list.model.loading }
         val runtime = BlockingRuntime()
@@ -1130,6 +1318,7 @@ class WorldListScreenTest {
 
     fun `the optimize title shows an empty level name`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha)
         level(store.saveFolder(alpha), "", 100)
         assertEquals(optimizeTitle(context, gui, store, backup = false), optimizeTitle(context, ""))
         assertFalse(clientLocked(store, alpha))
@@ -1139,6 +1328,7 @@ class WorldListScreenTest {
     /** The backup is named after the folder, the title after the LevelName the save holds when Optimize starts, not the one the list read. */
     fun `the optimize title reads the level name the backup saved`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha)
         level(store.saveFolder(alpha), "Listed Name", 100)
         val title = optimizeTitle(context, gui, store, backup = true) { level(store.saveFolder(alpha), "Saved Name", 100) }
         assertEquals(title, optimizeTitle(context, "Saved Name"))
@@ -1346,6 +1536,7 @@ class WorldListScreenTest {
     fun `playing without an account opens the accounts screen`() = run { context, gui, store ->
         gui.environment.profiles.account.selected = null
         val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha)
         val list = open(context, gui, SelectWorldScreen(gui, store))
         await { !list.model.loading }
         fire(context) { list.open(list.model.entries.single()) }
@@ -1383,6 +1574,7 @@ class WorldListScreenTest {
     /** data/resource-packs 70: leaving the open before the world was joined removes the world's pack. */
     fun `declining the server download drops the world pack`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha)
         Files.write(Files.createDirectories(store.saveFolder(alpha) / "resourcepacks") / "resources.zip", byteArrayOf(1, 2, 3))
         val list = open(context, gui, SelectWorldScreen(gui, store))
         await { !list.model.loading }
@@ -1439,6 +1631,7 @@ class WorldListScreenTest {
     fun `quick play singleplayer opens a save folder without a profile entry`() = run { context, gui, store ->
         val folder = SingleplayerWorld(directory = "World")
         level(Files.createDirectories(store.saveFolder(folder)), "World", 100)
+        worldGen(store, folder)
         fire(context) { QuickPlayJoin.singleplayer(gui, folder.directoryName, store) }
         val download = awaitScreen<ServerDownloadScreen>(gui, *openFailures)
         assertTrue(screen<ServerDownloadScreen>(gui) === download)
@@ -1449,8 +1642,8 @@ class WorldListScreenTest {
     }
 
     fun `quick play singleplayer chooses the most recently played save`() = run { context, gui, store ->
-        world(store, "A", 100)
-        world(store, "B", 200)
+        worldGen(store, world(store, "A", 100))
+        worldGen(store, world(store, "B", 200))
         fire(context) { QuickPlayJoin.singleplayer(gui, "", store) }
         val consent = awaitScreen<ServerDownloadScreen>(gui, *openFailures)
         assertTrue(screen<ServerDownloadScreen>(gui) === consent)
@@ -1538,6 +1731,7 @@ class WorldListScreenTest {
         await { screen<TitleScreen>(gui) != null }
 
         val packed = world(store, "Packed", 100)
+        worldGen(store, packed)
         Files.write(Files.createDirectories(store.saveFolder(packed) / "resourcepacks") / "resources.zip", byteArrayOf(1, 2, 3))
         fire(context) { QuickPlayJoin.singleplayer(gui, packed.directoryName, store) }
         val pack = awaitScreen<ConfirmScreen>(gui, ServerDownloadScreen::class, *openFailures)

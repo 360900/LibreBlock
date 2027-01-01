@@ -13,7 +13,13 @@
 
 package org.libreblock.singleplayer
 
+import com.sun.jna.LastErrorException
+import com.sun.jna.NativeLibrary
+import com.sun.jna.Platform
+import com.sun.jna.platform.win32.Kernel32Util
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -41,6 +47,35 @@ class CrashHandlerTest {
         assertEquals(CrashKind.DATA_PACKS, CrashHandler.classify(lines, 1))
         assertEquals(false, CrashKind.DATA_PACKS.retryable)
         assertEquals(false, CrashKind.UPGRADE.retryable)
+    }
+
+    @Test
+    fun `disk-full errors are identified from their native cause`() {
+        val reason = DiskSpaceFailure.reasons.first()
+        val failure = IOException("Could not copy a file", FileSystemException("world/part", null, reason))
+        assertEquals(CrashKind.DISK_SPACE, CrashHandler.classify(emptyList(), 1, failure))
+        assertEquals(CrashKind.DISK_SPACE, CrashHandler.classify(listOf("[server] Caused by: java.nio.file.FileSystemException: world/part: $reason"), 1))
+        assertEquals(CrashKind.DISK_SPACE, CrashHandler.classify(listOf("java.io.IOException: $reason"), 1))
+        assertEquals(CrashKind.UNKNOWN, CrashHandler.classify(listOf("An unrelated log line says $reason"), 1))
+        assertEquals(CrashKind.UNKNOWN, CrashHandler.classify(listOf("[server] [12:00:00] [Server thread/INFO]: System chat: java.io.IOException: $reason"), 1))
+        assertEquals(CrashKind.UNKNOWN, CrashHandler.classify(listOf("java.nio.file.FileSystemException: $reason: Permission denied"), 1))
+        assertEquals("server ran out of disk space", CrashKind.DISK_SPACE.text.english)
+        assertEquals("Free some space before retrying.", CrashKind.DISK_SPACE.hint.english)
+        assertEquals(false, CrashKind.DISK_SPACE.retryable)
+    }
+
+    @Test
+    fun `an exhausted disk quota is a disk space failure in both processes`() {
+        val quota = when {
+            Platform.isWindows() -> 1295
+            Platform.isMac() -> 69
+            else -> 122
+        }
+        val reason = if (Platform.isWindows()) Kernel32Util.formatMessage(quota)
+        else NativeLibrary.getInstance(Platform.C_LIBRARY_NAME).getFunction("strerror").invokeString(arrayOf(quota), false)
+        assertEquals(CrashKind.DISK_SPACE, CrashHandler.classify(emptyList(), 1, LastErrorException(quota)))
+        assertEquals(CrashKind.DISK_SPACE, CrashHandler.classify(emptyList(), 1, FileSystemException("world/part", null, reason)))
+        assertEquals(CrashKind.DISK_SPACE, CrashHandler.classify(listOf("Caused by: java.nio.file.FileSystemException: world/part: ${reason.trim()}"), 1))
     }
 
     @Test

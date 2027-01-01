@@ -44,6 +44,7 @@ object ServerFiles {
     const val EULA = "eula.txt"
     const val PROPERTIES = "server.properties"
     const val OPERATORS = "ops.json"
+    private const val TEMPORARY_OPERATOR = ".difficulty-lock-operator"
     private val BANS = listOf("banned-players.json", "banned-ips.json")
     const val MODS = "mods"
     const val MANAGED_MODS = ".libreblock-managed"
@@ -115,6 +116,39 @@ object ServerFiles {
         val entries = operators(directory).filter { it.uuid != uuid }.toMutableList()
         if (operator) entries += OperatorEntry(uuid, player, 4, false)
         write(directory.resolve(OPERATORS), OperatorFile.write(entries))
+    }
+
+    /** Remember whom to remove before making the temporary grant. */
+    fun markTemporaryOperator(directory: Path, id: UUID): Path = directory.resolve(TEMPORARY_OPERATOR).also {
+        check(Files.notExists(it)) { "A temporary operator has not been removed" }
+        KeptFiles.replace(it, id.toString().toByteArray(UTF_8), sync = true)
+    }
+
+    fun operatorAbsent(directory: Path, id: UUID): Boolean {
+        val file = directory.resolve(OPERATORS)
+        if (Files.notExists(file)) return true
+        val text = Files.readString(file)
+        return OperatorFile.complete(text) && OperatorFile.read(text).none { it.uuid == id }
+    }
+
+    /** Only after the server is gone, before letting another server use the world. */
+    fun clearTemporaryOperator(directory: Path, host: UUID) {
+        val mark = directory.resolve(TEMPORARY_OPERATOR)
+        if (Files.notExists(mark)) return
+        val id = try {
+            val saved = Files.readString(mark)
+            UUID.fromString(saved).takeIf { it.toString().equals(saved, ignoreCase = true) } ?: host
+        } catch (_: IOException) {
+            host
+        } catch (_: IllegalArgumentException) {
+            host
+        }
+        val file = directory.resolve(OPERATORS)
+        if (!operatorAbsent(directory, id)) {
+            if (!keep(file, OperatorFile::complete)) throw IOException("Could not keep the damaged $file")
+            KeptFiles.replace(file, OperatorFile.write(operators(directory).filterNot { it.uuid == id }).toByteArray(UTF_8), sync = true)
+        }
+        Files.delete(mark)
     }
 
     /** The server hangs at a damaged ban list, as a kill while it writes one leaves it: the bans before the damage stay. Fails if a list can not be read, or a damaged one not be kept. */

@@ -19,14 +19,17 @@ import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.WorldLock
+import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
+import java.time.LocalDateTime
 import java.util.zip.ZipFile
 
 /** The server does not start a world whose generation settings a kill or a full disk damaged. */
@@ -35,26 +38,65 @@ object GenerationRepair {
     /** Tells the backups of [world]; a [save] copied into its folder since is another world. */
     fun mark(world: SingleplayerWorld, save: Path) = "${world.id} ${Files.readAttributes(save, BasicFileAttributes::class.java).creationTime()}"
 
-    /** Takes missing or damaged settings from the newest backup that is certainly of this world and keeps the damaged file; without one nothing is changed. */
-    fun repair(world: SingleplayerWorld, save: Path, backups: Path) {
+    /** An old save gets its settings from the upgrade, and new worlds do not have settings on disk yet. */
+    fun needsConsent(save: Path) =
+        WorldFiles.initialized(save) && !WorldFiles.needsUpgrade(save) && WorldGenSettings.read(save) == WorldGenSettings.Result.Unreadable
+
+    /** Restores a known good copy. With confirmation, back up the save first and write fresh settings if needed. */
+    fun repair(
+        world: SingleplayerWorld, save: Path, backups: Path, confirmed: Boolean = false,
+        checkStop: () -> Unit = {}, exclude: Set<Path> = emptySet(), backingUp: () -> Unit = {},
+    ) {
         val file = save.resolve(WorldGenSettings.FILE)
-        if (!damaged(file) || !Files.isDirectory(backups)) return
+        if (!confirmed && (!damaged(file) || !Files.isDirectory(backups))) return
         try {
             WorldLock.acquireSession(save).use {
+                if (confirmed && !needsConsent(save)) return
                 val mark = mark(world, save)
-                val zips = Files.newDirectoryStream(backups, "*.zip").use { it.toList() }.sortedByDescending { it.fileName.toString() } // they start with the time
-                for (zip in zips) {
-                    val settings = ignoreAll { settings(zip, mark, world.directoryName) } ?: continue
-                    if (Files.exists(file)) KeptFiles.copy(file, ".corrupt")
-                    Files.createDirectories(file.parent)
-                    KeptFiles.replace(file, settings, sync = true)
+                if (confirmed) {
+                    backingUp()
+                    WorldFiles.backup(save, world.directoryName, backups, LocalDateTime.now(), mark, complete = true, checkStop = checkStop, exclude = exclude)
+                }
+                kept(mark, world.directoryName, backups, checkStop)?.let { (zip, settings) ->
+                    checkStop()
+                    keepDamaged(file)
+                    CreationFiles.replaceTerrainSettings(save, settings)
                     Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "$file was missing or damaged and is taken from the backup $zip" }
                     return
                 }
+                if (confirmed) {
+                    val level = listOf(WorldFiles.LEVEL, WorldFiles.LEVEL_OLD).firstNotNullOfOrNull { name ->
+                        ignoreAll { WorldFiles.read(save.resolve(name), summary = true)["Data"] as? Map<*, *> }
+                    } ?: throw IOException("Could not read the saved level for terrain recovery")
+                    val dimensions = CreationPacks(save.resolve(WorldRecreation.DATA_PACKS)).defaultDimensions(WorldFiles.enabledPacks(level))
+                    if (WorldGenSettings.OVERWORLD !in dimensions) throw IOException("The data packs have no overworld settings")
+                    checkStop()
+                    keepDamaged(file)
+                    CreationFiles.newTerrainSettings(save, WorldSeed.parse(world.seed), dimensions)
+                }
             }
         } catch (error: Exception) {
+            if (confirmed) throw error
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not repair $file: $error" }
         }
+    }
+
+    /** Whether [repair] finds a known good copy. */
+    fun restorable(world: SingleplayerWorld, save: Path, backups: Path) =
+        Files.isDirectory(backups) && ignoreAll { kept(mark(world, save), world.directoryName, backups) } != null
+
+    private fun kept(mark: String, folder: String, backups: Path, checkStop: () -> Unit = {}): Pair<Path, ByteArray>? {
+        val zips = Files.newDirectoryStream(backups, "*.zip").use { it.toList() }.sortedByDescending { it.fileName.toString() } // they start with the time
+        return zips.firstNotNullOfOrNull { zip ->
+            checkStop()
+            ignoreAll { settings(zip, mark, folder) }?.let { zip to it }
+        }
+    }
+
+    private fun keepDamaged(file: Path) {
+        if (Files.notExists(file, NOFOLLOW_LINKS)) return
+        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) throw IOException("$file is not a regular file")
+        KeptFiles.copy(file, ".corrupt")
     }
 
     /** Missing or cut off; what can be read, but not understood, may be of another version. */

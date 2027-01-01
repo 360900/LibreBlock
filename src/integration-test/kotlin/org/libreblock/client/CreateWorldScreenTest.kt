@@ -81,6 +81,7 @@ import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
@@ -220,6 +221,19 @@ class CreateWorldScreenTest {
         assertEquals(copied.toFile().list()!!.toList(), emptyList<String>())
         assertEquals(store.worlds, emptyList<SingleplayerWorld>())
         await { gui.toasts?.let { it.shown + it.waiting } == 1 }
+    }
+
+    fun `a disk space failure before starting shows both settled sentences instead of the copy error`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        val show = CreateWorldScreen::class.java.getDeclaredMethod("creationFailure", Exception::class.java).apply { isAccessible = true }
+        fire { show.invoke(screen, FileSystemException("datapacks/pack", null, org.libreblock.singleplayer.DiskSpaceFailure.reasons.first())) }
+        val expectedTitle = "The world's server ran out of disk space."
+        val expectedHint = "Free some space before retrying."
+        await {
+            gui.toasts?.showing?.filterIsInstance<org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement.SystemToast>()
+                ?.any { it.title.message == expectedTitle && it.message?.message == expectedHint } == true
+        }
+        assertEquals(store.worlds, emptyList<SingleplayerWorld>())
     }
 
     fun `world and more tabs`() = run {

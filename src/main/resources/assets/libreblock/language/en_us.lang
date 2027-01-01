@@ -421,6 +421,16 @@ libreblock:singleplayer.saving.end=End the Server
 libreblock:singleplayer.server_lost=The world's server stopped unexpectedly.\nThe world was kept; its crash log is in the world's crash folder.
 # reason on the Disconnected screen, two lines
 libreblock:singleplayer.server_lost.no_log=The world's server stopped unexpectedly.\nThe world was kept; its crash log could not be written.
+# reason on the Disconnected screen
+libreblock:singleplayer.difficulty_lock.closed=The world was closed because your operator rights couldn't be removed.
+# title of a question before an own world opens: seed and world type can not be read
+libreblock:singleplayer.terrain.title=Terrain settings are missing or damaged
+# text below singleplayer.terrain.title, no backup of the settings
+libreblock:singleplayer.terrain.lost=New areas may not match the old ones.
+# text below singleplayer.terrain.title, "they" are the settings
+libreblock:singleplayer.terrain.backup=They will be restored from a backup.
+# button
+libreblock:singleplayer.terrain.open=Back up and open
 # chat line in the game; take the game's words for Force Game Mode
 libreblock:singleplayer.force_game_mode.rejected=The world's server did not take the Force Game Mode change.
 # chat line in the game

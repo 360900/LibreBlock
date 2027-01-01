@@ -17,10 +17,12 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.pack.SymlinkAllowList
+import org.libreblock.config.KeptFiles
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import java.awt.image.BufferedImage
 import java.io.DataOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
@@ -32,6 +34,7 @@ import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipFile
 import javax.imageio.ImageIO
 import kotlin.io.path.div
+import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -693,6 +696,64 @@ class WorldFilesTest {
         Files.createSymbolicLink(save / "d", root / "dir")
         assertTrue(runCatching { WorldFiles.backup(save, "My.World", backups, time) }.isFailure)
         assertTrue(Files.exists(backups / "2026-12-12_09-05-07_My_World.zip"))
+    }
+
+    @Test
+    fun `cancelling in the middle of a complete backup discards the archive`() {
+        val bytes = Random(73).nextBytes(128 * 1024)
+        val region = Files.write(save / "region-test", bytes)
+        assertFailsWith<SingleplayerCancelledException> {
+            WorldFiles.backup(save, "My.World", backups, time, complete = true) {
+                if (!Files.isDirectory(backups)) return@backup
+                val stored = Files.list(backups).use { files -> files.mapToLong(Files::size).sum() }
+                if (stored > 8192) {
+                    assertTrue(stored < bytes.size)
+                    throw SingleplayerCancelledException()
+                }
+            }
+        }
+        assertTrue(Files.list(backups).use { it.findAny().isEmpty })
+        assertContentEquals(bytes, Files.readAllBytes(region))
+    }
+
+    @Test
+    fun `a complete backup is read back against the save after syncing the zip`() {
+        val source = Files.writeString(save / "region-test", "old terrain")
+        val disk = KeptFiles.disk
+        KeptFiles.disk = object : KeptFiles.Disk() {
+            override fun force(file: Path, channel: FileChannel) {
+                super.force(file, channel)
+                if (file.parent == backups) Files.writeString(source, "new terrain")
+            }
+        }
+        try {
+            assertTrue(assertFailsWith<IOException> {
+                WorldFiles.backup(save, "My.World", backups, time, complete = true)
+            }.message!!.contains("Backup differs from the save at My.World/region-test"))
+            assertTrue(Files.list(backups).use { it.findAny().isEmpty })
+        } finally {
+            KeptFiles.disk = disk
+        }
+    }
+
+    @Test
+    fun `a failure syncing the backup directory discards the verified archive`() {
+        level()
+        val disk = KeptFiles.disk
+        KeptFiles.disk = object : KeptFiles.Disk() {
+            override fun forceFolder(folder: Path) {
+                if (folder == backups) throw IOException("could not sync the backup folder")
+                super.forceFolder(folder)
+            }
+        }
+        try {
+            assertEquals("could not sync the backup folder", assertFailsWith<IOException> {
+                WorldFiles.backup(save, "My.World", backups, time, complete = true)
+            }.message)
+            assertTrue(Files.list(backups).use { it.findAny().isEmpty })
+        } finally {
+            KeptFiles.disk = disk
+        }
     }
 
     @Test

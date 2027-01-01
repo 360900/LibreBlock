@@ -54,7 +54,7 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
         val vanilla = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
         val preload = Client.active?.preload?.take(profiles, vanilla) ?: SessionPreload(profiles, vanilla).start()
         val endpoint = try {
-            manager.start(world, account)
+            manager.start(world, account, requireTerrainConsent = true)
         } catch (failure: Throwable) {
             preload.close()
             if (failure !is SingleplayerException) throw failure

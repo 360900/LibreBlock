@@ -45,8 +45,10 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.CartographyMenu
 import org.libreblock.data.container.types.CraftingMenu
 import org.libreblock.data.container.types.StonecutterMenu
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
@@ -126,6 +128,33 @@ class OldServerContainersTest {
         val session = CreativeTestUtil.session()
         (session.connection as TestNetwork).serverProtocol = protocol
         return session
+    }
+
+    fun `the legacy rule confirmation stays translatable after protocol conversion`() {
+        val pipe = pipe(47)
+        try {
+            IntegratedLanguage.load("en_us")
+            val text = listOf(
+                """{"translate":"commands.gamerule.success","color":"gray"}""" to "Game rule has been updated",
+                """{"text":"commands.gamerule.success"}""" to "commands.gamerule.success",
+            )
+            val session = session(47)
+            for ((raw, expected) in text) {
+                val packet = OutByteBuffer().apply {
+                    writeVarInt(2)
+                    writeString(raw)
+                    writeByte(0)
+                }
+                pipe.channel.writeInbound(packet.toArray().message())
+                val converted = PlayInByteBuffer(pipe.received.last(), session)
+                converted.readVarInt()
+                val component = converted.readNbt(Int.MAX_VALUE, 512, false)
+                assertEquals(ChatComponent.ofTree(component, IntegratedLanguage.LANGUAGE, null, restricted = true).message, expected, component.toString())
+            }
+            assertEquals(pipe.received.size, text.size)
+        } finally {
+            pipe.channel.finishAndReleaseAll()
+        }
     }
 
     /** Slot, mode, item id and count of each click the client sent, as a server before 1.17 reads them; no item is null. The [actions] are what its answers name. */

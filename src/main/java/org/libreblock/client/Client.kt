@@ -90,6 +90,7 @@ import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.singleplayer.CrashKind
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerState
@@ -752,9 +753,21 @@ class Client(
 
     private fun disconnected(conn: Connection, session: PlaySession) {
         // A hosted world whose server ended returns to the menu with a short reason; that is no fault of the connection, so no report either.
-        val lost = if (conn.reason == null) lostWorld(session) else null
-        val error = session.error.takeUnless { lost != null }
-        val reason = if (lost != null) ScreenText.tr(context, if (lost.crash != null) SERVER_LOST else SERVER_LOST_NO_LOG) else error?.let { errorReason(conn, session, it) } ?: conn.reason ?: DisconnectMessages.reason(if ((session.connection as? NetworkConnection)?.ended == true) EOFException() else null, context)
+        val lockClosed = SingleplayerSessions.manager(session)?.difficultyLockClosed == true
+        val lost = if (!lockClosed && conn.reason == null) lostWorld(session) else null
+        val error = session.error.takeUnless { lockClosed || lost != null }
+        val reason = when {
+            lockClosed -> {
+                conn.retry = null
+                ScreenText.tr(context, "singleplayer.difficulty_lock.closed")
+            }
+            lost?.error?.kind == CrashKind.DISK_SPACE -> {
+                conn.retry = null
+                ScreenText.tr(context, CrashKind.DISK_SPACE_TEXT)
+            }
+            lost != null -> ScreenText.tr(context, if (lost.crash != null) SERVER_LOST else SERVER_LOST_NO_LOG)
+            else -> error?.let { errorReason(conn, session, it) } ?: conn.reason ?: DisconnectMessages.reason(if ((session.connection as? NetworkConnection)?.ended == true) EOFException() else null, context)
+        }
         val report = error?.let { report(conn, session, it) }
         teardown(conn, session)
         val transfer = (session.connection as? NetworkConnection)?.transfer == true

@@ -396,7 +396,7 @@ class OwnLanguageFilesTest {
     /** The keys that the code puts together, from the values it takes them of. */
     private fun built(): Set<String> {
         fun Iterable<Enum<*>>.keys(prefix: String) = map { prefix + it.name.lowercase() }
-        val crashes = CrashKind.entries.keys("singleplayer.crash.")
+        val crashes = (CrashKind.entries - CrashKind.DISK_SPACE).keys("singleplayer.crash.")
         val notices = SettingsNotices::class.java.declaredFields.filter { it.type == String::class.java }.map { it.isAccessible = true; it[null] as String }.filter { it.startsWith("settings.") }
         assertTrue(notices.size > 5)
         return buildSet {

@@ -21,6 +21,8 @@ import org.libreblock.singleplayer.process.DownloadLock
 import org.libreblock.singleplayer.runtime.RuntimeTasks.async
 import org.libreblock.singleplayer.runtime.RuntimeTasks.await
 import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.DiskSpaceFailure
+import org.libreblock.singleplayer.SingleplayerDiskSpaceException
 import org.libreblock.terminal.RunConfiguration
 import java.io.IOException
 import java.io.OutputStream
@@ -186,6 +188,9 @@ object BundledServerUnpacker : ServerUnpacker {
             } catch (_: IllegalStateException) {
             }
         }
-        if (process.exitValue() != 0) throw RuntimeVerificationException(OwnText("singleplayer.error.unpack.exit", process.exitValue().toString()))
+        if (process.exitValue() != 0) {
+            if (Files.lines(target / RuntimeInstaller.UNPACK_LOG).use { lines -> lines.anyMatch(DiskSpaceFailure::inLog) }) throw SingleplayerDiskSpaceException()
+            throw RuntimeVerificationException(OwnText("singleplayer.error.unpack.exit", process.exitValue().toString()))
+        }
     }
 }

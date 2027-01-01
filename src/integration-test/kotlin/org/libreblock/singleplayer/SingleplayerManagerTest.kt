@@ -26,6 +26,8 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.OwnText
+import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.data.world.difficulty.WorldDifficulty
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -66,6 +68,7 @@ import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.ProcessTestChild
 import org.libreblock.singleplayer.process.RpcSignals
 import org.libreblock.singleplayer.process.ServerHandle
+import org.libreblock.singleplayer.process.ServerStartException
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeAsset
 import org.libreblock.singleplayer.runtime.RuntimeManifest
@@ -111,9 +114,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipFile
+import kotlin.time.TestTimeSource
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -537,6 +543,199 @@ class SingleplayerManagerTest {
         }
     }
 
+    fun `entering the paused state schedules at most one save every ten seconds`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Pause save"))
+        val actions = CopyOnWriteArrayList<String>()
+        val render = Thread.currentThread()
+        val ranOnRender = java.util.concurrent.atomic.AtomicBoolean()
+        val runtime = TestRuntime(wrap = { server ->
+            object : ServerHandle by server {
+                override fun console(line: String) {
+                    if (line.startsWith("save-all")) ranOnRender.set(Thread.currentThread() === render)
+                    if (line.startsWith("save-all") || line.startsWith("tick ")) actions += line
+                    server.console(line)
+                }
+            }
+        }) { fake() }
+        val clock = TestTimeSource()
+        val manager = SingleplayerManager(store, runtime, accepted = { true }, pauseClock = clock)
+        try {
+            manager.start(world, "Player")
+            manager.attach(createSession())
+            for ((index, elapsed) in listOf(0, 9999, 1).withIndex()) {
+                clock += elapsed.milliseconds
+                manager.followPause(paused = true, frozen = false)
+                assertTrue(await { actions.count { it == "tick freeze" } == index + 1 })
+                if (index != 1) assertTrue(await(2.seconds) { actions.count { it == "save-all" } == if (index == 0) 1 else 2 }, actions.toString())
+                manager.followPause(paused = false, frozen = false)
+                assertTrue(await { actions.count { it == "tick unfreeze" } == index + 1 })
+                assertEquals(actions.count { it.startsWith("save-all") }, if (index == 2) 2 else 1, actions.toString())
+            }
+            assertFalse(ranOnRender.get())
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `freeze and resume do not wait for the non-flushing save reply`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Slow pause save"))
+        val commands = TickCommands()
+        RpcSignals().use { signals ->
+            val method = "minecraft:server/save"
+            val runtime = TestRuntime(wrap = commands::wrap) { fake("--management", signals.option, "--gate=$method") }
+            val manager = manager(store, runtime)
+            try {
+                manager.start(world, "Player")
+                manager.attach(createSession())
+                manager.followPause(paused = true, frozen = false)
+                assertTrue(signals.await(method, 3.seconds))
+                assertEquals(commands.servers.single(), listOf("tick freeze"))
+                assertTrue(await { runtime.server!!.logTail.any { it.contains("""$method {"flush":false}""") } })
+                manager.followPause(paused = false, frozen = false)
+                assertTrue(await(1.seconds) { commands.servers.single() == listOf("tick freeze", "tick unfreeze") })
+            } finally {
+                runCatching { signals.release(method) }
+                manager.stop()
+            }
+        }
+    }
+
+    fun `a disk-full child failure is not retried even if its crash log cannot be written`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Disk full"))
+        Files.writeString(Files.createDirectories(store.directory(world)).resolve(CrashHandler.CRASH_DIR), "cannot make a folder here")
+        val reason = DiskSpaceFailure.reasons.first()
+        val runtime = TestRuntime(wrap = { server ->
+            object : ServerHandle by server {
+                override fun start(cancelled: () -> Boolean, progress: (OwnText) -> Unit) {
+                    throw ServerStartException("server", 1, listOf("Caused by: java.nio.file.FileSystemException: world/part: $reason"), "exited")
+                }
+            }
+        }) { fake() }
+        val manager = manager(store, runtime)
+        val failure = expectThrows(SingleplayerDiskSpaceException::class.java) { manager.start(world, "Player") }
+        assertEquals(failure.hint?.english, "Free some space before retrying.")
+        assertEquals(runtime.attempts, 1)
+        assertEquals(manager.error?.kind, CrashKind.DISK_SPACE)
+        assertEquals(manager.error?.retryable, false)
+        assertNull(manager.crash)
+        store.lock(world).close()
+    }
+
+    fun `locking difficulty holds a temporary operator only through confirmation`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Lock"))
+        val runtime = TestRuntime { fake("--management", "--existing-operator") }
+        val manager = manager(store, runtime)
+        val hostId = ResolvableProfile.offline("Player").toString()
+        try {
+            manager.start(world, "Player")
+            val session = createSession()
+            manager.attach(session)
+            val before = operators(store, world)
+            val sent = CountDownLatch(1)
+            val work = java.util.concurrent.FutureTask {
+                manager.lockDifficulty(session) {
+                    assertEquals(operators(store, world)[hostId]?.first, 2)
+                    assertFalse(manager.allowCommands)
+                    sent.countDown()
+                }
+            }
+            thread(isDaemon = true) { work.run() }
+            assertTrue(sent.await(5, TimeUnit.SECONDS))
+            assertFalse(work.isDone)
+            assertEquals(operators(store, world)[hostId]?.first, 2)
+            session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, locked = true)
+            work.get(8, TimeUnit.SECONDS)
+            assertEquals(operators(store, world), before)
+            assertFalse(world.allowCommands)
+            assertFalse(manager.allowCommands)
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `failed and interrupted difficulty locks revoke the temporary operator`() {
+        for (outcome in listOf("failure", "leave", "kill")) {
+            val store = store()
+            val world = store.create(SingleplayerWorld(name = outcome))
+            val runtime = TestRuntime { fake("--management", "--existing-operator") }
+            val manager = manager(store, runtime)
+            val hostId = ResolvableProfile.offline("Player").toString()
+            try {
+                manager.start(world, "Player")
+                val session = createSession()
+                manager.attach(session)
+                val before = operators(store, world)
+                val lock = {
+                    manager.lockDifficulty(session) {
+                        assertEquals(operators(store, world)[hostId]?.first, 2)
+                        when (outcome) {
+                            "failure" -> throw IOException("Could not send the lock")
+                            "leave" -> manager.detach()
+                            else -> {
+                                val server = ProcessHandle.of(runtime.server!!.pid).orElseThrow()
+                                assertTrue(server.destroyForcibly())
+                                server.onExit().get(5, TimeUnit.SECONDS)
+                            }
+                        }
+                    }
+                }
+                if (outcome == "failure") expectThrows(IOException::class.java) { lock() } else lock()
+                if (outcome == "kill") assertTrue(await { manager.state == SingleplayerState.CRASHED })
+                assertEquals(operators(store, world), before)
+                assertFalse(world.allowCommands)
+            } finally {
+                manager.stop()
+            }
+        }
+    }
+
+    private fun consoleLockRuntime(store: WorldStore, world: SingleplayerWorld, session: PlaySession, refuseDeop: Boolean = false, vararg options: String) =
+        TestRuntime(wrap = { server ->
+            object : ServerHandle by server {
+                override val management get() = null
+
+                override fun console(line: String) {
+                    if (line == "deop Player" && refuseDeop) return
+                    server.console(line)
+                    if (line == "op Player" || line == "deop Player") {
+                        val granting = line == "op Player"
+                        check(await { runCatching { (host in operators(store, world)) == granting }.getOrDefault(false) }) {
+                            "The fake server did not persist '$line': ${server.logTail}"
+                        }
+                        session.player.permissionLevel = if (granting) 4 else 0
+                    }
+                }
+            }
+        }) { fake("--management", "--existing-operator", *options) }
+
+    fun `the console grants the difficulty lock then takes back the operator rights`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Console lock"))
+        val session = createSession()
+        val runtime = consoleLockRuntime(store, world, session)
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            manager.attach(session)
+            val before = operators(store, world)
+            manager.lockDifficulty(session) {
+                assertEquals(operators(store, world)[host]?.first, 4)
+                assertFalse(manager.allowCommands)
+                session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, locked = true)
+            }
+            assertEquals(operators(store, world), before)
+            assertTrue(runtime.server!!.isAlive)
+            assertFalse(manager.difficultyLockClosed)
+            assertFalse(Files.exists(store.directory(world).resolve(".difficulty-lock-operator")))
+        } finally {
+            manager.stop()
+        }
+    }
+
     fun `publishing while paused releases the world before the restart and on the published server`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Paused publish"))
@@ -554,6 +753,11 @@ class SingleplayerManagerTest {
             manager.followPause(paused = true, frozen = false)
             Thread.sleep(200)
             assertEquals(commands.servers.last(), listOf("tick unfreeze"))
+            manager.attach(createSession())
+            manager.followPause(paused = true, frozen = false)
+            Thread.sleep(200)
+            assertEquals(commands.servers.last(), listOf("tick unfreeze"))
+            assertTrue(runtime.server!!.logTail.none { it.contains("minecraft:server/save") })
             assertFalse(Files.exists(store.directory(world).resolve(SingleplayerManager.PAUSED)))
         } finally {
             manager.stop()
@@ -564,12 +768,12 @@ class SingleplayerManagerTest {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Full disk"))
         var full = false
-        val manager = manager(store, TestRuntime(launching = { if (full) throw IOException("No space left on device") }) { fake("--management") })
+        val manager = manager(store, TestRuntime(launching = { if (full) throw IOException(DiskSpaceFailure.reasons.first()) }) { fake("--management") })
         try {
             manager.start(world, "Player")
             full = true
-            val failure = expectThrows(SingleplayerException::class.java) { manager.rebind(LanHost.freePort()) }
-            assertEquals(failure.message, "No space left on device")
+            val failure = expectThrows(SingleplayerDiskSpaceException::class.java) { manager.rebind(LanHost.freePort()) }
+            assertTrue(failure.message!!.endsWith("ran out of disk space"))
             assertEquals(manager.state, SingleplayerState.FAILED)
             WorldLock.acquire(store.directory(world)).close()
 
@@ -673,6 +877,24 @@ class SingleplayerManagerTest {
     }
 
     private val host = ResolvableProfile.offline("Player").toString()
+
+    fun `a damaged temporary operator marker removes only the host entry at the next start`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Marker"))
+        val directory = store.directory(world)
+        val guest = UUID.randomUUID()
+        saveOperators(store, world, Triple(host, "Player", 4), Triple(guest.toString(), "Guest", 3))
+        val mark = ServerFiles.markTemporaryOperator(directory, UUID.fromString(host))
+        Files.write(mark, byteArrayOf(-1, -1))
+        val manager = manager(store, TestRuntime { fake("--management") })
+        try {
+            manager.start(world, "Player")
+            assertFalse(Files.exists(mark))
+            assertEquals(operators(store, world), mapOf(guest.toString() to (3 to false)))
+        } finally {
+            manager.stop()
+        }
+    }
 
     fun `forced game mode starts on, is not saved and moves only players below level 2`() {
         for (allow in listOf(true, false)) {
@@ -1628,14 +1850,18 @@ class SingleplayerManagerTest {
 
     fun `a hosted world whose crash log cannot be written does not promise one`() = killHostedWorld(writableLog = false)
 
-    private fun killHostedWorld(writableLog: Boolean) {
+    fun `a console grant that cannot be revoked closes the world with an explanation`() = killHostedWorld(writableLog = true, refuseDeop = true)
+
+    private fun killHostedWorld(writableLog: Boolean, refuseDeop: Boolean = false) {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Killed"))
-        val runtime = TestRuntime { fake("--management", "--level", "--hold") }; val manager = manager(store, runtime)
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
         val client = Client(createProfiles())
         val session = createPlaySession()
+        val runtime = if (refuseDeop) consoleLockRuntime(store, world, session, true, "--level", "--hold")
+        else TestRuntime { fake("--management", "--level", "--hold") }
+        val manager = manager(store, runtime)
         val reports = { listOf(ClientCrashes.folder(), RunConfiguration.home.resolve("debug").toFile()).flatMap { it.listFiles()?.map { file -> file.name } ?: emptyList() }.toSet() }
         val before = reports()
         try {
@@ -1662,16 +1888,32 @@ class SingleplayerManagerTest {
             // A file where the crash folder belongs makes the crash log capture throw.
             if (!writableLog) Files.writeString(store.directory(world).resolve(CrashHandler.CRASH_DIR), "")
 
-            ProcessHandle.of(server.pid).ifPresent { it.destroyForcibly() }
+            if (refuseDeop) {
+                manager.lockDifficulty(session) { session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, locked = true) }
+                assertFalse(manager.allowCommands)
+                assertFalse(host in operators(store, world))
+                assertTrue(operators(store, world).isNotEmpty(), "the existing operator must remain")
+            } else {
+                ProcessHandle.of(server.pid).ifPresent { it.destroyForcibly() }
+            }
 
             assertTrue(await(30.seconds) { top() is DisconnectedScreen })
             assertEquals(client.state, ClientStates.DISCONNECTED)
             assertNull(context.session)
             val disconnected = top() as DisconnectedScreen
-            val key = if (writableLog) "singleplayer.server_lost" else "singleplayer.server_lost.no_log"
+            val key = when {
+                refuseDeop -> "singleplayer.difficulty_lock.closed"
+                writableLog -> "singleplayer.server_lost"
+                else -> "singleplayer.server_lost.no_log"
+            }
             assertEquals(disconnected.reasonText.message, ScreenText.tr(context, key).message)
-            assertTrue(disconnected.reasonText.message.startsWith("The world's server stopped unexpectedly."))
-            assertEquals(disconnected.reasonText.message.contains("crash folder"), writableLog)
+            if (refuseDeop) {
+                assertTrue(disconnected.reasonText.message.startsWith("The world was closed"))
+                assertTrue(disconnected.reasonText.message.contains("operator rights"))
+            } else {
+                assertTrue(disconnected.reasonText.message.startsWith("The world's server stopped unexpectedly."))
+                assertEquals(disconnected.reasonText.message.contains("crash folder"), writableLog)
+            }
             assertNull(disconnected.report)
             assertNull(disconnected.openReports)
             assertEquals(disconnected.back.textElement.chatComponent.message, ScreenText.tr(context, "gui.toTitle").message)
@@ -1680,10 +1922,10 @@ class SingleplayerManagerTest {
             assertTrue(await(30.seconds) { top() is TitleScreen })
             assertEquals(client.state, ClientStates.TITLE)
 
-            assertEquals(manager.state, SingleplayerState.CRASHED)
+            assertEquals(manager.state, if (refuseDeop) SingleplayerState.STOPPED else SingleplayerState.CRASHED)
             WorldLock.acquire(store.directory(world)).close()
-            if (writableLog) assertEquals(manager.crash?.kind?.retryable, true) else assertNull(manager.crash)
-            assertEquals(store.get(world.id)?.lastExit?.expected, false)
+            if (writableLog && !refuseDeop) assertEquals(manager.crash?.kind?.retryable, true) else assertNull(manager.crash)
+            assertEquals(store.get(world.id)?.lastExit?.expected, refuseDeop)
             assertTrue(Files.readAllBytes(level).contentEquals(saved))
             assertEquals(reports(), before)
         } finally {
@@ -1963,6 +2205,64 @@ class SingleplayerManagerTest {
         }
     }
 
+    fun `the hosted server launches a copied save at its original path`() {
+        val store = store()
+        val save = store.saves.resolve("Copied With Spaces")
+        val level = save.resolve(WorldFiles.LEVEL)
+        nbt(level, mapOf("Data" to mapOf("version" to 19133, "DataVersion" to WorldSummary.DATA_VERSION, "LevelName" to "Copy", "GameType" to 2)))
+        val original = Files.readAllBytes(level)
+        val properties = Files.writeString(save.resolve("server.properties"), "keep this file")
+        val nested = save.resolve("world")
+        nbt(LevelData.file(nested), mapOf("Data" to mapOf("version" to 19133, "DataVersion" to WorldSummary.DATA_VERSION, "LevelName" to "Nested", "GameType" to 1)))
+        val nestedLevel = Files.readAllBytes(LevelData.file(nested))
+        store.adopt()
+        val world = store.worlds.single { it.directSave }
+
+        play(store, world) { manager, runtime ->
+            val config = runtime.config!!
+            assertEquals(config.arguments(), listOf("--nogui", "--universe", store.saves.toAbsolutePath().toString(), "--world", "Copied With Spaces"))
+            assertNull(config.creation)
+            assertEquals(config.gameMode, "adventure")
+            assertEquals(manager.directory, store.serverDirectory(world))
+            assertEquals(Files.readString(properties), "keep this file")
+        }
+        play(store, store.worlds.single { !it.directSave }) { manager, runtime ->
+            assertEquals(runtime.config!!.save, nested)
+            assertEquals(runtime.config!!.gameMode, "creative")
+            assertTrue(manager.directory!!.startsWith(nested))
+            assertEquals(Files.readString(properties), "keep this file")
+        }
+        assertEquals(Files.readAllBytes(level), original)
+        assertEquals(Files.readAllBytes(LevelData.file(nested)), nestedLevel)
+    }
+
+    fun `confirmed repair of a copied save verifies a zip without either server or nested save files`() {
+        val store = store()
+        val save = store.saves.resolve("Copied")
+        val nested = save.resolve("world")
+        for (folder in listOf(save, nested)) nbt(LevelData.file(folder), mapOf("Data" to mapOf("version" to 19133, "DataVersion" to WorldSummary.DATA_VERSION)))
+        val level = Files.readAllBytes(LevelData.file(save))
+        store.adopt()
+        val world = store.worlds.single { it.directSave }
+        store.lock(world).use { lock ->
+            // This link would fail if the writer or the verifier tried to read it.
+            Files.createSymbolicLink(lock.path.parent.resolve("unreadable"), save.resolve("absent"))
+        }
+        val manager = manager(store, TestRuntime { fake() })
+        try {
+            manager.start(world, "Player", repairTerrain = true)
+            val archive = Files.list(store.backups).use { it.toList().single() }
+            ZipFile(archive.toFile()).use { zip ->
+                assertEquals(zip.entries().toList().map { it.name }, listOf("Copied/level.dat"))
+                assertEquals(zip.getInputStream(zip.getEntry("Copied/level.dat")).readAllBytes(), level)
+            }
+            assertTrue(WorldGenSettings.read(save) is WorldGenSettings.Result.Valid)
+            assertFalse(Files.exists(nested.resolve(WorldGenSettings.FILE)))
+        } finally {
+            manager.stop()
+        }
+    }
+
     fun `lost generation settings come back from a backup that is certainly of this world, else nothing is changed`() {
         val store = store()
         for ((index, damaged) in listOf(null, ByteArray(0), byteArrayOf(31, -117, 8, 0)).withIndex()) {
@@ -1986,6 +2286,86 @@ class SingleplayerManagerTest {
                 assertEquals(if (Files.exists(file)) Files.readAllBytes(file).toList() else null, expected?.toList(), "$index $kind")
                 assertEquals(if (Files.exists(kept)) Files.readAllBytes(kept).toList() else null, damaged?.toList().takeIf { kind == "backup" }, "$index $kind")
             }
+        }
+    }
+
+    fun `confirmed terrain repair backs up the whole save before restoring or replacing settings`() {
+        val store = store()
+        for (scenario in listOf("missing", "damaged", "good backup", "failed backup")) {
+            val (world, save) = played(store, scenario)
+            world.seed = if (scenario == "missing") "-9223372036854775808" else "old terrain"
+            val level = Files.readAllBytes(save.resolve(WorldFiles.LEVEL))
+            val data = Files.writeString(save.resolve("region-test"), "old terrain")
+            val file = save.resolve(WorldGenSettings.FILE)
+            val runtime = TestRuntime { fake() }
+            val manager = manager(store, runtime)
+            var good: ByteArray? = null
+            if (scenario == "good backup") {
+                nbt(file, mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to mapOf("seed" to 77L, "dimensions" to CreationFiles.singleBiome(minecraft("desert")))))
+                good = Files.readAllBytes(file)
+                store.access(world).use { it.backup() }
+            }
+            val damaged = byteArrayOf(31, -117, 8, 0)
+            if (scenario != "missing") {
+                Files.createDirectories(file.parent)
+                Files.write(file, damaged)
+            }
+            val before = if (Files.isDirectory(store.backups)) Files.list(store.backups).use { it.toList().toSet() } else emptySet()
+            try {
+                if (scenario == "failed backup") {
+                    val broken = save.resolve("z-unreadable")
+                    Files.createSymbolicLink(broken, save.resolve("absent"))
+                    expectThrows(SingleplayerException::class.java) { manager.start(world, "Player", repairTerrain = true) }
+                    assertEquals(runtime.attempts, 0)
+                    assertEquals(Files.readAllBytes(file), damaged)
+                    assertEquals(Files.list(store.backups).use { it.toList().toSet() }, before)
+                } else {
+                    manager.start(world, "Player", repairTerrain = true)
+                    val backup = Files.list(store.backups).use { it.toList().single { file -> file !in before } }
+                    ZipFile(backup.toFile()).use { zip ->
+                        val folder = world.directoryName
+                        assertEquals(zip.getInputStream(zip.getEntry("$folder/${WorldFiles.LEVEL}")).readAllBytes(), level)
+                        assertEquals(zip.getInputStream(zip.getEntry("$folder/${data.fileName}")).readAllBytes().decodeToString(), "old terrain")
+                        val old = zip.getEntry("$folder/${WorldGenSettings.FILE}")
+                        if (scenario == "missing") assertNull(old) else assertEquals(zip.getInputStream(old).readAllBytes(), damaged)
+                    }
+                    if (good != null) assertEquals(Files.readAllBytes(file), good) else {
+                        val settings = (WorldGenSettings.read(save) as WorldGenSettings.Result.Valid).settings
+                        assertEquals(settings.seed, if (scenario == "missing") Long.MIN_VALUE else "old terrain".hashCode().toLong())
+                        assertEquals(settings.dimensions, CreationFiles.normal)
+                        assertTrue(settings.generateStructures)
+                        assertFalse(settings.bonusChest)
+                    }
+                    assertEquals(Files.readString(data), "old terrain")
+                }
+            } finally {
+                manager.stop()
+            }
+        }
+    }
+
+    fun `a start without a confirmation screen leaves damaged terrain and its marked backup alone`() {
+        val store = store()
+        val (world, save) = played(store, "Headless")
+        val file = save.resolve(WorldGenSettings.FILE)
+        nbt(file, mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to mapOf("seed" to 77L, "dimensions" to CreationFiles.normal)))
+        store.access(world).use { it.backup() }
+        val old = Files.list(store.backups).use { it.toList() }
+        val damage = byteArrayOf(31, -117, 8, 0)
+        Files.write(file, damage)
+        val runtime = TestRuntime { fake() }
+        val manager = manager(store, runtime)
+        try {
+            val error = expectThrows(SingleplayerTerrainConsentException::class.java) {
+                manager.start(world, "Player", requireTerrainConsent = true)
+            }
+            assertEquals(error.hint?.english, "Open the world from the world list.")
+            assertEquals(runtime.attempts, 0)
+            assertEquals(Files.readAllBytes(file), damage)
+            assertEquals(Files.list(store.backups).use { it.toList() }, old)
+            store.access(world).close()
+        } finally {
+            manager.stop()
         }
     }
 

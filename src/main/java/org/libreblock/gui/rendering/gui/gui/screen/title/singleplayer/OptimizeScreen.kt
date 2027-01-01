@@ -17,7 +17,9 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.singleplayer.CrashKind
 import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerState
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.process.WorldOptimize
 
@@ -28,6 +30,7 @@ import org.libreblock.singleplayer.process.WorldOptimize
 class OptimizeScreen(
     guiRenderer: GUIRenderer, private val list: SelectWorldScreen, private val world: SingleplayerWorld, levelName: String, eraseCache: Boolean,
     private val manager: SingleplayerManager = list.managers(list.store),
+    repairTerrain: Boolean = false,
 ) : WorldScreen(guiRenderer), EscapeHandler {
     private val title = tr("optimizeWorld.title", levelName)
     override val narrationTitle get() = title.plain
@@ -54,7 +57,7 @@ class OptimizeScreen(
     private val worker = Thread({
         try {
             val account = guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected
-            manager.start(world, account?.username ?: PLAYER, SingleplayerManager.Optimize(eraseCache))
+            manager.start(world, account?.username ?: PLAYER, SingleplayerManager.Optimize(eraseCache), repairTerrain = repairTerrain, requireTerrainConsent = true)
             stage = "optimizeWorld.stage.finished"
             manager.stop()
             finished = true
@@ -74,7 +77,12 @@ class OptimizeScreen(
         val layout = WorldListSpec.Optimize.layout(width, height)
         centred(canvas, title, WorldListSpec.Optimize.TITLE)
         val state = manager.optimized
-        centred(canvas, tr(if (state != null && stage == COUNTING) UPGRADING else stage), layout.status, WorldListSpec.Optimize.STATUS)
+        val status = when {
+            manager.progress.state == SingleplayerState.BACKING_UP -> "selectWorld.waitingForBackup.title"
+            state != null && stage == COUNTING -> UPGRADING
+            else -> stage
+        }
+        centred(canvas, tr(status), layout.status, WorldListSpec.Optimize.STATUS)
         state?.takeIf { it.total > 0 }?.let { progress(canvas, layout, it) }
     }
 
@@ -94,7 +102,10 @@ class OptimizeScreen(
         if (finished || stopped) return leave()
         if (failed && !cancelled) {
             left = true
-            context.queue += { list.flows.toTitle() }
+            context.queue += {
+                list.flows.toTitle()
+                if (manager.error?.kind == CrashKind.DISK_SPACE) guiRenderer.worldDiskSpaceToast()
+            }
         }
     }
 
@@ -109,9 +120,10 @@ class OptimizeScreen(
         if (left || cancelled || finished) return
         cancelled = true
         cancel.disabled = true
+        val stop = manager.requestCancel(worker)
         list.flows.stop(world) {
             try {
-                manager.cancel(worker)
+                stop()
             } finally {
                 stopped = true
             }

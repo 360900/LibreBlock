@@ -41,6 +41,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.singleplayer.DiskSpaceFailure
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
@@ -185,8 +186,8 @@ class CreateWorldScreen(
         packs?.let { return it }
         val folder = packFolder ?: try {
             Files.createTempDirectory(WorldRecreation.TEMPORARY).also { packFolder = it }
-        } catch (_: Exception) {
-            guiRenderer.systemToast(tr("pack.copyFailure"), TextComponent(proposal))
+        } catch (error: Exception) {
+            creationFailure(error)
             cancel()
             return null
         }
@@ -311,17 +312,22 @@ class CreateWorldScreen(
                 Files.createDirectory(save)
                 packFolder?.let { CreationFiles.copy(it, save.resolve(WorldRecreation.DATA_PACKS)) }
                 store.create(world)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                creationFailure(error)
                 null
+            } finally {
+                deletePacks()
+                message.close()
             }
-            deletePacks()
-            message.close()
-            if (world == null) {
-                guiRenderer.systemToast(tr("pack.copyFailure"), TextComponent(proposal))
-                leave()
-            } else {
-                (created ?: { leave() })(world)
-            }
+            if (world == null) leave() else (created ?: { leave() })(world)
+        }
+    }
+
+    private fun creationFailure(error: Exception) {
+        if (DiskSpaceFailure.causedBy(error)) {
+            guiRenderer.worldDiskSpaceToast()
+        } else {
+            guiRenderer.systemToast(tr("pack.copyFailure"), TextComponent(proposal))
         }
     }
 
@@ -421,10 +427,10 @@ class CreateWorldScreen(
 
     override fun drawForeground(canvas: HudCanvas) {
         val bar = MenuTabButton.bar(width, Tab.entries.size)
-        ScreenBackground.tile(canvas, ScreenSprites.HEADER_SEPARATOR, 0, TAB_HEIGHT - 2, bar.first, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.separator(canvas, ScreenSprites.HEADER_SEPARATOR, 0, TAB_HEIGHT - 2, bar.first)
         val right = bar.first + Tab.entries.size * bar.second
-        ScreenBackground.tile(canvas, ScreenSprites.HEADER_SEPARATOR, right, TAB_HEIGHT - 2, width - right, 2, ScreenSpec.MENU_TILE)
-        ScreenBackground.tile(canvas, ScreenSprites.FOOTER_SEPARATOR, 0, height - FOOTER_SEPARATOR, width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.separator(canvas, ScreenSprites.HEADER_SEPARATOR, right, TAB_HEIGHT - 2, width - right)
+        ScreenBackground.separator(canvas, ScreenSprites.FOOTER_SEPARATOR, 0, height - FOOTER_SEPARATOR, width)
         val grid = grid(width, height, tab)
         when (tab) {
             Tab.GAME -> canvas.text(tr("selectWorld.enterName"), grid.first + (COLUMN - NAME_WIDTH) / 2, grid.second)

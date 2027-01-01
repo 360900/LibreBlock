@@ -81,6 +81,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.TimeSource
 import kotlin.time.Instant
+import kotlin.time.TimeMark
 
 class SingleplayerManager(
     private val store: WorldStore = WorldStore(),
@@ -94,6 +95,7 @@ class SingleplayerManager(
     private val lowDiskNotice: () -> Unit = HostNotices::lowDiskSpace,
     private val usableSpace: (Path) -> Long? = WorldFiles::usableSpace,
     private val stopLimit: Duration = ServerHandle.STOP_LIMIT,
+    private val pauseClock: TimeSource = TimeSource.Monotonic,
 ) : WorldHost {
     var state by observed(SingleplayerState.IDLE)
         private set
@@ -149,12 +151,16 @@ class SingleplayerManager(
     @Volatile
     private var held = false
 
+    @Volatile
+    private var freezeRequested = false
+
     /** Guards [froze] and the console lines that change it. */
     private val freezing = Any()
     private val recording = Any()
 
     /** The running server's world was frozen because the game is paused. */
     private var froze = false
+    private var pauseSaves = PauseSaves()
     private var usedPorts = mutableSetOf<Int>()
     private var installed: InstalledRuntime? = null
 
@@ -169,7 +175,15 @@ class SingleplayerManager(
     private var lan = false
     private var broadcast: LanHost.Broadcast? = null
     private val overridden = mutableMapOf<UUID, ManagedOperator?>()
+    @Volatile
+    private var temporaryOperator = false
+
+    @Volatile
+    var difficultyLockClosed = false
+        private set
+
     private val tasks = ProfilingSources.newSingleThreadExecutor("singleplayer-host") { Thread(it, "singleplayer-host").apply { isDaemon = true } }
+    private val pauseTasks = ProfilingSources.newSingleThreadExecutor("singleplayer-pause") { Thread(it, "singleplayer-pause").apply { isDaemon = true } }
 
     @Volatile
     private var attached: PlaySession? = null
@@ -237,7 +251,10 @@ class SingleplayerManager(
      * [online]: the account is signed in online, so the server runs in online mode and knows the player by [id].
      * [safeMode]: the server loads only the built-in data pack.
      */
-    fun start(world: SingleplayerWorld, player: String, optimize: Optimize? = null, online: Boolean = false, id: UUID? = null, safeMode: Boolean = false): SingleplayerEndpoint {
+    fun start(
+        world: SingleplayerWorld, player: String, optimize: Optimize? = null, online: Boolean = false, id: UUID? = null,
+        safeMode: Boolean = false, repairTerrain: Boolean = false, requireTerrainConsent: Boolean = false,
+    ): SingleplayerEndpoint {
         check(state == SingleplayerState.IDLE || state.isTerminal) { "Singleplayer is already ${state.name.lowercase()}" }
 
         this.world = world
@@ -270,6 +287,8 @@ class SingleplayerManager(
         this.overridden.clear()
         this.guestsRemoved = null
         this.attached = null
+        this.pauseSaves = PauseSaves()
+        this.difficultyLockClosed = false
         this.retries.reset()
 
         if (!accepted()) {
@@ -279,8 +298,6 @@ class SingleplayerManager(
         }
 
         report(SingleplayerState.PREPARING, "singleplayer.progress.locking")
-        val directory = store.directory(world)
-        this.directory = directory
         if (!installHook()) {
             report(SingleplayerState.STOPPED, "singleplayer.progress.stopped")
             throw SingleplayerCancelledException()
@@ -294,11 +311,13 @@ class SingleplayerManager(
             throw error
         } catch (failure: Throwable) {
             removeHook()
-            val error = SingleplayerException(OwnText.of(failure) ?: OwnText("singleplayer.error.lock_failed"), cause = failure)
-            fail(error.text)
+            val error = if (DiskSpaceFailure.causedBy(failure)) SingleplayerDiskSpaceException(failure) else SingleplayerException(OwnText.of(failure) ?: OwnText("singleplayer.error.lock_failed"), cause = failure)
+            fail(error.text, error.hint, kind = if (error is SingleplayerDiskSpaceException) CrashKind.DISK_SPACE else null)
             throw error
         }
 
+        val directory = checkNotNull(lock).path.parent
+        this.directory = directory
         return releasing {
             checkStop()
             val stale = StaleProcesses.detect(directory)
@@ -313,6 +332,21 @@ class SingleplayerManager(
                 }
             }
             StaleProcesses.clear(directory)
+            ServerFiles.clearTemporaryOperator(directory, hostId)
+
+            val save = store.saveFolder(world)
+            if ((repairTerrain || requireTerrainConsent) && WorldFiles.initialized(save)) {
+                if (repairTerrain) {
+                    GenerationRepair.repair(world, save, store.backups, confirmed = true, checkStop = ::checkStop, exclude = store.exclusions(world, directory)) {
+                        set(SingleplayerState.BACKING_UP, null)
+                    }
+                } else if (requireTerrainConsent) {
+                    WorldLock.acquireSession(save).use {
+                        if (GenerationRepair.needsConsent(save)) throw SingleplayerTerrainConsentException()
+                    }
+                }
+            }
+            checkStop()
 
             report(SingleplayerState.INSTALLING, "singleplayer.progress.checking_runtime")
             val manifest = RuntimeTasks.cancellable(stopRequested) { runtime.resolve(gameVersion) }
@@ -334,39 +368,46 @@ class SingleplayerManager(
             throw failure
         } catch (failure: SingleplayerCrashException) {
             throw failure
-        } catch (failure: IllegalArgumentException) {
-            val text = OwnText.of(failure) ?: CrashKind.CONFIGURATION.text
-            abandon(text, CrashKind.CONFIGURATION.hint)
-            throw SingleplayerException(text, CrashKind.CONFIGURATION.hint, cause = failure)
-        } catch (failure: SingleplayerException) {
-            abandon(failure.text, failure.hint, failure.report)
-            throw failure
         } catch (failure: Throwable) {
-            val text = OwnText.of(failure) ?: OwnText("singleplayer.error.title")
-            abandon(text)
-            throw SingleplayerException(text, cause = failure)
+            val error = when {
+                failure is SingleplayerDiskSpaceException -> failure
+                DiskSpaceFailure.causedBy(failure) -> SingleplayerDiskSpaceException(failure)
+                failure is SingleplayerException -> failure
+                failure is IllegalArgumentException -> SingleplayerException(OwnText.of(failure) ?: CrashKind.CONFIGURATION.text, CrashKind.CONFIGURATION.hint, cause = failure)
+                else -> SingleplayerException(OwnText.of(failure) ?: OwnText("singleplayer.error.title"), cause = failure)
+            }
+            abandon(error.text, error.hint, error.report, kind = if (error is SingleplayerDiskSpaceException) CrashKind.DISK_SPACE else error.report?.kind)
+            throw error
         }
     }
 
     /** Online mode follows [account]: true for an account signed in online, false for an offline one. */
-    fun start(world: SingleplayerWorld, account: Account, optimize: Optimize? = null, safeMode: Boolean = false) = start(world, account.username, optimize, online(account), account.uuid, safeMode)
+    fun start(
+        world: SingleplayerWorld, account: Account, optimize: Optimize? = null, safeMode: Boolean = false,
+        repairTerrain: Boolean = false, requireTerrainConsent: Boolean = false,
+    ) = start(world, account.username, optimize, online(account), account.uuid, safeMode, repairTerrain, requireTerrainConsent)
 
     /** Stops the world. A start still running ends at once, also when its server never gets ready, and its server is stopped like any other. */
-    fun stop() = stopAfter(cancelled = false) { }
+    fun stop() = requestStop(cancelled = false)()
 
     /** [stop] for a start [worker] runs, also when it has not reached this manager yet, or whose ready world nobody joined; returns once both ended. */
-    fun cancel(worker: Thread? = null) = stopAfter(cancelled = true) { worker?.join() }
+    fun cancel(worker: Thread? = null) = requestCancel(worker)()
 
-    private fun stopAfter(cancelled: Boolean, wait: () -> Unit) {
+    /** Requests cancellation now; the returned action waits for the worker and releases the world off the render thread. */
+    internal fun requestCancel(worker: Thread?) = requestStop(cancelled = true) { worker?.join() }
+
+    private fun requestStop(cancelled: Boolean, wait: () -> Unit = {}): () -> Unit {
         stops.incrementAndGet()
-        try {
-            wait()
-        } finally {
-            synchronized(this) {
-                try {
-                    stopNow(cancelled && attached == null)
-                } finally {
-                    stops.decrementAndGet()
+        return {
+            try {
+                wait()
+            } finally {
+                synchronized(this) {
+                    try {
+                        stopNow(cancelled && attached == null)
+                    } finally {
+                        stops.decrementAndGet()
+                    }
                 }
             }
         }
@@ -402,7 +443,7 @@ class SingleplayerManager(
         session?.close()
         session = null
         if (server != null && !left) world?.let {
-            directory?.let { directory -> readLevel(it, directory) }
+            if (directory != null) readLevel(it)
             it.lastExit = ExitRecord(server.exitCode, expected = true)
             ignoreAll { store.save(it) }
         }
@@ -471,18 +512,45 @@ class SingleplayerManager(
 
     private fun entityRange() = ServerConfig.entityRange(runCatching(entityScaling).getOrDefault(1.0))
 
+    /** An unanswered save request must not delay a later freeze or thaw. */
+    private fun saveOnPause(target: ServerHandle, session: PlaySession) {
+        val saves = pauseSaves
+        tasks.execute {
+            if (!followingPause(target, session) || saves.next?.hasNotPassedNow() == true) return@execute
+            saves.next = pauseClock.markNow() + PAUSE_SAVE_INTERVAL
+            try {
+                val management = target.management?.takeIf { it.client.isOpen }
+                if (management == null) target.console("save-all")
+                else management.save(flush = false, deadline = TimeSource.Monotonic.markNow() + PAUSE_SAVE_LIMIT)
+            } catch (error: Exception) {
+                if (followingPause(target, session)) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not save the paused world: $error" }
+            }
+        }
+    }
+
+    private class PauseSaves(var next: TimeMark? = null)
+
+    private fun followingPause(target: ServerHandle, session: PlaySession) =
+        server === target && attached === session && !ending && !stopRequested() && publishedPort == null && target.isAlive
+
     /**
      * Called at each client tick. The server cannot pause while a player is online, so its world is frozen while the game is [paused];
      * a world a command froze ([frozen]) stays as it is. Without an attached session (leaving, or restarting to publish) nothing is frozen.
      */
     fun followPause(paused: Boolean, frozen: Boolean) {
         val target = server ?: return
-        if (paused == held || (paused && frozen) || attached == null) return
+        val session = attached ?: return
+        if (publishedPort != null || ending || stopRequested()) return
+        val entering = paused && !held
+        val freeze = paused && (!frozen || freezeRequested)
+        if (paused == held && freeze == freezeRequested) return
         held = paused
-        tasks.execute {
+        freezeRequested = freeze
+        pauseTasks.execute {
             synchronized(freezing) {
-                if (attached == null || stopping || server !== target) return@synchronized
-                if (paused) freeze() else if (thaw()) unmark()
+                if (!followingPause(target, session)) return@execute
+                if (freeze) freeze() else if (thaw()) unmark()
+                if (entering) saveOnPause(target, session)
             }
         }
     }
@@ -518,6 +586,7 @@ class SingleplayerManager(
      */
     private fun releasePause() = synchronized(freezing) {
         held = false
+        freezeRequested = false
         thaw()
     }
 
@@ -549,7 +618,11 @@ class SingleplayerManager(
 
     /** Saves the world through the management API, or with `/save-all flush` on the console. */
     fun save(deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT) {
-        api("server/save") { it.save(true, deadline) } ?: console("save-all flush")
+        save(server ?: error("The world is not running"), deadline)
+    }
+
+    private fun save(server: ServerHandle, deadline: TimeSource.Monotonic.ValueTimeMark) {
+        api("server/save", server) { it.save(true, deadline) } ?: server.console("save-all flush")
     }
 
     override val hostName get() = player
@@ -565,9 +638,78 @@ class SingleplayerManager(
 
     /** Whether the host player is in `operators`; the saved value without the API. */
     override val allowCommands: Boolean
-        get() = api("operators") { management -> management.operators().any { it.player.id == hostId } } ?: (world?.allowCommands == true)
+        get() = !temporaryOperator && (api("operators") { management -> management.operators().any { it.player.id == hostId } } ?: (world?.allowCommands == true))
+
+    /** Waits for the hosted server to confirm the lock before revoking a temporary grant. Runs off the render and packet threads. */
+    @Synchronized
+    fun lockDifficulty(session: PlaySession, send: () -> Unit) {
+        val target = server?.takeIf { it.isAlive } ?: return
+        val directory = directory ?: return
+        fun playing() = attached === session && !ending && !session.state.disconnected && target.isAlive
+        if (!playing()) return
+        val id = hostId
+        val host = ManagedPlayer(id, player)
+        if (!ServerFiles.operatorAbsent(directory, id)) return send()
+
+        val mark = ServerFiles.markTemporaryOperator(directory, id)
+        temporaryOperator = true
+        val management = target.management?.takeIf { it.client.isOpen }
+        var consoleGrant = false
+        try {
+            if (management == null) {
+                target.console("op $player")
+                consoleGrant = awaitDifficultyLock(::playing) { session.player.permissionLevel >= GAME_MASTER }
+                if (!consoleGrant) return
+            } else {
+                val operators = management.addOperators(listOf(ManagedOperator(host, GAME_MASTER)), lockDeadline())
+                check(operators.any { it.player.id == host.id && (it.permissionLevel ?: 0) >= GAME_MASTER }) { "The server did not grant the difficulty lock permission" }
+            }
+            if (!playing()) return
+            send()
+            if (!awaitDifficultyLock(::playing) { session.world.difficulty?.locked == true } && playing()) error("The server did not confirm the difficulty lock")
+        } finally {
+            try {
+                if (target.isAlive) {
+                    val removed = try {
+                        if (management == null) {
+                            target.console("deop $player")
+                            consoleGrant && awaitDifficultyLock({ target.isAlive }) {
+                                (!playing() || session.player.permissionLevel < GAME_MASTER) && ServerFiles.operatorAbsent(directory, id)
+                            }
+                        } else {
+                            management.removeOperators(listOf(host), lockDeadline()).none { it.player.id == host.id } &&
+                                ServerFiles.operatorAbsent(directory, id)
+                        }
+                    } catch (error: Exception) {
+                        if (target.isAlive) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not revoke the difficulty lock permission: $error" }
+                        false
+                    }
+                    if (removed) {
+                        Files.deleteIfExists(mark)
+                    } else if (target.isAlive) {
+                        difficultyLockClosed = true
+                        stop()
+                    }
+                }
+            } finally {
+                temporaryOperator = false
+            }
+        }
+    }
+
+    private fun awaitDifficultyLock(waiting: () -> Boolean, confirmed: () -> Boolean): Boolean {
+        val deadline = lockDeadline()
+        while (waiting() && deadline.hasNotPassedNow()) {
+            if (confirmed()) return true
+            Thread.sleep(PAUSE_MILLIS)
+        }
+        return false
+    }
+
+    private fun lockDeadline() = TimeSource.Monotonic.markNow() + LOCK_TIMEOUT
 
     /** The operator file grants the host player level 4; the value is kept for the next start. Then the enforcement pass runs. */
+    @Synchronized
     override fun setAllowCommands(allow: Boolean) {
         world?.let {
             it.allowCommands = allow
@@ -722,7 +864,7 @@ class SingleplayerManager(
 
     /** The host's low disk check, which its own notice reaches only operators with. */
     private fun checkDisk() {
-        val save = directory?.resolve(ServerConfig.WORLD) ?: return
+        val save = world?.let(store::saveFolder) ?: return
         if (WorldFiles.lowDiskSpace(usableSpace(save))) lowDiskNotice()
     }
 
@@ -810,6 +952,7 @@ class SingleplayerManager(
                 published = true
                 return Rebind(endpoint, true)
             } catch (failure: StartupFailure) {
+                if (CrashHandler.classify(failure.lines, failure.exitCode, failure) == CrashKind.DISK_SPACE) throw SingleplayerDiskSpaceException(failure)
                 Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not publish on port $port: ${failure.message}" }
                 cleanupServers()
             }
@@ -830,7 +973,7 @@ class SingleplayerManager(
         return value
     }
 
-    private fun <T : Any> api(method: String, call: (ServerManagement) -> T): T? {
+    private fun <T : Any> api(method: String, server: ServerHandle? = this.server, call: (ServerManagement) -> T): T? {
         if (exiting) return null
         val management = server?.management?.takeIf { it.client.isOpen } ?: return null
         return try {
@@ -849,9 +992,11 @@ class SingleplayerManager(
         server.console(line)
     }
 
+    internal fun worldIcon(): Path? = world?.let { store.saveFolder(it).resolve(WorldSummary.ICON) }
+
     /** Copies the save's game mode, difficulty and hardcore flag into the world list entry; null when the save is unreadable. */
-    private fun readLevel(world: SingleplayerWorld, directory: Path): LevelData? {
-        val save = directory.resolve(ServerConfig.WORLD)
+    private fun readLevel(world: SingleplayerWorld): LevelData? {
+        val save = store.saveFolder(world)
         // The server also takes the old file when the current one is damaged.
         val level = listOf(LevelData.file(save), LevelData.old(save)).filter { Files.exists(it) }.firstNotNullOfOrNull { file ->
             try {
@@ -975,21 +1120,21 @@ class SingleplayerManager(
                 error = null
                 return endpoint
             } catch (failure: StartupFailure) {
+                val detected = CrashHandler.classify(failure.lines, failure.exitCode, failure)
+                val kind = if (detected != CrashKind.DISK_SPACE && upgrade?.let { it.failed || !it.finished } == true) CrashKind.UPGRADE else detected
                 val hung = server?.let(::endUnopened) == true
                 cleanupServers()
                 if (hung) files?.restore()
-                val report = crashes.capture(
-                    directory = directory!!,
-                    world = world!!.id,
-                    component = failure.component,
-                    exitCode = failure.exitCode,
-                    uptime = uptime(),
-                    sourceLog = failure.logPath,
-                    lines = failure.lines,
-                    kind = if (upgrade?.let { it.failed || !it.finished } == true) CrashKind.UPGRADE else CrashHandler.classify(failure.lines, failure.exitCode),
-                )
+                val report = try {
+                    crashes.capture(directory!!, world!!.id, failure.component, failure.exitCode, uptime(), failure.logPath, failure.lines, kind)
+                } catch (error: IOException) {
+                    if (kind != CrashKind.DISK_SPACE) throw error
+                    failure.addSuppressed(error)
+                    null
+                }
                 crash = report
-                val kind = report.kind
+                if (kind == CrashKind.DISK_SPACE) throw SingleplayerDiskSpaceException(failure, report)
+                checkNotNull(report)
                 val delay = when {
                     hung || !kind.retryable -> null
                     kind == CrashKind.BIND_CONFLICT && bindRetries >= 1 -> null
@@ -1027,12 +1172,12 @@ class SingleplayerManager(
         checkStop()
         val world = world!!
         val directory = directory!!
-        val save = directory.resolve(ServerConfig.WORLD)
+        val save = store.saveFolder(world)
         // A world counts as new until the server has initialized it, also over retries of a start that wrote its level data;
         // `level.dat_old` alone (a replacement that failed midway) counts as a save too.
         val existing = WorldFiles.initialized(save)
         if (existing) GenerationRepair.repair(world, save, store.backups) else if (world.creation?.writesLevel() == true) CreationFiles.level(save, world)
-        val level = if (existing) readLevel(world, directory) else null
+        val level = if (existing) readLevel(world) else null
         // The start copies the save's default game mode into `server.properties`.
         staleDefault = null
         val config = ServerConfig(
@@ -1056,6 +1201,7 @@ class SingleplayerManager(
             syncWrites = GameOptionsManager.options.syncChunkWrites.value,
             nativeTransport = GameOptionsManager.options.useNativeTransport.value,
             upgrades = existing && WorldFiles.needsUpgrade(save),
+            save = save.takeUnless { it == directory.resolve(ServerConfig.WORLD) },
         )
 
         report(SingleplayerState.STARTING_SERVER, "singleplayer.progress.starting_server")
@@ -1068,6 +1214,7 @@ class SingleplayerManager(
         followed[Setting.ENTITY_BROADCAST_RANGE] = config.entityRange
         synchronized(freezing) {
             held = false
+            freezeRequested = false
             froze = false
         }
         saving = false
@@ -1235,24 +1382,31 @@ class SingleplayerManager(
             crash = report
             retryable = kind.retryable && retries.nextDelay() != null
             if (retryable) retries.record()
-            ignoreAll { readLevel(world, directory) }
+            ignoreAll { readLevel(world) }
             world.lastExit = ExitRecord(handle.exitCode, expected = false, log = report?.logFile?.toString())
             ignoreAll { store.save(world) }
         } finally {
             stopping = true
-            watchdog?.interrupt()
             try {
                 cleanup(keepLock = false)
             } finally {
-                fail(kind.text, kind.hint, retryable = retryable, report = report, state = SingleplayerState.CRASHED)
+                fail(kind.text, kind.hint, retryable = retryable, report = report, state = SingleplayerState.CRASHED, kind = kind)
             }
         }
     }
 
     private fun cleanup(keepLock: Boolean, cancelled: Boolean = false) {
         val owned = lock != null
+        val stopped = server
         cleanupServers(cancelled)
-        if (owned && !left) directory?.let { ignoreAll { StaleProcesses.clear(it) } }
+        if (owned && !left) directory?.let {
+            if (stopped?.isAlive != true) try {
+                ServerFiles.clearTemporaryOperator(it, hostId)
+            } catch (error: Exception) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not clear the difficulty lock permission: $error" }
+            }
+            ignoreAll { StaleProcesses.clear(it) }
+        }
         if (!keepLock) {
             lock?.close()
             lock = null
@@ -1263,11 +1417,11 @@ class SingleplayerManager(
     }
 
     /** Ends a failed start. The failure is set last: stopping a server that still rewrites the world shows a state of its own. */
-    private fun abandon(text: OwnText, hint: OwnText? = null, report: CrashReport? = null, state: SingleplayerState = SingleplayerState.FAILED) {
+    private fun abandon(text: OwnText, hint: OwnText? = null, report: CrashReport? = null, state: SingleplayerState = SingleplayerState.FAILED, kind: CrashKind? = report?.kind) {
         try {
             abandon()
         } finally {
-            fail(text, hint, report = report, state = state)
+            fail(text, hint, report = report, state = state, kind = kind)
         }
     }
 
@@ -1339,7 +1493,7 @@ class SingleplayerManager(
     private fun endUnopened(server: ServerHandle): Boolean {
         if (rewritten || !server.isAlive) return false
         val process = server.pid.takeIf { it > 0 }?.let { ProcessHandle.of(it).orElse(null) } ?: return false
-        val save = directory?.resolve(ServerConfig.WORLD) ?: return false
+        val save = world?.let(store::saveFolder) ?: return false
         val existed = Files.exists(save, LinkOption.NOFOLLOW_LINKS)
         val session = try {
             WorldLock.acquireSession(save)
@@ -1393,8 +1547,9 @@ class SingleplayerManager(
         retryable: Boolean = false,
         report: CrashReport? = null,
         state: SingleplayerState = SingleplayerState.FAILED,
+        kind: CrashKind? = report?.kind,
     ) {
-        error = SingleplayerError(text, hint, retryable, report)
+        error = SingleplayerError(text, hint, retryable, report, kind)
         set(state, text.english, text)
     }
 
@@ -1446,9 +1601,12 @@ class SingleplayerManager(
         private const val FREEZE = "tick freeze"
         private const val UNFREEZE = "tick unfreeze"
         private const val PAUSE_MILLIS = 20L
+        private val PAUSE_SAVE_INTERVAL = 10.seconds
+        private val PAUSE_SAVE_LIMIT = 2.seconds
 
         /** Play waits this long for a new world's game rules on the disk. */
         private val RULE_LIMIT = 10.seconds
+        private val LOCK_TIMEOUT = 5.seconds
         private const val GAME_MASTER = 2
         private const val OPERATOR = 4
         private const val SERVER_CLOSED = "multiplayer.disconnect.server_shutdown"

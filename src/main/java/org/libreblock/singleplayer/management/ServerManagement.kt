@@ -77,8 +77,10 @@ class ServerManagement(val client: ManagementClient) : AutoCloseable {
 
     fun operators(): List<ManagedOperator> = list("operators")
     fun setOperators(operators: List<ManagedOperator>): List<ManagedOperator> = list("operators/set", operators)
-    fun addOperators(operators: List<ManagedOperator>): List<ManagedOperator> = list("operators/add", operators)
-    fun removeOperators(players: List<ManagedPlayer>): List<ManagedOperator> = list("operators/remove", players)
+    fun addOperators(operators: List<ManagedOperator>, deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): List<ManagedOperator> =
+        list("operators/add", operators, deadline)
+    fun removeOperators(players: List<ManagedPlayer>, deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): List<ManagedOperator> =
+        list("operators/remove", players, deadline)
     fun clearOperators(): List<ManagedOperator> = list("operators/clear")
 
     fun bans(): List<UserBan> = list("bans")

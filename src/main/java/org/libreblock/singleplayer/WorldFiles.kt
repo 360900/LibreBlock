@@ -13,6 +13,12 @@
 
 package org.libreblock.singleplayer
 
+import com.sun.jna.Native
+import com.sun.jna.Platform
+import com.sun.jna.platform.win32.Kernel32
+import com.sun.jna.platform.win32.WinDef.DWORD
+import com.sun.jna.platform.win32.WinError
+import com.sun.jna.platform.win32.Win32Exception
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.config.KeptFiles
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
@@ -37,10 +43,14 @@ import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Arrays
 import java.util.UUID
+import java.util.zip.CRC32
+import java.util.zip.CheckedInputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
 import kotlin.math.ceil
@@ -60,6 +70,7 @@ object WorldFiles {
     const val LOW_DISK = 67108864L
     const val BACKUP_UNIT = 1048576L
     const val BACKUP_NAME = 251
+    private const val MOVEFILE_WRITE_THROUGH = 8L
     const val WORLD_PACK = "resourcepacks/resources.zip"
     private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
     private val RESERVED = charArrayOf('/', '\n', '\r', '\t', '\u0000', '\u000c', '`', '?', '*', '\\', '<', '>', '|', '"', ':', '.')
@@ -87,6 +98,8 @@ object WorldFiles {
 
     /** Statement 2: a save folder holding a regular `level.dat` or `level.dat_old`. */
     fun candidate(save: Path) = Files.isRegularFile(save.resolve(LEVEL)) || Files.isRegularFile(save.resolve(LEVEL_OLD))
+
+    internal fun hasLevel(save: Path) = Files.exists(save.resolve(LEVEL), LinkOption.NOFOLLOW_LINKS) || Files.exists(save.resolve(LEVEL_OLD), LinkOption.NOFOLLOW_LINKS)
 
     /**
      * Whether [save] holds a world: `level.dat` or `level.dat_old` exists, a link or an unreadable file included, unless it is level data
@@ -121,14 +134,17 @@ object WorldFiles {
      * Statement 3: the summary of one store world, null when it is dropped. The server saves commands as not allowed and grants them from the
      * store's flag (spec protocol/server-management 70 item 4), so a store world shows that flag.
      */
-    fun summary(world: SingleplayerWorld?, folder: String, directory: Path, save: Path, allowList: SymlinkAllowList): WorldSummary? {
+    fun summary(world: SingleplayerWorld?, folder: String, directory: Path, save: Path, allowList: SymlinkAllowList, serverDirectory: Path? = directory): WorldSummary? {
         val base = WorldSummary(world, folder, directory, save)
         // Read before the lock is probed: a client holds the lock for as long as its server runs, so with the lock free the client of this server is gone.
-        val server = StaleProcesses.detect(directory).firstOrNull()
-        val busy = StaleProcesses.busy(directory) != null
-        val client = probe(directory.resolve(WorldLock.FILE)) ?: return null
-        if (server != null && !client) StaleProcesses.requestStop(directory, server)
-        val locked = (probe(save.resolve(SESSION_LOCK)) ?: return null) || client || busy
+        val clientBusy = if (serverDirectory == null) false else {
+            val server = StaleProcesses.detect(serverDirectory).firstOrNull()
+            val busy = StaleProcesses.busy(serverDirectory) != null
+            val client = probe(serverDirectory.resolve(WorldLock.FILE)) ?: return null
+            if (server != null && !client) StaleProcesses.requestStop(serverDirectory, server)
+            client || busy
+        }
+        val locked = (probe(save.resolve(SESSION_LOCK)) ?: return null) || clientBusy
         if (!candidate(save) || pending(world, save)) return world?.let { fresh(it, base.copy(locked = locked)) }
         val level = save.resolve(LEVEL)
         if (!Files.exists(level)) return base.copy(kind = WorldSummary.Kind.BROKEN, locked = locked, lastPlayed = modified(level) ?: modified(save.resolve(LEVEL_OLD)) ?: -1)
@@ -278,17 +294,20 @@ object WorldFiles {
             hardcore = valid && hardcore!!.toInt() != 0,
             allowCommands = (data["allowCommands"] as? Number)?.let { it.toInt() != 0 } ?: (type == 1),
             experimental = WorldSummary.experimental(data["enabled_features"] as? List<*>),
-            dataPacks = enabledPacks((data["DataPacks"] as? Map<*, *>)?.get("Enabled") as? List<*>),
+            dataPacks = enabledPacks(data),
         )
     }
 
     /** An empty list stays empty; a missing list, or one holding no string, falls back to the vanilla pack. */
-    private fun enabledPacks(list: List<*>?): List<String> = list?.filterIsInstance<String>()?.takeIf { it.isNotEmpty() || list.isEmpty() } ?: listOf("vanilla")
+    internal fun enabledPacks(level: Map<*, *>): List<String> {
+        val list = (level["DataPacks"] as? Map<*, *>)?.get("Enabled") as? List<*>
+        return list?.filterIsInstance<String>()?.takeIf { it.isNotEmpty() || list.isEmpty() } ?: listOf("vanilla")
+    }
 
     private val DIFFICULTIES = listOf("peaceful", "easy", "normal", "hard")
 
     /** Statement 32: the first file or directory inside [save] that is a link the allow list rejects, null when all pass. */
-    fun rejectedLink(save: Path, allowList: SymlinkAllowList): Path? {
+    fun rejectedLink(save: Path, allowList: SymlinkAllowList, exclude: Set<Path> = emptySet()): Path? {
         if (!Files.isDirectory(save)) return null
         var rejected: Path? = null
         Files.walkFileTree(save, object : SimpleFileVisitor<Path>() {
@@ -300,8 +319,9 @@ object WorldFiles {
                 return FileVisitResult.CONTINUE
             }
 
-            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes) = check(dir)
-            override fun visitFile(file: Path, attrs: BasicFileAttributes) = check(file)
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes) = if (dir in exclude) FileVisitResult.SKIP_SUBTREE else check(dir)
+            override fun visitFile(file: Path, attrs: BasicFileAttributes) = if (file in exclude) FileVisitResult.CONTINUE else check(file)
+            override fun visitFileFailed(file: Path, exc: IOException) = if (file in exclude) FileVisitResult.CONTINUE else throw exc
         })
         return rejected
     }
@@ -310,9 +330,18 @@ object WorldFiles {
      * Statement 31: takes over [release]; deletes [directory] depth first, keeping its [lockFile] until released. Five failures in total,
      * 500 ms apart. Fails rather than touch a folder or marker that is no longer the one locked, or a marker someone holds.
      */
-    fun delete(directory: Path, lockFile: String, release: () -> Unit, sleep: (Long) -> Unit = Thread::sleep, remove: (Path) -> Unit = { Files.deleteIfExists(it) }): Boolean {
+    fun delete(
+        directory: Path,
+        lockFile: String,
+        release: () -> Unit,
+        sleep: (Long) -> Unit = Thread::sleep,
+        child: Path? = null,
+        lockChild: (() -> WorldLock)? = null,
+        preserve: Path? = null,
+        remove: (Path) -> Unit = { Files.deleteIfExists(it) },
+    ): Boolean {
         var failures = 0
-        fun level(directory: Path, lockFile: String, release: () -> Unit): Boolean {
+        fun level(directory: Path, lockFile: String, release: () -> Unit, child: Path?, lockChild: (() -> WorldLock)?, preserve: Path?): Boolean {
             var held = true
             try {
                 val link = Files.isSymbolicLink(directory)
@@ -321,17 +350,21 @@ object WorldFiles {
                 val marker = directory.resolve(lockFile)
                 val lock = id(marker)
                 // Only the save present now; one appearing later belongs to someone else.
-                val save = directory.resolve(ServerConfig.WORLD).takeIf { !link && lockFile == WorldLock.FILE }
-                if (save != null && Files.isDirectory(save, LinkOption.NOFOLLOW_LINKS) && !level(save, SESSION_LOCK, WorldLock.acquireSession(save)::close)) return false
+                val nested = child.takeUnless { link }
+                if (nested != null && Files.isDirectory(nested, LinkOption.NOFOLLOW_LINKS)) {
+                    val nestedLock = lockChild?.invoke() ?: WorldLock.acquireSession(nested)
+                    if (!level(nested, nestedLock.path.fileName.toString(), nestedLock::close, null, null, null)) return false
+                }
                 while (true) try {
                     if (id(directory) != root) return id(directory) == null
                     if (!link) {
                         if (held) {
-                            if (id(marker) != lock || !deleteContents(directory, marker, save, remove)) return false
+                            if (id(marker) != lock || !deleteContents(directory, marker, nested, preserve, remove)) return false
                             held = false
                             release()
                         }
-                        if (!only(directory, marker) || !removeMarker(marker, lock, remove)) return false
+                        if (!only(directory, marker, preserve) || !removeMarker(marker, lock, remove)) return false
+                        if (preserve != null) return true
                     }
                     remove(directory)
                     return true
@@ -345,7 +378,7 @@ object WorldFiles {
                 if (held) release()
             }
         }
-        return level(directory, lockFile, release)
+        return level(directory, lockFile, release, child ?: directory.resolve(ServerConfig.WORLD).takeIf { lockFile == WorldLock.FILE }, lockChild, preserve)
     }
 
     /** Unlinks a released [marker] only while it is still [lock] and nobody holds it. */
@@ -362,7 +395,7 @@ object WorldFiles {
         return true
     }
 
-    private fun only(directory: Path, marker: Path) = Files.newDirectoryStream(directory).use { entries -> entries.all { it == marker } }
+    private fun only(directory: Path, marker: Path, preserve: Path?) = Files.newDirectoryStream(directory).use { entries -> entries.all { it == marker || it == preserve } }
 
     private fun id(path: Path): Any? = try {
         Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).let { listOf(it.isSymbolicLink, it.isDirectory, it.fileKey()) }
@@ -370,11 +403,11 @@ object WorldFiles {
         null
     }
 
-    private fun deleteContents(folder: Path, marker: Path, save: Path?, remove: (Path) -> Unit): Boolean {
+    private fun deleteContents(folder: Path, marker: Path, save: Path?, preserve: Path?, remove: (Path) -> Unit): Boolean {
         Files.newDirectoryStream(folder).use { entries ->
             for (entry in entries) {
-                if (entry == marker) continue
-                if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS) && (entry == save || !deleteContents(entry, marker, save, remove))) return false
+                if (entry == marker || entry == preserve) continue
+                if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS) && (entry == save || !deleteContents(entry, marker, save, preserve, remove))) return false
                 remove(entry)
             }
         }
@@ -481,42 +514,122 @@ object WorldFiles {
     }
 
     /** Zips every non-directory entry of [save] except `session.lock` files under [folder]; returns the zip size in bytes. The zip gets the [comment]. */
-    fun backup(save: Path?, folder: String, backups: Path, time: LocalDateTime, comment: String? = null): Long {
+    fun backup(
+        save: Path?, folder: String, backups: Path, time: LocalDateTime, comment: String? = null,
+        complete: Boolean = false, exclude: Set<Path> = emptySet(), checkStop: () -> Unit = {},
+    ): Long {
+        checkStop()
         Files.createDirectories(backups)
-        lateinit var file: Path
         // Named like a backup only once nothing is written any more: a killed client must not leave half a zip that looks like one.
         val temporary = KeptFiles.temporary(backups.resolve(UUID.randomUUID().toString()))
+        var published: Path? = null
         try {
-            zip(save, folder, temporary, comment)
-        } finally {
-            if (Files.exists(temporary)) file = publish(temporary, backups, folder, time)
+            zip(save, folder, temporary, comment, checkStop, exclude)
+            if (complete) {
+                checkStop()
+                KeptFiles.disk.open(temporary).use { KeptFiles.disk.force(temporary, it) }
+                verifyBackup(save, folder, temporary, comment, checkStop, exclude)
+                checkStop()
+            }
+            val file = publish(temporary, backups, folder, time, complete)
+            published = file
+            if (complete) {
+                KeptFiles.disk.forceFolder(backups)
+                backups.toAbsolutePath().parent?.let(KeptFiles.disk::forceFolder)
+                checkStop()
+            }
+            return Files.size(file)
+        } catch (error: Exception) {
+            try {
+                if (complete) Files.deleteIfExists(published ?: temporary)
+                else if (error is IOException && Files.exists(temporary)) publish(temporary, backups, folder, time, false)
+            } catch (cleanup: IOException) {
+                error.addSuppressed(cleanup)
+            }
+            throw error
         }
-        return Files.size(file)
     }
 
-    private fun publish(temporary: Path, backups: Path, folder: String, time: LocalDateTime): Path {
+    private fun publish(temporary: Path, backups: Path, folder: String, time: LocalDateTime, complete: Boolean): Path {
         while (true) try {
-            return Files.move(temporary, backupFile(backups, folder, time))
+            val file = backupFile(backups, folder, time)
+            if (!complete || !Platform.isWindows()) return Files.move(temporary, file)
+            // Windows does not open a folder for force(); make the rename itself write-through.
+            if (Kernel32.INSTANCE.MoveFileEx(temporary.toAbsolutePath().toString(), file.toAbsolutePath().toString(), DWORD(MOVEFILE_WRITE_THROUGH))) return file
+            val error = Native.getLastError()
+            if (error != WinError.ERROR_ALREADY_EXISTS && error != WinError.ERROR_FILE_EXISTS) throw Win32Exception(error)
         } catch (_: FileAlreadyExistsException) { // another client was faster
         }
     }
 
-    private fun zip(save: Path?, folder: String, target: Path, comment: String?) {
+    private fun backupFiles(save: Path?, folder: String, checkStop: () -> Unit, exclude: Set<Path>, visit: (Path, String) -> Unit) {
+        if (save == null || !Files.exists(save, LinkOption.NOFOLLOW_LINKS)) return
+        Files.walkFileTree(save, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                checkStop()
+                return if (dir in exclude) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
+            }
+
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                checkStop()
+                if (file !in exclude && (file.fileName?.toString() != SESSION_LOCK || file == save)) {
+                    val relative = save.relativize(file).joinToString("/")
+                    visit(file, "$folder/$relative")
+                }
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                checkStop()
+                return if (file in exclude) FileVisitResult.CONTINUE else throw exc
+            }
+        })
+    }
+
+    private fun zip(save: Path?, folder: String, target: Path, comment: String?, checkStop: () -> Unit, exclude: Set<Path>) {
         ZipOutputStream(Files.newOutputStream(target)).use { zip ->
             zip.setComment(comment)
-            if (save == null || !Files.exists(save, LinkOption.NOFOLLOW_LINKS)) return
-            Files.walkFileTree(save, object : SimpleFileVisitor<Path>() {
-                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                    if (file.fileName?.toString() == SESSION_LOCK && file != save) return FileVisitResult.CONTINUE
-                    val relative = save.relativize(file).joinToString("/")
-                    zip.putNextEntry(ZipEntry("$folder/$relative"))
-                    Files.newInputStream(file).use { it.transferTo(zip) }
-                    zip.closeEntry()
-                    return FileVisitResult.CONTINUE
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            backupFiles(save, folder, checkStop, exclude) { file, name ->
+                zip.putNextEntry(ZipEntry(name))
+                Files.newInputStream(file).use { input ->
+                    while (true) {
+                        checkStop()
+                        val size = input.read(buffer)
+                        if (size < 0) break
+                        zip.write(buffer, 0, size)
+                    }
                 }
+                zip.closeEntry()
+            }
+        }
+    }
 
-                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = throw exc
-            })
+    /** Reopens the synced archive and compares every entry with the save under its lock. */
+    private fun verifyBackup(save: Path?, folder: String, target: Path, comment: String?, checkStop: () -> Unit, exclude: Set<Path>) {
+        ZipFile(target.toFile()).use { zip ->
+            val entries = zip.entries().asSequence().associateByTo(HashMap()) { it.name }
+            if (entries.size != zip.size() || zip.comment.orEmpty() != comment.orEmpty()) throw IOException("Backup entries or comment changed")
+            val saved = ByteArray(DEFAULT_BUFFER_SIZE)
+            val archived = ByteArray(DEFAULT_BUFFER_SIZE)
+            backupFiles(save, folder, checkStop, exclude) { file, name ->
+                val entry = entries.remove(name) ?: throw IOException("Backup is missing $name")
+                if (entry.isDirectory || entry.size != Files.size(file)) throw IOException("Backup has the wrong size for $name")
+                CheckedInputStream(zip.getInputStream(entry), CRC32()).use { copy ->
+                    Files.newInputStream(file).use { source ->
+                        while (true) {
+                            checkStop()
+                            val size = source.readNBytes(saved, 0, saved.size)
+                            if (size != copy.readNBytes(archived, 0, archived.size) ||
+                                !Arrays.equals(saved, 0, size, archived, 0, size)
+                            ) throw IOException("Backup differs from the save at $name")
+                            if (size == 0) break
+                        }
+                    }
+                    if (copy.checksum.value != entry.crc) throw IOException("Backup checksum does not match for $name")
+                }
+            }
+            if (entries.isNotEmpty()) throw IOException("Backup has unexpected entries")
         }
     }
 
