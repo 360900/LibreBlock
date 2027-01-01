@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s개 파일이 거부되었습니다",
   "gui.fileDropFailure.title": "파일을 추가할 수 없습니다",
-  "gui.friends.my_profile_name.narration": "프로필 이름은 %1$s입니다",
+  "gui.friends.my_profile_name.narration": "프로필 이름을 클립보드에 복사: %1$s",
   "gui.friends.player_options": "플레이어 옵션",
   "gui.friends.presence.status.offline": "오프라인",
   "gui.friends.presence.status.online": "온라인",

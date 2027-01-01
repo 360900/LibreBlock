@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s件のファイルが拒否されました",
   "gui.fileDropFailure.title": "ファイルを追加できませんでした",
-  "gui.friends.my_profile_name.narration": "あなたのプロフィール名は%1$sです",
+  "gui.friends.my_profile_name.narration": "プロフィール名「%1$s」をクリップボードにコピー",
   "gui.friends.player_options": "プレイヤーのオプション",
   "gui.friends.presence.status.offline": "オフライン",
   "gui.friends.presence.status.online": "オンライン",

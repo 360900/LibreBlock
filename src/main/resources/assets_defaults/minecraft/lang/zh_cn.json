@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s 个文件被拒绝",
   "gui.fileDropFailure.title": "无法添加文件",
-  "gui.friends.my_profile_name.narration": "你的个人资料名称为 %1$s",
+  "gui.friends.my_profile_name.narration": "将个人资料名称“%1$s”复制到剪贴板",
   "gui.friends.player_options": "玩家选项",
   "gui.friends.presence.status.offline": "离线",
   "gui.friends.presence.status.online": "在线",

@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "有 %1$s 個檔案被拒絕",
   "gui.fileDropFailure.title": "無法加入檔案",
-  "gui.friends.my_profile_name.narration": "你嘅個人檔案名稱係 %1$s",
+  "gui.friends.my_profile_name.narration": "將個人檔案名稱「%1$s」複製去剪貼簿",
   "gui.friends.player_options": "玩家選項",
   "gui.friends.presence.status.offline": "離線",
   "gui.friends.presence.status.online": "線上",

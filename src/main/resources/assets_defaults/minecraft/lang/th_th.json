@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "ปฏิเสธ %1$s ไฟล์",
   "gui.fileDropFailure.title": "ไม่สามารถเพิ่มไฟล์ได้",
-  "gui.friends.my_profile_name.narration": "ชื่อโปรไฟล์ของคุณคือ %1$s",
+  "gui.friends.my_profile_name.narration": "คัดลอกชื่อโปรไฟล์ “%1$s” ลงคลิปบอร์ด",
   "gui.friends.player_options": "ตัวเลือกผู้เล่น",
   "gui.friends.presence.status.offline": "ออฟไลน์",
   "gui.friends.presence.status.online": "ออนไลน์",

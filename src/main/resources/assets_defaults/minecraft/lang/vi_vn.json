@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s tệp đã bị từ chối",
   "gui.fileDropFailure.title": "Không thể thêm tệp",
-  "gui.friends.my_profile_name.narration": "Tên hồ sơ của bạn là %1$s",
+  "gui.friends.my_profile_name.narration": "Sao chép tên hồ sơ “%1$s” vào bộ nhớ tạm",
   "gui.friends.player_options": "Tùy chọn người chơi",
   "gui.friends.presence.status.offline": "Ngoại tuyến",
   "gui.friends.presence.status.online": "Trực tuyến",

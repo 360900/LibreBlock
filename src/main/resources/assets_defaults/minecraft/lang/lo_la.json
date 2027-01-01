@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "ໄຟລ໌ %1$s ຖືກປະຕິເສດ",
   "gui.fileDropFailure.title": "ເພີ່ມໄຟລ໌ບໍ່ໄດ້",
-  "gui.friends.my_profile_name.narration": "ຊື່ໂປຣໄຟລ໌ຂອງເຈົ້າແມ່ນ %1$s",
+  "gui.friends.my_profile_name.narration": "ຄັດລອກຊື່ໂປຣໄຟລ໌ “%1$s” ໄປໃສ່ຄລິບບອດ",
   "gui.friends.player_options": "ຕົວເລືອກຜູ້ຫຼິ້ນ",
   "gui.friends.presence.status.offline": "ອອບລາຍ",
   "gui.friends.presence.status.online": "ອອນລາຍ",
