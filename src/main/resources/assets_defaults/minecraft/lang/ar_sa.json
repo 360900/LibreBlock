@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "تم رفض %1$s ملف",
   "gui.fileDropFailure.title": "تعذّرت إضافة الملفات",
-  "gui.friends.my_profile_name.narration": "اسم ملفك الشخصي هو %1$s",
+  "gui.friends.my_profile_name.narration": "نسخ اسم الملف الشخصي %1$s إلى الحافظة",
   "gui.friends.player_options": "خيارات اللاعب",
   "gui.friends.presence.status.offline": "غير متصل",
   "gui.friends.presence.status.online": "متصل",

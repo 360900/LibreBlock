@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s ta fayl rad etildi",
   "gui.fileDropFailure.title": "Fayllarni qo'shib bo'lmadi",
-  "gui.friends.my_profile_name.narration": "Profil nomingiz %1$s",
+  "gui.friends.my_profile_name.narration": "%1$s profil nomini vaqtincha xotiraga nusxalash",
   "gui.friends.player_options": "O'yinchi parametrlari",
   "gui.friends.presence.status.offline": "Oflayn",
   "gui.friends.presence.status.online": "Onlayn",

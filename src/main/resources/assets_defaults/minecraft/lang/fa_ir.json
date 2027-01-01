@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s فایل رد شد",
   "gui.fileDropFailure.title": "فایل‌ها افزوده نشدند",
-  "gui.friends.my_profile_name.narration": "نام نمایهٔ شما %1$s است",
+  "gui.friends.my_profile_name.narration": "کپی نام نمایهٔ %1$s در کلیپ‌بورد",
   "gui.friends.player_options": "گزینه‌های بازیکن",
   "gui.friends.presence.status.offline": "آفلاین",
   "gui.friends.presence.status.online": "آنلاین",

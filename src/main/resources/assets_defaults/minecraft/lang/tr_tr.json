@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s dosya reddedildi",
   "gui.fileDropFailure.title": "Dosyalar Eklenemedi",
-  "gui.friends.my_profile_name.narration": "Profil adın %1$s",
+  "gui.friends.my_profile_name.narration": "%1$s profil adını panoya kopyala",
   "gui.friends.player_options": "Oyuncu Seçenekleri",
   "gui.friends.presence.status.offline": "Çevrimdışı",
   "gui.friends.presence.status.online": "Çevrimiçi",

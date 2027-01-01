@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s ֆայլ մերժվեց",
   "gui.fileDropFailure.title": "Ֆայլերը հնարավոր չեղավ ավելացնել",
-  "gui.friends.my_profile_name.narration": "Ձեր պրոֆիլի անունը %1$s է",
+  "gui.friends.my_profile_name.narration": "Պատճենել %1$s պրոֆիլի անունը փոխանակման բուֆեր",
   "gui.friends.player_options": "Խաղացողի ընտրանքներ",
   "gui.friends.presence.status.offline": "Անցանց",
   "gui.friends.presence.status.online": "Առցանց",

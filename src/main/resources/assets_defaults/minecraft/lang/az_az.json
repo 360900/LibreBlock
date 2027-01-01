@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fayl qəbul edilmədi",
   "gui.fileDropFailure.title": "Fayllar əlavə edilə bilmədi",
-  "gui.friends.my_profile_name.narration": "Profil adınız: %1$s",
+  "gui.friends.my_profile_name.narration": "%1$s profil adını mübadilə buferinə kopyala",
   "gui.friends.player_options": "Oyunçu seçimləri",
   "gui.friends.presence.status.offline": "Oflayn",
   "gui.friends.presence.status.online": "Onlayn",

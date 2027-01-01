@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s файл қабылданбады",
   "gui.fileDropFailure.title": "Файлдарды қосу мүмкін болмады",
-  "gui.friends.my_profile_name.narration": "Профиль атыңыз: %1$s",
+  "gui.friends.my_profile_name.narration": "%1$s профиль атын алмасу буферіне көшіру",
   "gui.friends.player_options": "Ойыншы параметрлері",
   "gui.friends.presence.status.offline": "Желіде емес",
   "gui.friends.presence.status.online": "Желіде",

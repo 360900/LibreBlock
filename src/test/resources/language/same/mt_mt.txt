@@ -1,0 +1,5 @@
+# Words that are rightly the same as in English, one key per line.
+credits.roll.fonts
+mods_packs.tab.mods
+mods_packs.tab.packs
+profiles.profile.list.button.settings

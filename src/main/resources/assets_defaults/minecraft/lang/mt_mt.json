@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fajls ġew rifjutati",
   "gui.fileDropFailure.title": "Il-Fajls Ma Setgħux Jiżdiedu",
-  "gui.friends.my_profile_name.narration": "L-isem tal-profil tiegħek huwa %1$s",
+  "gui.friends.my_profile_name.narration": "Ikkopja l-isem tal-profil %1$s fil-clipboard",
   "gui.friends.player_options": "Għażliet tal-Plejer",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",

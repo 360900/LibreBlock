@@ -1,0 +1,2 @@
+# Words that are rightly the same as in English, one key per line.
+profiles.manager.audio
