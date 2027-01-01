@@ -44,7 +44,8 @@ open class PixLyzerBlock(
 ) : Block(identifier, BlockSettings(Versions.AUTOMATIC)), RandomOffsetBlock, OutlinedBlock, ReplaceableBlock, WaterloggableBlock, CollidableBlock, BlockWithItem<Item>, TintedBlock {
     override val randomOffset get() = base.offset
     override var tintProvider: TintProvider? = null
-    override val item: Item = unsafeNull()
+    override var item: Item = unsafeNull()
+        protected set
 
     init {
         ITEM_FIELD.inject<RegistryItem>(data["item"])

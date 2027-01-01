@@ -42,7 +42,8 @@ import java.util.*
 
 class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, FluidFilled, LightedBlock, TintedBlock {
     override val tintProvider get() = WaterParticleTintProvider
-    override val fluid: WaterFluid = this::fluid.inject(WaterFluid)
+    override var fluid: WaterFluid = this::fluid.inject(WaterFluid)
+        private set
 
     override val lightProperties get() = FluidBlock.LIGHT_PROPERTIES
 

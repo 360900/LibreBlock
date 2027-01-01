@@ -42,7 +42,8 @@ import org.libreblock.physics.entities.EntityPhysics
 import kotlin.math.abs
 
 open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, CollidableBlock, BeeBlock, OutlinedBlock, BlockWithItem<Item> {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val lightProperties get() = LIGHT_PROPERTIES
     override val collisionShape get() = SHAPE

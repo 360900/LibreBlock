@@ -13,7 +13,6 @@
 package org.libreblock.data.registries.blocks.types
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.data.language.LanguageUtil.translation
 import org.libreblock.data.language.translate.Translatable
 import org.libreblock.data.registries.blocks.base.BlockBase
@@ -44,15 +43,12 @@ abstract class Block(
     open val jumpBoost get() = base.jump
 
     override val properties: BlockPropertyList = MapPropertyList().apply { registerProperties(settings.version, this) }.shrink()
-    override val states: BlockStateManager = unsafeNull()
+    final override var states: BlockStateManager = unsafeNull()
+        internal set
 
     var model: BlockRender? = null
 
     override val translationKey = settings.translationKey ?: identifier.translation("block")
 
     open val flags get() = BlockStateFlags.of(this)
-
-    companion object {
-        val STATES = Block::states.field
-    }
 }

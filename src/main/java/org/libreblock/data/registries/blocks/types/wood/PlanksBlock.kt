@@ -21,5 +21,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 
 abstract class PlanksBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item> {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 }

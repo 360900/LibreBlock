@@ -22,7 +22,8 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
 open class WaterFluidBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : FluidBlock(identifier, settings) {
-    override val fluid: WaterFluid = this::fluid.inject(WaterFluid)
+    override var fluid: WaterFluid = this::fluid.inject(WaterFluid)
+        protected set
 
     override val flags get() = super.flags + BlockStateFlags.CAVE_SURFACE
 

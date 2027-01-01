@@ -24,7 +24,8 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 
 class SnowBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item>, AbstractSnowBlock {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        private set
 
 
     companion object : BlockFactory<SnowBlock> {

@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks.types.building.plants
 
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.light.TransparentProperty
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
@@ -40,7 +39,8 @@ import org.libreblock.protocol.versions.Version
 
 abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock, ModelChooser, DoubleSizeBlock, ReplaceableBlock {
     override val randomOffset get() = base.offset
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
 
@@ -72,10 +72,11 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
     }
 
     open class TallGrass(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings), TintedBlock {
-        override val tintProvider: TintProvider? = null
+        override var tintProvider: TintProvider? = null
+            protected set
 
         override fun initTint(manager: TintManager) {
-            this::tintProvider.forceSet(TallGrassTintCalculator(manager.grass))
+            tintProvider = TallGrassTintCalculator(manager.grass)
         }
 
         companion object : BlockFactory<TallGrass> {
@@ -86,10 +87,11 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
     }
 
     open class LargeFern(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings), TintedBlock {
-        override val tintProvider: TintProvider? = null
+        override var tintProvider: TintProvider? = null
+            protected set
 
         override fun initTint(manager: TintManager) {
-            this::tintProvider.forceSet(TallGrassTintCalculator(manager.grass))
+            tintProvider = TallGrassTintCalculator(manager.grass)
         }
 
         companion object : BlockFactory<LargeFern> {

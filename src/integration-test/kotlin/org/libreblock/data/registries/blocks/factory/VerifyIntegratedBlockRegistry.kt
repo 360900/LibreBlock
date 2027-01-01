@@ -211,7 +211,7 @@ object VerifyIntegratedBlockRegistry {
 
             val states = FlattenedBlockStateCodec.deserialize(parsed, integrated.properties, BlockStateFlags.of(parsed), value, version, fake)
 
-            Block.STATES[parsed] = states
+            Block::states.field[parsed] = states
 
             parsed.postInit(registries)
             parsed.inject(registries)

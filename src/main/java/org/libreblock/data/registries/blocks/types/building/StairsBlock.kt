@@ -34,7 +34,8 @@ import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.protocol.versions.Version
 
 abstract class StairsBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, ModelChooser, OutlinedBlock, CollidableBlock, WaterloggableBlock {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
         super<Block>.registerProperties(version, list)

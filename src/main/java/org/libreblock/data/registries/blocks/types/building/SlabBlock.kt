@@ -36,7 +36,8 @@ import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.protocol.versions.Version
 
 abstract class SlabBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, CollidableBlock, BlockWithItem<Item>, WaterloggableBlock, CustomModel, ModelChooser {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
         list += TYPE

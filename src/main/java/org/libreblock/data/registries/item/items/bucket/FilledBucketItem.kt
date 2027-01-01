@@ -29,7 +29,8 @@ open class FilledBucketItem<T : Fluid>(
     identifier: ResourceLocation,
     factory: FluidFactory<T>,
 ) : BucketItem(identifier), FluidItem {
-    override val fluid: Fluid = CastUtil.unsafeNull()
+    override var fluid: Fluid = CastUtil.unsafeNull()
+        protected set
 
     init {
         this::fluid.inject(factory.identifier)

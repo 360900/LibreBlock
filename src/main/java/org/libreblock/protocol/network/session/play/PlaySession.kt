@@ -24,7 +24,6 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.AbstractLatch.Companion.child
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.advancements.ClientAdvancements
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
@@ -245,7 +244,8 @@ class PlaySession(
     var tags: TagManager = TagManager()
     var features: Set<ResourceLocation> = setOf(minecraft("vanilla"))
     var configuration = SyncedRegistryCollector()
-    val legacyTags: TagManager = unsafeNull()
+    var legacyTags: TagManager = unsafeNull()
+        private set
 
 
     init {
@@ -373,7 +373,7 @@ class PlaySession(
                 registries.parent = preload?.registries() ?: if (closed) return@registries else version.load(profiles.resources, latch.child(0))
                 registries.fluid.updateWaterLava()
                 events.fire(RegistriesLoadEvent(this, registries, RegistriesLoadEvent.States.POST))
-                this::legacyTags.forceSet(FallbackTags.map(registries))
+                legacyTags = FallbackTags.map(registries)
             }
 
             worker += assets@{
@@ -406,7 +406,7 @@ class PlaySession(
                 Client.active?.openScreen { LanguageErrorMenu.open(it, shown, missing) }
             } ?: LanguageUtil.loadBuiltin(assets)
 
-            this::player.forceSet(LocalPlayerEntity(account, this, keyManagement))
+            player = LocalPlayerEntity(account, this, keyManagement)
             world.entities.add(null, null, player)
             player.startInit()
 

@@ -34,7 +34,8 @@ open class PixLyzerBlockItem(
     registries: Registries,
     data: Map<String, Any>,
 ) : PixLyzerItem(identifier, registries, data), PlaceableItem {
-    val block: Block = unsafeNull()
+    var block: Block = unsafeNull()
+        private set
 
     override var model: ItemRender?
         get() = super.model ?: block.model ?: block.states.default.model

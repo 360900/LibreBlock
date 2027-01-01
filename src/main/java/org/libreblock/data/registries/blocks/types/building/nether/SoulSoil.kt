@@ -24,7 +24,8 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 
 open class SoulSoil(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item> {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     companion object : BlockFactory<SoulSoil> {
         override val identifier = minecraft("soul_soil")

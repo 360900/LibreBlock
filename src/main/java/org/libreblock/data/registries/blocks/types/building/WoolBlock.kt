@@ -27,7 +27,8 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 
 abstract class WoolBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, DyedBlock, BlockWithItem<Item> {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     open class White(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : WoolBlock(identifier, settings) {
         override val color: DyeColors get() = DyeColors.WHITE

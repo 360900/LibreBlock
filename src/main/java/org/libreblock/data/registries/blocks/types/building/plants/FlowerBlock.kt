@@ -27,7 +27,8 @@ import org.libreblock.data.registries.registries.Registries
 
 abstract class FlowerBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock {
     override val randomOffset get() = base.offset
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
 

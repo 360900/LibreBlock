@@ -39,7 +39,8 @@ import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class ShulkerBoxBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), StorageBlock<ShulkerBoxBlockEntity>, CollidableBlock, OutlinedBlock, BlockWithItem<Item>, LightedBlock, CustomModel {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
 
     init {

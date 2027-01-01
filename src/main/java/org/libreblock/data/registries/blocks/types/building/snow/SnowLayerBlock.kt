@@ -33,7 +33,8 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.protocol.versions.Version
 
 class SnowLayerBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, CollidableBlock, BlockWithItem<Item>, AbstractSnowBlock {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        private set
 
     override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {
         val layer = settings.properties[LAYERS]?.toInt() ?: return super.buildState(version, settings)

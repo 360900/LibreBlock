@@ -25,7 +25,8 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 
 open class Bedrock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item> {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val flags get() = super.flags + BlockStateFlags.CAVE_SURFACE
 

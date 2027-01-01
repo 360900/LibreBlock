@@ -18,7 +18,6 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.client.crash.ClientCrashes
-import org.libreblock.gui.eros.crash.ErosCrashReport.crash
 import org.libreblock.gui.rendering.RenderConstants.UV_PRECISION_CORRECTION
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.system.window.CursorModes
@@ -39,9 +38,7 @@ object RenderUtil {
                 if (ClientCrashes.enabled) return@ThreadPoolRunnable ClientCrashes.relayWorker(Thread.currentThread(), error)
                 queue += { window.cursorMode = CursorModes.NORMAL } // only on the render thread
                 error.printStackTrace()
-                val session = this.session
                 session?.error = error
-                Exception("Exception in rendering: ${session?.id ?: "title"}", error).crash()
             }
         }
     }

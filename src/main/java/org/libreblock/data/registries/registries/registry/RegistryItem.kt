@@ -23,7 +23,7 @@ import kotlin.reflect.KProperty
 
 abstract class RegistryItem : Identified {
     open val injectable: Boolean get() = true
-    private val injects: MutableMap<ObjectField, List<Any>> = if (injectable) HashMap(4) else unsafeNull()
+    private var injects: MutableMap<ObjectField, List<Any>> = if (injectable) HashMap(4) else unsafeNull()
 
     fun <T : RegistryItem> KProperty<T?>.inject(vararg keys: Any?): T {
         return this.field.inject(*keys)
@@ -59,7 +59,7 @@ abstract class RegistryItem : Identified {
             field[this] = value
         }
 
-        INJECTS_FIELD[this] = null
+        injects = unsafeNull()
     }
 
     open fun postInit(registries: Registries) {}
@@ -73,9 +73,5 @@ abstract class RegistryItem : Identified {
         is ResourceLocation -> this.identifier == other
         is Identified -> this.identifier == other.identifier
         else -> false
-    }
-
-    companion object {
-        private val INJECTS_FIELD = RegistryItem::injects.field
     }
 }

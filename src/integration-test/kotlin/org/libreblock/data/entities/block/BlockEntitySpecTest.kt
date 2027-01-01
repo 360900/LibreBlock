@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.creative.CreativeTestUtil
@@ -127,7 +128,6 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
-import kotlin.reflect.KProperty0
 
 @Test(groups = ["block_entity"])
 class BlockEntitySpecTest {
@@ -959,6 +959,8 @@ class BlockEntitySpecTest {
         assertEquals(entry.sequence, 1)
     }
 
+    private fun LocalPlayerEntity.replacePhysics(physics: EntityPhysics<*>) = LocalPlayerEntity::class.java.getFieldOrNull("basePhysics")!!.field.set(this, physics)
+
     @Test(timeOut = 10000)
     fun `a moving piston cannot push a player arriving after removal`() {
         val session = session()
@@ -971,8 +973,7 @@ class BlockEntitySpecTest {
             session.packet(at, null)
             player.forceTeleport(arrival)
         }
-        val physics: KProperty0<EntityPhysics<*>> = player::physics
-        physics.forceSet(object : EntityPhysics<LocalPlayerEntity>(player) {
+        player.replacePhysics(object : EntityPhysics<LocalPlayerEntity>(player) {
             var armed = true
             override var aabb: AABB?
                 get() {
@@ -1173,8 +1174,7 @@ class BlockEntitySpecTest {
         // as the ticker does, only one piston on each side
         fun tick(at: BlockPosition) = synchronized(session.world.chunks) { (session.world.getBlockEntityOrNull(at) as PistonBlockEntity).tick() }
         val south = Contender { tick(base.plusZ(2)) }
-        val physics: KProperty0<EntityPhysics<*>> = player::physics
-        physics.forceSet(object : EntityPhysics<LocalPlayerEntity>(player) {
+        player.replacePhysics(object : EntityPhysics<LocalPlayerEntity>(player) {
             override fun forceTeleport(position: Vec3d) {
                 if (this.position.x == 15.75 && position.x > this.position.x) south.start()
                 writes += position

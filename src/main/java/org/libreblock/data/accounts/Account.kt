@@ -15,6 +15,7 @@ package org.libreblock.data.accounts
 
 import com.fasterxml.jackson.annotation.JacksonInject
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.config.profile.storage.ProfileStorage
@@ -23,6 +24,8 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import java.util.*
 import kotlin.time.Instant
 
+/** The id and the type are saved, but follow from the rest: reading them back would write final fields. */
+@JsonIgnoreProperties("id", "type", allowGetters = true)
 abstract class Account(
     val username: String,
     @JacksonInject storage: ProfileStorage?,

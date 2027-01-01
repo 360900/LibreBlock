@@ -29,7 +29,8 @@ open class SpawnEggItem(
 ) : PixLyzerItem(identifier, registries, data) {
     val color1 = data["spawn_egg_color_1"]?.toInt()?.rgb()
     val color2 = data["spawn_egg_color_2"]?.toInt()?.rgb()
-    val entityType: EntityType = ENTITY_TYPE.inject(data["spawn_egg_entity_type"])
+    var entityType: EntityType = ENTITY_TYPE.inject(data["spawn_egg_entity_type"])
+        private set
 
     companion object : PixLyzerItemFactory<SpawnEggItem> {
         private val ENTITY_TYPE = SpawnEggItem::entityType.field

@@ -70,7 +70,7 @@ object RenderLoader {
         if (this.thread != null) { // unsafeNull
             throw IllegalStateException("Thread is already set!")
         }
-        this::thread.forceSet(Thread.currentThread())
+        this.thread = Thread.currentThread()
     }
 
     fun RenderContext.loadBase(latch: AbstractLatch) {

@@ -28,7 +28,8 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.protocol.versions.Version
 
 open class Glowstone(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item> {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {
         return settings.build(this, luminance = LightLevel.MAX_LEVEL)

@@ -397,7 +397,8 @@ class RenderContext(
     }
 
 
-    val thread: Thread = unsafeNull()
+    var thread: Thread = unsafeNull()
+        internal set
 
     var state by observed(RenderingStates.LOADING)
 

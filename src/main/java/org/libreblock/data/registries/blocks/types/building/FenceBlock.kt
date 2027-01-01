@@ -26,7 +26,8 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 
 abstract class FenceBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, ModelChooser, OutlinedBlock, CollidableBlock, WaterloggableBlock {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val lightProperties get() = TransparentProperty
 

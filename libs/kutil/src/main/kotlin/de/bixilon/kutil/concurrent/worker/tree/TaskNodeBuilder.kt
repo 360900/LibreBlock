@@ -23,7 +23,7 @@ class TaskNodeBuilder(
 
         val children = children.map { it.buildChildren() }.toMutableList()
 
-        val node = TaskNode(children, executor)
+        val node = TaskNode(ArrayList(parents.size), children, executor)
         this.node = node
 
         return node
@@ -35,8 +35,7 @@ class TaskNodeBuilder(
 
         parents.sort()
 
-        val parents = parents.map { it.node }.toMutableList()
-        TaskNode.PARENTS[node] = parents
+        parents.mapTo(node.parents) { it.node!! }
 
         mapped = true
 

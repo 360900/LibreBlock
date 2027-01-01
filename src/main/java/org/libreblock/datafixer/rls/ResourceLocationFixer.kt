@@ -14,18 +14,17 @@
 package org.libreblock.datafixer.rls
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.datafixer.Fixer
 
 abstract class ResourceLocationFixer(private val path: ResourceLocation) : Fixer {
-    private val renames: Map<ResourceLocation, ResourceLocation> = unsafeNull()
+    private var renames: Map<ResourceLocation, ResourceLocation> = unsafeNull()
 
 
     override fun load() {
-        this::renames.forceSet(IntegratedAssets.DEFAULT[this.path.fixer()].readJson())
+        renames = IntegratedAssets.DEFAULT[this.path.fixer()].readJson()
     }
 
     open fun fix(identifier: ResourceLocation): ResourceLocation {

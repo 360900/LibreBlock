@@ -32,7 +32,8 @@ import org.libreblock.physics.entities.EntityPhysics
 import kotlin.math.abs
 
 open class SlimeBlock(identifier: ResourceLocation = SlimeBlock.identifier, settings: BlockSettings) : Block(identifier, settings), StepHandler, OutlinedBlock, BlockWithItem<Item> {
-    override val item: Item = this::item.inject(identifier) // TODO
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val lightProperties get() = FilteringTransparentProperty
     override val outlineShape get() = AABB.BLOCK

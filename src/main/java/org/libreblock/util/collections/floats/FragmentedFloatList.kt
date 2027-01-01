@@ -15,7 +15,7 @@ package org.libreblock.util.collections.floats
 
 import de.bixilon.kutil.collections.primitive.floats.FloatList
 import de.bixilon.kutil.exception.Unreachable
-import de.bixilon.kutil.reflection.ReflectionUtil.field
+import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.util.collections.floats.FloatListUtil.copy
 import org.lwjgl.system.MemoryUtil.memAllocFloat
 import org.lwjgl.system.MemoryUtil.memFree
@@ -24,8 +24,8 @@ import java.nio.FloatBuffer
 class FragmentedFloatList(
     growStep: Int = FloatListUtil.DEFAULT_INITIAL_SIZE,
 ) : FloatList {
-    private val complete: MutableList<FloatBuffer> = ArrayList()
-    private val incomplete: MutableList<FloatBuffer> = ArrayList()
+    private var complete: MutableList<FloatBuffer> = ArrayList()
+    private var incomplete: MutableList<FloatBuffer> = ArrayList()
     override var capacity = 0
         private set
     override var size = 0
@@ -167,8 +167,8 @@ class FragmentedFloatList(
 
     override fun free() {
         forEach { memFree(it) }
-        COMPLETE[this] = null
-        INCOMPLETE[this] = null
+        complete = unsafeNull()
+        incomplete = unsafeNull()
     }
 
     override fun clear() {
@@ -289,7 +289,5 @@ class FragmentedFloatList(
 
     private companion object {
         val ASSERT = FragmentedFloatList::class.java.desiredAssertionStatus()
-        val COMPLETE = FragmentedFloatList::complete.field
-        val INCOMPLETE = FragmentedFloatList::incomplete.field
     }
 }

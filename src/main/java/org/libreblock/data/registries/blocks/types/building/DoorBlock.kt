@@ -42,7 +42,8 @@ import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.protocol.versions.Version
 
 abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, ModelChooser, DoubleSizeBlock, OutlinedBlock, CollidableBlock, LightedBlock {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val lightProperties get() = TransparentProperty
 

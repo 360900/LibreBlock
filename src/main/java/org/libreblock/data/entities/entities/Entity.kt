@@ -21,7 +21,6 @@ import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import de.bixilon.kutil.reflection.ReflectionUtil.field
-import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import de.bixilon.kutil.math.simple.DoubleMath.floor
@@ -124,7 +123,8 @@ abstract class Entity(
     open val isSimulated: Boolean get() = simulatedEverywhere || isLocallyAuthoritative
     open val simulatedEverywhere: Boolean get() = false
 
-    val interpolator: EntityInterpolator? = unsafeNull()
+    var interpolator: EntityInterpolator? = unsafeNull()
+        private set
 
     /** Base the relative move deltas decode against (entity/client-entities 18). */
     var positionBase = initialPosition
@@ -142,7 +142,8 @@ abstract class Entity(
     open val canBeSolid: Boolean get() = false
 
     open val dimensions = Vec2f(type.width, type.height)
-    open val defaultAABB: AABB? = null
+    private var baseAABB: AABB? = null
+    open val defaultAABB: AABB? get() = baseAABB
 
 
     protected fun createDefaultAABB(): AABB? {
@@ -155,17 +156,19 @@ abstract class Entity(
     /** Rebuilds the bounding box from the current dimensions (entity/interpolation-tracking 32). */
     open fun refreshDimensions() {
         if (!initialied) return
-        DEFAULT_AABB[this] = createDefaultAABB()
+        baseAABB = createDefaultAABB()
         physics.forceTeleport(physics.position)
     }
 
     open val eyeHeight: Float get() = if (type.height == 0.0f) 0.0f else dimensions.y * (type.eyeHeight / type.height)
 
-    val renderInfo: EntityRenderInfo = unsafeNull()
+    var renderInfo: EntityRenderInfo = unsafeNull()
+        private set
 
     open var renderer: EntityRenderer<*>? = null
 
-    open val physics: EntityPhysics<*> = unsafeNull()
+    private var basePhysics: EntityPhysics<*> = unsafeNull()
+    open val physics: EntityPhysics<*> get() = basePhysics
 
     open val canRaycast: Boolean get() = true
 
@@ -542,14 +545,14 @@ abstract class Entity(
 
     override fun init() {
         assert(!initialied) { "Already initialized!" }
-        DEFAULT_AABB[this] = createDefaultAABB()
-        PHYSICS[this] = createPhysics()
-        INTERPOLATOR[this] = createInterpolator()
+        baseAABB = createDefaultAABB()
+        basePhysics = createPhysics()
+        interpolator = createInterpolator()
         forceTeleport(initialPosition)
         forceRotate(initialRotation)
         physics.resetOld()
         if (!RenderingOptions.disabled) {
-            RENDER_INFO[this] = EntityRenderInfo(this)
+            renderInfo = EntityRenderInfo(this)
         }
         initialied = true
     }
@@ -592,10 +595,6 @@ abstract class Entity(
         internal val DAMAGE_TYPE = minecraft("damage_type")
         internal val BYPASSES_INVULNERABILITY = minecraft("bypasses_invulnerability")
         private val IS_FIRE = minecraft("is_fire")
-        private val RENDER_INFO = Entity::renderInfo.field
-        private val DEFAULT_AABB = Entity::defaultAABB.field
-        private val PHYSICS = Entity::class.java.getFieldOrNull("physics")!!.field
-        private val INTERPOLATOR = Entity::interpolator.field
 
         const val HONEY_SLIDE_EVENT = 53
 

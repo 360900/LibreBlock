@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks.types.wood
 
-import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.light.CustomLightProperties
 import org.libreblock.data.registries.blocks.settings.BlockSettings
@@ -34,12 +33,14 @@ import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.TintedBlock
 
 abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), CustomBlockCulling, CollidableBlock, OutlinedBlock, WaterloggableBlock, BlockWithItem<Item>, LightedBlock, TintedBlock {
-    override val item: Item = this::item.inject(identifier)
-    override val tintProvider: TintProvider? = null
+    override var item: Item = this::item.inject(identifier)
+        protected set
+    private var foliage: TintProvider? = null
+    override val tintProvider: TintProvider? get() = foliage
 
     override fun initTint(manager: TintManager) {
         if (identifier in FOLIAGE_TINTED) {
-            TINT_PROVIDER.set(this, manager.foliage)
+            foliage = manager.foliage
         }
     }
 
@@ -52,7 +53,6 @@ abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings
     }
 
     companion object {
-        private val TINT_PROVIDER = LeavesBlock::tintProvider.field
         private val FOLIAGE_TINTED = setOf(
             ResourceLocation.of("minecraft:oak_leaves"),
             ResourceLocation.of("minecraft:jungle_leaves"),

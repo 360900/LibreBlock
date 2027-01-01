@@ -25,7 +25,8 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.versions.Version
 
 class LavaFluidBlock(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : FluidBlock(identifier, settings) {
-    override val fluid: LavaFluid = this::fluid.inject(LavaFluid)
+    override var fluid: LavaFluid = this::fluid.inject(LavaFluid)
+        private set
 
     override fun buildState(version: Version, settings: BlockStateBuilder) = settings.build(this, luminance = 15)
 

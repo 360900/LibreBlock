@@ -42,7 +42,8 @@ abstract class BucketItem(identifier: ResourceLocation) : Item(identifier) {
     }
 
     open class PowderSnowBucketItem(identifier: ResourceLocation = this.identifier) : BucketItem(identifier), PlaceableItem {
-        protected val block: Block = this::block.inject(PowderSnowBlock.identifier)
+        protected var block: Block = this::block.inject(PowderSnowBlock.identifier)
+            private set
         override val placeSound get() = EMPTY_POWDER_SNOW
 
         override fun getPlacementState(session: PlaySession, target: BlockTarget, stack: ItemStack) = block.states.default

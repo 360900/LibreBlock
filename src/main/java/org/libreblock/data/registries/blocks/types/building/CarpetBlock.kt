@@ -30,7 +30,8 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 
 abstract class CarpetBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, CollidableBlock, DyedBlock, BlockWithItem<Item> {
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val lightProperties get() = LIGHT_PROPERTIES
 

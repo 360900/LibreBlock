@@ -44,7 +44,7 @@ class BlockRegistry(
 
         val manager = FlattenedBlockStateCodec.deserialize(block, block.properties, flags, data, version, registries)
 
-        Block.STATES[block] = manager
+        block.states = manager
 
         return block
     }

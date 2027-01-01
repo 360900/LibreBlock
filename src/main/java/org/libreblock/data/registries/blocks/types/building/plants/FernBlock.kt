@@ -25,12 +25,14 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.tint.TintProvider
-import org.libreblock.gui.rendering.tint.tints.grass.GrassTinted
+import org.libreblock.gui.rendering.tint.TintedBlock
 
 abstract class FernBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock, ReplaceableBlock {
     override val randomOffset get() = base.offset
-    override val item: Item = this::item.inject(identifier)
+    override var item: Item = this::item.inject(identifier)
+        protected set
 
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
 
@@ -43,8 +45,13 @@ abstract class FernBlock(identifier: ResourceLocation, settings: BlockSettings) 
         }
     }
 
-    open class ShortGrass(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : FernBlock(identifier, settings), GrassTinted {
-        override val tintProvider: TintProvider? = null
+    open class ShortGrass(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : FernBlock(identifier, settings), TintedBlock {
+        override var tintProvider: TintProvider? = null
+            protected set
+
+        override fun initTint(manager: TintManager) {
+            tintProvider = manager.grass
+        }
 
         companion object : BlockFactory<ShortGrass> {
             override val identifier = minecraft("short_grass")
@@ -53,8 +60,13 @@ abstract class FernBlock(identifier: ResourceLocation, settings: BlockSettings) 
         }
     }
 
-    open class Fern(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : FernBlock(identifier, settings), GrassTinted {
-        override val tintProvider: TintProvider? = null
+    open class Fern(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : FernBlock(identifier, settings), TintedBlock {
+        override var tintProvider: TintProvider? = null
+            protected set
+
+        override fun initTint(manager: TintManager) {
+            tintProvider = manager.grass
+        }
 
         companion object : BlockFactory<Fern> {
             override val identifier = minecraft("fern")

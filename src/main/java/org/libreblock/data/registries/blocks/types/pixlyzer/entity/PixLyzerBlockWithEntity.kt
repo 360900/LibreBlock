@@ -28,7 +28,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class PixLyzerBlockWithEntity<T : BlockEntity>(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlock(identifier, registries, data), BlockWithEntity<BlockEntity> {
-    private val blockEntity: BlockEntityType<BlockEntity>? = unsafeNull()
+    private var blockEntity: BlockEntityType<BlockEntity>? = unsafeNull()
 
     init {
         FACTORY_FIELD.inject<RegistryItem>(this)

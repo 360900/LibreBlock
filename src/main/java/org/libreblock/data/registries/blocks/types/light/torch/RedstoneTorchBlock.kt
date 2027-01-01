@@ -27,7 +27,8 @@ import org.libreblock.protocol.versions.Version
 import java.util.*
 
 abstract class RedstoneTorchBlock(identifier: ResourceLocation, registries: Registries, settings: BlockSettings) : AbstractTorchBlock(identifier, settings) {
-    override val item: Item = this::item.inject(Standing.identifier)
+    override var item: Item = this::item.inject(Standing.identifier)
+        protected set
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
         super.registerProperties(version, list)

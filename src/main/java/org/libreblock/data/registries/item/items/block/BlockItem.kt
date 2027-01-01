@@ -27,7 +27,8 @@ import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class BlockItem<T : Block>(identifier: ResourceLocation) : Item(identifier), StackableItem, PlaceableItem {
-    val block: T = unsafeNull()
+    var block: T = unsafeNull()
+        private set
     protected abstract val _block: Identified
     override val translationKey: ResourceLocation get() = block.translationKey
     override var model: ItemRender?

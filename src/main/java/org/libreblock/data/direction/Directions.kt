@@ -21,7 +21,6 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
-import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.data.Axes
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.TextFormattable
@@ -51,7 +50,8 @@ enum class Directions(
     val vectorf = Vec3f(vector)
     val vectord = Vec3d(vector)
 
-    val inverted: Directions = unsafeNull()
+    var inverted: Directions = unsafeNull()
+        private set
 
     private fun invert(): Directions {
         val ordinal = ordinal
@@ -110,9 +110,8 @@ enum class Directions(
         }
 
         init {
-            val inverted = Directions::inverted.field
             for (direction in VALUES) {
-                inverted[direction] = direction.invert()
+                direction.inverted = direction.invert()
             }
             NAME_MAP.unsafeCast<MutableMap<String, Directions>>()["bottom"] = DOWN
         }

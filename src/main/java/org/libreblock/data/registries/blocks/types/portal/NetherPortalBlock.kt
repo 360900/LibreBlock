@@ -40,8 +40,10 @@ import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.versions.Version
 
 open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, BlockWithItem<Item>, EntityCollisionHandler {
-    override val item: Item = this::item.inject(this.identifier)
-    val particle: ParticleType = this::particle.inject(minecraft("portal"))
+    override var item: Item = this::item.inject(this.identifier)
+        protected set
+    var particle: ParticleType = this::particle.inject(minecraft("portal"))
+        private set
 
     override val lightProperties get() = TransparentProperty
 

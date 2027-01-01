@@ -34,7 +34,8 @@ abstract class TorchBlock(identifier: ResourceLocation, registries: Registries, 
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
 
     abstract class NormalTorchBlock(identifier: ResourceLocation, registries: Registries, settings: BlockSettings) : TorchBlock(identifier, registries, settings) {
-        override val item: Item = this::item.inject(Standing.identifier)
+        override var item: Item = this::item.inject(Standing.identifier)
+            protected set
         override fun buildState(version: Version, settings: BlockStateBuilder) = settings.build(this, luminance = 14)
 
         class Standing(identifier: ResourceLocation = Companion.identifier, registries: Registries, settings: BlockSettings) : NormalTorchBlock(identifier, registries, settings), StandingTorch {
@@ -62,7 +63,8 @@ abstract class TorchBlock(identifier: ResourceLocation, registries: Registries, 
     }
 
     abstract class SoulTorchBlock(identifier: ResourceLocation, registries: Registries, settings: BlockSettings) : TorchBlock(identifier, registries, settings) {
-        override val item: Item = this::item.inject(Standing.identifier)
+        override var item: Item = this::item.inject(Standing.identifier)
+            protected set
         override fun buildState(version: Version, settings: BlockStateBuilder) = settings.build(this, luminance = 10)
 
         class Standing(identifier: ResourceLocation = Companion.identifier, registries: Registries, settings: BlockSettings) : SoulTorchBlock(identifier, registries, settings), StandingTorch {
