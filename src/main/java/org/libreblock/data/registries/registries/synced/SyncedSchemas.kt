@@ -135,11 +135,23 @@ object SyncedSchemas {
     ) + SOUND_VARIANTS.keys.associateWith { mapOf("adult_sounds" to emptyMap<String, Any>(), "baby_sounds" to emptyMap<String, Any>()) }
 
     private val probes = ThreadLocal.withInitial { false }
+    private val wire = ThreadLocal.withInitial { false }
+
+    /** Configuration entries are decoded without the recovery used for local data. */
+    fun decodeWire(registry: ResourceLocation, data: Any?, references: SyncedReferences, registries: Registries): Any? {
+        val previous = wire.get()
+        wire.set(true)
+        try {
+            return read(registry, data, references, registries)
+        } finally {
+            wire.set(previous)
+        }
+    }
 
     /** Whether this thread only tries which parts of an entry are readable: nothing is logged for that. */
     val probing: Boolean get() = probes.get()
 
-    /** The decoded network form of [data]. What the client can not read never ends the connection: it is left out or replaced by its default, with one warning. */
+    /** Decodes local or translated data, repairing unreadable fields with defaults. */
     fun decode(registry: ResourceLocation, data: Any?, references: SyncedReferences = SyncedReferences(), registries: Registries? = null, name: ResourceLocation? = null): Any? {
         fun readable(value: Any?) = try {
             probes.set(true)
@@ -667,7 +679,7 @@ object SyncedSchemas {
         val type = map.stringOrNull("type")?.removePrefix("minecraft:")
         require((type == null) != ("id" !in map)) { "Expected a block state or a typed block state provider: $map" }
         if (type == null) return blockState(map, references, compact = false)
-        if (type !in PROVIDER_TYPES) return map.also { if (type != UNREADABLE) keep("block state provider", map) }
+        if (type !in PROVIDER_TYPES) return map.also { if (type != UNREADABLE || wire.get()) keep("block state provider", map) }
         fun nested(key: String) = provider(map[key] ?: throw IllegalArgumentException("Missing $key"), references)
         fun states(key: String) = (map[key] as? List<*>)?.takeIf { it.isNotEmpty() }?.map { blockState(it, references) } ?: throw IllegalArgumentException("Missing $key")
         return when (type) {
@@ -830,10 +842,11 @@ object SyncedSchemas {
         require(bounds.first >= min && bounds.last <= max) { "Int provider out of range" }
     }
 
-    /** What the client does not know is kept as the server sent it: it never ends the connection. */
+    /** Local data can keep values that this client cannot interpret. */
     private fun keep(kind: String, value: Map<*, *>) = warn("Unknown $kind type ${value["type"]}")
 
     internal fun warn(message: String) {
+        require(!wire.get()) { message }
         if (!probing) Log.log(LogMessageType.LOADING, LogLevels.WARN) { "$message in a synchronized registry" }
     }
 
@@ -1477,20 +1490,47 @@ class SyncedReferences {
     /** Warns about references that name nothing. Built-in tables and registries cover the references made by the built-in registries. */
     fun check(registries: Registries, bound: TagManager) {
         for ((registry, id) in elements.toSet()) {
-            val known = registries.syncedRegistry(registry)?.has(id) == true ||
-                (BuiltinRegistries.find(registry.path)?.registry?.getId(id) ?: -1) >= 0 ||
-                when (registry.path) {
-                    "item" -> ItemDefaultsTable[id] != null || registries.item[id] != null
-                    "block" -> BlockStateTable[id] != null || registries.block[id] != null
-                    "entity_type" -> registries.entityType[id] != null
-                    "enchantment" -> registries.enchantment[id] != null
-                    "dialog" -> registries.syncedRegistry(registry)?.has(id) == true
-                    else -> false
-                }
-            if (!known) SyncedSchemas.warn("Unbound reference $id in $registry")
+            if (registries.syncedRegistry(registry)?.has(id) != true && !builtIn(registries, registry, id)) SyncedSchemas.warn("Unbound reference $id in $registry")
         }
         for ((registry, tag) in tags.toSet()) if (!bound.bound(registry, tag)) SyncedSchemas.warn("Unbound tag reference #$tag in $registry")
     }
+
+    fun checkBuiltIn(registries: Registries, previous: TagManager, received: Map<ResourceLocation, Map<ResourceLocation, IntArray>>) {
+        for ((registry, id) in elements) {
+            if (registry in SyncedRegistries) continue
+            require(builtIn(registries, registry, id)) { "Unbound reference $id in $registry" }
+        }
+        for ((registry, tag) in tags) {
+            if (registry in SyncedRegistries) continue
+            require(received[registry]?.containsKey(tag) ?: previous.bound(registry, tag)) { "Unbound tag reference #$tag in $registry" }
+        }
+    }
+
+    fun checkSynced(registries: Registries, received: Map<ResourceLocation, Map<ResourceLocation, IntArray>>, errors: RegistryLoadErrors) {
+        for ((registry, entries) in elements.filter { it.first in SyncedRegistries }.groupBy({ it.first }, { it.second })) {
+            val missing = entries.filter { it !in registries.syncedData[registry].orEmpty() }
+            if (missing.isNotEmpty()) errors.registry(registry, unbound("values", registry, missing))
+        }
+        for ((registry, entries) in tags.filter { it.first in SyncedRegistries }.groupBy({ it.first }, { it.second })) {
+            val missing = entries.filter { it !in received[registry].orEmpty() }
+            if (missing.isNotEmpty() && elements.none { (target, id) -> target == registry && id !in registries.syncedData[target].orEmpty() }) {
+                errors.registry(registry, unbound("tags", registry, missing))
+            }
+        }
+    }
+
+    private fun unbound(kind: String, registry: ResourceLocation, ids: List<ResourceLocation>) =
+        "Unbound $kind in registry ResourceKey[minecraft:root / $registry]: ${ids.distinct().sortedWith(RegistryLoadErrors.ID)}"
+
+    private fun builtIn(registries: Registries, registry: ResourceLocation, id: ResourceLocation) =
+        (BuiltinRegistries.find(registry.path)?.registry?.getId(id) ?: -1) >= 0 ||
+            when (registry.path) {
+                "item" -> ItemDefaultsTable[id] != null || registries.item[id] != null
+                "block" -> BlockStateTable[id] != null || registries.block[id] != null
+                "entity_type" -> registries.entityType[id] != null
+                "enchantment" -> registries.enchantment[id] != null
+                else -> false
+            }
 
     private companion object {
         val DAMAGE_TYPE = minecraft("damage_type")

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.opengl.texture
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.error.OpenGlError
@@ -38,19 +39,20 @@ open class OpenGlArrayStorage(
 ) {
 
     /** A new array of [layers] layers with [mipmaps] mipmap levels, bound to texture unit [unit]; null if the GPU refused it, no array is bound to the unit then */
-    open fun allocate(unit: Int, mipmaps: Int, resolution: Int, layers: Int): Int? {
+    open fun allocate(unit: Int, mipmaps: Int, resolution: Int, layers: Int): Int? = allocate(unit, mipmaps, Vec2i(resolution), layers)
+
+    fun allocate(unit: Int, mipmaps: Int, size: Vec2i, layers: Int): Int? {
         val handle = OpenGlTextureUtil.createTextureArray(unit, mipmaps)
-        val error = refusal { gl { store(mipmaps, resolution, layers) } } ?: return handle
+        val error = refusal { gl { store(mipmaps, size, layers) } } ?: return handle
         delete(handle)
-        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not allocate a texture array of $layers layers of $resolution x $resolution pixels (${layers * ArrayGrowth.bytes(resolution, mipmaps) / (1024 * 1024)} MiB): $error" }
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not allocate a texture array of $layers layers of $size pixels (${layers * ArrayGrowth.bytes(size, mipmaps) / (1024 * 1024)} MiB): $error" }
         return null
     }
 
-    private fun store(mipmaps: Int, resolution: Int, layers: Int) {
-        if (immutable) return glTexStorage3D(GL_TEXTURE_2D_ARRAY, mipmaps + 1, GL_RGBA8, resolution, resolution, layers)
+    private fun store(mipmaps: Int, size: Vec2i, layers: Int) {
+        if (immutable) return glTexStorage3D(GL_TEXTURE_2D_ARRAY, mipmaps + 1, GL_RGBA8, size.x, size.y, layers)
         for (level in 0..mipmaps) {
-            val size = maxOf(resolution shr level, 1)
-            glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA8, size, size, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?)
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA8, maxOf(size.x shr level, 1), maxOf(size.y shr level, 1), layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?)
         }
     }
 
@@ -60,7 +62,7 @@ open class OpenGlArrayStorage(
         glBindTexture(GL_TEXTURE_2D_ARRAY, handle)
         OpenGlTextureUtil.sample(mipmaps)
         clearErrors()
-        store(mipmaps, resolution, layers)
+        store(mipmaps, Vec2i(resolution), layers)
         val refused = glGetError() != GL_NO_ERROR
         glBindTexture(GL_TEXTURE_2D_ARRAY, 0)
         if (refused) glDeleteTextures(handle)

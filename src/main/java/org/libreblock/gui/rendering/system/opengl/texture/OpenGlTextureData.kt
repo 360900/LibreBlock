@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.system.opengl.texture
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
@@ -61,9 +62,14 @@ class OpenGlTextureData(
         fun of(slot: TextureArrayLayout.Slot): OpenGlTextureData {
             val size = slot.texture.size
             val resolution = slot.array.resolution
+            val sampler = slot.texture.sampler
             val uvEnd = if (size.x == resolution && size.y == resolution) null else Vec2f(size) / resolution
             val single = if (slot.texture.data.collect().size == 1) ShaderTextureIds.SINGLE_LEVEL else 0
-            return OpenGlTextureData(slot.array.unit, slot.layer, uvEnd, slot.texture.sampler.flags(size.x, size.y, resolution) or single)
+            if (slot.array.dedicated) {
+                val edge = if (sampler.addressing == TextureSampler.Addressing.SPRITE) ShaderTextureIds.CLAMP else 0
+                return OpenGlTextureData(slot.array.unit, slot.layer, null, sampler.flags or single or edge)
+            }
+            return OpenGlTextureData(slot.array.unit, slot.layer, uvEnd, sampler.flags(size.x, size.y, resolution) or single)
         }
     }
 }

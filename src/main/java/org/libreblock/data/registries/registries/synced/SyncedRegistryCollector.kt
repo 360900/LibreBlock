@@ -56,7 +56,7 @@ class SyncedRegistryCollector {
     }
 
     /** Builds the synchronized registries (if any registry data arrived), binds the tags and returns the new tag bindings. */
-    fun finish(registries: Registries, tags: TagManager, repository: KnownPackRepository, builtIn: Set<ResourceLocation>, strict: Boolean = true): TagManager {
+    fun finish(registries: Registries, tags: TagManager, repository: KnownPackRepository, builtIn: Set<ResourceLocation>, strict: Boolean = true, wire: Boolean = false): TagManager {
         if (!received) return tags.with(bind(registries, this.tags, builtIn, strict), ids(registries, this.tags)).also { bindTimelineTags(registries, this.tags) }
 
         for (id in SyncedRegistries.IDS) {
@@ -65,16 +65,17 @@ class SyncedRegistryCollector {
         }
         val references = SyncedReferences()
         val errors = RegistryLoadErrors()
+        val bound = this.tags.filterValues { it.isNotEmpty() }
         for (id in SyncedRegistries.IDS) {
-            build(id, registries, repository, references, strict, errors)
-            if (id == TIMELINE && errors.empty) prepareTimelines(registries, this.tags)
+            build(id, registries, repository, references, strict, wire, errors, tags, bound)
+            if (id == TIMELINE && (wire || errors.empty)) prepareTimelines(registries, this.tags)
         }
+        if (wire) references.checkSynced(registries, bound, errors)
         errors.check { received(builtIn) }
         val cleared = SyncedRegistries.IDS.associateWith { TagList<RegistryItem>() }
-        val bound = this.tags.filterValues { it.isNotEmpty() }
         val result = tags.with(cleared, SyncedRegistries.IDS.associateWith { emptyMap() }).with(bind(registries, bound, builtIn, strict), ids(registries, bound))
         if (!strict) return result
-        references.check(registries, result)
+        if (!wire) references.check(registries, result)
         for (id in SyncedRegistries.NON_EMPTY) {
             if (registries.syncedRegistry(id)!!.size == 0) errors.registry(id, "Registry must be non-empty: $id")
         }
@@ -82,7 +83,17 @@ class SyncedRegistryCollector {
         return result
     }
 
-    private fun build(id: ResourceLocation, registries: Registries, repository: KnownPackRepository, references: SyncedReferences, strict: Boolean, errors: RegistryLoadErrors) {
+    private fun build(
+        id: ResourceLocation,
+        registries: Registries,
+        repository: KnownPackRepository,
+        references: SyncedReferences,
+        strict: Boolean,
+        wire: Boolean,
+        errors: RegistryLoadErrors,
+        previousTags: TagManager,
+        receivedTags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>,
+    ) {
         val registry = registries.syncedRegistry(id) ?: throw IllegalStateException("Missing synchronized registry $id")
         val entries = this.entries[id].orEmpty()
 
@@ -96,14 +107,25 @@ class SyncedRegistryCollector {
                     errors.entry(id, name, "Failed to find resource ${name.namespace}:${id.path}/${name.path}.json for element $name")
                     return@mapIndexedNotNull null
                 }
-                Triple(index, name, requireNotNull(if (strict) SyncedSchemas.decode(id, raw, references, registries, name) else raw) { "Empty entry" })
+                val value = when {
+                    !strict -> raw
+                    wire -> {
+                        val own = SyncedReferences()
+                        SyncedSchemas.decodeWire(id, raw, own, registries).also {
+                            own.checkBuiltIn(registries, previousTags, receivedTags)
+                            references += own
+                        }
+                    }
+                    else -> SyncedSchemas.decode(id, raw, references, registries, name)
+                }
+                Triple(index, name, requireNotNull(value) { "Empty entry" })
             } catch (error: Exception) {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not read $name of $id: $error" }
                 errors.entry(id, name, pack?.let { "Failed to parse $name from pack ${it.namespace}:${it.id}" } ?: "Failed to parse value ${text(nbt)} for key $name from server")
                 null
             }
         }
-        if (!errors.empty) return
+        if (!wire && !errors.empty) return
         registries.putSynced(id, decoded.map { (_, name, data) -> name to data })
         if (registry is Registry<*> && registry.codec == SyncedEntry) {
             @Suppress("UNCHECKED_CAST")

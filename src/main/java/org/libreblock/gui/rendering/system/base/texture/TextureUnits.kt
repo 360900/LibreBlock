@@ -18,15 +18,17 @@ import java.util.TreeSet
 import kotlin.math.min
 
 /** Texture units a texture array keeps bound while it exists, its index in the shaders' uTextures array. */
-class TextureUnits(limit: Int = MINIMUM) {
+class TextureUnits(limit: Int = MINIMUM, private val reservePicture: Boolean = false) {
     private val free = TreeSet<Int>()
     private var next = 0
 
     /** The driver's fragment texture image units, at most what a shader texture id can address */
     var limit: Int = min(limit, MAX)
         set(value) {
-            check(next <= value) { "$next texture units already in use" }
-            field = min(value, MAX)
+            val supported = min(value, MAX)
+            val reserved = if (reservePicture) 1 else 0
+            check(next + reserved <= supported) { "$next texture units already in use" }
+            field = supported
         }
 
     /** The unit texel buffers bind to, past those of uTextures, so no sampler of another type shares it */
@@ -35,12 +37,16 @@ class TextureUnits(limit: Int = MINIMUM) {
     /** The unit of the terrain section buffer, next to [texelBuffer] */
     val sectionBuffer: Int get() = limit + 1
 
-    val used: Int get() = next - free.size
-    val available: Boolean get() = free.isNotEmpty() || next < limit
+    /** The last array sampler belongs to the GUI's off-screen picture. Other textures cannot take it. */
+    val picture: Int get() = if (reservePicture) limit - 1 else error("No GUI picture unit reserved")
+
+    private val allocatable get() = if (reservePicture) picture else limit
+    val used: Int get() = next - free.size + (limit - allocatable)
+    val available: Boolean get() = free.isNotEmpty() || next < allocatable
 
     fun allocate(): Int {
         val index = free.pollFirst() ?: next
-        check(index < limit) { "Texture unit array overflow: $index >= $limit" }
+        check(index < allocatable) { "Texture unit array overflow: $index >= $allocatable" }
         if (index == next) next++
         return index
     }

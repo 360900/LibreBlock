@@ -53,7 +53,9 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
+import java.time.LocalDateTime
 import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipFile
 
 @Test(groups = ["singleplayer"])
 class WorldStoreTest {
@@ -202,6 +204,177 @@ class WorldStoreTest {
         assertEquals("Castle", summary.displayName)
         assertTrue(summary.editable)
         assertEquals(listOf("Castle"), store(TestWorldProfileManager()).worlds.map { it.name })
+    }
+
+    fun `a copied save is adopted in place and backed up without server files`() {
+        val store = store()
+        val save = Files.createDirectories(store.saves.resolve("Copied"))
+        writeLevel(save, "Copy", commands = true)
+        val level = Files.readAllBytes(save.resolve(WorldFiles.LEVEL))
+        val region = Files.writeString(Files.createDirectories(save.resolve("region")).resolve("r.0.0.mca"), "region contents")
+        val properties = Files.writeString(save.resolve("server.properties"), "original properties")
+        val extra = Files.writeString(Files.createDirectories(save.resolve("world")).resolve("notes.txt"), "original notes")
+
+        store.adopt()
+        val summary = store.summaries().single { it.folder == "Copied" }
+        val world = checkNotNull(summary.world)
+        assertEquals(summary.displayName, "Copy")
+        assertTrue(summary.allowCommands)
+        assertEquals(summary.save, save)
+        assertEquals(Files.list(save).use { it.count() }, 4L)
+
+        val reloaded = store(TestWorldProfileManager())
+        assertEquals(reloaded.saveFolder(checkNotNull(reloaded.get(world.id))), save)
+        reloaded.access(world).use {
+            assertTrue(reloaded.summary(world)!!.locked)
+            Files.writeString(reloaded.serverDirectory(world).resolve("server.properties"), "hosted properties")
+            it.backup()
+        }
+        assertEquals(Files.readAllBytes(save.resolve(WorldFiles.LEVEL)), level)
+        assertEquals(Files.readString(region), "region contents")
+        assertEquals(Files.readString(properties), "original properties")
+        assertEquals(Files.readString(extra), "original notes")
+        val backup = Files.list(store.backups).use { it.findFirst().orElseThrow() }
+        java.util.zip.ZipFile(backup.toFile()).use { zip ->
+            assertEquals(zip.entries().toList().map { it.name }.toSet(), setOf("Copied/level.dat", "Copied/region/r.0.0.mca", "Copied/server.properties", "Copied/world/notes.txt"))
+        }
+        assertTrue(reloaded.delete(world))
+        assertFalse(Files.exists(save))
+    }
+
+    fun `a copied save replaces a stale entry in either layout`() {
+        val store = store()
+        for (wasDirect in listOf(true, false)) {
+            val world = store.create(SingleplayerWorld(name = "Gone $wasDirect", allowCommands = wasDirect, directSave = wasDirect))
+            val folder = store.directory(world)
+            Files.move(folder, data.resolve("removed-$wasDirect"))
+            val copied = if (wasDirect) folder.resolve("world") else folder
+            writeLevel(Files.createDirectories(copied), "Replacement $wasDirect", commands = !wasDirect)
+
+            store.adopt()
+            val replacement = store(TestWorldProfileManager()).get(world.id)!!
+            assertEquals(replacement.directSave, !wasDirect)
+            assertEquals(replacement.name, "Replacement $wasDirect")
+            assertEquals(replacement.allowCommands, !wasDirect)
+            assertEquals(store.saveFolder(replacement), copied)
+            assertFalse(store.summary(replacement)!!.fresh)
+            assertFalse(store.delete(world))
+        }
+    }
+
+    fun `unpacking a LibreBlock backup in the old folder opens the unpacked save`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Castle"))
+        val nested = Files.createDirectories(store.saveFolder(world))
+        writeLevel(nested, "Restored Castle", commands = true)
+        store.access(world).use { it.backup() }
+        Files.move(store.directory(world), data.resolve("removed"))
+        val backup = Files.list(store.backups).use { it.toList().single() }
+        ZipFile(backup.toFile()).use { zip ->
+            for (entry in zip.entries()) {
+                val path = store.saves.resolve(entry.name)
+                Files.createDirectories(path.parent)
+                zip.getInputStream(entry).use { Files.copy(it, path) }
+            }
+        }
+
+        store.adopt()
+        val result = store.summaries().single()
+        assertEquals(result.world?.id, world.id)
+        assertEquals(result.save, store.directory(world))
+        assertEquals(result.displayName, "Restored Castle")
+        assertTrue(result.allowCommands)
+        assertFalse(result.fresh)
+        assertFalse(Files.exists(nested))
+    }
+
+    fun `both layouts are independent in the list, edit, backup and delete`() {
+        val store = store()
+        for (deleteDirect in listOf(true, false)) {
+            val directory = Files.createDirectories(store.saves.resolve("Castle $deleteDirect"))
+            val nested = Files.createDirectories(directory.resolve("world"))
+            writeLevel(directory, "Direct", commands = true)
+            writeLevel(nested, "Nested")
+            val before = listOf(directory, nested).associateWith { Files.readAllBytes(it.resolve(WorldFiles.LEVEL)) }
+
+            store.adopt()
+            val rows = store.summaries().filter { it.directory == directory }
+            val (direct, inside) = rows.sortedBy { it.save.nameCount }
+            assertEquals(rows.size, 2)
+            assertEquals(direct.displayName, "Direct")
+            assertEquals(inside.displayName, "Nested")
+            assertEquals(rows.map { store.label(it.world!!) }, rows.map { it.folder })
+            assertEquals(inside.folder, "Castle $deleteDirect/world")
+            assertTrue(direct.allowCommands)
+            assertFalse(inside.allowCommands)
+            assertEquals(rows.map { it.world!!.id }.toSet().size, 2)
+            val chosen = (if (deleteDirect) direct else inside).world!!
+            val other = (if (deleteDirect) inside else direct).world!!
+            val own = store.saveFolder(chosen)
+            val untouched = store.saveFolder(other)
+            store.access(chosen).use { access ->
+                assertTrue(store.summary(chosen)!!.locked)
+                assertFalse(store.summary(other)!!.locked)
+                assertEquals(access.rename("Edited"), WorldFiles.NameResult.WRITTEN)
+                access.backup()
+            }
+            assertEquals(store.summary(chosen)!!.displayName, "Edited")
+            assertEquals(Files.readAllBytes(untouched.resolve(WorldFiles.LEVEL)), before.getValue(untouched))
+            val archive = Files.list(store.backups).use { files -> files.toList().single { chosen.directoryName in it.fileName.toString() } }
+            ZipFile(archive.toFile()).use { zip ->
+                assertEquals(zip.entries().toList().map { it.name }.toSet(), setOf("${chosen.directoryName}/level.dat", "${chosen.directoryName}/level.dat_old"))
+            }
+            assertTrue(store.delete(chosen))
+            assertFalse(WorldFiles.candidate(own))
+            assertEquals(Files.readAllBytes(untouched.resolve(WorldFiles.LEVEL)), before.getValue(untouched))
+            store.adopt()
+            assertEquals(store.summaries().single { it.directory == directory }.world?.id, other.id)
+        }
+    }
+
+    fun `link checking and verified backup skip excluded directories even when unreadable`() {
+        val store = store()
+        val save = Files.createDirectories(store.saves.resolve("Copied"))
+        val nested = Files.createDirectory(save.resolve("world"))
+        writeLevel(save, "Direct")
+        writeLevel(nested, "Nested")
+        store.adopt()
+        val direct = store.worlds.single { it.directSave }
+
+        store.access(direct).use {
+            val excluded = setOf(nested, store.serverDirectory(direct))
+            assertEquals(store.exclusions(direct), excluded)
+            try {
+                for (folder in excluded) folder.toFile().setReadable(false, false)
+                if (excluded.any { Files.isReadable(it) }) throw SkipException("Folder permissions are not enforced")
+                assertNull(store.rejectedLink(direct))
+                WorldFiles.backup(save, "Copied", store.backups, LocalDateTime.now(), complete = true, exclude = store.exclusions(direct))
+                val archive = Files.list(store.backups).use { it.toList().single() }
+                ZipFile(archive.toFile()).use { zip ->
+                    assertEquals(zip.entries().toList().map { it.name }, listOf("Copied/level.dat"))
+                }
+            } finally {
+                for (folder in excluded) folder.toFile().setReadable(true, false)
+            }
+        }
+    }
+
+    fun `a foreign server folder is untouched and the managed alternative is reused`() {
+        val store = store()
+        val save = Files.createDirectories(store.saves.resolve("Copied"))
+        writeLevel(save, "Copy")
+        val foreign = Files.createDirectory(save.resolve(".libreblock-server"))
+        val notes = Files.writeString(foreign.resolve("notes"), "not LibreBlock's")
+        Files.writeString(foreign.resolve(".managed"), "another program")
+        store.adopt()
+        val world = store.worlds.single()
+
+        val chosen = store.lock(world).use { it.path.parent }
+        assertEquals(chosen, save.resolve(".libreblock-server-1"))
+        assertEquals(Files.readString(notes), "not LibreBlock's")
+        Files.move(foreign, data.resolve("moved"))
+        val reopened = store(TestWorldProfileManager())
+        reopened.lock(world).use { assertEquals(it.path.parent, chosen) }
     }
 
     fun `level data nested too deeply never hides the other worlds`() {
@@ -845,6 +1018,35 @@ class WorldStoreTest {
         assertFalse(WorldLock.held(marker))
         assertEquals(store.get(world.id), world)
         assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+    }
+
+    fun `delete of a nested save keeps a listed direct save that lost its level data`() {
+        val store = store()
+        val directory = Files.createDirectories(store.saves.resolve("Castle"))
+        val nested = Files.createDirectories(directory.resolve("world"))
+        writeLevel(directory, "Direct")
+        writeLevel(nested, "Nested")
+        store.adopt()
+        val inside = store.summaries().single { it.save == nested }.world!!
+        val region = Files.writeString(Files.createDirectories(directory.resolve("region")).resolve("r.0.0.mca"), "chunks")
+        for (level in listOf(WorldFiles.LEVEL, WorldFiles.LEVEL_OLD)) Files.deleteIfExists(directory.resolve(level))
+        assertTrue(store.delete(inside))
+        assertFalse(Files.exists(nested))
+        assertEquals(Files.readString(region), "chunks")
+    }
+
+    fun `delete refuses a link that shows both layouts`() {
+        val store = store()
+        val target = Files.createDirectories(data.resolve("target"))
+        val files = listOf(target, Files.createDirectories(target.resolve("world"))).map { writeLevel(it, "Linked"); it.resolve(WorldFiles.LEVEL) }
+        val before = hashes(files)
+        val link = Files.createSymbolicLink(Files.createDirectories(store.saves).resolve("Maps"), target)
+        for (direct in listOf(true, false)) {
+            val world = store.create(SingleplayerWorld(name = "Maps", directory = "Maps", directSave = direct))
+            assertFalse(store.delete(world))
+            assertTrue(Files.isSymbolicLink(link))
+            assertEquals(hashes(files), before)
+        }
     }
 
     fun `delete unlinks symbolic links without touching their targets`() {

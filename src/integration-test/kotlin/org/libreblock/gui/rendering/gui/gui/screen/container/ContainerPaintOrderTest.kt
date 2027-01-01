@@ -32,27 +32,45 @@ import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.GUIShader
 import org.libreblock.gui.rendering.gui.atlas.Atlas
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptionsElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.models.item.ItemRender
+import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.sound.AudioPlayer
+import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
+import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
+import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
+import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
+import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.stencil.StencilModes
+import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureData
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -151,6 +169,86 @@ class ContainerPaintOrderTest {
     private fun ContainerScreen<*>.at(painting: Painting, x: Int, y: Int) = painting.at(left + x, top + y)
 
     private fun <T : Container> PlaySession.open(menu: T) = menu.also { player.items.containers[it.id] = it; player.items.opened = it }
+
+    fun `the enchanting screen clears a depth target and composites one book quad`() {
+        val session = createSession()
+        val gui = gui(session)
+        val main = DummyFramebuffer()
+        val cleared = ArrayList<IntegratedBufferTypes>()
+        val dummy = gui.context.system as DummyRenderSystem
+        var target: Framebuffer? = null
+        var deletes = 0
+        val targetSizes = ArrayList<Vec2i>()
+        val system = object : RenderSystem by dummy {
+            override val textureUnits = org.libreblock.gui.rendering.system.base.texture.TextureUnits(reservePicture = true).apply {
+                while (available) allocate()
+            }
+
+            override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?, depthTexture: Boolean, sharedColor: Framebuffer?): Framebuffer {
+                targetSizes += size
+                assertEquals(texture, TextureModes.GUI_PICTURE)
+                assertEquals(depth, DepthModes.DEPTH32F)
+                return object : Framebuffer by DummyFramebuffer(size, scale) {
+                    override val textureUnit = textureUnits.picture
+                    override fun delete() {
+                        deletes++
+                    }
+                }.also { target = it }
+            }
+
+            override fun clear(vararg buffers: IntegratedBufferTypes) {
+                assertTrue(framebuffer === target)
+                cleared.addAll(buffers)
+            }
+        }
+        gui.context::thread.forceSet(Thread.currentThread())
+        gui.context::system.forceSet(system)
+        gui::guiScale.forceSet(3)
+        gui::shader.forceSet(GUIShader(DummyNativeShader(gui.context)))
+        system.framebuffer = main
+        var draws = 0
+        dummy.onDraw = {
+            assertTrue(system.framebuffer === target)
+            assertTrue(system[RenderingCapabilities.DEPTH_TEST])
+            assertTrue(system.depthMask)
+            draws++
+        }
+        gui.context.textures.static.standalone(BlockEntityModels.BOOK_TEXTURE).apply {
+            renderData = OpenGlTextureData(0, 0, Vec2f(1.0f, 0.5f))
+            state = TextureStates.LOADED
+        }
+        val menu = session.open(EnchantmentMenu(session, ContainerTestUtil.menuType("enchantment"), null, 5))
+        val screen = EnchantmentScreen(gui, menu).apply { onOpen() }
+        gui.gui.elementOrder.add(LayoutedGUIElement(screen))
+        val active: Screen = screen
+        val drawable = active as Drawable
+        try {
+            gui.prePrepareDraw()
+            val painting = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }
+            val quads = painting.quads
+            val quad = quads.single { it.texture?.let { image -> GuiBlend.of(image.shaderId) } == GuiBlend.PREMULTIPLIED }
+            assertEquals(quad.start, Vec2f(screen.left + 14, screen.top + 14))
+            assertEquals(quad.end - quad.start, Vec2f(38, 31))
+            assertEquals(quad.uvStart, Vec2f(0, 1))
+            assertEquals(quad.uvEnd, Vec2f(1, 0))
+            assertEquals(quad.texture!!.transformV(quad.uvStart.y), 1.0f)
+            val background = quads.indexOfFirst { names[it.texture] == "bg/enchanting_table" }
+            assertTrue(background >= 0 && quads.indexOf(quad) > background)
+
+            drawable.draw()
+            gui::guiScale.forceSet(2)
+            gui.prePrepareDraw()
+            drawable.draw()
+            assertEquals(draws, 2)
+            assertEquals(targetSizes, listOf(Vec2i(114, 93), Vec2i(76, 62)))
+            assertEquals(cleared, List(2) { listOf(IntegratedBufferTypes.COLOR_BUFFER, IntegratedBufferTypes.DEPTH_BUFFER) }.flatten())
+            assertTrue(system.framebuffer === main)
+        } finally {
+            screen.onClose()
+            gui.context.queue.work()
+        }
+        assertEquals(deletes, 2)
+    }
 
     fun `a chest title covers the window and is covered by the label, the slots and the carried stack`() {
         val session = createSession()

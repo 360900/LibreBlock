@@ -101,6 +101,9 @@ object ScreenBackground {
         tile(canvas, if (inWorld) ScreenSprites.IN_WORLD_MENU_BACKGROUND else ScreenSprites.MENU_BACKGROUND, 0, 0, canvas.width, canvas.height, ScreenSpec.MENU_TILE)
     }
 
+    fun separator(canvas: HudCanvas, path: String, x: Int, y: Int, width: Int) =
+        tile(canvas, path, x, y, width, 2, ScreenSpec.MENU_TILE, tileHeight = 2)
+
     /** Tiles a whole texture at [tile] by [tileHeight] over the rectangle, cutting the last row and column. */
     fun tile(canvas: HudCanvas, path: String, x: Int, y: Int, width: Int, height: Int, tile: Int, offsetX: Int = 0, offsetY: Int = 0, tileHeight: Int = tile) {
         val sprite = ScreenSprites[canvas.gui, path] ?: return

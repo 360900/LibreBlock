@@ -61,7 +61,9 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorl
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SingleBiomeScreen
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.singleplayer.SingleplayerProfileManager
@@ -222,6 +224,31 @@ class ReloadLabelsTest {
             assertEquals(vsync.textElement.chatComponent.message, "Bildsynchronisierung = AN")
         } finally {
             ScreenText.invalidate()
+        }
+    }
+
+    fun `video settings picks up new modes on the same monitor while open`() {
+        val (renderer, _) = renderer()
+        val window = renderer.context.window as DummyWindow
+        val desktop = WindowStartup.VideoMode(1280, 720, 8, 8, 8, 60)
+        val added = WindowStartup.VideoMode(1920, 1080, 8, 8, 8, 75)
+        val resolution = GameOptionsManager.options.fullscreenResolution
+        val previous = resolution.value
+        try {
+            resolution.set(null)
+            window.monitor = 1L
+            window.videoModes = listOf(desktop)
+            val screen = VideoSettingsMenu(renderer)
+            val slider = screen.widgets.filterIsInstance<SliderElement>().first()
+            assertEquals(slider.max, 0.0)
+            window.videoModes = listOf(desktop, added)
+            screen.tick()
+            assertSame(screen.widgets.filterIsInstance<SliderElement>().first(), slider)
+            assertEquals(slider.max, 1.0)
+            slider.value = slider.max
+            assertTrue(slider.textElement.chatComponent.message.contains("1920"))
+        } finally {
+            resolution.set(previous)
         }
     }
 

@@ -15,7 +15,9 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackDrop
 import org.libreblock.assets.pack.PackRepository
@@ -27,6 +29,7 @@ import org.libreblock.client.resourcepack.PackFolderWatcher
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -38,7 +41,6 @@ import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
-import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.FileDropTarget
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
@@ -61,17 +63,15 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.singleplayer.creation.CreationPacks
 import org.libreblock.util.system.SystemUtil
-import java.io.ByteArrayInputStream
 import java.nio.file.Path
-import javax.imageio.ImageIO
 
 /**
  * The resource pack selection screen (spec ui/pack-selection): title, drop hint and search box, the Available and the Selected list, Open Pack Folder and Done.
@@ -127,7 +127,9 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     val done = trButton("gui.done") { leave() }
     private val watcher = PackFolderWatcher(target.folder)
     val countdown = PackScreenSpec.Countdown()
-    private val icons = HashMap<String, DynamicTexture?>()
+    private class Icon(var texture: Texture? = null, var image: TextureBuffer? = null, var failed: Boolean = false)
+    private val icons = HashMap<String?, Icon>()
+    private var iconScale = guiRenderer.guiScale
     private var built = false
     private var navigation: Pair<KeyCodes, Boolean>? = null
     private var listCursor = false
@@ -178,31 +180,72 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         changed()
     }
 
+    @Synchronized
     private fun releaseIcons() {
+        val textures = icons.values.mapNotNullTo(HashSet()) { it.texture }
         icons.clear()
-        available.images.clear()
-        selected.images.clear()
+        if (textures.isEmpty()) return
+        val array = context.textures.static
+        array.withdraw(textures)
+        context.queue += { array.remove(textures) }
     }
 
-    private fun icon(pack: Pack): DynamicTexture? {
-        if (pack.id in icons) return icons[pack.id]
-        val icon = try {
-            pack.open().use { it.root("pack.png") }?.let { bytes -> fit(bytes)?.let { Pair(bytes.contentHashCode(), it) } }
-        } catch (_: Throwable) {
-            null
+    @Synchronized
+    private fun icon(pack: Pack?): Icon {
+        val id = pack?.id
+        val scale = guiRenderer.guiScale
+        if (scale != iconScale) {
+            releaseIcons()
+            iconScale = scale
         }
-        val texture = if (icon == null) unknownIcon() else context.textures.dynamic.push("pack-icon:${pack.id}:${icon.first}") { icon.second }
-        icons[pack.id] = texture
-        return texture
+        val icon = icons.getOrPut(id) {
+            val entry = Icon()
+            DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
+                val image = try {
+                    val bytes = if (pack == null) context.environment.assets.getOrNull(minecraft("misc/unknown_pack").texture())?.use { it.readBytes() } else iconBytes(pack)
+                    bytes?.let { decodeIcon(it, PackScreenSpec.ICON * scale) }
+                } catch (_: Exception) {
+                    null
+                } catch (_: OutOfMemoryError) {
+                    null
+                }
+                context.queue += { finishIcon(id, entry, image) }
+            }
+            entry
+        }
+        return if (pack != null && icon.failed) icon(null) else icon
     }
 
-    private fun unknownIcon(): DynamicTexture? {
-        val data = try {
-            context.environment.assets.getOrNull(minecraft("misc/unknown_pack").texture())?.use { it.readBytes() }?.let { fit(it) }
-        } catch (_: Throwable) {
-            null
-        } ?: return null
-        return context.textures.dynamic.push("pack-icon:unknown", async = false) { data }
+    @Synchronized
+    private fun finishIcon(id: String?, entry: Icon, image: TextureBuffer?) {
+        if (icons[id] !== entry) return
+        if (image == null) {
+            entry.failed = true
+        } else {
+            entry.image = image
+            val array = context.textures.static
+            entry.texture = Texture(MemoryLoader { image }, mipmaps = 0).also {
+                it.load(context)
+                array.push(it)
+            }
+            array.upload(null)
+        }
+        changed()
+    }
+
+    /** The same sampled pixels when the shared arrays could not give this icon a layer. */
+    private fun drawIconPixels(canvas: HudCanvas, image: TextureBuffer, left: Int, top: Int) {
+        val step = PackScreenSpec.ICON.toFloat() / image.size.x
+        for (y in 0 until image.size.y) {
+            var start = 0
+            while (start < image.size.x) {
+                val color = image.getRGBA(start, y)
+                var end = start + 1
+                while (end < image.size.x && image.getRGBA(end, y) == color) end++
+                if (color.alpha > 0) canvas.fill(left + step * start, top + step * y, left + step * end, top + step * (y + 1), color.argb)
+                start = end
+            }
+        }
     }
 
     override fun layout(width: Int, height: Int) {
@@ -349,7 +392,6 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     /** One of the two lists (statements 8 to 12 and 15 to 18); its geometry is in GUI pixels in [state]. */
     inner class ListElement(val state: PackList, titleKey: String) : Element(guiRenderer), NarratableWidget {
         private val title = tr(titleKey).bold().underline()
-        val images = HashMap<String, DynamicImageElement>()
         override val canFocus get() = true
 
         /** A selection list of pack rows and its header row (ui/narration 21, 42). */
@@ -407,17 +449,15 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         /** At most two wrapped lines, the last one shortened for a `...` in the style of the text (ui/widgets statement 85). */
         fun lines(text: ChatComponent, width: Int): List<ChatComponent> = TextLayout.clampLines(text, width.toFloat(), PackScreenSpec.DESCRIPTION_LINES, context.font)
 
-        private fun image(pack: Pack): DynamicImageElement? {
-            val texture = icon(pack) ?: return null
-            return images.getOrPut(pack.id) { DynamicImageElement(guiRenderer, texture, size = ICON_SIZE, parent = this) }
-        }
-
         private fun drawPack(canvas: HudCanvas, row: PackList.Row, pack: Pack, top: Int, hovered: PackList.Row?, x: Int, y: Int) {
             val left = state.iconLeft
             val iconTop = top + PackScreenSpec.ROW_INSET
             val incompatible = !pack.compatibility.compatible
             if (incompatible) canvas.fill(state.rowLeft + 1, top + 1, state.rowLeft + state.rowWidth - 1, top + PackScreenSpec.PACK_ROW - 1, PackScreenSpec.INCOMPATIBLE_FILL)
-            image(pack)?.let { canvas.element(it, left.toFloat(), iconTop.toFloat()) }
+            val icon = icon(pack)
+            val texture = icon.texture
+            if (texture?.uploaded == true) canvas.texture(texture, left, iconTop, PackScreenSpec.ICON, PackScreenSpec.ICON, 1.0f, 1.0f)
+            else icon.image?.let { drawIconPixels(canvas, it, left, iconTop) }
             val controls = model.showsControls(state, row, hovered)
             if (controls) {
                 canvas.fill(left, iconTop, left + PackScreenSpec.ICON, iconTop + PackScreenSpec.ICON, PackScreenSpec.CONTROLS_DIM)
@@ -458,8 +498,8 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
                 if (pack == null) clipped.text(title, state.rowLeft + state.rowWidth / 2 - clipped.width(title) / 2, top + PackScreenSpec.ROW_INSET) else drawPack(clipped, row, pack, top, hovered, x, y)
             }
             val canvas = HudCanvas(guiRenderer, origin, consumer, options)
-            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, state.left, PackScreenSpec.LIST_TOP - 2, PackScreenSpec.LIST_WIDTH, 2, ScreenSpec.MENU_TILE)
-            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, state.left, state.bottom, PackScreenSpec.LIST_WIDTH, 2, ScreenSpec.MENU_TILE)
+            ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, state.left, PackScreenSpec.LIST_TOP - 2, PackScreenSpec.LIST_WIDTH)
+            ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, state.left, state.bottom, PackScreenSpec.LIST_WIDTH)
             if (!state.canScroll) return
             ListScrollBar.draw(canvas, state.bar)
         }
@@ -467,48 +507,12 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
 
     companion object {
         private const val BLACK = 0xFF000000.toInt()
-        private const val ICON_PIXELS = 64
-        private val ICON_SIZE = Vec2f(PackScreenSpec.ICON, PackScreenSpec.ICON)
+        private val BUILTIN_ICON = libreblock("gui/title/icon").texture()
 
-        /** Icons up to this many pixels decode whole, so their sampling is exact; larger ones decode subsampled to keep the memory bounded. */
-        const val EXACT_PIXELS = 1024 * 1024
+        internal fun iconBytes(pack: Pack): ByteArray? = if (pack.id == PackSources.VANILLA) {
+            IntegratedAssets.DEFAULT.getOrNull(BUILTIN_ICON)?.use { it.readBytes() }
+        } else pack.open().use { it.root("pack.png") }
 
-        /**
-         * The whole image stretched to [ICON_PIXELS] squared with nearest sampling (ui/pack-selection), in one pass over the decoded rows;
-         * null when it does not decode. Output texel i samples source texel floor((i + 0.5) * size / [ICON_PIXELS]), as the GPU would.
-         * An image above [EXACT_PIXELS] of any size is read with ImageIO subsampling: every step-th texel from half a step in, which is the same texel
-         * when its sides are whole multiples of [ICON_PIXELS] and else at most half a step away, so the decoded image stays below twice the icon size.
-         */
-        fun fit(bytes: ByteArray): TextureBuffer? = ImageIO.createImageInputStream(ByteArrayInputStream(bytes))?.use { input ->
-            val reader = ImageIO.getImageReaders(input).takeIf { it.hasNext() }?.next() ?: return null
-            try {
-                reader.input = input
-                val width = reader.getWidth(0)
-                val height = reader.getHeight(0)
-                if (width <= 0 || height <= 0) return null
-                val param = reader.defaultReadParam
-                val exact = width.toLong() * height <= EXACT_PIXELS
-                val stepX = if (exact) 1 else maxOf(1, width / ICON_PIXELS)
-                val stepY = if (exact) 1 else maxOf(1, height / ICON_PIXELS)
-                param.setSourceSubsampling(stepX, stepY, stepX / 2, stepY / 2)
-                val image = reader.read(0, param)
-                fun index(output: Int, size: Int, step: Int, decoded: Int): Int {
-                    val source = ((2L * output + 1) * size / (2L * ICON_PIXELS)).toInt()
-                    return Math.round((source - step / 2).toDouble() / step).toInt().coerceIn(0, decoded - 1)
-                }
-                val columns = IntArray(ICON_PIXELS) { index(it, width, stepX, image.width) }
-                val buffer = RGBA8Buffer(Vec2i(ICON_PIXELS, ICON_PIXELS))
-                for (y in 0 until ICON_PIXELS) {
-                    val row = index(y, height, stepY, image.height)
-                    for (x in 0 until ICON_PIXELS) {
-                        val argb = image.getRGB(columns[x], row)
-                        buffer.setRGBA(x, y, (argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
-                    }
-                }
-                buffer
-            } finally {
-                reader.dispose()
-            }
-        }
+        internal fun decodeIcon(bytes: ByteArray, side: Int): TextureBuffer? = PackIconImage.decode(bytes, side)
     }
 }

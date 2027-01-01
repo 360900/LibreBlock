@@ -42,11 +42,13 @@ void main() {
     applyDefaults();
     applyTint();
     applyTexel();
+    bool flatColor = finFlat == 512u;
+    if (finFlat == 896u) foutColor.rgb *= finTintColor.a;
     if (((1u << (finTextureArray & TEXTURE_ARRAY_MASK)) & uFontArrays) != 0u && foutColor.a < 0.1f) discard;
     #ifdef GUI_BASIC
-    if (finFlat != 0u) foutColor.rgb = finTintColor.rgb;
+    if (flatColor) foutColor.rgb = finTintColor.rgb;
     #else
-    if (finFlat != 0u) foutColor.rgb = (finGlint & GLINT_OVERLAY) != 0u ? vec3(0.0f) : finTintColor.rgb;// a flat quad with the overlay glint is a separate glint pass
+    if (flatColor) foutColor.rgb = (finGlint & GLINT_OVERLAY) != 0u ? vec3(0.0f) : finTintColor.rgb;// a flat quad with the overlay glint is a separate glint pass
     glint_alpha();
     if ((finGlint & GLINT_SPECIAL) == 0u) glint_apply();// special glint is added by its overlay quad, which carries the uv
     glint_overlay();

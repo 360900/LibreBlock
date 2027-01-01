@@ -280,8 +280,8 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         val top = ScreenSpec.HEADER
         val bottom = height - ScreenSpec.FOOTER
         val inWorld = context.session != null
-        ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width, 2, ScreenSpec.MENU_TILE)
-        ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width)
+        ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width)
         listBar.draw(canvas)
     }
 

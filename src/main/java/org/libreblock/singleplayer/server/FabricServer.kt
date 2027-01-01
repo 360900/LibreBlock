@@ -183,7 +183,8 @@ class FabricServer(
     private fun unopened(): Boolean {
         if (opening?.hasPassedNow() != true) return false
         opening = null
-        return upgrade == null && WorldFiles.probe(directory.resolve(ServerConfig.WORLD).resolve(WorldFiles.SESSION_LOCK)) == false
+        val save = config.save ?: directory.resolve(ServerConfig.WORLD)
+        return upgrade == null && WorldFiles.probe(save.resolve(WorldFiles.SESSION_LOCK)) == false
     }
 
     private fun connect(port: Int): ServerManagement? = try {

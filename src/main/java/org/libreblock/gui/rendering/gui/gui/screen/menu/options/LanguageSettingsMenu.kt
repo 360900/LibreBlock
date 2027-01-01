@@ -292,8 +292,8 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
                 clipped.text(text, width / 2 - clipped.width(text) / 2, top + (ScreenRelayout.LANGUAGE_ROW - ScreenSpec.FONT_HEIGHT) / 2 + 1)
             }
             val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-            ScreenBackground.tile(canvas, if (inWorld) HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, -2, width, 2, ScreenSpec.MENU_TILE)
-            ScreenBackground.tile(canvas, if (inWorld) FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width, 2, ScreenSpec.MENU_TILE)
+            ScreenBackground.separator(canvas, if (inWorld) HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, -2, width)
+            ScreenBackground.separator(canvas, if (inWorld) FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width)
             bar.draw(canvas)
         }
     }

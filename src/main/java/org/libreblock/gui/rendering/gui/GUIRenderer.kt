@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
+import org.libreblock.gui.rendering.gui.gui.screen.container.EnchantmentScreen
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.hud.TextCache
@@ -471,6 +472,12 @@ class GUIRenderer(
 
     /** Whether the HUD block is left out: the level is loading, or there is none while the session is configured again. */
     val levelHidden get() = levelLoading || !context.inWorld
+
+    override fun prePrepareDraw() {
+        if (context.applyingReload) return
+        val screen = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
+        (screen as? EnchantmentScreen)?.prepareBookPicture()
+    }
 
     override fun prepareDrawAsync() {
         context.font.syncObjects()

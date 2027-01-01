@@ -14,6 +14,7 @@
 package org.libreblock.singleplayer.server
 
 import org.libreblock.singleplayer.creation.WorldCreation.Companion.DEBUG
+import java.nio.file.Path
 import java.security.SecureRandom
 import java.util.UUID
 
@@ -41,6 +42,7 @@ data class ServerConfig(
     val nativeTransport: Boolean = true,
     /** The save is of a version whose files the server upgrades before it starts. */
     val upgrades: Boolean = false,
+    val save: Path? = null,
 ) {
     /** Creation keys, read by the server only when the folder holds no world (statement 69; spec ui/world-create statements 80 and 81). */
     data class Creation(
@@ -102,8 +104,15 @@ data class ServerConfig(
         }
     }
 
-    /** Launch options after the main class: no console window, the saves folder (the working directory) and the world folder named separately from its name, the optimize, safe mode and bonus chest options. */
-    fun arguments(): List<String> = listOf("--nogui", "--universe", UNIVERSE, "--world", WORLD) + (if (forceUpgrade) listOf("--forceUpgrade") else emptyList()) + (if (eraseCache) listOf("--eraseCache") else emptyList()) + (if (safeMode) listOf("--safeMode") else emptyList()) + (if (creation?.bonusChest == true) listOf("--bonusChest") else emptyList())
+    /** A copied save is opened in place; new worlds use the server's working directory. */
+    fun arguments(): List<String> = buildList {
+        val path = save?.toAbsolutePath()
+        addAll(listOf("--nogui", "--universe", path?.parent?.toString() ?: UNIVERSE, "--world", path?.fileName?.toString() ?: WORLD))
+        if (forceUpgrade) add("--forceUpgrade")
+        if (eraseCache) add("--eraseCache")
+        if (safeMode) add("--safeMode")
+        if (creation?.bonusChest == true) add("--bonusChest")
+    }
 
     override fun toString() = "ServerConfig(host=$host, port=$port, managementPort=$managementPort, player=$player, onlineMode=$onlineMode)"
 

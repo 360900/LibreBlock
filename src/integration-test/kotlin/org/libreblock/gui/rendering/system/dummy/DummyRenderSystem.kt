@@ -48,7 +48,7 @@ class DummyRenderSystem(
     override var framebuffer: Framebuffer? = null
     override val active: Boolean = true
     override val primitives = PrimitiveTypes.setOfAll()
-    override val textureUnits = TextureUnits()
+    override val textureUnits = TextureUnits(reservePicture = true)
     val framebufferTextureIndex = 0
 
     override var viewport = Vec2i.EMPTY
@@ -157,7 +157,7 @@ class DummyRenderSystem(
     }
 
     override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?, depthTexture: Boolean, sharedColor: Framebuffer?): Framebuffer {
-        return DummyFramebuffer(size, scale)
+        return DummyFramebuffer(size, scale, if (texture == TextureModes.GUI_PICTURE) textureUnits.picture else -1)
     }
 
     override fun createTextureManager(): TextureManager {

@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
@@ -102,8 +103,8 @@ class CreditsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         val left = (width - minOf(width - 40, MAX_TEXT_WIDTH).coerceAtLeast(100)) / 2
 
         canvas.element(headerElement, ((width - headerElement.size.x) / 2.0f).toInt().toFloat(), ((top - headerElement.size.y) / 2.0f).toInt().toFloat())
-        canvas.sprite(ScreenSprites[guiRenderer, ScreenSprites.HEADER_SEPARATOR], 0.0f, (top - 2).toFloat(), width.toFloat(), 2.0f)
-        canvas.sprite(ScreenSprites[guiRenderer, ScreenSprites.FOOTER_SEPARATOR], 0.0f, bottom.toFloat(), width.toFloat(), 2.0f)
+        ScreenBackground.separator(canvas, ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width)
+        ScreenBackground.separator(canvas, ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width)
 
         for (line in lines) {
             val drawY = top + line.y - scroll

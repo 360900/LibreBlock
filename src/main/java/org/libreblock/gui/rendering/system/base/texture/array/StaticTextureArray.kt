@@ -54,7 +54,7 @@ abstract class StaticTextureArray(
     protected val layout = TextureArrayLayout(context.system.textureUnits)
     protected abstract val maxLayers: Int
     /** The largest texture side the device and a layer take */
-    open val maxResolution: Int by lazy { minOf(TextureArrayLayout.MAX_RESOLUTION, AtlasStitcher.computeMaxAtlasSide(context.system.maxTextureSize, context.system.maxSingleAllocationBytes)) }
+    open val maxResolution: Int by lazy { AtlasStitcher.computeMaxAtlasSide(minOf(context.system.maxTextureSize, TextureArrayLayout.MAX_RESOLUTION), context.system.maxSingleAllocationBytes) }
     /** Keyed by name, [Standalone] file or [SpriteTextureLoader]: one file can be an atlas sprite and a standalone image at once. */
     protected val named: MutableMap<Any, Texture> = mutableMapOf()
     /** The [model] textures by id and by file, so [get] finds them without allocating. */
@@ -393,8 +393,10 @@ abstract class StaticTextureArray(
 
     /** The images [texture] fills the levels of its layer in [array] with */
     fun images(texture: Texture, array: TextureArrayLayout.LayeredArray): List<TextureBuffer> {
+        val images = texture.data.collect().take(levels(array) + 1)
+        if (array.dedicated) return images
         val padding = texture.sprite?.padding ?: 0
-        return texture.data.collect().take(levels(array) + 1).mapIndexed { level, image -> texture.sampler.fill(image, array.resolution shr level, padding shr level) }
+        return images.mapIndexed { level, image -> texture.sampler.fill(image, array.resolution shr level, padding shr level) }
     }
 
     /** The mipmap levels of the arrays for [requested] levels: no more than the blocks atlas of [atlases] has. */
@@ -466,10 +468,18 @@ abstract class StaticTextureArray(
         animator.remove(reloadable)
         for ((texture, snapshot) in loaded) texture.restore(snapshot)
         rebuild.atlases?.let(::forgetEarly)
-        val (fits, oversized) = uploaded().filter { it.state == TextureStates.LOADED }.partition { TextureArrayLayout.resolution(it.size, maxResolution) > 0 }
-        unload(oversized)
-        lock.locked { pending += oversized }
-        layout.refit(fits.associateWith { it.size }, maxLayers)
+        val (fits, replace) = uploaded().filter { it.state == TextureStates.LOADED }.partition { texture ->
+            val resolution = TextureArrayLayout.resolution(texture.size, maxResolution)
+            val slot = layout[texture]!!
+            when {
+                resolution < 0 -> false
+                slot.array.dedicated -> slot.array.size == texture.size && slot.levels == texture.ownLevels
+                else -> resolution <= TextureArrayLayout.SHARED_RESOLUTION
+            }
+        }
+        unload(replace)
+        lock.locked { pending += replace }
+        layout.refit(fits.associateWith { it.size }, maxLayers, maxResolution)
         reupload(fits.map { layout[it]!! })
         refreshShaders() // the textures moved, also when none is left to place
         place(null)

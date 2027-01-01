@@ -146,9 +146,10 @@ class TextureArrayReloadTest {
     }
 
     /** Only the device and the memory of a square layer limit the size of a texture. */
-    fun `a texture larger than 2048 is placed when the device takes it`() {
+    fun `a texture larger than 4096 is placed and refitted when the device takes it`() {
         val file = minecraft("textures/misc/large.png")
-        val context = context(mutableMapOf(file to png(16, 4096, red), icon to png(16, 4096, blue)))
+        val assets = mutableMapOf(file to png(16, 4096, red), icon to png(16, 4096, blue))
+        val context = context(assets)
         context.static.limit = null
         val texture = context.textures.static.create(file)
         val sprite = context.textures.static.model(iconId)
@@ -157,6 +158,18 @@ class TextureArrayReloadTest {
             assertTrue(large.uploaded)
             assertEquals(context.resolution(large), 4096)
         }
+        assets[file] = png(16, 4112, red)
+        context.reloadTextures()
+        assertTrue(texture.uploaded)
+        assertEquals(context.resolution(texture), 8192)
+        val array = context.static.slot(texture)!!.array
+        assertEquals(array.size, Vec2i(16, 4112))
+        assertEquals(context.static.images(texture, array).first().size, array.size)
+        assertEquals(texture.transformUV(1.0f, 1.0f).v, 1.0f)
+        assets[file] = png(16, 8192, blue)
+        context.reloadTextures()
+        assertEquals(context.static.slot(texture)!!.array.size, Vec2i(16, 8192))
+        assertEquals(texture.argb(15, 8191), blue)
     }
 
     /** The padding repeats the edge texels of a sprite that does not fill its layer, on every level. */

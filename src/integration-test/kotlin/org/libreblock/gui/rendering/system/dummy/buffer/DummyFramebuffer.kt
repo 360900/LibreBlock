@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.
 class DummyFramebuffer(
     override val size: Vec2i = Vec2i(1, 1),
     override val scale: Float = 1.0f,
+    override val textureUnit: Int = -1,
 ) : Framebuffer {
     override val state: FramebufferState = FramebufferState.COMPLETE
 

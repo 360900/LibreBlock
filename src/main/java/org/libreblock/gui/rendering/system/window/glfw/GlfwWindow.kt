@@ -185,6 +185,11 @@ class GlfwWindow(
     private var restoredFullscreen = false
     private var trackedMonitor = 0L
     private var trackedMode: WindowStartup.VideoMode? = null
+    @Volatile
+    private var modeList = Pair(0L, emptyList<WindowStartup.VideoMode>())
+    private var modesPolledAt = 0L
+    @Volatile
+    private var watchingVideoModes: (() -> Boolean)? = null
 
     override var minSize: Vec2i = DEFAULT_MINIMUM_WINDOW_SIZE
         set(value) {
@@ -380,10 +385,13 @@ class GlfwWindow(
 
     private fun videoModes(monitor: Long) = glfwGetVideoModes(monitor)?.map { it.toVideoMode() } ?: emptyList()
 
-    override val videoModes: List<WindowStartup.VideoMode>
-        get() = currentMonitor().takeIf { it != MemoryUtil.NULL }?.let { WindowStartup.usable(videoModes(it)) } ?: emptyList()
+    override val videoModes: List<WindowStartup.VideoMode> get() = modeList.second
 
-    override val monitor: Long get() = currentMonitor()
+    override val monitor: Long get() = modeList.first
+
+    override fun watchVideoModes(visible: (() -> Boolean)?) {
+        watchingVideoModes = visible
+    }
 
     override val refreshRate: Int get() = trackedMode?.refreshRate ?: 0
 
@@ -542,6 +550,7 @@ class GlfwWindow(
         KEY_CODES.keys.forEach(::keyName)
         trackedMonitor = currentMonitor()
         trackedMode = if (trackedMonitor != MemoryUtil.NULL) glfwGetVideoMode(trackedMonitor)?.toVideoMode() else null
+        updateModeList(trackedMonitor, System.nanoTime())
         fireSizeEvents()
         onWindowScale(window, getWindowScale())
     }
@@ -559,7 +568,10 @@ class GlfwWindow(
         if (!created) return
         val monitor = currentMonitor()
         val mode = if (monitor != MemoryUtil.NULL) glfwGetVideoMode(monitor)?.toVideoMode() else null
-        if (monitor != trackedMonitor || mode != trackedMode) {
+        val changed = monitor != trackedMonitor || mode != trackedMode
+        val now = System.nanoTime()
+        if (WindowStartup.pollVideoModes(monitor != trackedMonitor, now - modesPolledAt, watchingVideoModes)) updateModeList(monitor, now)
+        if (changed) {
             trackedMonitor = monitor
             trackedMode = mode
             fireSizeEvents()
@@ -578,6 +590,12 @@ class GlfwWindow(
         }
         options.exclusiveFullscreen.set(next.exclusive)
         saveFullscreen()
+    }
+
+    private fun updateModeList(monitor: Long, now: Long) {
+        modesPolledAt = now
+        val modes = if (monitor == MemoryUtil.NULL) emptyList() else WindowStartup.usable(videoModes(monitor))
+        modeList = Pair(monitor, modes)
     }
 
     private fun saveFullscreen() {

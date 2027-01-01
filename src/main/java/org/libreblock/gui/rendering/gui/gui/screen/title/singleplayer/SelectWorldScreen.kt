@@ -88,7 +88,7 @@ class SelectWorldScreen(
     val recreate = add(WorldButton(guiRenderer, tr("selectWorld.recreate"), WorldListSpec.NARROW) { model.selected?.let(flows::recreate) })
     val back = add(WorldButton(guiRenderer, tr("gui.back"), WorldListSpec.NARROW) { leave() })
     private val buttons = listOf(play, create, edit, delete, recreate, back)
-    private val icons = HashMap<String, DynamicImageElement?>()
+    private val icons = HashMap<Path, DynamicImageElement?>()
     private var generation = 0
     private var ready: Result<List<WorldSummary>>? = null
     private var built = false
@@ -140,7 +140,7 @@ class SelectWorldScreen(
         }
     }
 
-    private fun List<WorldSummary>.stopping(directories: Set<Path>) = map { if (it.directory in directories) it.copy(locked = true, stopping = true) else it }
+    private fun List<WorldSummary>.stopping(directories: Set<Path>) = map { if (it.save in directories) it.copy(locked = true, stopping = true) else it }
 
     /** Takes the summary set of the latest load when it is ready. A server left by an earlier client that ended since frees its world, so the list loads anew. */
     fun poll() {
@@ -289,9 +289,9 @@ class SelectWorldScreen(
         if (reload) reload()
     }
 
-    private fun icon(summary: WorldSummary): DynamicImageElement? = icons.getOrPut(summary.folder) {
+    private fun icon(summary: WorldSummary): DynamicImageElement? = icons.getOrPut(summary.save) {
         val bytes = store.icon(summary)
-        val texture: DynamicTexture? = if (bytes == null) ServerEntryElement.defaultFavicon(guiRenderer) else context.textures.dynamic.pushRaw("world-icon:${summary.folder}:${bytes.contentHashCode()}") { bytes }
+        val texture: DynamicTexture? = if (bytes == null) ServerEntryElement.defaultFavicon(guiRenderer) else context.textures.dynamic.pushRaw("world-icon:${summary.save}:${bytes.contentHashCode()}") { bytes }
         texture?.let { DynamicImageElement(guiRenderer, it, size = Vec2f(WorldListSpec.ICON, WorldListSpec.ICON), parent = list) }
     }
 
@@ -555,8 +555,8 @@ class SelectWorldScreen(
                 for (sprite in decoration.sprites) clipped.sprite(ScreenSprites[guiRenderer, sprite], x.toFloat(), y.toFloat(), WorldListSpec.ICON.toFloat(), WorldListSpec.ICON.toFloat())
             }
             val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, -2, width, 2, ScreenSpec.MENU_TILE)
-            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width, 2, ScreenSpec.MENU_TILE)
+            ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, -2, width)
+            ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width)
             val bar = syncBar()
             if (!bar.canScroll) return
             ListScrollBar.draw(canvas, bar)

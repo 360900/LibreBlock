@@ -28,6 +28,10 @@ object WindowStartup {
     const val WINDOWS_BORDERLESS_PADDING = 1
     private const val MIN_BITS = 8
     private const val ROUNDING = 2
+    internal const val MODE_POLL_NANOS = 250_000_000L
+
+    internal fun pollVideoModes(monitorChanged: Boolean, elapsed: Long, watching: (() -> Boolean)?) =
+        monitorChanged || (elapsed >= MODE_POLL_NANOS && watching?.invoke() == true)
 
     /** [refreshRate] is in whole hertz, as the window library reports it. */
     data class VideoMode(val width: Int, val height: Int, val red: Int, val green: Int, val blue: Int, val refreshRate: Int) {

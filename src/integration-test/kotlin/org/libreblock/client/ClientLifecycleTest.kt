@@ -126,7 +126,7 @@ import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerState
 import org.libreblock.singleplayer.WorldStore
-import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.test.ITUtil.allocate
 import de.bixilon.kutil.latch.AbstractLatch
@@ -307,7 +307,8 @@ class ClientLifecycleTest {
                 assertTrue(context.input.bindings.count() > base.bindings)
                 assertTrue(context.system.shader.count() > base.shaders)
                 assertTrue(context.system.textureUnits.used <= context.system.textureUnits.limit, "${context.system.textureUnits.used} texture units used")
-                assertTrue(context.textures.static.arrayCount() <= TextureArrayLayout.RESOLUTIONS.size, "${context.textures.static.arrayCount()} static texture arrays")
+                val resolutions = Integer.numberOfTrailingZeros(context.textures.static.maxResolution) - Integer.numberOfTrailingZeros(TextureArrayLayout.MIN_RESOLUTION) + 1
+                assertTrue(context.textures.static.arrayCount() <= resolutions, "${context.textures.static.arrayCount()} static texture arrays")
                 awaitFrames(context, 2)
                 assertSamplers(context)
 
@@ -938,17 +939,22 @@ class ClientLifecycleTest {
             client.start(audio = false, assets = false)
             val context = client.context
             client.enterPlay(session)
-            val manager = SingleplayerManager(WorldStore(dir))
-            SingleplayerManager::class.java.getDeclaredField("directory").apply { isAccessible = true }.set(manager, dir)
+            val store = WorldStore(dir)
+            val world = SingleplayerWorld(directory = "Copied", directSave = true)
+            val manager = SingleplayerManager(store)
+            SingleplayerManager::class.java.getDeclaredField("world").apply { isAccessible = true }.set(manager, world)
+            val server = Files.createDirectories(store.serverDirectory(world))
+            SingleplayerManager::class.java.getDeclaredField("directory").apply { isAccessible = true }.set(manager, server)
             SingleplayerManager::class.java.getDeclaredMethod("setState", SingleplayerState::class.java).apply { isAccessible = true }.invoke(manager, SingleplayerState.RUNNING)
             SingleplayerSessions.attach(session, manager)
-            val icon = Files.createDirectories(dir.resolve(ServerConfig.WORLD)).resolve(ScreenshotTaker.ICON_FILE)
+            val icon = store.saveFolder(world).resolve(ScreenshotTaker.ICON_FILE)
             Files.write(icon, byteArrayOf(1))
             val done = ScreenshotTaker::class.java.getDeclaredField("thumbnailDone").apply { isAccessible = true }
             context.rendering.runOnRenderThread {
                 val now = System.currentTimeMillis() + 60_000L
                 context.screenshotTaker.tickThumbnail(now)
                 assertTrue(done.getBoolean(context.screenshotTaker))
+                assertFalse(Files.exists(server.resolve("world")))
                 Files.delete(icon)
                 session.world.name = minecraft("the_nether")
                 context.screenshotTaker.tickThumbnail(now + 60_000L)

@@ -48,6 +48,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private val refreshers = ArrayList<Pair<Any, () -> Unit>>()
     private var refreshing = false
     private lateinit var guiScale: SliderElement
+    private lateinit var modeSlider: SliderElement
     private var monitor = window.monitor
     private var warning = GameOptionsManager.restartRequired()
 
@@ -57,7 +58,8 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     private fun rows() {
         header("options.video.display.header")
-        big(resolution())
+        modeSlider = resolution()
+        big(modeSlider)
         small(
             mapped("options.framerateLimit", 1, { VideoOptionsSpec.UNLIMITED_FPS / 10 }, { options.maxFps.value / 10 }, { options.maxFps.set(it * 10) }) { if (it * 10 >= VideoOptionsSpec.UNLIMITED_FPS) tr("options.framerateLimit.max").message else tr("options.framerate", it * 10).message },
             toggle("options.vsync", options.enableVsync),
@@ -111,6 +113,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     override fun tick() {
         super.tick()
+        rereadModes()
         val next = GameOptionsManager.restartRequired()
         if (next == warning) return
         warning = next
@@ -127,7 +130,8 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     /** LibreBlock's own child screens (clouds, profiles) change options shown here, so a return re-reads every row; the monitor or its modes may have changed too. */
     override fun onOpen() {
         super.onOpen()
-        if (window.monitor != monitor || window.videoModes != modes) return reread()
+        window.watchVideoModes { (guiRenderer.gui.elementOrderSnapshot().firstOrNull() as? LayoutedGUIElement<*>)?.layout === this }
+        rereadModes()
         refresh()
     }
 
@@ -137,16 +141,25 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
      */
     override fun relayoutKeep() {
         super.relayoutKeep()
-        if (window.monitor == monitor) return update { it === guiScale }
-        reread()
+        rereadModes()
+        update { it === guiScale }
     }
 
-    private fun reread() {
+    private fun rereadModes() {
+        val monitor = window.monitor
+        val modes = window.videoModes
+        if (monitor == this.monitor) {
+            if (modes != this.modes) {
+                this.modes = modes
+                update { it === modeSlider }
+            }
+            return
+        }
         flush()
         rebuildList {
             refreshers.clear()
-            monitor = window.monitor
-            modes = window.videoModes
+            this.monitor = monitor
+            this.modes = modes
             rows()
         }
     }
@@ -246,10 +259,17 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             }
             OptionsSpec.generic(caption(), modeName, optionLabels)
         }, ::current) { index ->
+            if (refreshing) return@intSlider
             val mode = modes.getOrNull(index)?.let { FullscreenResolutionOption.VideoMode(it.width, it.height, it.red, it.green, it.blue, it.refreshRate.toFloat()) }
             options.fullscreenResolution.set(mode?.write())
         }
-        slider.disabled = modes.isEmpty()
+        refreshers += Pair(slider) {
+            val max = modes.lastIndex
+            val raw = -1 + VideoOptionsSpec.sliderPosition(current(), -1, max) * (max + 1)
+            slider.range(-1.0, max.toDouble(), raw)
+            slider.disabled = modes.isEmpty()
+            slider.refreshText()
+        }
         return slider
     }
 
@@ -273,6 +293,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     }
 
     override fun onClose() {
+        window.watchVideoModes(null)
         super.onClose()
         if (options.fullscreenResolution.value != resolution) window.refreshFullscreen()
         if (textureState() != textures) PackService.reload()

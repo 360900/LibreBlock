@@ -17,11 +17,13 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.json.JsonMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.pack.PackStackAssetsManager.PackLayer
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.skin.SkinImage
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -92,8 +94,21 @@ object TextureAssetAccess {
     private fun int(bytes: ByteArray, offset: Int) = ByteBuffer.wrap(bytes).getInt(offset).coerceIn(0, MAX_PNG_SIDE)
 
     fun decodePngRgba(bytes: ByteArray): RGBA8Buffer {
+        if (SkinImage.validPng(bytes)) {
+            val size = pngSize(bytes)
+            if (size.x.toLong() * size.y > Int.MAX_VALUE / 4) throw IOException("PNG is too large for an RGBA buffer: $size")
+        }
         val buf = ByteArrayInputStream(bytes).readTexture(RGBA8Buffer)
         return buf as? RGBA8Buffer ?: throw IOException("Expected RGBA8Buffer")
+    }
+
+    fun pngSize(bytes: ByteArray): Vec2i {
+        require(SkinImage.validPng(bytes)) { "Invalid PNG header" }
+        val header = ByteBuffer.wrap(bytes)
+        val width = header.getInt(PNG_SIZE)
+        val height = header.getInt(PNG_SIZE + 4)
+        require(width > 0 && height > 0) { "Image has no pixels: ${width}x$height" }
+        return Vec2i(width, height)
     }
 
     /** The image of the standalone texture [file], the missing image when the file or its metadata can not be read. */

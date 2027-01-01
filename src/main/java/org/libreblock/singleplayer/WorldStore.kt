@@ -20,17 +20,21 @@ import org.libreblock.data.language.OwnFileError
 import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.creation.GenerationRepair
 import org.libreblock.singleplayer.server.LevelData
-import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.nio.file.StandardOpenOption.WRITE
 import java.time.LocalDateTime
 import java.util.Optional
 import java.util.UUID
@@ -60,7 +64,7 @@ class WorldStore(
         world.directory = world.directory ?: uniqueDirectory(name)
         Files.createDirectories(directory(world))
         // a scan may have found the new folder first
-        for (other in worlds) if (other.directoryName == world.directoryName) profile.worlds.remove(other)
+        for (other in worlds) if (other.directoryName == world.directoryName && other.directSave == world.directSave) profile.worlds.remove(other)
         profile.worlds += world
         persist()
         return world
@@ -92,17 +96,43 @@ class WorldStore(
     }
 
     /** Delete the save under the server's session lock, then its enclosing server directory under our lock (spec ui/world-list statement 31). */
-    fun delete(world: SingleplayerWorld, remove: (Path) -> Unit = { Files.deleteIfExists(it) }, sleep: (Long) -> Unit = Thread::sleep): Boolean {
+    fun delete(world: SingleplayerWorld, remove: (Path) -> Unit = { Files.deleteIfExists(it) }, sleep: (Long) -> Unit = Thread::sleep): Boolean = synchronized(LOCK) {
         val deleted = try {
             val directory = directory(world)
-            if (worlds.firstOrNull { it.directoryName == world.directoryName }?.id != world.id) return false // the folder of another world by now
+            if (!current(world)) return false
+            val nested = directory.resolve(ServerConfig.WORLD)
+            val shared = otherSave(world) != null
             // A linked folder is only unlinked: never lock through it.
-            val lock = if (Files.isSymbolicLink(directory)) null else free(directory, WorldLock.acquireForDelete(directory))
-            WorldFiles.delete(directory, WorldLock.FILE, { lock?.close() }, sleep, remove)
+            when {
+                Files.isSymbolicLink(directory) -> {
+                    val holdsBoth = WorldFiles.hasLevel(directory) && WorldFiles.hasLevel(nested)
+                    !holdsBoth && WorldFiles.delete(directory, WorldLock.FILE, {}, sleep, remove = remove)
+                }
+                !WorldFiles.hasLevel(saveFolder(world)) && otherSave(world)?.let(WorldFiles::candidate) == true -> false
+                world.directSave || shared || managedServer(nested) != null -> {
+                    if (shared) checkLegacyServer(directory)
+                    val save = saveFolder(world)
+                    if (Files.isSymbolicLink(save)) {
+                        WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {}, sleep, remove = remove)
+                    } else {
+                        if (!Files.isDirectory(save, NOFOLLOW_LINKS)) return false
+                        val server = managedServer(save)
+                        val session = WorldLock.acquireSession(save)
+                        WorldFiles.delete(save, WorldFiles.SESSION_LOCK, session::close, sleep, child = server, lockChild = {
+                            val child = checkNotNull(server)
+                            free(child, WorldLock.acquireForDelete(child))
+                        }, preserve = nested.takeIf { world.directSave && shared }, remove = remove)
+                    }
+                }
+                else -> {
+                    val lock = free(directory, WorldLock.acquireForDelete(directory))
+                    WorldFiles.delete(directory, WorldLock.FILE, lock::close, sleep, remove = remove)
+                }
+            }
         } catch (_: IOException) {
             return false
         }
-        if (deleted) synchronized(LOCK) { if (profile.worlds.removeIf { it.id == world.id }) persist() }
+        if (deleted && profile.worlds.removeIf { it.id == world.id }) persist()
         return deleted
     }
 
@@ -115,6 +145,7 @@ class WorldStore(
             serverVersion = "",
             iconPath = null,
             directory = null,
+            directSave = false,
         )
         create(fresh)
         delete(world)
@@ -136,8 +167,93 @@ class WorldStore(
 
     fun directory(world: SingleplayerWorld): Path = folder(world.directoryName) ?: throw OwnFileError(OwnText("singleplayer.error.folder.unreachable", world.directoryName))
 
-    /** The save folder the server keeps the world in. */
-    fun saveFolder(world: SingleplayerWorld): Path = directory(world).resolve(ServerConfig.WORLD)
+    /** A copied save stays in place; the server's working files have their own directory inside it. */
+    fun saveFolder(world: SingleplayerWorld): Path = directory(world).let { if (world.directSave) it else it.resolve(ServerConfig.WORLD) }
+
+    private fun managedServerDirectory(path: Path): Boolean {
+        val marker = path.resolve(SERVER_MARKER)
+        if (!Files.isDirectory(path, NOFOLLOW_LINKS) || !Files.isRegularFile(marker, NOFOLLOW_LINKS)) return false
+        return try {
+            when (Files.size(marker)) {
+                SERVER_OWNER.length.toLong() -> Files.readString(marker) == SERVER_OWNER
+                0L -> WorldLock.readOwner(path) != null // the original managed directories had an empty marker
+                else -> false
+            }
+        } catch (_: IOException) {
+            false
+        }
+    }
+
+    private fun serverName(index: Int) = if (index == 0) SERVER_DIRECTORY else "$SERVER_DIRECTORY-$index"
+
+    private fun managedServer(save: Path): Path? {
+        val preferred = save.resolve(SERVER_DIRECTORY)
+        if (managedServerDirectory(preferred)) return preferred
+        if (!Files.isDirectory(save)) return null
+        return try {
+            Files.newDirectoryStream(save, "$SERVER_DIRECTORY-*").use { entries ->
+                entries.mapNotNull { path ->
+                    val index = path.fileName.toString().removePrefix("$SERVER_DIRECTORY-").toIntOrNull() ?: return@mapNotNull null
+                    (index to path).takeIf { index > 0 && path.fileName.toString() == serverName(index) && managedServerDirectory(path) }
+                }.minByOrNull { it.first }?.second
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    fun serverDirectory(world: SingleplayerWorld): Path {
+        val save = saveFolder(world)
+        return managedServer(save) ?: if (world.directSave || WorldFiles.hasLevel(directory(world))) freeServerDirectory(save) else directory(world)
+    }
+
+    private fun freeServerDirectory(save: Path): Path =
+        generateSequence(0) { it + 1 }.map { save.resolve(serverName(it)) }.first { !Files.exists(it, NOFOLLOW_LINKS) }
+
+    private fun prepareServerDirectory(save: Path): Path {
+        // Serializes choosing a name even when another client has just made the directory but not yet marked it.
+        val session = WorldLock.acquireSession(save)
+        try {
+            managedServer(save)?.let { return it }
+            while (true) {
+                val path = freeServerDirectory(save)
+                try {
+                    Files.createDirectory(path)
+                } catch (_: FileAlreadyExistsException) {
+                    continue
+                }
+                try {
+                    Files.writeString(path.resolve(SERVER_MARKER), SERVER_OWNER, CREATE_NEW, WRITE)
+                } catch (error: IOException) {
+                    try {
+                        Files.deleteIfExists(path)
+                    } catch (cleanup: IOException) {
+                        error.addSuppressed(cleanup)
+                    }
+                    throw error
+                }
+                return path
+            }
+        } finally {
+            session.close()
+        }
+    }
+
+    /** The save of the other layout in the same folder, also one of the list that lost its level data. */
+    private fun otherSave(world: SingleplayerWorld): Path? {
+        val folder = directory(world)
+        val other = if (world.directSave) folder.resolve(ServerConfig.WORLD) else folder
+        if (WorldFiles.hasLevel(other)) return other
+        return other.takeIf { Files.isDirectory(it) && worlds.any { it.directoryName == world.directoryName && it.directSave != world.directSave } }
+    }
+
+    private fun current(world: SingleplayerWorld) =
+        get(world.id)?.let { it.directoryName == world.directoryName && it.directSave == world.directSave } == true
+
+    private fun checkLegacyServer(directory: Path) {
+        if (WorldFiles.probe(directory.resolve(WorldLock.FILE)) != false) throw WorldLockedException(WorldLock.readOwner(directory))
+        StaleProcesses.busy(directory)?.let { throw WorldInUseException(it) }
+    }
 
     /** Whether commands were allowed: our servers keep that in their operators only, a world from elsewhere in its level data. */
     private fun commands(directory: Path, level: LevelData?): Boolean {
@@ -145,30 +261,54 @@ class WorldStore(
         return level?.allowCommands == true
     }
 
-    /** Gives every world folder without an entry one, as after a damaged or lost profile, and leaves one entry for each folder. */
+    /** Reconciles entries by save layout, including copies over a folder that still has a profile entry. */
     fun adopt(): Unit = synchronized(LOCK) {
         if (!Files.isDirectory(saves)) return
-        val known = HashSet<String>()
-        val twice = worlds.filter { !known.add(it.directoryName) }
-        val found = Files.newDirectoryStream(saves) { it.fileName.toString() !in known && folder(it.fileName.toString()) == it && Files.isDirectory(it) }.use { it.map { folder -> SingleplayerWorld(directory = folder.fileName.toString()) } }
-            .filter { WorldFiles.candidate(saveFolder(it)) }
-        if (found.isEmpty() && twice.isEmpty()) return
-        for (world in twice) profile.worlds.removeAt(profile.worlds.indexOfLast { it === world })
-        for (world in found) {
-            val level = try {
-                LevelData.read(LevelData.file(saveFolder(world)))
-            } catch (_: IOException) {
-                null
+        val known = HashSet<Pair<String, Boolean>>()
+        var changed = profile.worlds.removeIf { !known.add(it.directoryName to it.directSave) }
+        val byFolder = worlds.groupBy { it.directoryName }
+        val allowed by lazy(allowList)
+        Files.newDirectoryStream(saves) { folder(it.fileName.toString()) == it && Files.isDirectory(it) }.use { entries ->
+            for (directory in entries) {
+                val name = directory.fileName.toString()
+                val direct = WorldFiles.candidate(directory)
+                val nested = WorldFiles.candidate(directory.resolve(ServerConfig.WORLD))
+                val existing = byFolder[name].orEmpty()
+                val previous = existing.singleOrNull()
+                if (direct != nested && previous != null && previous.directSave != direct) {
+                    val world = previous.copy(directSave = direct, creation = null, lastExit = null, iconPath = null)
+                    readAdopted(world, allowed, replaced = true)
+                    profile.worlds[profile.worlds.indexOf(previous)] = world
+                    changed = true
+                    continue
+                }
+                for (layout in listOf(false, true)) {
+                    if (!(if (layout) direct else nested) || existing.any { it.directSave == layout }) continue
+                    val world = SingleplayerWorld(directory = name, directSave = layout)
+                    readAdopted(world, allowed)
+                    profile.worlds += world
+                    changed = true
+                }
             }
-            world.name = level?.name?.trim { it <= ' ' }?.takeIf { it.isNotEmpty() } ?: world.directoryName
-            world.allowCommands = commands(directory(world), level)
         }
-        profile.worlds += found
+        if (!changed) return
         try {
             persist()
         } catch (error: IOException) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not save the world list: $error" }
         }
+    }
+
+    private fun readAdopted(world: SingleplayerWorld, allowed: SymlinkAllowList, replaced: Boolean = false) {
+        val save = saveFolder(world)
+        val level = try {
+            val file = LevelData.file(save).takeIf { Files.exists(it) } ?: LevelData.old(save)
+            if (Files.isSymbolicLink(file) && !allowed.allows(Files.readSymbolicLink(file))) null else LevelData.read(file)
+        } catch (_: IOException) {
+            null
+        }
+        world.name = level?.name?.trim { it <= ' ' }?.takeIf { it.isNotEmpty() } ?: world.directoryName
+        world.allowCommands = if (replaced) level?.allowCommands == true else commands(serverDirectory(world), level)
     }
 
     /**
@@ -181,17 +321,49 @@ class WorldStore(
         val allowList = allowList()
         val (named, unnamed) = worlds.partition { folder(it.directoryName) != null }
         if (unnamed.isNotEmpty()) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping worlds whose folders can not be named with the encoding ${System.getProperty("sun.jnu.encoding")}: ${unnamed.joinToString { it.directoryName }}" }
-        return named.filter { Files.isDirectory(directory(it)) }.parallelStream().map { Optional.ofNullable(WorldFiles.summary(it, it.directoryName, directory(it), saveFolder(it), allowList)) }.toList().mapNotNull { it.orElse(null) }.sortedWith(WorldSummary.ORDER)
+        return named.filter { Files.isDirectory(directory(it)) }.parallelStream().map { Optional.ofNullable(summary(it, allowList)) }.toList().mapNotNull { it.orElse(null) }.sortedWith(WorldSummary.ORDER)
     }
 
-    fun summary(world: SingleplayerWorld): WorldSummary? = WorldFiles.summary(world, world.directoryName, directory(world), saveFolder(world), allowList())
+    /** The folder as the list shows it and quick play finds it. */
+    fun label(world: SingleplayerWorld): String {
+        val directory = directory(world)
+        val both = !world.directSave && WorldFiles.candidate(directory) && WorldFiles.candidate(directory.resolve(ServerConfig.WORLD))
+        return if (both) "${world.directoryName}/${ServerConfig.WORLD}" else world.directoryName
+    }
+
+    fun summary(world: SingleplayerWorld): WorldSummary? = summary(world, allowList())
+
+    private fun summary(world: SingleplayerWorld, allowList: SymlinkAllowList): WorldSummary? {
+        val directory = directory(world)
+        val save = saveFolder(world)
+        if (!WorldFiles.candidate(save) && (world.directSave || WorldFiles.candidate(directory))) return null
+        val server = serverDirectory(world).takeIf { it == directory || managedServerDirectory(it) } ?: directory.takeIf { !world.directSave }
+        return WorldFiles.summary(world, label(world), directory, save, allowList, server)
+    }
 
     fun icon(summary: WorldSummary): ByteArray? = WorldFiles.icon(summary.icon, allowList())
 
-    fun rejectedLink(world: SingleplayerWorld): Path? = WorldFiles.rejectedLink(saveFolder(world), allowList())
+    internal fun exclusions(world: SingleplayerWorld, server: Path = serverDirectory(world)): Set<Path> = buildSet {
+        if (managedServerDirectory(server)) add(server)
+        if (world.directSave) otherSave(world)?.let { add(it) }
+    }
+
+    fun rejectedLink(world: SingleplayerWorld): Path? = WorldFiles.rejectedLink(saveFolder(world), allowList(), exclude = exclusions(world))
 
     /** Fails with a [WorldInUseException] while a server left by a client that is gone still needs the world; that server is asked to stop. */
-    fun lock(world: SingleplayerWorld): WorldLock = directory(world).let { free(it, WorldLock.acquire(it)) }
+    fun lock(world: SingleplayerWorld): WorldLock = synchronized(LOCK) {
+        val directory = directory(world)
+        val save = saveFolder(world)
+        if ((get(world.id) != null && !current(world)) || (!WorldFiles.hasLevel(save) && otherSave(world)?.let(WorldFiles::candidate) == true)) {
+            throw NoSuchFileException(save.toString())
+        }
+        var server = serverDirectory(world)
+        if (server != directory && !managedServerDirectory(server)) {
+            if (!world.directSave) checkLegacyServer(directory)
+            server = prepareServerDirectory(save)
+        }
+        return free(server, WorldLock.acquire(server))
+    }
 
     private fun free(directory: Path, lock: WorldLock): WorldLock {
         val server = StaleProcesses.busy(directory) ?: return lock
@@ -245,7 +417,8 @@ class WorldStore(
         /** Zips the save into the backups folder, empty while it does not exist; returns the zip size. */
         fun backup(time: LocalDateTime = LocalDateTime.now()): Long {
             if (!owns()) throw WorldLockedException(null)
-            return WorldFiles.backup(save.takeIf { session != null }, world.directoryName, backups, time, if (session != null) GenerationRepair.mark(world, save) else null)
+            val path = save.takeIf { session != null }
+            return WorldFiles.backup(path, world.directoryName, backups, time, path?.let { GenerationRepair.mark(world, it) }, exclude = exclusions(world, client.path.parent))
         }
 
         override fun close() {
@@ -282,6 +455,9 @@ class WorldStore(
     private companion object {
         /** Every screen has its own store, but they all share the profile and the folders. */
         val LOCK = Any()
+        const val SERVER_DIRECTORY = ".libreblock-server"
+        const val SERVER_MARKER = ".managed"
+        const val SERVER_OWNER = "LibreBlock\n"
         val NON_ASCII = Regex("[^ -~]")
         val INVALID_FILENAME_CHARS = Regex("[<>:\"/\\\\|?*\\x00-\\x1F\\x7F]")
     }

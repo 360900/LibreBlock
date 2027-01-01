@@ -12,7 +12,6 @@
  */
 package org.libreblock.protocol.packets.s2c.configuration
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.dialog.DialogRegistry
@@ -40,7 +39,9 @@ class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val configuration = session.configuration
         session.configuration = SyncedRegistryCollector()
         val strict = session.version >= ProtocolVersions.V_26_4
-        val tags = configuration.finish(session.registries, session.tags, KnownPackRepository.of(session.version.name), BuiltinRegistries.identifiers, strict)
+        val connection = session.connection as NetworkConnection
+        val wire = strict && connection.serverProtocol == session.version.protocolId
+        val tags = configuration.finish(session.registries, session.tags, KnownPackRepository.of(session.version.name), BuiltinRegistries.identifiers, strict, wire)
         if (strict) SyncedRegistryCollector.checkRequired(session.registries, tags)
         session.tags = tags
         ItemDefaults.bind(session.registries, tags)
@@ -57,7 +58,7 @@ class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.clocks = ClockManager()
         val finish: () -> Unit = {
             session.connection.send(ReadyC2SP())
-            session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.PLAY
+            connection.state = ProtocolStates.PLAY
             session.events.fire(ChatConfigurationEvent(session, ChatConfigurationEvent.Phases.RESUME))
         }
         session.worldPreparation?.invoke(finish) ?: finish()

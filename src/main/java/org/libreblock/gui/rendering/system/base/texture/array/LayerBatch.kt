@@ -22,11 +22,12 @@ import java.nio.ByteBuffer
 class LayerBatch(val array: TextureArrayLayout.LayeredArray, val layer: Int, val textures: List<Texture>) {
 
     /** The memory of all layers with [levels] mipmap levels */
-    fun bytes(levels: Int): Long = (0..levels).sumOf { level -> (array.resolution shr level).toLong().let { it * it * 4 } } * textures.size
+    fun bytes(levels: Int): Long = ArrayGrowth.bytes(array.size, levels) * textures.size
 
     /** The pixels of all layers by level: an image smaller than its layer sits in the top left corner, the rest of it and levels a texture does not have stay empty; null when an image is not RGBA or too large */
     fun pixels(images: (Texture) -> List<TextureBuffer>): List<ByteBuffer>? {
         val levels = ArrayList<ByteBuffer>()
+        if (array.dedicated) return images(textures.single()).map { it.data }
         for ((index, texture) in textures.withIndex()) {
             for ((level, image) in images(texture).withIndex()) {
                 if (!fits(image, array, level)) return null
@@ -57,7 +58,7 @@ class LayerBatch(val array: TextureArrayLayout.LayeredArray, val layer: Int, val
         fun of(slots: Collection<TextureArrayLayout.Slot>, maxBytes: Int = MAX_BYTES, images: (TextureArrayLayout.Slot) -> List<TextureBuffer> = { emptyList() }): List<LayerBatch> {
             val batches = ArrayList<LayerBatch>()
             for ((array, added) in slots.groupBy { it.array }) {
-                val most = maxOf(1, maxBytes / (array.resolution * array.resolution * 4))
+                val most = maxOf(1L, maxBytes / ArrayGrowth.bytes(array.size, 0))
                 var run = ArrayList<TextureArrayLayout.Slot>()
                 fun close() {
                     if (run.isNotEmpty()) batches += LayerBatch(array, run.first().layer, run.map { it.texture })

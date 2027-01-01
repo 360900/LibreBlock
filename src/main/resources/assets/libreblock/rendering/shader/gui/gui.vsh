@@ -20,7 +20,7 @@ layout (location = 1) in vec2 vinUV;
 layout (location = 2) in float vinTexture;
 layout (location = 3) in float vinTintColor;
 
-// flat colour bit of the texture id (see ShaderTextureIds): the quad takes its colour from the tint and only its alpha from the texture
+// Flat colour or the premultiplied image marker.
 flat out uint finFlat;
 // end cube effect of the texture id (see ShaderTextureIds): 1 end portal, 2 end gateway
 flat out uint finEndCube;
@@ -41,7 +41,8 @@ void main() {
     uint rawTint = floatBitsToUint(vinTintColor);
     finTintColor = getRGBAColor(rawTint);
     setTexture(vinUV, vinTexture);
-    finFlat = texture & 512u;
+    uint style = texture & 896u;
+    finFlat = style == 896u ? style : (texture & 512u);
     #ifndef GUI_BASIC
     if ((texture & GLINT_OVERLAY) != 0u) finTintColor = vec4(1.0f);
     int specialU = int(rawTint & 0xFFFFu);

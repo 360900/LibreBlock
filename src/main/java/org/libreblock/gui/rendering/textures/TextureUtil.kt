@@ -89,7 +89,7 @@ object TextureUtil {
         return buffer
     }
 
-    private fun BufferedImage.rgba(x: Int, y: Int): RGBAColor {
+    internal fun BufferedImage.rgba(x: Int, y: Int): RGBAColor {
         if (colorModel.colorSpace.type != ColorSpace.TYPE_GRAY) return getRGB(x, y).let { (it shl 8) or (it ushr 24) }.rgba()
         // gray is stored linear, getRGB would gamma shift it
         val max = (1 shl sampleModel.getSampleSize(0)) - 1

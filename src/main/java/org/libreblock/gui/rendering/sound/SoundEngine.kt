@@ -252,8 +252,11 @@ class SoundEngine(
     /** Volume slider preview with no level loaded (sound/engine 12.6). */
     private fun preview(category: SoundCategories, value: Float) {
         val previous = preview
-        if (previous != null && previous.category != category) stop(previous)
-        if (previous in active) return
+        if (previous != null) {
+            if (previous.category == category && previous in active) return
+            if (previous.category != category) stop(previous)
+        }
+        preview = null
         val sound = PREVIEW[category] ?: return
         preview = SoundInstance.preview(sound, category, value).also { play(it) }
     }

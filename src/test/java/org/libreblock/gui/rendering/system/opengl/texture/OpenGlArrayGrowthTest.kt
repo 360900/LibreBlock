@@ -26,12 +26,14 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResult
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -135,6 +137,28 @@ class OpenGlArrayGrowthTest {
         assumeTrue(!direct || (capabilities.glTexStorage3D != NULL && capabilities.glCopyImageSubData != NULL), "OpenGL 4.3 needed")
         val scene = Rendering.runInContext(UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext) { Scene(direct, mipmaps) }
         Rendering.runInContext(scene.context) { scene.action() }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a very wide standalone uploads one rectangular layer without square padding`(direct: Boolean) = scene(direct) {
+        assumeTrue(system.maxTextureSize >= 16384)
+        val size = Vec2i(16384, 16)
+        val image = RGBA8Buffer(size).apply { setRGBA(size.x - 1, size.y - 1, 1, 2, 3, 255) }
+        val texture = Texture(MemoryLoader { image }, mipmaps = 0, initialSampler = TextureSampler.STANDALONE)
+        static.push(texture)
+        static.load(null)
+        static.upload(null)
+
+        val data = texture.renderData as OpenGlTextureData
+        glActiveTexture(GL_TEXTURE0 + data.array)
+        assertEquals(size.x, glGetTexLevelParameteri(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH))
+        assertEquals(size.y, glGetTexLevelParameteri(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_HEIGHT))
+        assertEquals(1, glGetTexLevelParameteri(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_DEPTH))
+        val uploaded = RGBA8Buffer(size)
+        glGetTexImage(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA, GL_UNSIGNED_BYTE, uploaded.data)
+        assertEquals(0xFF010203.toInt(), uploaded.getRGBA(size.x - 1, size.y - 1).argb)
+        assertEquals(GL_NO_ERROR, glGetError())
     }
 
     @Test

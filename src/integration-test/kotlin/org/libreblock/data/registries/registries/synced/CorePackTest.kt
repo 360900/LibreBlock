@@ -13,6 +13,7 @@
 
 package org.libreblock.data.registries.registries.synced
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.client.DisconnectReport
@@ -56,6 +57,7 @@ import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.SkyBox
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -68,15 +70,18 @@ import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
 import org.libreblock.protocol.packets.c2s.configuration.ReadyC2SP
 import org.libreblock.protocol.packets.registry.DefaultPackets
+import org.libreblock.protocol.packets.registry.PacketType
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
 import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
+import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
 import org.libreblock.protocol.packets.s2c.play.InitializeS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.TagManager
 import org.libreblock.test.LogCapture
+import org.libreblock.util.nbt.ItemNbt
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -181,10 +186,10 @@ class CorePackTest {
         assertEquals(reply(pack("core", "26.3"), pack("minecart_improvements"), core), listOf(pack("minecart_improvements"), core))
     }
 
-    private fun session() = createSession().also { session ->
+    private fun session(serverProtocol: Int = CreativeTestUtil.VERSION.protocolId) = createSession().also { session ->
         session::version.forceSet(CreativeTestUtil.VERSION)
         session::registries.forceSet(registries())
-        session::connection.forceSet(NetworkConnection(ServerAddress("h"), false))
+        session::connection.forceSet(NetworkConnection(ServerAddress("h"), false, serverProtocol = serverProtocol))
         session::sessionId.forceSet(UUID.randomUUID())
         session::world.forceSet(World(session))
         session::util.forceSet(SessionUtil(session))
@@ -214,8 +219,71 @@ class CorePackTest {
         assertEquals(session.scoreboard.objectives.size, 0)
     }
 
-    fun `a login with unknown and unreadable values in every registry joins`() {
+    fun `an unreadable entry in any synchronized registry disconnects at finish configuration`() {
         val session = session()
+        val connection = session.connection as NetworkConnection
+        val client = NettyClient(connection, session)
+        val sent = session.record()
+        session.configuration = server(tags = allTags).apply {
+            for (id in SyncedRegistries.IDS) {
+                addEntries(id, listOf(ResourceLocation.of("lb:unreadable") to "Not a registry entry"))
+            }
+        }
+        val type = PacketType("finish_configuration", null, null, barrier = true)
+        client.receiver.onReceive(type, ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)))
+        assertFalse(connection.active)
+        assertTrue(sent.isEmpty())
+        assertEquals(connection.lastState, ProtocolStates.CONFIGURATION)
+        val error = connection.failure as PacketHandleException
+        assertEquals(error.packet, "finish_configuration" to ProtocolStates.CONFIGURATION)
+        val report = DisconnectReport.build(session, error).text()
+        for (id in SyncedRegistries.IDS) {
+            assertTrue("$id/lb:unreadable: Failed to parse value" in report, id.toString())
+        }
+    }
+
+    fun `native configuration reports missing references in their target registry`() {
+        val session = session()
+        val sent = session.record()
+        val target = rl("world_clock")
+        session.configuration = server(tags = allTags, listed = unlisted("world_clock", "the_end"))
+        val failure = runCatching { ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session) }.exceptionOrNull() as RegistryLoadException
+        val report = failure.sections.first { it.title == "Loading info" }["Errors"]
+        assertTrue("minecraft:root/$target: Unbound values" in report.orEmpty(), report)
+        assertTrue("[minecraft:the_end]" in report.orEmpty(), report)
+        assertTrue(sent.isEmpty())
+    }
+
+    fun `native configuration accepts mixed NBT lists in enchantments`() {
+        val session = session()
+        val sent = session.record()
+        session.configuration = server(tags = allTags)
+        val sounds = listOf("minecraft:item.trident.riptide_1", mapOf("sound_id" to "lb:custom"), "minecraft:item.trident.riptide_3")
+        val terms = listOf("lb:named", mapOf("type" to "minecraft:killed_by_player"))
+        val effects = mapOf(
+            "minecraft:trident_sound" to sounds,
+            "minecraft:tick" to listOf(mapOf(
+                "effect" to mapOf("type" to "minecraft:play_sound", "sound" to sounds, "pitch" to 1.0f, "volume" to 1.0f),
+                "requirements" to mapOf("type" to "minecraft:all_of", "terms" to terms),
+            )),
+        )
+        val entry = resolved.data("enchantment", "riptide").map() + ("effects" to effects)
+        val bytes = PlayOutByteBuffer(session).apply {
+            writeString("minecraft:enchantment")
+            writeVarInt(1)
+            writeString("minecraft:custom")
+            writeBoolean(true)
+            ItemNbt.write(this, entry)
+        }.toArray()
+        RegistriesS2CP(PlayInByteBuffer(bytes, session)).handle(session)
+        ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
+        assertEquals(session.registries.data("enchantment", "custom").map()["effects"], effects)
+        assertTrue(sent.single().first is ReadyC2SP)
+        assertEquals((session.connection as NetworkConnection).state, ProtocolStates.PLAY)
+    }
+
+    fun `a translated login with unknown and unreadable values in every registry joins`() {
+        val session = session(ProtocolVersion.v26_3.version)
         fun broken(value: Any?): Any? = when (value) {
             is Map<*, *> -> value.mapValues { broken(it.value) } + ("type" to "lb:unknown")
             is List<*> -> value.map { broken(it) }
@@ -228,6 +296,7 @@ class CorePackTest {
                 addEntries(id, (fields + listOf(broken(data), "Not Known", emptyMap<String, Any>(), listOf(5), data)).mapIndexed { index, value -> ResourceLocation.of("lb:x$index") to value })
             }
         }
+        val sent = session.record()
         ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
         for (id in SyncedRegistries.IDS) {
             val entries = session.registries.synced[id]!!
@@ -236,6 +305,7 @@ class CorePackTest {
             assertEquals(session.registries.syncedData[id]!![name], resolved.syncedData[id]!!.values.first(), id.toString())
             assertEquals(session.registries.syncedRegistry(id)!!.getOrNull(entries.size - 1).let { (it as? RegistryItem)?.identifier ?: it }, name)
         }
+        assertTrue(sent.single().first is ReadyC2SP)
         val login = PlayOutByteBuffer(session).apply {
             writeInt(1); writeBoolean(false); writeVarInt(1); writeString("minecraft:overworld")
             repeat(3) { writeVarInt(8) }
@@ -320,30 +390,51 @@ class CorePackTest {
         assertFalse("Received Elements" in report)
     }
 
-    fun `finish configuration keeps enchantment effects, conditions and numbers of unknown types`() {
-        fun finish(vararg effects: Map<String, Any>, left: Int = effects.size): PlaySession {
+    fun `finish configuration rejects malformed effects and keeps readable effects`() {
+        fun finish(vararg effects: Map<String, Any>): PlaySession {
             val session = session()
             val requirements = mapOf("type" to "minecraft:all_of", "terms" to listOf(
-                mapOf("type" to "minecraft:killed_by_player"), mapOf("type" to "lb:own"),
-                mapOf("type" to "minecraft:random_chance", "chance" to mapOf("type" to "lb:own")),
+                mapOf("type" to "minecraft:killed_by_player"),
+                mapOf("type" to "minecraft:random_chance", "chance" to 0.5f),
             ))
             val component = mapOf("minecraft:tick" to effects.map { mapOf("effect" to it, "requirements" to requirements) })
             session.configuration = server(tags = allTags).apply { addEntries(rl("enchantment"), listOf(rl("custom") to resolved.data("enchantment", "sharpness").map() + ("effects" to component))) }
             ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
-            assertEquals(session.registries.data("enchantment", "custom").map()["effects"], component.mapValues { it.value.take(left) })
+            assertEquals(session.registries.data("enchantment", "custom").map()["effects"], component)
             return session
         }
         val function = mapOf("type" to "minecraft:run_function", "function" to "lb:tick")
         val levels = listOf("min_duration", "max_duration", "min_amplifier", "max_amplifier").associateWith { 1.0f }
         val session = finish(
-            function, mapOf("type" to "lb:own"), mapOf("type" to "minecraft:all_of", "effects" to listOf(function)),
+            function, mapOf("type" to "minecraft:all_of", "effects" to listOf(function)),
             mapOf("type" to "minecraft:summon_entity", "entity" to listOf("minecraft:pig", "minecraft:cow")),
             mapOf("type" to "minecraft:apply_mob_effect", "to_apply" to listOf("minecraft:slowness")) + levels,
         )
         assertNull(session.error)
         assertEquals((session.connection as NetworkConnection).state, ProtocolStates.PLAY)
-        finish(mapOf("type" to "minecraft:ignite"), left = 0)
-        finish(mapOf("type" to "minecraft:summon_entity", "entity" to "minecraft:missing"))
+        assertThrows(RegistryLoadException::class.java) { finish(mapOf("type" to "minecraft:ignite")) }
+        assertThrows(RegistryLoadException::class.java) { finish(mapOf("type" to "lb:own")) }
+        assertThrows(RegistryLoadException::class.java) { finish(mapOf("type" to "minecraft:summon_entity", "entity" to "minecraft:missing")) }
+    }
+
+    fun `translated configuration recovers from unknown enchantment effects and conditions`() {
+        val session = session(ProtocolVersion.v26_3.version)
+        val requirements = mapOf("type" to "minecraft:all_of", "terms" to listOf(
+            mapOf("type" to "minecraft:killed_by_player"), mapOf("type" to "lb:own"),
+            mapOf("type" to "minecraft:random_chance", "chance" to mapOf("type" to "lb:own")),
+        ))
+        val effects = listOf(
+            mapOf("type" to "minecraft:run_function", "function" to "lb:tick"),
+            mapOf("type" to "lb:own"),
+            mapOf("type" to "minecraft:summon_entity", "entity" to "minecraft:missing"),
+            mapOf("type" to "minecraft:ignite"),
+        ).map { mapOf("effect" to it, "requirements" to requirements) }
+        session.configuration = server(tags = allTags).apply {
+            addEntries(rl("enchantment"), listOf(rl("custom") to resolved.data("enchantment", "sharpness").map() + ("effects" to mapOf("minecraft:tick" to effects))))
+        }
+        ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
+        assertEquals(session.registries.data("enchantment", "custom").map()["effects"], mapOf("minecraft:tick" to effects.take(3)))
+        assertEquals((session.connection as NetworkConnection).state, ProtocolStates.PLAY)
     }
 
     fun `a feature pack alone holds no entry`() {

@@ -36,7 +36,7 @@ class RegistriesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             } else {
                 null
             }
-            add(id to if (registry == DialogRegistry.REGISTRY) ItemNbt.normalize(data) else data)
+            add(id to ItemNbt.normalize(data, dropNegativeZero = registry == DialogRegistry.REGISTRY))
         }
     }
 

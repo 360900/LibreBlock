@@ -25,6 +25,8 @@ import org.libreblock.assets.pack.PackMemoryError
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import java.io.IOException
+import java.nio.ByteBuffer
 
 class TextureMemoryTest {
     private var used = 0L
@@ -99,6 +101,14 @@ class TextureMemoryTest {
         assertEquals(1, releases)
         val atlases = TextureAtlasRegistry.build(pack, 0, TextureFiltering.NONE, 1, 1024, memory(100_000))
         assertEquals(64, atlases[TextureAtlasType.BLOCKS]!![minecraft("block/large")].width)
+    }
+
+    @Test
+    fun `a PNG whose RGBA data cannot fit an Int buffer is rejected at its header`() {
+        val png = encodePng(4, 4) { _, _ -> -1 }
+        ByteBuffer.wrap(png).putInt(16, 32768).putInt(20, 32768)
+        val error = assertThrows<IOException> { TextureAssetAccess.decodePngRgba(png) }
+        assertTrue(error.message!!.contains("too large for an RGBA buffer"))
     }
 
     private fun sprite(size: Int, animation: SpriteAnimationSpec? = null): AtlasSprite {

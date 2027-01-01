@@ -31,18 +31,18 @@ object ItemNbt {
 
     fun write(buffer: OutByteBuffer, value: Any?) = buffer.writeNBTTag(prepare(value) ?: throw IllegalArgumentException("Null NBT value"))
 
-    fun normalize(value: Any?): Any? = when (value) {
-        is Float -> if (value == 0.0f && 1.0f / value < 0) 0.0f else value
-        is Double -> if (value == 0.0 && 1.0 / value < 0) 0.0 else value
+    fun normalize(value: Any?, dropNegativeZero: Boolean = true): Any? = when (value) {
+        is Float -> if (dropNegativeZero && value == 0.0f && 1.0f / value < 0) 0.0f else value
+        is Double -> if (dropNegativeZero && value == 0.0 && 1.0 / value < 0) 0.0 else value
         is Map<*, *> -> {
             val out = linkedMapOf<String, Any>()
-            for ((key, child) in value) out[key.toString()] = normalize(child) ?: continue
+            for ((key, child) in value) out[key.toString()] = normalize(child, dropNegativeZero) ?: continue
             out
         }
 
         is List<*> -> value.map { element ->
-            if (element is Map<*, *> && element.size == 1 && element.keys.first() == "") normalize(element.values.first()) ?: throw IllegalArgumentException("Empty NBT value")
-            else normalize(element) ?: throw IllegalArgumentException("Empty NBT value")
+            val item = if (element is Map<*, *> && isOneKeyCompound(element)) element.values.first() else element
+            normalize(item, dropNegativeZero) ?: throw IllegalArgumentException("Empty NBT value")
         }
 
         else -> value

@@ -34,7 +34,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerState
-import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.WorldSummary
 import org.libreblock.terminal.RunConfiguration
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -145,9 +145,8 @@ class ScreenshotTaker(
         if (!thumbnailDue(thumbnailDone, lastThumbnailAttempt, nowMs)) return
         val manager = SingleplayerSessions.manager(session) ?: return
         lastThumbnailAttempt = nowMs
-        val directory = manager.directory ?: return
+        val file = manager.worldIcon()?.toFile() ?: return
         if (manager.state != SingleplayerState.RUNNING) return
-        val file = directory.resolve(ServerConfig.WORLD).resolve(ICON_FILE).toFile()
         if (file.isFile) {
             thumbnailDone = true
             return
@@ -191,11 +190,11 @@ class ScreenshotTaker(
     }
 
     companion object {
+        const val ICON_FILE = WorldSummary.ICON
         const val SCREENSHOT_DIR = "screenshots"
         const val THUMBNAIL_SIZE = 64
         const val THUMBNAIL_INTERVAL = 1000L
         const val THUMBNAIL_MIN_SECTIONS = 10
-        const val ICON_FILE = "icon.png"
         val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss", Locale.ROOT)
 
         fun thumbnailDue(done: Boolean, lastAttemptMs: Long, nowMs: Long) = !done && nowMs - lastAttemptMs >= THUMBNAIL_INTERVAL

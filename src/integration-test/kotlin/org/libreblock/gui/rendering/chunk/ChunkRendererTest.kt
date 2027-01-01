@@ -414,7 +414,7 @@ class ChunkRendererTest {
                 return gl.createTransparencyTargets()
             }
         })
-        val held = List(units.limit) { units.allocate() }
+        val held = List(units.limit - units.used) { units.allocate() }
         val shader = DummyNativeShader(context)
         val records = IntArray(2 * TerrainPacking.FACE_INTS).apply { this[TerrainPacking.FACE_INTS + 5] = 1 }
         fun frame(sameView: Boolean = false, sorted: Boolean = true): DummyTexelBuffer {
@@ -603,7 +603,7 @@ class ChunkRendererTest {
             }
             override fun createTransparencyTargets(): TransparencyTargets = gl.createTransparencyTargets()
         })
-        val held = List(units.limit) { units.allocate() }
+        val held = List(units.limit - units.used) { units.allocate() }
         for (index in intArrayOf(2, 4, 6, 8)) units.release(held[index])
         hud.oit = true
         context.transparency.waterMask.submit { }

@@ -260,52 +260,25 @@ class SkinManagerTest {
         }
     }
 
-    /** The local player's own skin comes from the account while its list entry is missing or has no textures (local worlds, offline-mode servers), and from the entry once it has some */
-    fun `local player skin comes from the account properties`() {
-        val previous = SkinManager.DEFAULT_OVERRIDE
-        SkinManager.DEFAULT_OVERRIDE = false
-        try {
-            val context = RenderContext::class.java.allocate()
-            context::system.forceSet(DummyRenderSystem(context))
-            val textures = DummyTextureManager(context, initialSize = 4)
-            val skins = SkinManager(textures)
-            skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
-            val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
-            fun properties(path: String): PlayerProperties {
-                val skin = SkinPlayerTexture("https://127.0.0.1/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM))
-                skin::data.forceSet(data)
-                return PlayerProperties(PlayerTextures(skin = skin, secure = false))
-            }
+    fun `a hosted player skin comes from the account until the list has a skin`() = localSkin(online = false, hosted = true) { skins, session, accountSkin, properties ->
+        val player = session.player
+        val uuid = player.uuid!!
+        assertEquals(uuid, session.account.uuid)
+        assertSame(skins.getSkin(player, async = false)?.texture, accountSkin)
+        assertSame(skins.lookup(player, async = false).get()?.texture, accountSkin)
 
-            val session = createSession()
-            val account = OfflineAccount("LocalTester", null)
-            val own = properties("account")
-            account::properties.forceSet(own)
-            session::account.forceSet(account)
-            SkinManager::class.java.getDeclaredField("local").apply { isAccessible = true }.set(skins, account.uuid)
-            val player = session.player
-            val uuid = player.uuid!!
-            assertEquals(uuid, account.uuid)
-            val accountSkin = skins.getSkin(uuid, own, async = false)!!.texture
+        session.tabList.uuid[uuid] = PlayerAdditional("LocalTester", properties = PlayerProperties())
+        player.forgetListEntry()
+        assertSame(skins.getSkin(player, async = false)?.texture, accountSkin)
+        assertSame(skins.lookup(player, async = false).get()?.texture, accountSkin)
 
-            assertSame(skins.getSkin(player, async = false)?.texture, accountSkin)
-            assertSame(skins.lookup(player, async = false).get()?.texture, accountSkin)
-
-            session.tabList.uuid[uuid] = PlayerAdditional("LocalTester", properties = PlayerProperties())
-            player.forgetListEntry()
-            assertSame(skins.getSkin(player, async = false)?.texture, accountSkin)
-            assertSame(skins.lookup(player, async = false).get()?.texture, accountSkin)
-
-            val listed = properties("listed")
-            session.tabList.uuid[uuid] = PlayerAdditional("LocalTester", properties = listed)
-            player.forgetListEntry()
-            val listedSkin = skins.getSkin(uuid, listed, async = false)!!.texture
-            assertNotSame(listedSkin, accountSkin)
-            assertSame(skins.getSkin(player, async = false)?.texture, listedSkin)
-            assertSame(skins.lookup(player, async = false).get()?.texture, listedSkin)
-        } finally {
-            SkinManager.DEFAULT_OVERRIDE = previous
-        }
+        val listed = properties("listed")
+        session.tabList.uuid[uuid] = PlayerAdditional("LocalTester", properties = listed)
+        player.forgetListEntry()
+        val listedSkin = skins.getSkin(uuid, listed, async = false)!!.texture
+        assertNotSame(listedSkin, accountSkin)
+        assertSame(skins.getSkin(player, async = false)?.texture, listedSkin)
+        assertSame(skins.lookup(player, async = false).get()?.texture, listedSkin)
     }
 
     private fun localSkin(online: Boolean, hosted: Boolean, check: (skins: SkinManager, session: PlaySession, accountSkin: DynamicTexture?, (String) -> PlayerProperties) -> Unit) {
@@ -313,11 +286,7 @@ class SkinManagerTest {
         SkinManager.DEFAULT_OVERRIDE = false
         val session = createSession()
         try {
-            val context = RenderContext::class.java.allocate()
-            context::system.forceSet(DummyRenderSystem(context))
-            val textures = DummyTextureManager(context, initialSize = 4)
-            val skins = SkinManager(textures)
-            skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
+            val skins = Reloadable().skins
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
             fun properties(path: String): PlayerProperties {
                 val skin = SkinPlayerTexture("https://127.0.0.1/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM))
@@ -375,14 +344,22 @@ class SkinManagerTest {
         assertSame(skins.lookup(player, async = false).get()?.texture, accountSkin)
     }
 
-    /** An offline-mode server's entry without textures falls back to the account */
-    fun `local player on an offline mode server falls back to the account`() = localSkin(online = false, hosted = false) { skins, session, accountSkin, _ ->
+    fun `local player on an offline mode server without textures uses the default skin`() = localSkin(online = false, hosted = false) { skins, session, accountSkin, properties ->
         val player = session.player
         val uuid = player.uuid!!
+        val fallback = skins.default[uuid]!!.texture
+        assertNotSame(fallback, accountSkin)
+        assertSame(skins.lookup(player, async = false).get()?.texture, fallback)
+
         session.tabList.uuid[uuid] = PlayerAdditional("LocalTester", properties = PlayerProperties())
         player.forgetListEntry()
-        assertSame(skins.getSkin(player, async = false)?.texture, accountSkin)
-        assertSame(skins.lookup(player, async = false).get()?.texture, accountSkin)
+        assertSame(skins.getSkin(player, async = false)?.texture, fallback)
+        assertSame(skins.lookup(player, async = false).get()?.texture, fallback)
+
+        val listed = properties("listed")
+        session.tabList.uuid[uuid] = PlayerAdditional("LocalTester", properties = listed)
+        player.forgetListEntry()
+        assertSame(skins.lookup(player, async = false).get()?.texture, skins.getSkin(uuid, listed, async = false)!!.texture)
     }
 
     fun `downloaded avatar textures are single level nearest repeat`() {

@@ -131,9 +131,31 @@ class TextureArrayLayoutTest {
     fun `an array takes no more layers than one buffer holds`() {
         val layout = TextureArrayLayout(units())
         val textures = textures(3)
-        layout.add(16384, textures, MAX_LAYERS)
+        layout.add(16384, textures, MAX_LAYERS) { Vec2i(16384, 16) }
         assertEquals(listOf(0, 0, 0), textures.map { layout[it]!!.layer })
         assertEquals(3, layout.size)
+        for (texture in textures) {
+            val array = layout[texture]!!.array
+            assertEquals(Vec2i(16384, 16), array.size)
+            assertEquals(1, array.capacity)
+            assertEquals(1_048_576L, ArrayGrowth.bytes(array.size, 0))
+        }
+    }
+
+    @Test
+    fun `the device limit determines the resolution for a large texture`() {
+        val size = Vec2i(5001, 32)
+        assertEquals(8192, TextureArrayLayout.resolution(size, 16384))
+        assertEquals(-1, TextureArrayLayout.resolution(size, 4096))
+        assertEquals(16384, TextureArrayLayout.resolution(Vec2i(16384, 1), 16384))
+        assertEquals(-1, TextureArrayLayout.resolution(Vec2i(16385, 1), 16384))
+        assertEquals(-1, TextureArrayLayout.resolution(Vec2i(32768, 1), 32768))
+        val layout = TextureArrayLayout(units())
+        val texture = textures(1).single()
+        layout.add(64, listOf(texture), MAX_LAYERS)
+        layout.refit(mapOf(texture to size), MAX_LAYERS)
+        assertEquals(8192, layout[texture]!!.resolution)
+        assertEquals(size, layout[texture]!!.array.size)
     }
 
     @Test
@@ -233,6 +255,15 @@ class TextureArrayLayoutTest {
     }
 
     @Test
+    fun `filling all shared units cannot take the GUI picture sampler`() {
+        val units = TextureUnits(reservePicture = true)
+        assertEquals((0 until TextureUnits.MINIMUM - 1).toList(), List(TextureUnits.MINIMUM - 1) { units.allocate() })
+        assertTrue(!units.available)
+        assertFailsWith<IllegalStateException> { units.allocate() }
+        assertEquals(TextureUnits.MINIMUM - 1, units.picture)
+    }
+
+    @Test
     fun `shaders get a sampler array of the unit limit`() {
         val defines = TextureUnits(20).defines()
         assertEquals(20, defines["TEXTURE_UNITS"])
@@ -245,7 +276,7 @@ class TextureArrayLayoutTest {
     @Test
     fun `textures are sorted into the smallest fitting resolution`() {
         assertEquals(16, TextureArrayLayout.resolution(Vec2i(12, 12)))
-        assertEquals(-1, TextureArrayLayout.resolution(Vec2i(16384, 16)))
+        assertEquals(16384, TextureArrayLayout.resolution(Vec2i(16384, 16)))
         assertEquals(32, TextureArrayLayout.resolution(Vec2i(16, 17)))
         assertEquals(1024, TextureArrayLayout.resolution(Vec2i(1024, 512)))
         assertEquals(4096, TextureArrayLayout.resolution(Vec2i(4096, 16)))

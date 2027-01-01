@@ -60,7 +60,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -71,11 +75,13 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.imageio.ImageIO
 import kotlin.io.path.div
 import kotlin.io.path.exists
 import kotlin.time.Duration.Companion.seconds
@@ -640,6 +646,53 @@ class PackSelectionScreenTest {
         assertSame(screen<WatcherProbe>(gui), parent)
         assertEquals(parent.watching, true)
         assertFalse(watcher(screen).watching)
+    }
+
+    fun `a pack icon is uploaded at framebuffer size and rebuilt when the GUI scale changes`() = run { context, gui ->
+        val size = Vec2i(5003, 47)
+        val color = 0xFF37A666.toInt()
+        val image = BufferedImage(size.x, size.y, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until size.x) for (y in 0 until size.y) image.setRGB(x, y, color)
+        ImageIO.write(image, "png", (folder / "Alpha" / "pack.png").toFile())
+        val array = context.textures.static as DummyStaticTextureArray
+        fire(context) { array.limit = null }
+        val screen = open(context, gui)
+        fun icon(side: Int) = array.uploaded().firstOrNull { texture ->
+            texture.size == Vec2i(side) && texture.data.collect().firstOrNull()?.getRGBA(0, 0)?.rgb == (color and 0xFFFFFF)
+        }
+        fun waitFor(side: Int) = await {
+            var found = false
+            fire(context) { found = icon(side) != null }
+            found
+        }
+        waitFor(64)
+        val first = icon(64)!!
+        fire(context) {
+            assertTrue(first.uploaded)
+            assertEquals(array.slot(first)?.array?.resolution, 64)
+            val mesh = GuiMeshCache(context, gui.halfSize)
+            screen.available.forceRender(Vec2f(screen.model.available.left, PackScreenSpec.LIST_TOP), mesh, null)
+            val vertices = mesh.data.toArray().asList().chunked(GuiMeshBuilder.GUIMeshStruct.floats).filter { it[4].toRawBits() == first.shaderId }
+            assertEquals(vertices.size, 4)
+            assertEquals(vertices.maxOf { it[2] }, 1.0f)
+            assertEquals(vertices.maxOf { it[3] }, 1.0f)
+            first.state = TextureStates.UNLOADED
+            val pixels = GuiMeshCache(context, gui.halfSize)
+            screen.available.forceRender(Vec2f(screen.model.available.left, PackScreenSpec.LIST_TOP), pixels, null)
+            val tinted = pixels.data.toArray().asList().chunked(GuiMeshBuilder.GUIMeshStruct.floats).filter { it[5].toRawBits() == HudCanvas.argb(color).rgba }
+            assertEquals(tinted.size, 64 * 4)
+            context.window.size = Vec2i(1280, 720)
+        }
+        waitFor(96)
+        val rescaled = icon(96)!!
+        fire(context) {
+            assertEquals(gui.guiScale, 3)
+            assertFalse(first in array.uploaded())
+            assertEquals(array.slot(rescaled)?.array?.resolution, 128)
+            screen.leave()
+        }
+        awaitFrames(context, 2)
+        fire(context) { assertFalse(rescaled in array.uploaded()) }
     }
 
     private class WatcherProbe(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {

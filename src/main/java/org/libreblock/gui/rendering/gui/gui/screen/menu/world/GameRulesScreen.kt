@@ -325,8 +325,8 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
             if (top + ENTRY_HEIGHT < HEADER || top > HEADER + listHeight(height)) continue
             if (row.lines.size == 1) list.text(TextComponent(row.lines[0]), left, top + 5) else for ((line, text) in row.lines.withIndex()) list.text(TextComponent(text), left, top + 10 * line)
         }
-        ScreenBackground.tile(canvas, if (session == null) ScreenSprites.HEADER_SEPARATOR else LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
-        ScreenBackground.tile(canvas, if (session == null) ScreenSprites.FOOTER_SEPARATOR else LanguageSettingsMenu.FOOTER_IN_WORLD, 0, HEADER + listHeight(height), width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.separator(canvas, if (session == null) ScreenSprites.HEADER_SEPARATOR else LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - 2, width)
+        ScreenBackground.separator(canvas, if (session == null) ScreenSprites.FOOTER_SEPARATOR else LanguageSettingsMenu.FOOTER_IN_WORLD, 0, HEADER + listHeight(height), width)
         listBar.draw(canvas)
     }
 

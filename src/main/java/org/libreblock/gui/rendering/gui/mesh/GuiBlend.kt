@@ -39,6 +39,8 @@ enum class GuiBlend(
 
     /** Opaque rendering: the source replaces the destination (no blending). */
     OPAQUE(BlendingFunctions.ONE, BlendingFunctions.ZERO, BlendingFunctions.ONE, BlendingFunctions.ZERO),
+
+    PREMULTIPLIED(BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA),
     ;
 
     fun apply(system: RenderSystem) = system.setBlendFunction(sourceRGB, destinationRGB, sourceAlpha, destinationAlpha)
@@ -56,15 +58,26 @@ enum class GuiBlend(
     }
 
     private class Texture(val texture: ShaderTexture, val blend: GuiBlend) : ShaderTexture by texture {
-        override val shaderId get() = (texture.shaderId and ShaderTextureIds.BLEND_MASK.inv()) or (blend.ordinal shl ShaderTextureIds.BLEND_SHIFT)
+        override val shaderId: Int
+            get() = if (blend == PREMULTIPLIED) {
+                (texture.shaderId and STYLE_MASK.inv()) or STYLE_MASK
+            } else {
+                (texture.shaderId and ShaderTextureIds.BLEND_MASK.inv()) or (blend.ordinal shl ShaderTextureIds.BLEND_SHIFT)
+            }
     }
 
     companion object {
+        // A flat quad with both blend bits set represents a premultiplied image.
+        private const val STYLE_MASK = ShaderTextureIds.BLEND_MASK or ShaderTextureIds.FLAT
+
         /** [texture] as a mask: the quad is drawn in its tint colour with the texture's alpha. */
         fun flat(texture: ShaderTexture): ShaderTexture = object : ShaderTexture by texture {
             override val shaderId get() = texture.shaderId or ShaderTextureIds.FLAT
         }
 
-        fun of(shaderId: Int) = entries.getOrElse((shaderId and ShaderTextureIds.BLEND_MASK) ushr ShaderTextureIds.BLEND_SHIFT) { NORMAL }
+        fun of(shaderId: Int): GuiBlend {
+            if (shaderId and STYLE_MASK == STYLE_MASK) return PREMULTIPLIED
+            return entries[(shaderId and ShaderTextureIds.BLEND_MASK) ushr ShaderTextureIds.BLEND_SHIFT]
+        }
     }
 }

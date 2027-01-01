@@ -61,6 +61,9 @@ interface Window : ObserverOwner {
     /** Video modes of the monitor the window is on (ui/options-video, fullscreen resolution). */
     val videoModes: List<WindowStartup.VideoMode> get() = emptyList()
 
+    /** The display menu requests periodic refreshes while it is the current screen. */
+    fun watchVideoModes(visible: (() -> Boolean)?) = Unit
+
     /** The monitor the window is on, 0 for none. */
     val monitor: Long get() = 0L
 

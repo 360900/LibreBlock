@@ -166,15 +166,15 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
 
     private fun drawSeparators(canvas: HudCanvas, top: Int, bottom: Int) {
         val inWorld = context.session != null
-        ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width, 2, ScreenSpec.MENU_TILE)
-        ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width)
+        ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width)
     }
 
     override fun drawForeground(canvas: HudCanvas) {
         val bar = MenuTabButton.bar(width, tabs.size)
         val right = bar.first + tabs.size * bar.second
-        ScreenBackground.tile(canvas, ScreenSprites.HEADER_SEPARATOR, 0, MenuTabButton.HEIGHT - 2, bar.first, 2, ScreenSpec.MENU_TILE)
-        ScreenBackground.tile(canvas, ScreenSprites.HEADER_SEPARATOR, right, MenuTabButton.HEIGHT - 2, width - right, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.separator(canvas, ScreenSprites.HEADER_SEPARATOR, 0, MenuTabButton.HEIGHT - 2, bar.first)
+        ScreenBackground.separator(canvas, ScreenSprites.HEADER_SEPARATOR, right, MenuTabButton.HEIGHT - 2, width - right)
         if (tab != Tab.LAYERS) return
         drawSeparators(canvas, HEADER, bottom)
         listBar.draw(canvas)

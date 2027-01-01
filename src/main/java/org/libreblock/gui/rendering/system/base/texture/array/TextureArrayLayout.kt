@@ -32,12 +32,22 @@ class TextureArrayLayout(private val units: TextureUnits) {
 
     operator fun get(texture: Texture): Slot? = slots[texture]
 
-    fun add(resolution: Int, textures: Collection<Texture>, maxLayers: Int): List<Slot> {
+    fun add(resolution: Int, textures: Collection<Texture>, maxLayers: Int, allowMissing: Boolean = false, sizeOf: (Texture) -> Vec2i = Texture::size): List<Slot> {
+        require(resolution in MIN_RESOLUTION..MAX_RESOLUTION)
         val added = mutableListOf<Slot>()
         for (texture in textures) {
             if (texture in slots) continue
             val levels = texture.ownLevels
-            val array = arrays.find { it.resolution == resolution && it.levels == levels && it.hasSpace(maxLayers) } ?: create(resolution, levels, maxLayers)
+            val array = if (resolution > SHARED_RESOLUTION) {
+                if (units.available) newArray(resolution, levels, sizeOf(texture), dedicated = true) else null
+            } else {
+                arrays.find { !it.dedicated && it.resolution == resolution && it.levels == levels && it.hasSpace(maxLayers) }
+                    ?: sharedArray(resolution, levels, maxLayers)
+            }
+            if (array == null) {
+                if (allowMissing) continue
+                throw IllegalStateException("All ${units.limit} texture units are in use and no texture array has room for a $resolution x $resolution texture")
+            }
             val slot = Slot(texture, array, array.add(), resolution, levels)
             slots[texture] = slot
             added += slot
@@ -46,20 +56,25 @@ class TextureArrayLayout(private val units: TextureUnits) {
     }
 
     /** A new array when a texture unit is free, else the smallest shared array with room: the texture then fills only part of its layer and has no levels of its own. */
-    private fun create(resolution: Int, levels: Int, maxLayers: Int): LayeredArray {
-        if (units.available) return LayeredArray(units.allocate(), resolution, levels).also { arrays += it }
-        return arrays.filter { it.levels == 0 && it.resolution >= resolution && it.hasSpace(maxLayers) }.minByOrNull { it.resolution } ?: throw IllegalStateException("All ${units.limit} texture units are in use and no larger texture array has room for a ${resolution}x$resolution texture")
+    private fun sharedArray(resolution: Int, levels: Int, maxLayers: Int): LayeredArray? {
+        if (units.available) return newArray(resolution, levels)
+        return arrays.filter { !it.dedicated && it.levels == 0 && it.resolution >= resolution && it.hasSpace(maxLayers) }.minByOrNull { it.resolution }
     }
 
+    private fun newArray(resolution: Int, levels: Int, size: Vec2i = Vec2i(resolution), dedicated: Boolean = false) =
+        LayeredArray(units.allocate(), resolution, levels, size, dedicated).also { arrays += it }
+
     /** Moves every texture whose [sizes] need another resolution or level count than it was placed for. If one does not fit, every texture keeps its previous slot. */
-    fun refit(sizes: Map<Texture, Vec2i>, maxLayers: Int) {
-        val moving = sizes.mapValues { (texture, size) -> resolution(size).also { check(it > 0) { "Texture $texture exceeds max resolution ($MAX_RESOLUTION): $size" } } }
-            .filter { (texture, resolution) -> slots.getValue(texture).let { it.resolution != resolution || it.levels != texture.ownLevels } }
+    fun refit(sizes: Map<Texture, Vec2i>, maxLayers: Int, maxResolution: Int = Int.MAX_VALUE) {
+        val moving = sizes.mapValues { (texture, size) -> resolution(size, maxResolution).also { check(it > 0) { "Texture $texture exceeds max resolution ($maxResolution): $size" } } }
+            .filter { (texture, resolution) ->
+                slots.getValue(texture).let { it.resolution != resolution || it.levels != texture.ownLevels || it.array.dedicated && it.array.size != sizes.getValue(texture) }
+            }
         if (moving.isEmpty()) return
         // The previous layers stay taken until every texture is placed, so a failure can restore them.
         val previous = moving.keys.associateWith { slots.remove(it)!! }
         try {
-            for ((texture, resolution) in moving) add(resolution, listOf(texture), maxLayers)
+            for ((texture, resolution) in moving) add(resolution, listOf(texture), maxLayers, sizeOf = sizes::getValue)
         } catch (error: IllegalStateException) {
             remove(moving.keys)
             slots += previous
@@ -83,8 +98,12 @@ class TextureArrayLayout(private val units: TextureUnits) {
     class Slot(val texture: Texture, val array: LayeredArray, val layer: Int, val resolution: Int, val levels: Int)
 
     /** [levels] is 0 for the mipmap levels of the video option. */
-    class LayeredArray(val unit: Int, val resolution: Int, val levels: Int = 0) {
-        val capacity = Int.MAX_VALUE / (4 * resolution * resolution)
+    class LayeredArray(val unit: Int, val resolution: Int, val levels: Int = 0, val size: Vec2i = Vec2i(resolution), val dedicated: Boolean = false) {
+        val capacity = Int.MAX_VALUE.div(4L * size.x * size.y).toInt().let { if (dedicated) minOf(it, 1) else it }
+
+        init {
+            require(capacity > 0) { "Texture layer is too large: $size" }
+        }
         private val free = TreeSet<Int>()
         var layers = 0
             private set
@@ -104,16 +123,14 @@ class TextureArrayLayout(private val units: TextureUnits) {
     }
 
     companion object {
-        const val MAX_RESOLUTION = 4096 // layers are square: a 16384x16 image would take 1 GiB
-        val RESOLUTIONS = intArrayOf(16, 32, 64, 128, 256, 512, 1024, 2048, MAX_RESOLUTION) // A 12x12 texture will be saved in the 16x16 array. Animated textures get split
+        const val MIN_RESOLUTION = 16
+        const val SHARED_RESOLUTION = 4096
+        const val MAX_RESOLUTION = 16384
 
-        fun resolution(size: Vec2i, limit: Int = MAX_RESOLUTION): Int {
-            for (resolution in RESOLUTIONS) {
-                if (resolution > limit) break
-                if (size.x > resolution || size.y > resolution) continue
-                return resolution
-            }
-            return -1
+        fun resolution(size: Vec2i, limit: Int = Int.MAX_VALUE): Int {
+            val side = maxOf(MIN_RESOLUTION, size.x, size.y)
+            if (side > Integer.highestOneBit(minOf(limit, MAX_RESOLUTION))) return -1
+            return Integer.highestOneBit(side - 1) shl 1
         }
     }
 }

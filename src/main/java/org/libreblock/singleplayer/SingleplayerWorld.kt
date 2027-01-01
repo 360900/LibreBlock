@@ -52,6 +52,7 @@ data class SingleplayerWorld(
     var lastExit: ExitRecord? = null,
     var directory: String? = null,
     var creation: CreationSettings? = null,
+    val directSave: Boolean = false,
 ) {
     /** Legacy worlds without a saved directory keep their UUID folder. */
     @get:JsonIgnore

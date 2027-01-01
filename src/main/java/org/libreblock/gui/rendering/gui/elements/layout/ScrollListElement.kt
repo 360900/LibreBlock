@@ -238,8 +238,8 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
             if (isVisible(index)) items[index].render(offset + Vec2f(inset, entryTop(index).toFloat()), clipped, options)
         }
         if (canvas != null) {
-            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, left, -2, screen.x.toInt(), 2, ScreenSpec.MENU_TILE)
-            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, left, height, screen.x.toInt(), 2, ScreenSpec.MENU_TILE)
+            ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, left, -2, screen.x.toInt())
+            ScreenBackground.separator(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, left, height, screen.x.toInt())
         }
         val bar = syncBar()
         if (!bar.canScroll) return

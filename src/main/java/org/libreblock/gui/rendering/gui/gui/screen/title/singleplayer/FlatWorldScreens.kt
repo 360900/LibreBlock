@@ -41,8 +41,8 @@ abstract class CreateSubScreen(guiRenderer: GUIRenderer) : WorldScreen(guiRender
 
     /** The list separators of a header-and-footer screen. */
     fun separators(canvas: HudCanvas, top: Int, bottom: Int) {
-        ScreenBackground.tile(canvas, ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width, 2, ScreenSpec.MENU_TILE)
-        ScreenBackground.tile(canvas, ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.separator(canvas, ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width)
+        ScreenBackground.separator(canvas, ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width)
     }
 
     fun slot(canvas: HudCanvas, x: Int, y: Int) = canvas.sprite(ScreenSprites[guiRenderer, "container/slot"], (x + 1).toFloat(), (y + 1).toFloat(), SLOT.toFloat(), SLOT.toFloat())

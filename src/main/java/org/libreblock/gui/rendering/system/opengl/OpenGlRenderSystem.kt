@@ -134,7 +134,7 @@ class OpenGlRenderSystem(
     val layerRevisions = LayerRevisions()
     var nextUniformBufferIndex = 0
     private val freeUniformBindings = TreeSet<Int>()
-    override val textureUnits = TextureUnits()
+    override val textureUnits = TextureUnits(reservePicture = true)
 
     /** Framebuffer and post textures bind to the 2D target of the first units for their draw, texture arrays only keep the 2D array target bound */
     val framebufferTextureIndex = 0

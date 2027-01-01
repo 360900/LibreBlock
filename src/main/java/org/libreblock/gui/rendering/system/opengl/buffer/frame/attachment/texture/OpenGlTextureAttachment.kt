@@ -34,14 +34,14 @@ class OpenGlTextureAttachment(
     var unit = -1
         private set
 
-    val array: Boolean get() = mode == TextureModes.ARRAY
+    val array: Boolean get() = mode == TextureModes.ARRAY || mode == TextureModes.GUI_PICTURE
 
     override fun init() {
         if (state != AttachmentStates.PREPARING) throw IllegalStateException("Already initialized (state=$state)")
 
         id = gl { glGenTextures() }
         if (array) {
-            unit = system.textureUnits.allocate()
+            unit = if (mode == TextureModes.GUI_PICTURE) system.textureUnits.picture else system.textureUnits.allocate()
             system.activeTexture(unit)
             gl {
                 glBindTexture(GL_TEXTURE_2D_ARRAY, id)
@@ -92,7 +92,7 @@ class OpenGlTextureAttachment(
         if (state != AttachmentStates.GENERATED) throw IllegalStateException("Not loaded (state=$state)")
         gl { glDeleteTextures(id) }
         id = -1
-        if (unit >= 0) system.textureUnits.release(unit)
+        if (mode == TextureModes.ARRAY && unit >= 0) system.textureUnits.release(unit)
         unit = -1
         state = AttachmentStates.UNLOADED
     }

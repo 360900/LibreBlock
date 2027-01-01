@@ -24,10 +24,10 @@ import kotlin.test.assertTrue
 
 /** Spec ui/world-list statements 18 to 22, 26 and 27. */
 class WorldListModelTest {
-    private val path = Path.of("w")
-
-    private fun world(folder: String, name: String = "", data: Int = 5136, locked: Boolean = false, kind: WorldSummary.Kind = WorldSummary.Kind.NORMAL) =
-        WorldSummary(null, folder, path, path, kind, locked, name, versionName = "26.4", versionId = data, dataVersion = data)
+    private fun world(folder: String, name: String = "", data: Int = 5136, locked: Boolean = false, kind: WorldSummary.Kind = WorldSummary.Kind.NORMAL): WorldSummary {
+        val path = Path.of(folder)
+        return WorldSummary(null, folder, path, path, kind, locked, name, versionName = "26.4", versionId = data, dataVersion = data)
+    }
 
     private fun model(vararg worlds: WorldSummary) = WorldListModel().apply {
         height = 131
@@ -98,6 +98,17 @@ class WorldListModelTest {
         assertEquals("b", model.selected?.folder)
         model.fill(listOf(world("c")))
         assertNull(model.selected)
+    }
+
+    @Test
+    fun `the nested save stays selected when its folder label no longer needs a suffix`() {
+        val direct = world("Castle")
+        val nested = world("Castle/world").copy(directory = direct.directory)
+        val model = model(direct, nested)
+        model.selectRow(1)
+        val remaining = nested.copy(folder = "Castle")
+        model.fill(listOf(remaining))
+        assertSame(remaining, model.selected)
     }
 
     @Test

@@ -19,5 +19,8 @@ enum class TextureModes {
 
     /** Nearest, kept as a single-layer texture array on its own unit of the shaders' uTextures, see [org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer.textureUnit] */
     ARRAY,
+
+    /** A single-layer GUI picture on the unit reserved for it even when all other units are taken. */
+    GUI_PICTURE,
     ;
 }

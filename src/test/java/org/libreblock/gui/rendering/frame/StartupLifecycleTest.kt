@@ -23,6 +23,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StartupLifecycleTest {
+    @Test
+    fun `only the current video settings screen or a monitor switch polls the mode list`() {
+        val interval = WindowStartup.MODE_POLL_NANOS
+        assertEquals(false, WindowStartup.pollVideoModes(false, interval * 20, null))
+        assertEquals(false, WindowStartup.pollVideoModes(false, interval * 20) { false })
+        assertEquals(true, WindowStartup.pollVideoModes(true, 0, null))
+        assertEquals(false, WindowStartup.pollVideoModes(false, interval - 1) { error("the menu need not be checked yet") })
+        assertEquals(true, WindowStartup.pollVideoModes(false, interval) { true })
+    }
+
 
     private fun resolution(raw: String) = FullscreenResolutionOption("fullscreenResolution").apply { read(raw) }.mode()
 

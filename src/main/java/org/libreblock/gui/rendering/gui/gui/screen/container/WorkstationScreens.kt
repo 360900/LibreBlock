@@ -59,12 +59,14 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.colored
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.DrawnState
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.map.GuiMapDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
+import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -547,7 +549,7 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
 }
 
 /** enchantment: three option buttons, seeded random names, clue tooltips and book animation (Animated widgets, Enchantment). */
-class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : ContainerScreen<EnchantmentMenu>(gui, container) {
+class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : ContainerScreen<EnchantmentMenu>(gui, container), Drawable {
     private val random = Random()
     private val bookRandom = Random()
     var bookOpen = 0.0f
@@ -562,6 +564,27 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
     private var flipVelocity = 0.0f
     private var lastSlot0: ItemStack? = null
     private val bookTexture = context.textures.static.standalone(BlockEntityModels.BOOK_TEXTURE)
+    private val picture = EnchantmentBookPicture(gui)
+
+    internal fun prepareBookPicture() {
+        if (!stale && bookTexture.uploaded) picture.prepare()
+    }
+
+    override fun addDrawn(state: DrawnState) {
+        super.addDrawn(state)
+        state.add(picture.texture)
+    }
+
+    override fun draw() {
+        val texture = bookTexture.takeIf { it.uploaded } ?: return
+        val (open, flip) = bookPose()
+        picture.draw(open, flip, texture)
+    }
+
+    override fun onClose() {
+        super.onClose()
+        context.queue += picture::close
+    }
 
     override fun rebuildTabOrder() {
         tabOrder.clear()
@@ -595,15 +618,19 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
         }
     }
 
-    /** The book inside (14, 14) to (52, 45), placed by [bookMatrix], culled, depth tested and clipped to that rectangle. */
     private fun drawBook(canvas: ContainerSprites.Canvas) {
-        if (bookOpen != previousOpen || bookFlip != previousFlip) GuiAnimation.mark()
+        val hud = canvas.hud
+        val image = picture.texture ?: return
+        val x = hud.offset.x + (left + BOOK_X) * hud.scale
+        val y = hud.offset.y + (top + BOOK_Y) * hud.scale
+        hud.consumer.addQuad(x, y, x + BOOK_WIDTH * hud.scale, y + BOOK_HEIGHT * hud.scale, image, 0.0f, 1.0f, 1.0f, 0.0f, HudCanvas.argb(HudCanvas.WHITE), hud.options)
+    }
+
+    private fun bookPose(): Pair<Float, Float> {
         val p = bookPartial(session.world.runsNormally, session.world.environment.partial)
         val open = previousOpen + p * (bookOpen - previousOpen)
         val flip = previousFlip + p * (bookFlip - previousFlip)
-        val quads = bookQuads(open, flip, bookTexture.takeIf { it.uploaded } ?: return)
-        val hud = canvas.hud
-        drawBookQuads(quads, open, left, top, hud.offset, hud.scale, hud.consumer, hud.options)
+        return Pair(open, flip)
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {

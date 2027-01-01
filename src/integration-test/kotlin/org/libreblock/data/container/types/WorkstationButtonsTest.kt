@@ -30,6 +30,7 @@ import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.GUIShader
 import org.libreblock.gui.rendering.gui.gui.screen.container.BeaconScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
@@ -43,6 +44,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
@@ -50,7 +52,11 @@ import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.TooltipPlacement
 import org.libreblock.gui.rendering.system.base.texture.loader.file.FileTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureTestUtil
 import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
@@ -58,6 +64,7 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
+import org.libreblock.gui.rendering.util.mesh.integrated.SimpleTextureMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -70,6 +77,7 @@ import org.libreblock.recipes.book.RecipeBookCategories
 import org.libreblock.recipes.book.RecipeBookEntry
 import org.libreblock.recipes.book.RecipeBookTypes
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -83,9 +91,10 @@ class WorkstationButtonsTest {
     private class Sink : GuiVertexConsumer {
         val tooltips = mutableListOf<Pair<Int, Int>>()
         val highlighted = linkedSetOf<Pair<Int, Int>>()
-        val shapes = linkedSetOf<ShaderTexture>()
+        val pictures = mutableListOf<ShaderTexture>()
 
         private fun add(x: Float, y: Float, texture: ShaderTexture) {
+            if (GuiBlend.of(texture.shaderId) == GuiBlend.PREMULTIPLIED) pictures += texture
             val sprite = (texture as? Texture)?.sprite?.id?.path ?: return
             if (sprite.endsWith("_highlighted")) highlighted += Pair(x.toInt(), y.toInt())
             if (sprite.endsWith("tooltip/background")) tooltips += Pair(x.toInt(), y.toInt())
@@ -93,9 +102,7 @@ class WorkstationButtonsTest {
 
         override fun ensureSize(primitives: Int) = Unit
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = add(startX, startY, texture)
-        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
-            shapes += texture
-        }
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
         override fun addQuad(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = add(start.x, start.y, texture)
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
@@ -184,16 +191,51 @@ class WorkstationButtonsTest {
         context.textures.atlases = TextureAtlasRegistry.build(TextureTestUtil.Pack(sprites.associate { minecraft("textures/gui/sprites/$it.png") to png(8, 8, 0xFFFF0000.toInt()) }), 0, TextureFiltering.NONE, 2, 16384)
     }
 
+    private fun bookDraw(gui: GUIRenderer, screen: EnchantmentScreen, texture: Texture): Pair<ShaderTexture, DummyVertexBuffer> {
+        val system = gui.context.system as DummyRenderSystem
+        gui.context::thread.forceSet(Thread.currentThread())
+        gui::shader.forceSet(GUIShader(DummyNativeShader(gui.context)))
+        lateinit var model: DummyVertexBuffer
+        system.onDraw = { buffer ->
+            model = buffer as DummyVertexBuffer
+            val shader = system.shader.shader!!.native as DummyNativeShader
+            assertEquals(shader.samplers["uBook"], ShaderTextureIds.array(texture.shaderId))
+            assertSame(model.struct, SimpleTextureMeshBuilder.SimpleTextureMeshStruct)
+            val ids = model.data.asList().chunked(model.struct.floats).map { it[5].toRawBits() }.toSet()
+            assertEquals(ids, setOf(texture.shaderId))
+        }
+        try {
+            screen.prepareBookPicture()
+            screen.draw()
+        } finally {
+            system.onDraw = null
+        }
+        val picture = draw(gui, screen, "drawBackground", 0, 0).pictures.single()
+        assertEquals(ShaderTextureIds.array(picture.shaderId), system.textureUnits.picture)
+        return picture to model
+    }
+
     fun `the enchanting book uses the plain texture, not the blocks atlas sprite`() {
         val session = createSession()
-        val gui = gui(session)
         val file = minecraft("textures/entity/enchantment/enchanting_table_book.png")
+        session.assets += TextureTestUtil.Pack(mapOf(file to png(64, 32, 0xFFFF0000.toInt())))
+        val gui = gui(session)
         gui.context.upload()
-        gui.context.textures.static.sprite(TextureAtlasType.BLOCKS, minecraft("entity/enchantment/enchanting_table_book"), file = file)
+        val array = gui.context.textures.static
+        val sprite = array.sprite(TextureAtlasType.BLOCKS, minecraft("entity/enchantment/enchanting_table_book"), file = file)
         val screen = EnchantmentScreen(gui, session.open(EnchantmentMenu(session, ContainerTestUtil.menuType("enchantment"), null, 9))).apply { onOpen() }
-        val texture = draw(gui, screen, "drawBackground", 0, 0).shapes.single() as Texture
-        assertNull(texture.sprite)
-        assertEquals((texture.loader as FileTextureLoader).file, file)
+        try {
+            val texture = array.standalone(file)
+            array.load(null)
+            array.upload(null)
+            assertNull(texture.sprite)
+            assertEquals((texture.loader as FileTextureLoader).file, file)
+            assertTrue(sprite.shaderId != texture.shaderId)
+            bookDraw(gui, screen, texture)
+        } finally {
+            screen.onClose()
+            gui.context.queue.work()
+        }
     }
 
     fun `the enchanting book keeps its texture when the resources reload while it is open`() {
@@ -209,13 +251,20 @@ class WorkstationButtonsTest {
         context.textures.static.upload(null)
         assertTrue(registered.uploaded)
         val screen = EnchantmentScreen(gui, session.open(EnchantmentMenu(session, ContainerTestUtil.menuType("enchantment"), null, 9))).apply { onOpen() }
-        assertSame(draw(gui, screen, "drawBackground", 0, 0).shapes.single(), registered)
-        files[book] = png(64, 64, 0xFF0000FF.toInt())
-        context.reloadTextures()
-        assertTrue(registered.uploaded)
-        assertEquals(registered.argb(0, 0), 0xFF0000FF.toInt())
-        assertSame(context.textures.static.standalone(book), registered)
-        assertSame(draw(gui, screen, "drawBackground", 0, 0).shapes.single(), registered)
+        try {
+            val (before, model) = bookDraw(gui, screen, registered)
+            files[book] = png(64, 64, 0xFF0000FF.toInt())
+            context.reloadTextures()
+            assertTrue(registered.uploaded)
+            assertEquals(registered.argb(0, 0), 0xFF0000FF.toInt())
+            assertSame(context.textures.static.standalone(book), registered)
+            val (after, rebuilt) = bookDraw(gui, screen, registered)
+            assertSame(after, before)
+            assertNotSame(rebuilt, model)
+        } finally {
+            screen.onClose()
+            context.queue.work()
+        }
     }
 
     private fun assertHighlight(gui: GUIRenderer, screen: ContainerScreen<*>, layer: String, focus: Any, focused: Pair<Int, Int>, hovered: Pair<Int, Int>) {

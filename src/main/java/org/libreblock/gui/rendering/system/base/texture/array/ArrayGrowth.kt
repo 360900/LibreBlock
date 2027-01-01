@@ -23,7 +23,11 @@ object ArrayGrowth {
     const val MAX_EARLY_BYTES = 32L shl 20
 
     /** The bytes of one layer with [levels] mipmap levels */
-    fun bytes(resolution: Int, levels: Int): Long = (0..levels).sumOf { level -> maxOf(resolution shr level, 1).toLong().let { it * it * 4 } }
+    fun bytes(resolution: Int, levels: Int): Long = bytes(Vec2i(resolution), levels)
+
+    fun bytes(size: Vec2i, levels: Int): Long = (0..levels).sumOf { level ->
+        maxOf(size.x shr level, 1).toLong() * maxOf(size.y shr level, 1) * 4
+    }
 
     /** The spare layers next to [layers] used ones of [layerBytes]: an eighth of them, at most [MAX_SPARE_BYTES], but always one: without it every new large texture copies the whole array in its frame */
     fun spare(layers: Int, layerBytes: Long): Int = maxOf(layers / SPARE_PART, MIN_SPARE).toLong().coerceAtMost(maxOf(MAX_SPARE_BYTES / layerBytes, 1)).toInt()

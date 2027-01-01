@@ -50,11 +50,11 @@ class WorldListModel(private val keyboard: () -> Boolean = { false }) {
 
     /** Statement 20: rebuilds the rows from [set] with the current search, selecting the entry of the previously selected folder again. */
     fun fill(set: List<WorldSummary>) {
-        val previous = selected?.folder
+        val previous = selected?.save
         shown = set
         entries = set.filter { it.matches(search) }
         loadingSelected = false
-        select(entries.firstOrNull { it.folder == previous })
+        select(entries.firstOrNull { it.save == previous })
         scroll = scroll
     }
 

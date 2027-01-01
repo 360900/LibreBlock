@@ -52,6 +52,7 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.EntityModelFactory
 import org.libreblock.gui.rendering.entities.renderer.living.player.LocalPlayerRenderer
 import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.local.LocalConnection
 import org.libreblock.physics.ItemUsing
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -402,11 +403,11 @@ class LocalPlayerEntity(
     override fun physics(): LocalPlayerPhysics = super.physics().unsafeCast()
     override fun create(renderer: EntitiesRenderer) = LocalPlayerRenderer(renderer, this)
 
-    /** Account textures fill in on local worlds and offline-mode servers. */
+    /** Account textures fill in on local worlds and worlds hosted by this client. */
     override val skinProperties: PlayerProperties?
         get() {
             val listed = super.skinProperties
-            if (session.onlineMode && SingleplayerSessions.manager(session) == null) return listed
+            if (session.connection !is LocalConnection && SingleplayerSessions.manager(session) == null) return listed
             return listed?.takeIf { it.textures != null } ?: session.account.properties
         }
 

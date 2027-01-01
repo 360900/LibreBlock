@@ -18,12 +18,12 @@ import de.bixilon.kutil.cast.CastUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.reload.ReloadFrames
 import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.ArrayGrowth
 import org.libreblock.gui.rendering.system.base.texture.array.LayerBatch
 import org.libreblock.gui.rendering.system.base.texture.array.ReadAhead
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
-import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.RESOLUTIONS
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.LayeredArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.data.TextureData
@@ -56,7 +56,7 @@ class OpenGlTextureArray(
     /** The mipmap levels of the uploaded arrays */
     private val levels: MutableMap<LayeredArray, Int> = mutableMapOf()
 
-    private val resolution = Array<MutableList<Texture>>(RESOLUTIONS.size) { mutableListOf() }
+    private val pendingByResolution = sortedMapOf<Int, MutableList<Texture>>()
     /** The layers that arrays had room for before a reload deleted them */
     private val previous: MutableMap<LayeredArray, Int> = mutableMapOf()
     private val growing: MutableMap<LayeredArray, Growth> = LinkedHashMap()
@@ -79,7 +79,7 @@ class OpenGlTextureArray(
 
     override fun findResolution(size: Vec2i): Vec2i {
         if (size.x >= maxResolution || size.y >= maxResolution) return Vec2i(maxResolution)
-        val resolution = TextureArrayLayout.resolution(size)
+        val resolution = TextureArrayLayout.resolution(size, maxResolution)
         if (resolution < 0) return Vec2i(0, 0)
         return Vec2i(resolution)
     }
@@ -101,7 +101,7 @@ class OpenGlTextureArray(
         system.boundTexture = handle
     }
 
-    private fun layerBytes(array: LayeredArray) = ArrayGrowth.bytes(array.resolution, levels(array))
+    private fun layerBytes(array: LayeredArray) = ArrayGrowth.bytes(array.size, levels(array))
 
     private fun limit(array: LayeredArray) = minOf(maxLayers, array.capacity)
 
@@ -151,12 +151,14 @@ class OpenGlTextureArray(
 
     /** A new texture of [capacity] layers for [array], bound to its unit; null if the GPU refused it */
     private fun allocate(array: LayeredArray, capacity: Int): Growth? {
-        reserved.filter { it.resolution == array.resolution && it.levels == levels(array) && it.capacity >= array.layers }.minByOrNull { it.capacity }?.let {
+        reserved.filter { !array.dedicated && it.resolution == array.resolution && it.levels == levels(array) && it.capacity >= array.layers }.minByOrNull { it.capacity }?.let {
             reserved -= it
             return Growth(it.handle, it.capacity).also { growth -> bind(array, growth) }
         }
-        system.log { "Allocating $capacity layers of ${array.resolution}x${array.resolution} static textures (${array.layers} used)" }
-        val handle = system.arrayStorage.allocate(array.unit, levels(array), array.resolution, capacity) ?: return null
+        system.log { "Allocating $capacity layers of ${array.size} static textures (${array.layers} used)" }
+        val handle = if (array.dedicated) system.arrayStorage.allocate(array.unit, levels(array), array.size, capacity)
+        else system.arrayStorage.allocate(array.unit, levels(array), array.resolution, capacity)
+        if (handle == null) return null
         return Growth(handle, capacity)
     }
 
@@ -261,7 +263,7 @@ class OpenGlTextureArray(
     private fun missingLoaded(): List<Pair<Int, Int>> {
         val missing = ArrayList<Pair<Int, Int>>()
         for ((resolution, count) in late().filter { it.ownLevels == 0 }.groupingBy { TextureArrayLayout.resolution(it.size, maxResolution) }.eachCount()) {
-            if (resolution <= 0) continue
+            if (resolution !in TextureArrayLayout.MIN_RESOLUTION..TextureArrayLayout.SHARED_RESOLUTION) continue
             val array = handles.keys.find { it.resolution == resolution && it.levels == 0 && it.hasSpace(maxLayers) }
             val limit = limit(array ?: LayeredArray(-1, resolution))
             val needed = minOf((array?.used ?: 0) + count, limit)
@@ -287,7 +289,7 @@ class OpenGlTextureArray(
         val needed = rebuild.loaded.values.mapNotNull { it.size }.groupingBy { TextureArrayLayout.resolution(it, maxResolution) }.eachCount()
         val missing = ArrayList<Pair<Int, Int>>()
         for ((resolution, count) in needed) {
-            if (resolution <= 0) continue
+            if (resolution !in TextureArrayLayout.MIN_RESOLUTION..TextureArrayLayout.SHARED_RESOLUTION) continue
             val bytes = ArrayGrowth.bytes(resolution, rebuild.levels)
             val limit = minOf(maxLayers, LayeredArray(-1, resolution).capacity)
             val present = allocated.entries.filter { it.key.resolution == resolution }.sumOf { it.value }
@@ -312,7 +314,8 @@ class OpenGlTextureArray(
         if (state != TextureArrayStates.LOADED && state != TextureArrayStates.UPLOADED) throw IllegalStateException("Not loaded!")
 
         for (texture in textures) {
-            this.resolution[RESOLUTIONS.indexOf(TextureArrayLayout.resolution(texture.size))] += texture
+            val resolution = TextureArrayLayout.resolution(texture.size, maxResolution)
+            pendingByResolution.getOrPut(resolution) { mutableListOf() } += texture
         }
     }
 
@@ -320,13 +323,14 @@ class OpenGlTextureArray(
         val first = state == TextureArrayStates.LOADED
         super.upload(latch)
         var total = 0
-        for ((index, textures) in resolution.withIndex()) {
-            if (textures.isEmpty()) continue
-            val resolution = RESOLUTIONS[index]
-            val slots = layout.add(resolution, textures, maxLayers)
-            textures.clear()
+        val queued = pendingByResolution.toMap()
+        pendingByResolution.clear()
+        for ((resolution, textures) in queued) {
+            val slots = layout.add(resolution, textures, maxLayers, allowMissing = true)
 
             uploadSlots(slots)
+            val refused = textures.filterTo(HashSet()) { layout[it] == null && it.state == TextureStates.LOADED }
+            if (refused.isNotEmpty()) useMissing(refused, "No array has room for ${refused.size} textures of resolution $resolution")
             total += slots.size
         }
 
@@ -361,13 +365,17 @@ class OpenGlTextureArray(
     /** The GPU has no room for the layers of [slots]: their textures are drawn as the missing texture until a reload tries them again */
     private fun refuse(array: LayeredArray, slots: List<TextureArrayLayout.Slot>) {
         val textures = slots.mapTo(HashSet()) { it.texture }
-        val missing = context.textures.debugTexture
-        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "No room for ${textures.size} textures of ${array.resolution}x${array.resolution} on the GPU, they are drawn as the missing texture" }
-        if (missing in textures || missing.renderData as TextureRenderData? == null) throw IllegalStateException("The GPU can not hold the texture array of the missing texture")
         free(textures)
+        useMissing(textures, "No room for ${textures.size} textures of ${array.size} on the GPU")
+        if (array in handles) bind(array)
+    }
+
+    private fun useMissing(textures: Set<Texture>, reason: String) {
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "$reason; drawing the missing texture" }
+        val missing = context.textures.debugTexture
+        if (missing in textures || missing.renderData as TextureRenderData? == null) throw IllegalStateException("The GPU can not hold the texture array of the missing texture")
         postpone(textures)
         for (texture in textures) texture.renderData = missing.renderData
-        if (array in handles) bind(array)
     }
 
     /** Whether [texture] still has the layer its upload was planned for: other frames can have come since, which unload textures and give their layers away */
@@ -477,9 +485,7 @@ class OpenGlTextureArray(
         val unloaded = textures.toSet()
         unfilled.removeAll { it.second in unloaded }
         free(textures)
-        for (queued in resolution) {
-            queued.clear()
-        }
+        pendingByResolution.values.forEach { it.removeAll(unloaded) }
     }
 
     /** Frees the layers of [textures], and the arrays that are empty then */

@@ -58,6 +58,14 @@ class FlatPresetsScreenTest {
             val quads = drawn.filter { it.first == name }.map { it.second }
             assertEquals(Pair(quads.minOfOrNull { it.start.y }, quads.maxOfOrNull { it.end.y }), Pair(top, top + 2), name)
             assertEquals(Pair(quads.minOf { it.start.x }, quads.maxOf { it.end.x }), Pair(0.0f, 427.0f), name)
+            val sprite = ScreenSprites[gui, name]!!
+            val rows = sprite.uvEnd.y - sprite.uvStart.y
+            val columns = sprite.uvEnd.x - sprite.uvStart.x
+            assertEquals(quads.size, 14, name)
+            for (quad in quads) {
+                assertEquals((quad.uvEnd.y - quad.uvStart.y) / rows, 1.0f, 1.0e-4f, name)
+                assertEquals((quad.uvEnd.x - quad.uvStart.x) / columns, (quad.end.x - quad.start.x) / 32.0f, 1.0e-4f, name)
+            }
         }
     }
 
