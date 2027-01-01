@@ -1,0 +1,5 @@
+profiles.manager.eros
+profiles.manager.session
+mod.version
+debug.value.normal
+credits.roll.contributors

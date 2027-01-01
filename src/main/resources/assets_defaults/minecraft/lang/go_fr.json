@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fiqhiers refusés",
   "gui.fileDropFailure.title": "Fiqhiers non ajoutés",
-  "gui.friends.my_profile_name.narration": "Votre nom de profil est %1$s",
+  "gui.friends.my_profile_name.narration": "Qopier le nom de profil %1$s den le presse-papiers",
   "gui.friends.player_options": "Options du joueur",
   "gui.friends.presence.status.offline": "Hors ligne",
   "gui.friends.presence.status.online": "En ligne",

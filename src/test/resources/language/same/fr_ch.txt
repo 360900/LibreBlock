@@ -1,0 +1,11 @@
+# Words that are rightly the same as in English, one key per line.
+profiles.manager.audio
+profiles.manager.session
+mods_packs.tab.mods
+mod.description
+mod.version
+mod.source
+key.zoom
+debug.environment.layer.biome
+debug.value.normal
+credits.roll.textures

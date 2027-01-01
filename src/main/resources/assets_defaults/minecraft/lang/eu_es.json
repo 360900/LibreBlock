@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fitxategi baztertu ziren",
   "gui.fileDropFailure.title": "Fitxategiak ezin izan dira gehitu",
-  "gui.friends.my_profile_name.narration": "Zure profileko izena %1$s da",
+  "gui.friends.my_profile_name.narration": "Kopiatu «%1$s» profil-izena arbelera",
   "gui.friends.player_options": "Jokalari-aukerak",
   "gui.friends.presence.status.offline": "Lineaz kanpo",
   "gui.friends.presence.status.online": "Linean",

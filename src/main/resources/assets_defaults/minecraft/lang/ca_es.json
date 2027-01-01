@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "S'han rebutjat %1$s fitxers",
   "gui.fileDropFailure.title": "No s'han pogut afegir els fitxers",
-  "gui.friends.my_profile_name.narration": "El nom del teu perfil és %1$s",
+  "gui.friends.my_profile_name.narration": "Copia el nom de perfil %1$s al porta-retalls",
   "gui.friends.player_options": "Opcions del jugador",
   "gui.friends.presence.status.offline": "Desconnectat",
   "gui.friends.presence.status.online": "En línia",

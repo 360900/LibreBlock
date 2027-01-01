@@ -1,0 +1,7 @@
+profiles.manager.controls
+profiles.manager.eros
+mods_packs.tab.mods
+key.zoom
+debug.environment.layer.constant
+debug.value.normal
+credits.roll.textures

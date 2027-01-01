@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fasciculi reiecti sunt",
   "gui.fileDropFailure.title": "Fasciculi Addi Non Potuerunt",
-  "gui.friends.my_profile_name.narration": "Nomen profili tui est %1$s",
+  "gui.friends.my_profile_name.narration": "Nomen profili %1$s in tabulam exscriptoriam exscribe",
   "gui.friends.player_options": "Optiones Lusoris",
   "gui.friends.presence.status.offline": "Non Connexus",
   "gui.friends.presence.status.online": "Connexus",

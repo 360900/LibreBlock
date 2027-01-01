@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fichièrs refusats",
   "gui.fileDropFailure.title": "Los fichièrs an pas pogut èsser aponduts",
-  "gui.friends.my_profile_name.narration": "Vòstre nom de perfil es %1$s",
+  "gui.friends.my_profile_name.narration": "Copiar lo nom de perfil %1$s dins lo quichapapièr",
   "gui.friends.player_options": "Opcions del jogaire",
   "gui.friends.presence.status.offline": "Desconnectat",
   "gui.friends.presence.status.online": "En linha",
