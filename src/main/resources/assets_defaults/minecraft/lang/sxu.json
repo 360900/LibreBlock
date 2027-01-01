@@ -2936,7 +2936,7 @@
   "commands.gamerule.not_set": "Spielregel %1$s is nich gesetzt (Standard %2$s)",
   "commands.gamerule.query": "Spielregel %1$s is %2$s",
   "commands.gamerule.set": "Spielregel %1$s uff %2$s gesetzt",
-  "commands.gamerule.legacy.success": "Die Schbielregel is agdualisierd",
+  "commands.gamerule.legacy.success": "Spielregel is geändert worden",
   "commands.give.failed.toomanyitems": "Mehr als %1$s %2$s kannste nich gehm",
   "commands.give.success.multiple": "%3$s Spieler habn %1$s %2$s kriegt",
   "commands.give.success.single": "%3$s hat %1$s %2$s kriegt",

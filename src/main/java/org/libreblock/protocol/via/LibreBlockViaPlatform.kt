@@ -38,7 +38,7 @@ import java.util.logging.LogRecord
 import java.util.logging.Logger
 import javax.crypto.Cipher
 
-/** ViaVersion's view of this client: every connection is our own outgoing one, the settings are ViaVersion's defaults and nothing is written to disk. */
+/** ViaVersion's view of this client: every connection is our own outgoing one, the settings are ViaVersion's defaults except for the biome borders, and nothing is written to disk. */
 class LibreBlockViaPlatform : UserConnectionViaVersionPlatform(File(RunConfiguration.home.toFile(), "viaversion")) {
 
     override fun createLogger(name: String): Logger = Logger.getLogger(name).apply {
@@ -50,6 +50,7 @@ class LibreBlockViaPlatform : UserConnectionViaVersionPlatform(File(RunConfigura
     override fun createConfig(): AbstractViaConfig = object : AbstractViaConfig(Defaults(dataFolder), logger) {
         override fun save(location: File, config: Map<String, Any>) = Unit
         override fun isCheckForUpdates() = false
+        override fun emulate26_3BiomeZoom() = true // older clients scattered the borders of the biomes themselves
     }
 
     /** A settings file that is never read, and has no folder to create: ViaVersion runs on its bundled defaults. */

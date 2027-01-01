@@ -159,6 +159,8 @@ object OlderContent {
         return ViaTranslation.hasItem(protocol, registries.item.getId(item)) && !off(protocol, features) { item.identifier in it.items }
     }
 
+    fun hasPotion(protocol: Int, potion: ResourceLocation, registries: Registries) = potion in registries.potion && !lacks(POTIONS, protocol, potion)
+
     /** Whether the creative menu of a server speaking [protocol] that announced [features] shows [stack]. */
     fun offers(protocol: Int, stack: ItemStack, registries: Registries, features: Set<ResourceLocation>): Boolean {
         if (!has(protocol, stack, registries, features)) return false

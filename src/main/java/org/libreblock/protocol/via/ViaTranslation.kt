@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.connection.StorableObject
 import com.viaversion.viaversion.api.connection.UserConnection
 import com.viaversion.viaversion.api.data.entity.EntityTracker
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem
+import com.viaversion.viaversion.api.protocol.Protocol
 import com.viaversion.viaversion.api.protocol.ProtocolManager
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import com.viaversion.viaversion.api.protocol.version.VersionType
@@ -51,6 +52,8 @@ import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPacke
 import com.viaversion.viaversion.protocols.v1_19_3to1_19_4.packet.ClientboundPackets1_19_4
 import com.viaversion.viaversion.protocols.v1_19_4to1_20.Protocol1_19_4To1_20
 import com.viaversion.viaversion.protocols.v1_20to1_20_2.Protocol1_20To1_20_2
+import com.viaversion.viaversion.protocols.v1_8to1_9.Protocol1_8To1_9
+import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8
 import com.viaversion.viaversion.protocols.v1_9_1to1_9_3.packet.ClientboundPackets1_9_3
 import com.viaversion.viaversion.util.MathUtil
 import io.netty.channel.Channel
@@ -105,7 +108,9 @@ object ViaTranslation {
     private const val OLD_PAINTING_ID = "minecraft:painting"
 
     /** Prefix of the keys ViaVersion keeps its notes under in the custom data. */
-    private const val NOTE = "VV|"
+    internal const val NOTE = "VV|"
+
+    private const val SYSTEM_MESSAGE: Byte = 1
 
     private val NESTED_TEXTS = arrayOf("extra", "with")
 
@@ -127,6 +132,7 @@ object ViaTranslation {
     )
 
     /** Servers before 1.13 check an upright player of 1.8 blocks, those from 1.9 to 1.13 a sneaking one of 1.65, and allow 1/16 less. */
+    const val OLD_HEADROOM = 0.0625
     private const val OLD_HEIGHT = 1.7375f
     private const val OLD_SNEAKING_HEIGHT = 1.5875f
 
@@ -227,7 +233,7 @@ object ViaTranslation {
     /** Whether the translation adds a movement to the answer to a teleport for the server behind [connection]: since 26.3 the answer holds the place itself. */
     fun movesToAnswer(connection: ServerConnection) = older(connection, ProtocolVersion.v26_3)
 
-    /** The height of a [sneaking], else of a swimming player that passes below the same ceilings as on the server behind [connection]; null for the one of today. Measured on 1.8.9 and 1.12.2, in steps of 1/512 block. */
+    /** The height of a [sneaking], else of an upright or swimming player that passes below the same ceilings as on the server behind [connection]; null for the one of today. Measured on 1.8.9 and 1.12.2, in steps of 1/512 block. */
     fun playerHeight(connection: ServerConnection, sneaking: Boolean): Float? = when {
         older(connection, ProtocolVersion.v1_9) -> OLD_HEIGHT
         sneaking && older(connection, ProtocolVersion.v1_14) -> OLD_SNEAKING_HEIGHT
@@ -240,6 +246,9 @@ object ViaTranslation {
 
     /** Whether the server behind [connection] is told the clicked item instead of the one at the cursor (before 1.17). */
     internal fun namesClickedItem(connection: ServerConnection) = older(connection, ProtocolVersion.v1_17)
+
+    /** Servers before 1.9 have stacks with no or less than no items in them. */
+    fun countsNothing(connection: ServerConnection) = older(connection, ProtocolVersion.v1_9)
 
     /** Whether the server behind [connection] is told the stack of every shift-click (before 1.12), not only of one that left some of the item in the slot. */
     internal fun namesMovedItem(connection: ServerConnection) = older(connection, ProtocolVersion.v1_12)
@@ -286,6 +295,23 @@ object ViaTranslation {
         if (stew) added -= STEW_EFFECTS
         if (painting) added -= PAINTING_VARIANT
         return components.copy(added = added)
+    }
+
+    /** [nbt] of an item without any note of a translation, for what outlives the connection: also those this client did not make itself, and those of items inside. */
+    fun withoutNotes(nbt: Any?): Any? = when (nbt) {
+        is Map<*, *> -> {
+            val left = LinkedHashMap<Any?, Any?>()
+            for ((key, value) in nbt) {
+                if (key is String && key.startsWith(NOTE)) continue
+                val own = withoutNotes(value)
+                if (own is Map<*, *> && own.isEmpty() && own != value) continue // there was nothing else
+                left[key] = own
+            }
+            left
+        }
+
+        is List<*> -> nbt.map(::withoutNotes)
+        else -> nbt
     }
 
     private fun oldStewForm(customData: Any?): Boolean {
@@ -349,6 +375,9 @@ object ViaTranslation {
         return !lacking.computeIfAbsent(protocol, ::lacking)[item]
     }
 
+    /** Numeric ids the translation hands to servers that do not know them yet: the structure block and the end crystal. */
+    private fun unknown(protocol: Int, id: Int) = id == 255 && older(protocol, ProtocolVersion.v1_10) || id == 426 && older(protocol, ProtocolVersion.v1_9)
+
     /** The items that do not come back as themselves from [protocol]: the id mappings alone miss what the releases before 1.12 lack, such as the coloured beds. */
     private fun lacking(protocol: Int): BitSet {
         loadMappings(protocol)
@@ -361,6 +390,7 @@ object ViaTranslation {
             try {
                 var item: ViaItem? = StructuredItem(id, 1)
                 for (step in protocols) item = (step.itemRewriter ?: continue).handleItemToServer(user, item)
+                if (unknown(protocol, item!!.identifier())) items.set(id)
                 for (step in protocols.asReversed()) item = (step.itemRewriter ?: continue).handleItemToClient(user, item)
                 if (item?.identifier() != id) items.set(id)
             } catch (error: Exception) {
@@ -389,6 +419,7 @@ object ViaTranslation {
     fun prepare(protocol: Int) {
         loadMappings(protocol)
         lacking.computeIfAbsent(protocol, ::lacking)
+        OldRecipes.prepare(protocol)
     }
 
     private fun loadMappings(protocol: Int) {
@@ -417,6 +448,7 @@ object ViaTranslation {
         keepClickNumber(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_17_1To1_18::class.java) ?: throw IllegalStateException("No translation from 1.17.1 to 1.18"))
         keepClickAnswers(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_16_4To1_17::class.java)!!)
         sendRecipes(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_11_1To1_12::class.java) ?: throw IllegalStateException("No translation from 1.11.1 to 1.12"))
+        tellChangedRules(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_8To1_9::class.java) ?: throw IllegalStateException("No translation from 1.8 to 1.9"))
         nameHoveredEntities(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_15_2To1_16::class.java) ?: throw IllegalStateException("No translation from 1.15.2 to 1.16"))
         keepFeatures(manager.protocolManager, manager.protocolManager.getProtocol(Protocol1_20To1_20_2::class.java) ?: throw IllegalStateException("No translation from 1.20 to 1.20.2"))
         loaded = true
@@ -475,7 +507,7 @@ object ViaTranslation {
                 packet.user().channel!!.pipeline().context(ViaDecoder.NAME)?.fireChannelRead(QueuedS2CP(type, ClickAnswer(container, action)))
             } else {
                 val ping = packet.create(ClientboundPackets1_17.PING)
-                ping.write(Types.INT, (1 shl 30) or (container shl 16) or (action and 0xFFFF))
+                ping.write(Types.INT, ClickAnswer.refusal(container, action))
                 ping.send(protocol.javaClass)
             }
         }, true)
@@ -507,6 +539,25 @@ object ViaTranslation {
             packet.user().channel!!.pipeline().context(ViaDecoder.NAME)?.fireChannelRead(QueuedS2CP(type, FeaturesS2CP(names.mapTo(LinkedHashSet(), ResourceLocation::of))))
         }, true)
     }
+
+    /** Servers before 1.9 do not say which rule changed to what, so the text of the later ones has gaps. It comes as a system message, alone or as what an operator did. */
+    private fun tellChangedRules(manager: ProtocolManager, protocol: Protocol1_8To1_9) {
+        manager.completeMappingDataLoading(protocol.javaClass)
+        protocol.appendClientbound(ClientboundPackets1_8.CHAT) { packet ->
+            packet.resetReader()
+            val message = packet.passthrough(Types.COMPONENT) as? JsonObject ?: return@appendClientbound
+            if (packet.passthrough(Types.BYTE) != SYSTEM_MESSAGE) return@appendClientbound
+            val told = if (message.key == "chat.type.admin") (message.get("with") as? JsonArray)?.takeIf { it.size() > 1 }?.get(1) else message // who did it, and what
+            tellChangedRule(told as? JsonObject ?: return@appendClientbound)
+        }
+    }
+
+    private fun tellChangedRule(text: JsonObject) {
+        if (text.key != "commands.gamerule.success" || text.has("with")) return
+        text.addProperty("translate", "commands.gamerule.legacy.success")
+    }
+
+    private val JsonObject.key get() = (get("translate") as? JsonPrimitive)?.asString
 
     /** Hovers of servers before 1.16 name entity types as the server does, and none for players: the translation drops those before 1.11 and takes others it does not know for pigs. */
     private fun nameHoveredEntities(manager: ProtocolManager, protocol: Protocol1_15_2To1_16) {
@@ -573,8 +624,9 @@ object ViaTranslation {
     fun inject(channel: Channel, protocol: Int, client: NettyClient?): UserConnection {
         load()
         val user = TranslatedConnection(channel)
-        ProtocolPipelineImpl(user)
-        user.put(Target(ProtocolVersion.getProtocol(VersionType.RELEASE, protocol), client))
+        val version = ProtocolVersion.getProtocol(VersionType.RELEASE, protocol)
+        KeepingPipeline(user, version)
+        user.put(Target(version, client))
         val pipeline = channel.pipeline()
         pipeline.addBefore(PacketDecoder.NAME, ViaDecoder.NAME, ViaDecoder(user))
         pipeline.addBefore(PacketDecoder.NAME, ViaInboundArrays.NAME, ViaInboundArrays())
@@ -582,6 +634,19 @@ object ViaTranslation {
         pipeline.addBefore(PacketEncoder.NAME, ViaEncoder.NAME, ViaEncoder(user))
         return user
     }
+
+    /** The steps to servers before 1.17 end with [KeptItems]. */
+    private class KeepingPipeline(private val connection: UserConnection, private val version: ProtocolVersion) : ProtocolPipelineImpl(connection) {
+
+        override fun add(protocols: Collection<Protocol<*, *, *, *>>) {
+            super.add(protocols)
+            if (protocols.isEmpty() || !version.olderThan(ProtocolVersion.v1_17)) return
+            connection.put(KeptItems.Connection(version, connection))
+            add(keeping.computeIfAbsent(version) { KeptItems(it, protocols) })
+        }
+    }
+
+    private val keeping = ConcurrentHashMap<ProtocolVersion, KeptItems>()
 
     private class ClickNumber(val number: Short) : StorableObject
 

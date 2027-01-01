@@ -168,6 +168,10 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         return AABB(Vec3d(-halfWidth, 0.0f, -halfWidth), Vec3d(halfWidth, dimensions.y, halfWidth))
     }
 
+    /** Older servers let lower passages pass than the player is tall; a jump still ends where the whole player touches the ceiling. */
+    override val headroom: Double
+        get() = if (inWater || entity.pose != Poses.STANDING || ViaTranslation.playerHeight(entity.session.connection, false) == null) 0.0 else ViaTranslation.OLD_HEADROOM
+
     fun wouldPoseCollide(pose: Poses): Boolean {
         return !entity.session.world.isSpaceEmpty(entity, (getAABB(pose) + position).shrink(0.0000001), positionInfo.chunk, entities = true)
     }

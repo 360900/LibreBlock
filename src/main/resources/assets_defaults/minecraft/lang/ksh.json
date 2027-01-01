@@ -2936,7 +2936,7 @@
   "commands.gamerule.not_set": "Spillregel %1$s es nit jesatz (Standard %2$s)",
   "commands.gamerule.query": "Spillregel %1$s es %2$s",
   "commands.gamerule.set": "Spillregel %1$s op %2$s jesatz",
-  "commands.gamerule.legacy.success": "Die Spielrejel es aktualisiert",
+  "commands.gamerule.legacy.success": "Spillregel es jeändert woode",
   "commands.give.failed.toomanyitems": "De mihste %2$s, di mer jävve kann, es %1$s",
   "commands.give.success.multiple": "%3$s Spiller han %1$s %2$s krääje",
   "commands.give.success.single": "%3$s hät %1$s %2$s krääje",

@@ -102,6 +102,9 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     override val stepHeight get() = 0.0f
 
+    /** What is kept free above the head when rising. */
+    open val headroom: Double get() = 0.0
+
     open val eyeHeight: Float get() = entity.eyeHeight
     open val eyeY get() = position.y + eyeHeight
 

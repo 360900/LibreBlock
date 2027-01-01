@@ -17,6 +17,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.via.ClickAnswer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -25,7 +26,7 @@ class PingS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val payload = buffer.readInt()
 
     override fun handle(session: PlaySession) {
-        session.connection.send(PongC2SP(payload))
+        if (ClickAnswer.acknowledges(session, payload)) session.connection.send(PongC2SP(payload))
     }
 
     override fun log(reducedLog: Boolean) {

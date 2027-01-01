@@ -14,15 +14,10 @@
 package org.libreblock.protocol.via
 
 import com.viaversion.viaversion.api.connection.UserConnection
-import com.viaversion.viaversion.api.protocol.packet.State
-import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
-import com.viaversion.viaversion.api.type.Types
 import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.exception.CancelCodecException
 import com.viaversion.viaversion.exception.CancelDecoderException
 import com.viaversion.viaversion.exception.CancelEncoderException
-import com.viaversion.viaversion.libs.gson.JsonObject
-import com.viaversion.viaversion.libs.gson.JsonPrimitive
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import io.netty.buffer.ByteBuf
 import io.netty.buffer.ByteBufAllocator
@@ -34,6 +29,7 @@ import io.netty.channel.ChannelPromise
 import io.netty.handler.codec.MessageToMessageDecoder
 import io.netty.handler.codec.MessageToMessageEncoder
 import org.libreblock.protocol.network.network.client.netty.NetworkAllocator
+import com.viaversion.viaversion.api.minecraft.item.Item as ViaItem
 
 private fun ByteBufAllocator.copy(data: ArbitraryByteArray): ByteBuf {
     val buffer = buffer(data.size).writeBytes(data.array, data.offset, data.size)
@@ -80,7 +76,6 @@ class ViaDecoder(private val user: TranslatedConnection) : MessageToMessageDecod
         val buffer = context.alloc().copy(data)
         try {
             if (user.shouldTransformPacket()) {
-                if (user.protocolInfo.serverState == State.PLAY && user.protocolInfo.serverProtocolVersion() == ProtocolVersion.v1_8) keepRuleConfirmation(buffer)
                 user.transformIncoming(buffer, CancelDecoderException::generate)
             }
             out += buffer.retain()
@@ -95,28 +90,13 @@ class ViaDecoder(private val user: TranslatedConnection) : MessageToMessageDecod
         if (cause !is CancelCodecException) super.exceptionCaught(context, cause)
     }
 
-    /** 1.8 sends this key without arguments. Keep it translatable before Via rewrites it to a template that takes two. */
-    private fun keepRuleConfirmation(buffer: ByteBuf) {
-        val packet = buffer.duplicate()
-        if (Types.VAR_INT.readPrimitive(packet) != CHAT_1_8) return
-        val text = Types.COMPONENT.read(packet) as? JsonObject ?: return
-        if (text.get("translate") != JsonPrimitive("commands.gamerule.success") || packet.readableBytes() != 1) return
-        val position = packet.readByte()
-        text.addProperty("translate", "commands.gamerule.legacy.success")
-        buffer.clear()
-        Types.VAR_INT.writePrimitive(buffer, CHAT_1_8)
-        Types.COMPONENT.write(buffer, text)
-        buffer.writeByte(position.toInt())
-    }
-
     companion object {
         const val NAME = "via_decoder"
-        private const val CHAT_1_8 = 0x02
     }
 }
 
 /** Translates this client's packets into the server's protocol; a packet the server has no equivalent for is dropped. */
-class ViaEncoder(private val user: UserConnection) : MessageToMessageEncoder<ArbitraryByteArray>() {
+class ViaEncoder(val user: UserConnection) : MessageToMessageEncoder<ArbitraryByteArray>() {
 
     override fun encode(context: ChannelHandlerContext, data: ArbitraryByteArray, out: MutableList<Any>) {
         if (!user.checkOutgoingPacket()) throw CancelEncoderException.generate(null)
@@ -130,6 +110,11 @@ class ViaEncoder(private val user: UserConnection) : MessageToMessageEncoder<Arb
     }
 
     override fun write(context: ChannelHandlerContext, message: Any, promise: ChannelPromise) {
+        if (message is ViaItem) {
+            ItemTranslation.know(user, message)
+            promise.trySuccess()
+            return
+        }
         try {
             super.write(context, message, promise)
         } catch (error: CancelEncoderException) {

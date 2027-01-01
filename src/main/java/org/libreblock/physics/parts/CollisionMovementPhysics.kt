@@ -96,10 +96,25 @@ object CollisionMovementPhysics {
 
         val collisions = collectCollisions(movement, aabb)
         try {
-            val collision = resolve(movement, aabb, collisions)
+            val collision = resolve(limitRise(movement, aabb), aabb, collisions)
             if (stepHeight <= 0.0f) return collision
 
             return collideStepping(movement, collision, aabb)
+        } finally {
+            collisions.free()
+        }
+    }
+
+    /** The rise stops where the head and the [EntityPhysics.headroom] above it touch a ceiling; one that is lower already does not count. */
+    private fun EntityPhysics<*>.limitRise(movement: Vec3d, aabb: AABB): Vec3d {
+        if (movement.y <= 0.0) return movement
+        val headroom = headroom
+        if (headroom <= 0.0) return movement
+        val tall = AABB(aabb.min, Vec3d(aabb.max.x, aabb.max.y + headroom, aabb.max.z))
+        val rise = Vec3d(0.0, movement.y, 0.0)
+        val collisions = collectCollisions(rise, tall)
+        try {
+            return Vec3d(movement.x, checkMovement(Axes.Y, movement.y, Vec3d.EMPTY, tall, collisions), movement.z)
         } finally {
             collisions.free()
         }

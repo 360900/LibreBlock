@@ -2936,7 +2936,7 @@
   "commands.gamerule.not_set": "Spelregeln %1$s ir int satt (förvalt %2$s)",
   "commands.gamerule.query": "Spelregeln %1$s ir %2$s",
   "commands.gamerule.set": "Sätt spelregeln %1$s til %2$s",
-  "commands.gamerule.legacy.success": "Spelregeln har uppdaterats",
+  "commands.gamerule.legacy.success": "Spelregeln ir ändrad",
   "commands.give.failed.toomanyitems": "Det mesta du kan ge ir %1$s %2$s",
   "commands.give.success.multiple": "%3$s spelarar fikk %1$s %2$s",
   "commands.give.success.single": "%3$s fikk %1$s %2$s",

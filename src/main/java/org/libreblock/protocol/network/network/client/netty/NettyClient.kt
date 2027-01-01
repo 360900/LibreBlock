@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network.network.client.netty
 
+import com.viaversion.viaversion.api.connection.UserConnection
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
@@ -41,6 +42,7 @@ import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.protocol.protocol.encryption.ProtocolCrypto
+import org.libreblock.protocol.via.ViaEncoder
 import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -51,6 +53,7 @@ import io.netty.handler.codec.EncoderException
 import java.io.IOException
 import java.util.concurrent.RejectedExecutionException
 import javax.crypto.Cipher
+import com.viaversion.viaversion.api.minecraft.item.Item as ViaItem
 
 
 @ChannelHandler.Sharable
@@ -218,6 +221,12 @@ class NettyClient(
         val reduced = profile.log.reducedProtocolLog
         packet.log(reduced)
         writer.write(channel, packet)
+    }
+
+    override val translation: UserConnection? get() = getChannel()?.pipeline()?.get(ViaEncoder::class.java)?.user
+
+    override fun know(item: ViaItem) {
+        writer.write(getChannel() ?: return, item)
     }
 
 

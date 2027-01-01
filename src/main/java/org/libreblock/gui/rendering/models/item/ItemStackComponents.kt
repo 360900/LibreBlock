@@ -43,7 +43,7 @@ object ItemStackComponents {
     /** Items whose prototype sets `enchantment_glint_override` to true (rendering/item-glint-dye rule 1). */
     private val GLINT_DEFAULTS = setOf("enchanted_golden_apple", "experience_bottle", "written_book", "nether_star", "enchanted_book", "debug_stick", "end_crystal").map { minecraft(it) }.toSet()
 
-    fun isEmpty(stack: ItemStack?): Boolean = stack == null || stack.count <= 0 || stack.item.identifier == AIR
+    fun isEmpty(stack: ItemStack?): Boolean = stack == null || stack.item.identifier == AIR
 
     fun itemModel(stack: ItemStack): ResourceLocation? {
         if (isEmpty(stack)) return null

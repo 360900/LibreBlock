@@ -2936,7 +2936,7 @@
   "commands.gamerule.not_set": "D Spielregl %1$s is ned gsetzt (Standard %2$s)",
   "commands.gamerule.query": "D Spielregl %1$s is %2$s",
   "commands.gamerule.set": "Spielregl %1$s auf %2$s gsetzt",
-  "commands.gamerule.legacy.success": "Die Spielrejel es aktualisiert",
+  "commands.gamerule.legacy.success": "Spielregl is g'ändert worn",
   "commands.give.failed.toomanyitems": "Vo %2$s ko ma höchstns %1$s gem",
   "commands.give.success.multiple": "%3$s Spieler hamm %1$s %2$s kriegt",
   "commands.give.success.single": "%3$s hodd %1$s %2$s kriegt",

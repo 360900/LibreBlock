@@ -85,10 +85,13 @@ abstract class PlayerEntity(
     override val dimensions: Vec2f
         get() = getDimensions(pose ?: Poses.STANDING) ?: Vec2f(type.width, type.height)
 
+    /** Whether the upright player is as low as older servers let it pass, too. */
+    protected open val fitsOldGaps: Boolean get() = false
+
     override fun getDimensions(pose: Poses): Vec2f? {
         if (pose == Poses.DYING || pose == Poses.SLEEPING) return DIMENSIONS[pose]
         val size = if (pose == Poses.SNEAKING) SNEAKING else DIMENSIONS[pose] ?: DIMENSIONS[Poses.STANDING]!!
-        val height = if (pose == Poses.SNEAKING || pose == Poses.SWIMMING) ViaTranslation.playerHeight(session.connection, pose == Poses.SNEAKING) else null
+        val height = if (pose == Poses.SNEAKING || pose == Poses.SWIMMING || pose == Poses.STANDING && fitsOldGaps) ViaTranslation.playerHeight(session.connection, pose == Poses.SNEAKING) else null
         return (if (height == null) size else Vec2f(size.x, height)).times(sizeScale)
     }
 

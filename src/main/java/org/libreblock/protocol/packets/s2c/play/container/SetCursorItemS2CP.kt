@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -28,7 +29,8 @@ class SetCursorItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         Tutorial.instance.item(item?.item)
         val items = session.player.items
         if (items.creative.sync.attached) return
-        items.carry(items.opened ?: items.inventory, item)
+        val container = items.opened ?: items.inventory
+        container.lock.locked { items.carry(container, item) }
     }
 
     override fun log(reducedLog: Boolean) {

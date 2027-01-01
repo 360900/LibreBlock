@@ -27,6 +27,7 @@ import org.libreblock.data.container.types.*
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.registries.item.items.Item
@@ -85,15 +86,15 @@ import java.util.IdentityHashMap
 /** What covers what in the container screens: every quad is recorded with the name of its texture, in paint order. */
 @Test(groups = ["container"])
 class ContainerPaintOrderTest {
-    private class Quad(val name: String, val x0: Float, val y0: Float, val x1: Float, val y1: Float) {
+    private class Quad(val name: String, val x0: Float, val y0: Float, val x1: Float, val y1: Float, val tint: RGBAColor? = null) {
         override fun toString() = "$name ($x0, $y0)..($x1, $y1)"
     }
 
     private inner class Painting : GuiVertexConsumer {
         val quads = ArrayList<Quad>()
 
-        private fun add(texture: ShaderTexture?, x0: Float, y0: Float, x1: Float, y1: Float) {
-            quads += Quad(names[texture] ?: "white", x0, y0, x1, y1)
+        private fun add(texture: ShaderTexture?, x0: Float, y0: Float, x1: Float, y1: Float, tint: RGBAColor? = null) {
+            quads += Quad(names[texture] ?: "white", x0, y0, x1, y1, tint)
         }
 
         /** The names of the quads over ([x], [y]), the lowest first. */
@@ -104,7 +105,10 @@ class ContainerPaintOrderTest {
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = add(texture, startX, startY, endX, endY)
         override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = add(null, start.x, start.y, end.x, end.y)
-        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = add(texture, start.x, start.y, end.x, end.y)
+        override fun addChar(
+            start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f,
+            topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?,
+        ) = add(texture, start.x, start.y, end.x, end.y, tint)
     }
 
     private val names = IdentityHashMap<ShaderTexture, String>()
@@ -298,6 +302,28 @@ class ContainerPaintOrderTest {
         }
         assertEquals(screen.at(painting, 104, 80).takeLast(2), listOf("item:stick", "text"))
         assertEquals(screen.at(painting, ordinary.x + 12, ordinary.y + 10).last(), "item:stick")
+    }
+
+    fun `a whole stack dragged over slots leaves a yellow 0 on the cursor, only a stack without items has a red one`() {
+        val session = createSession()
+        val menu = session.open(ChestMenu(session, ContainerTestUtil.menuType("generic_9x3"), null, 5, 3))
+        menu.floating = session.item("stick", 2)
+        val screen = ChestScreen(gui(session), menu).apply { onOpen() }
+        screen.move(100, 78)
+        val (first, second, empty) = menu.slots
+        fun count(x: Int, y: Int): RGBAColor? {
+            val (centerX, centerY) = screen.left + x + 0.5f to screen.top + y + 0.5f
+            return screen.paint().quads.last { it.name == "text" && centerX in it.x0..it.x1 && centerY in it.y0..it.y1 }.tint
+        }
+        screen.input.press(0, first, false, ContainerInput.Modifiers(), 0)
+        screen.input.drag(first)
+        screen.input.drag(second)
+        assertEquals(screen.input.carriedCount(), 0)
+        assertEquals(count(104, 80), ChatColors.YELLOW)
+
+        menu.setItem(2, session.item("stick").counted(0))
+        assertEquals(count(empty.x + 12, empty.y + 10), ChatColors.RED)
+        assertEquals(count(104, 80), ChatColors.YELLOW)
     }
 
     fun `an anvil title covers the typed name, but not the cost line`() {

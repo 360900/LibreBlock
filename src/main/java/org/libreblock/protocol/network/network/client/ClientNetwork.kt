@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network.network.client
 
+import com.viaversion.viaversion.api.connection.UserConnection
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.PacketReceiver
 import org.libreblock.protocol.network.network.client.netty.packet.sender.PacketSender
@@ -20,6 +21,7 @@ import org.libreblock.protocol.network.network.client.netty.pipeline.Configurati
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import javax.crypto.Cipher
+import com.viaversion.viaversion.api.minecraft.item.Item as ViaItem
 
 interface ClientNetwork {
     val connection: NetworkConnection
@@ -51,6 +53,11 @@ interface ClientNetwork {
 
     fun send(packet: C2SPacket) = sender.send(packet)
     fun forceSend(packet: C2SPacket)
+
+    val translation: UserConnection? get() = null
+
+    /** See [org.libreblock.protocol.ServerConnection.know]; keeps its place among the packets sent. */
+    fun know(item: ViaItem) = Unit
 
     /** Runs [task] on the thread that handles inbound packets, after the read in progress; dropped once the connection is closed. */
     fun execute(task: () -> Unit)

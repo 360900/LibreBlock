@@ -13,12 +13,14 @@
 
 package org.libreblock.protocol.network.network.client.test
 
+import com.viaversion.viaversion.api.connection.UserConnection
 import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import java.util.concurrent.ConcurrentLinkedQueue
+import com.viaversion.viaversion.api.minecraft.item.Item as ViaItem
 
 class TestNetwork(
     session: Session,
@@ -29,6 +31,11 @@ class TestNetwork(
     override var serverProtocol = ProtocolDefinition.PROTOCOL_VERSION
     override val teleports = TeleportAnswers(::write)
     private var queue = ConcurrentLinkedQueue<C2SPacket>()
+
+    /** Gets what [know] is told, null forgets it. */
+    var known: ((ViaItem) -> Unit)? = null
+
+    override var translation: UserConnection? = null
 
     override fun connect(session: Session) {
         active = true
@@ -47,6 +54,10 @@ class TestNetwork(
             return
         }
         queue += packet
+    }
+
+    override fun know(item: ViaItem) {
+        known?.invoke(item)
     }
 
     fun take(): C2SPacket? {

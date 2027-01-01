@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.FocusDirection
 import org.libreblock.gui.rendering.gui.widgets.Rect
@@ -541,7 +542,7 @@ abstract class ContainerScreen<C : Container>(
         }
         val count = countOverride ?: stack.count
         if (countOverride != null || count != 1) {
-            val label = TextComponent(count)
+            val label = if (countOverride == null) RawItemElement.countText(count) else TextComponent(count)
             hud.text(label, x + 17 - hud.width(label), y + 9, countColor, shadow = true)
         }
     }

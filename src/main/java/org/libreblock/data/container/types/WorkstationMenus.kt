@@ -14,6 +14,7 @@
 
 package org.libreblock.data.container.types
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.ResultSlot
@@ -31,6 +32,7 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.map.MapItem
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.via.ViaTranslation
 
 /** crafting: result 0, the 3 by 3 grid, the player block. */
 class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id) {
@@ -42,9 +44,12 @@ class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatCompone
 
     override val told = ToldResult(this, 0, 1..9)
 
+    /** A shift-click goes into the grid only since 1.15, measured on 1.8.9, 1.11.2, 1.12.2, 1.14.4, 1.15.2 and 1.16.5. */
+    private val fills get() = !ViaTranslation.older(session.connection, ProtocolVersion.v1_15)
+
     override fun quickMove(index: Int): ItemStack? = when (index) {
         0 -> moveResult(index, 10, 46)
-        in 10 until 46 -> move(index, 1, 10, false) ?: if (index < 37) move(index, 37, 46, false) else move(index, 10, 37, false)
+        in 10 until 46 -> (if (fills) move(index, 1, 10, false) else null) ?: if (index < 37) move(index, 37, 46, false) else move(index, 10, 37, false)
         else -> move(index, 10, 46, false)
     }
 

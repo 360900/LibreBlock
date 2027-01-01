@@ -2936,7 +2936,7 @@
   "commands.gamerule.not_set": "nasin %1$s li lon ala (open: %2$s)",
   "commands.gamerule.query": "nasin %1$s li %2$s",
   "commands.gamerule.set": "mi ante e nasin %1$s tawa %2$s",
-  "commands.gamerule.legacy.success": "lawa musi li ante",
+  "commands.gamerule.legacy.success": "nasin musi li kama ante",
   "commands.give.failed.toomanyitems": "nanpa pini pi %2$s li %1$s",
   "commands.give.success.multiple": "jan %3$s li kama jo e %1$s %2$s",
   "commands.give.success.single": "%3$s li kama jo e %1$s %2$s",

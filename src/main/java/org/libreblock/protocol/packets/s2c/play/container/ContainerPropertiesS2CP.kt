@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -26,7 +27,7 @@ class ContainerPropertiesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val container = session.player.items.containers[containerId] ?: return
-        container.setData(property, value)
+        container.lock.locked { container.setData(property, value) }
     }
 
     override fun log(reducedLog: Boolean) {

@@ -93,8 +93,9 @@ class PlayerInventory(
         picked = null
     }
 
+    /** Servers before 1.17 would not tell the result again, and the grid is still there when a screen only covers this menu. */
     override fun onClose() {
-        lock.locked { told.forget() }
+        if (!told.active) lock.locked { told.forget() }
     }
 
     override val inventory get() = this
@@ -194,7 +195,7 @@ class PlayerInventory(
         }
     }
 
-    /** Adds [stack] as the player inventory does: the selected slot, the offhand, then matching and free slots; returns what is left. */
+    /** Adds [stack] as the player inventory does: the selected slot and the offhand (not before 1.9), then matching and free slots; returns what is left. */
     fun add(stack: ItemStack): ItemStack? {
         var stack: ItemStack = stack
         while (true) {
@@ -202,7 +203,7 @@ class PlayerInventory(
             val index = (if (ItemData.isDamaged(stack)) -1 else spaceFor(stack)).takeIf { it >= 0 } ?: (0 until 36).firstOrNull { getInventoryItem(it) == null } ?: return stack
             val existing = getInventoryItem(index)
             val count = minOf(stack.count, minOf(MenuSlot.MAX_STACK, ItemRules.maxStackSize(stack)) - (existing?.count ?: 0))
-            setInventoryItem(index, stack.with(count = (existing?.count ?: 0) + count))
+            setInventoryItem(index, (existing ?: stack).counted((existing?.count ?: 0) + count))
             stack = stack.with(count = stack.count - count) ?: return null
             if (stack.count >= before) return stack
         }
@@ -212,10 +213,12 @@ class PlayerInventory(
         if (ItemData.isDamageable(stack) && ItemData.damage(stack)!! > 0) return -1
         fun fits(index: Int): Boolean {
             val existing = getInventoryItem(index) ?: return false
-            return ItemRules.same(existing, stack) && ItemRules.maxStackSize(existing) > 1 && existing.count < minOf(MenuSlot.MAX_STACK, ItemRules.maxStackSize(existing))
+            return joins(stack, existing) && ItemRules.maxStackSize(existing) > 1 && existing.count < minOf(MenuSlot.MAX_STACK, ItemRules.maxStackSize(existing))
         }
-        if (fits(manager.hotbar)) return manager.hotbar
-        if (fits(40)) return 40
+        if (!ViaTranslation.older(session.connection, ProtocolVersion.v1_9)) {
+            if (fits(manager.hotbar)) return manager.hotbar
+            if (fits(40)) return 40
+        }
         return (0 until 36).firstOrNull { fits(it) } ?: -1
     }
 

@@ -140,7 +140,10 @@ class CreativeInventorySyncTest {
         for (item in newer + listOf("shield", "elytra")) assertTrue(has(340, item), "$item on 1.12.2")
         assertEquals(newer.filter { has(110, it) }, emptyList<String>())
         for (item in listOf("shield", "elytra", "tipped_arrow")) assertTrue(has(110, item), "$item on 1.9.4")
-        assertEquals((newer + listOf("shield", "elytra", "tipped_arrow", "purpur_block")).filter { has(47, it) }, emptyList<String>())
+        assertTrue(has(110, "end_crystal"))
+        assertEquals((newer + listOf("shield", "elytra", "tipped_arrow", "purpur_block", "end_crystal")).filter { has(47, it) }, emptyList<String>())
+        ViaTranslation.prepare(210)
+        assertEquals(listOf(210, 110, 47).filter { has(it, "structure_block") }, listOf(210))
     }
 
     fun `drop throttle`() {

@@ -22,6 +22,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readItemComponents
 import org.libreblock.protocol.protocol.buffers.play.writeItemComponents
+import org.libreblock.protocol.via.ItemTranslation
 import org.libreblock.protocol.via.ViaTranslation
 
 /** An item stack ("Slot"); null is an empty stack. Needs play buffers, for the session's registries. */
@@ -38,6 +39,11 @@ object SlotCodec : NetworkCodec<ItemStack?> {
     }
 
     fun readSlot(buffer: PlayInByteBuffer, lengthPrefixed: Boolean): ItemStack? {
+        val stack = readPacked(buffer, lengthPrefixed) ?: return null
+        return if (ViaTranslation.countsNothing(buffer.session.connection)) ItemTranslation.unpack(stack, buffer.session) else stack
+    }
+
+    internal fun readPacked(buffer: PlayInByteBuffer, lengthPrefixed: Boolean): ItemStack? {
         val count = buffer.readVarInt()
         if (count <= 0) return null
         val registries = buffer.session.registries
@@ -56,7 +62,7 @@ object SlotCodec : NetworkCodec<ItemStack?> {
     }
 
     fun writeSlot(buffer: PlayOutByteBuffer, value: ItemStack?, lengthPrefixed: Boolean) {
-        if (value == null) return buffer.writeVarInt(0)
+        val value = value?.let { ItemTranslation.pack(it, buffer.session) } ?: return buffer.writeVarInt(0)
         val registries = buffer.session.registries
         buffer.writeVarInt(value.count)
         buffer.writeVarInt(registries.item.getId(value.item))

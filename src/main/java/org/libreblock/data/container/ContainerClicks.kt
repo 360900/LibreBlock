@@ -15,6 +15,7 @@
 package org.libreblock.data.container
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemStack
@@ -23,6 +24,7 @@ import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.packets.c2s.play.item.BundleItemSelectedC2SP
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.protocol.via.OldRecipes
 import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -33,7 +35,10 @@ object ContainerClicks {
     const val MAX_CHANGES = 128
     val BUNDLES = minecraft("bundles")
 
-    fun click(container: Container, slot: Int, button: Int, mode: Int) {
+    /** No packet changes the menu or the inventory in between: both locks are taken in the order of the packets. */
+    fun click(container: Container, slot: Int, button: Int, mode: Int): Unit = container.lock.locked { container.inventory.lock.locked { predict(container, slot, button, mode) } }
+
+    private fun predict(container: Container, slot: Int, button: Int, mode: Int) {
         require(button in Byte.MIN_VALUE..Byte.MAX_VALUE) { "Click button $button out of range" }
         require(slot in Short.MIN_VALUE..Short.MAX_VALUE) { "Click slot $slot out of range" }
         // the off hand key over a slot is newer than 1.15, older servers ignore it without a correction
@@ -58,7 +63,8 @@ object ContainerClicks {
             Log.log(LogMessageType.NETWORK_OUT, LogLevels.WARN) { "Container click not sent: $error" }
             return
         }
-        container.session.connection.send(ContainerClickC2SP(container.id, container.numberClick(), slot, mode, button, 0, changes, item))
+        val named = if (item != null && item.count < 1) OldRecipes.known(container.session, item) else item
+        container.session.connection.send(ContainerClickC2SP(container.id, container.numberClick(), slot, mode, button, 0, changes, named))
     }
 
     /** What an old server compares a click with: after another item it ignores further clicks until this client has acknowledged its refusal. */

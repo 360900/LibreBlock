@@ -27,6 +27,7 @@ import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.HashNode
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
@@ -262,7 +263,7 @@ class SavedHotbars(val path: Path) {
         fun read(value: Any?): List<Map<String, Any>> {
             val list = value as? List<*> ?: return EMPTY
             if (list.size != SLOTS) return EMPTY
-            return list.map { it as? Map<String, Any> ?: emptyMap() }
+            return list.map { ViaTranslation.withoutNotes(it) as? Map<String, Any> ?: emptyMap() }
         }
 
         /** Rule 40: a stack that fails to encode is the empty compound. */
@@ -271,7 +272,7 @@ class SavedHotbars(val path: Path) {
             return try {
                 val nbt = linkedMapOf<String, Any>("id" to stack.item.identifier.toString(), "count" to stack.count)
                 @Suppress("UNCHECKED_CAST")
-                val components = nbt(ComponentDataForm.patch(stack.components, registries)) as Map<String, Any>
+                val components = ViaTranslation.withoutNotes(nbt(ComponentDataForm.patch(stack.components, registries))) as Map<String, Any>
                 if (components.isNotEmpty()) nbt["components"] = components
                 nbt
             } catch (error: Throwable) {

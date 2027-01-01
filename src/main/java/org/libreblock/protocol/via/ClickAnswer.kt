@@ -14,6 +14,7 @@
 
 package org.libreblock.protocol.via
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -31,5 +32,20 @@ class ClickAnswer(val containerId: Int, val number: Int) : PlayS2CPacket {
     override fun log(reducedLog: Boolean) {
         if (reducedLog) return
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Click answer (containerId=$containerId, number=$number)" }
+    }
+
+    companion object {
+        private const val REFUSAL = 1 shl 30
+
+        /** The ping a refused click becomes, see [ViaTranslation]. */
+        fun refusal(containerId: Int, number: Int) = REFUSAL or (containerId shl 16) or (number and 0xFFFF)
+
+        /** Whether the client answers [ping]: a refusal only in the player's own menu or the open one. */
+        fun acknowledges(session: PlaySession, ping: Int): Boolean {
+            if (ping and REFUSAL == 0 || !ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) return true
+            val container = session.player.items.menu((ping shr 16) and 0xFF) ?: return false
+            container.lock.locked { container.clickRefused(ping.toShort().toInt()) }
+            return true
+        }
     }
 }

@@ -25,6 +25,12 @@ class WorldMaps {
         return records.computeIfAbsent(id) { MapRecord(id, scale, locked) }
     }
 
+    /** Forgets what map [id] shows. */
+    fun blank(id: Int, scale: Byte) {
+        records[id] = MapRecord(id, scale, false)
+        flag(id)
+    }
+
     fun flag(id: Int) {
         textures.flag(id)
     }

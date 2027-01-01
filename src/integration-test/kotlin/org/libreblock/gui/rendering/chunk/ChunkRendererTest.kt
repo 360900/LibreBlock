@@ -216,6 +216,7 @@ class ChunkRendererTest {
         val player = LocalPlayerEntity::class.java.allocate()
 
         val session = PlaySession::class.java.allocate()
+        session::connection.forceSet(TestNetwork(session))
         session::player.forceSet(player)
         session::profiles.forceSet(createProfiles())
         session::assets.forceSet(SessionAssetsManager(AssetsManagerProperties(PackProperties(IT.VERSION.packFormat))))

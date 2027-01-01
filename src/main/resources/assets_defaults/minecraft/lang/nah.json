@@ -2936,7 +2936,7 @@
   "commands.gamerule.not_set": "Ahmo tlalilli in ahuilnahuatilli %1$s (pehualiztli %2$s).",
   "commands.gamerule.query": "In ahuilnahuatilli %1$s %2$s.",
   "commands.gamerule.set": "Oquichihkeh in ahuilnahuatilli %1$s quen %2$s.",
-  "commands.gamerule.legacy.success": "Yancuīlīloc in āhuiltīltlahtōlli",
+  "commands.gamerule.legacy.success": "Omopatlac in ahuilnahuatilli.",
   "commands.give.failed.toomanyitems": "Huel timacaz max %1$s %2$s.",
   "commands.give.success.multiple": "Omomacac %1$s %2$s intech %3$s jugador.",
   "commands.give.success.single": "Omomacac %1$s %2$s intech %3$s.",

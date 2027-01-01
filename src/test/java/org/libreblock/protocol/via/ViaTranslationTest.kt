@@ -41,6 +41,7 @@ import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.exception.CancelException
 import com.viaversion.viaversion.libs.gson.JsonArray
 import com.viaversion.viaversion.libs.gson.JsonObject
+import com.viaversion.viaversion.libs.gson.JsonParser
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
 import com.viaversion.viaversion.protocols.v1_11_1to1_12.Protocol1_11_1To1_12
 import com.viaversion.viaversion.protocols.v1_12_2to1_13.Protocol1_12_2To1_13
@@ -53,6 +54,8 @@ import com.viaversion.viaversion.protocols.v1_16_4to1_17.packet.ServerboundPacke
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
+import com.viaversion.viaversion.protocols.v1_8to1_9.Protocol1_8To1_9
+import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8
 import com.viaversion.viaversion.protocols.v1_9_1to1_9_3.packet.ClientboundPackets1_9_3
 import com.viaversion.viaversion.protocols.v1_19_3to1_19_4.packet.ClientboundPackets1_19_4
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
@@ -457,6 +460,45 @@ class ViaTranslationTest {
         assertEquals("minecraft:evoker", hovered(entity("minecraft:evocation_illager"), true))
         assertEquals("minecraft:pig", hovered(entity("minecraft:pig"), true))
         assertEquals("minecraft:zombified_piglin", hovered(entity("minecraft:zombie_pigman"), true)) // 1.13
+    }
+
+    /** The chat [json] of a 1.8 server after the first step of the translation; [position] 0 is what a player writes, 1 a system message. */
+    private fun chat(json: String, position: Int = 1): JsonObject {
+        ViaTranslation.prepare(ProtocolVersion.v1_8.version)
+        val buffer = Unpooled.buffer()
+        Types.COMPONENT.write(buffer, JsonParser.parseString(json))
+        buffer.writeByte(position)
+        val packet = PacketWrapper.create(ClientboundPackets1_8.CHAT, buffer, UserConnectionImpl(EmbeddedChannel(), true))
+        Via.getManager().protocolManager.getProtocol(Protocol1_8To1_9::class.java)!!.transform(Direction.CLIENTBOUND, State.PLAY, packet)
+        return packet.get(Types.COMPONENT, 0) as JsonObject
+    }
+
+    /** Measured: 1.8.9 sends no values with it, 1.9 and later do. Both come as system messages, what players write does not. */
+    @Test
+    fun `a rule changed on a 1_8 server is told without its values`() {
+        val changed = """{"translate":"commands.gamerule.success"}"""
+        val own = """{"translate":"commands.gamerule.legacy.success"}"""
+        fun told(who: String, what: String) = """{"italic":true,"color":"gray","translate":"chat.type.admin","with":[$who,$what]}"""
+        assertEquals(JsonParser.parseString(own), chat(changed))
+        assertEquals(JsonParser.parseString(told("\"Server\"", own)), chat(told("\"Server\"", changed)))
+        assertEquals(JsonParser.parseString(told(changed, own)), chat(told(changed, changed)), "only what was done")
+        for (written in listOf(changed, told("\"Server\"", changed))) for (position in listOf(0, 2)) {
+            assertEquals(JsonParser.parseString(written), chat(written, position), "$position")
+        }
+        val others = listOf(
+            """{"translate":"commands.gamerule.success","with":["pvp","true"]}""",
+            """{"translate":"chat.type.text","with":["Bob",{"translate":"commands.gamerule.success"}]}""",
+            """{"translate":"chat.type.admin","with":[{"translate":"commands.gamerule.success"}]}""",
+            """{"text":"commands.gamerule.success"}""",
+        )
+        for (other in others) assertEquals(JsonParser.parseString(other), chat(other))
+    }
+
+    /** The older clients scattered them, today's takes the biome of each block from the server. */
+    @Test
+    fun `the biome borders of older servers are ragged`() {
+        ViaTranslation.load()
+        assertTrue(Via.getConfig().emulate26_3BiomeZoom())
     }
 
     private fun sign(vararg lines: String): CompoundTag {

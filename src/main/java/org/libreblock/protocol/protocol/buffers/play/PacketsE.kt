@@ -16,14 +16,12 @@ package org.libreblock.protocol.protocol.buffers.play
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentHash
+import org.libreblock.protocol.via.ItemTranslation
 import org.libreblock.protocol.via.ViaTranslation
 
 /** `Hashed Slot`: each added component's data form hashed with CRC32C. */
 fun PlayOutByteBuffer.writeHashedSlot(stack: ItemStack?) {
-    if (stack == null) {
-        writeBoolean(false)
-        return
-    }
+    val stack = stack?.let { ItemTranslation.pack(it, session) } ?: return writeBoolean(false)
     val types = session.registries.dataComponentType
     val components = ViaTranslation.componentsToServer(session.connection, stack.components, stack.item, session.registries)
     require(components.added.size <= 256) { "Too many added components in hashed slot" }

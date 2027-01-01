@@ -138,7 +138,7 @@ class RawItemElement(
 
     override fun forceSilentApply() {
         val count = _stack?.count
-        countText.text = if (!decorations || count == null || count == 1) ChatComponent.EMPTY else TextComponent(count)
+        countText.text = if (!decorations || count == null || count == 1) ChatComponent.EMPTY else countText(count)
 
         cacheUpToDate = false
     }
@@ -148,6 +148,9 @@ class RawItemElement(
     }
 
     companion object {
+        /** Red without an item, which only servers before 1.9 have. */
+        fun countText(count: Int) = TextComponent(count).apply { if (count < 1) color(ChatColors.RED) }
+
         private const val COOLDOWN_COLOR = 0x7FFFFFFF
         private const val ITEM_RATIO = 16.0f / 17.0f
 

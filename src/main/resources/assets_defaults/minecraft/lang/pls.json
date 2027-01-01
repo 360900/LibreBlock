@@ -2936,7 +2936,7 @@
   "commands.gamerule.not_set": "La regla %1$s nu está puesta (por defekto %2$s)",
   "commands.gamerule.query": "La regla %1$s es %2$s",
   "commands.gamerule.set": "Se puso la regla %1$s en %2$s",
-  "commands.gamerule.legacy.success": "Reguła gry została zaktualizowana",
+  "commands.gamerule.legacy.success": "Se ha aktualisado la regla del juego",
   "commands.give.failed.toomanyitems": "Lo máksimo ke puedes dar de %2$s es %1$s",
   "commands.give.success.multiple": "%3$s jugadores resibieron %1$s %2$s",
   "commands.give.success.single": "%3$s recibió %1$s %2$s",

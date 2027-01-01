@@ -71,6 +71,61 @@ class OldServerPhysicsIT {
         }
     }
 
+    fun `an upright player passes below the ceilings the server allows`() {
+        for ((protocol, lowest) in mapOf(V1_8_9 to 1.75, V1_9_4 to 1.75, V1_12_2 to 1.75, V1_13_2 to 1.8125, V1_16_5 to 1.8125, CURRENT to 1.8125)) for (height in heights) {
+            val player = passage(protocol, height, 0.5, PlayerMovementInput(forward = true))
+            player.tick(40)
+            val z = player.physics.position.z
+            if (height >= lowest) assertTrue(z > 3.0, "$protocol $height: $z") else assertEquals(z, 1.7, 1.0E-5, "$protocol $height")
+            if (height >= lowest) assertEquals(player.pose, Poses.STANDING, "$protocol $height")
+        }
+    }
+
+    /** The highest place of the feet over the floor in a jump under a ceiling at [height]. */
+    private fun jump(protocol: Int, height: Double): Double {
+        val player = passage(protocol, height, 5.5, PlayerMovementInput(jump = true))
+        val floor = player.physics.position.y
+        return (0 until 12).maxOf { player.tick(); player.physics.position.y - floor }
+    }
+
+    fun `a jump under a ceiling rises as high as today`() {
+        for (protocol in intArrayOf(V1_8_9, V1_12_2, CURRENT)) {
+            assertEquals(jump(protocol, 2.0), 0.2, 1.0E-6, "$protocol")
+            assertEquals(jump(protocol, 1.8125), 0.0125, 1.0E-6, "$protocol")
+        }
+        for (protocol in intArrayOf(V1_8_9, V1_12_2)) assertEquals(jump(protocol, 1.75), 0.0125, 1.0E-6, "$protocol")
+    }
+
+    /** From a room of two blocks into a gap over a half step, as low as the server allows. */
+    fun `an upright player steps up into a low gap`() {
+        for (protocol in intArrayOf(V1_8_9, V1_12_2)) {
+            val session = session(protocol)
+            session.world.fill(BlockPosition(-2, 64, 2), BlockPosition(2, 64, 8), session.state("snow").with("layers", 3)!!)
+            session.world.fill(BlockPosition(-2, 66, -2), BlockPosition(2, 66, 8), IT.BLOCK_1)
+            val player = session.spawn(onGround = true, input = PlayerMovementInput(forward = true))
+            player.tick(40)
+            assertTrue(player.physics.position.z > 3.0, "$protocol")
+            assertEquals(player.physics.position.y, 64.25, 1.0E-9)
+        }
+    }
+
+    /** In the middle of the gap, then out of it: upright at once where that fits, else when it is over. */
+    fun `a player who stops sneaking in a low gap walks out of it`() {
+        for ((protocol, height, fits) in listOf(Triple(V1_8_9, 1.75, true), Triple(V1_12_2, 1.75, true), Triple(V1_12_2, 1.625, false), Triple(CURRENT, 1.75, false))) {
+            val player = passage(protocol, height, 5.5, PlayerMovementInput(sneak = true))
+            player.tick(5)
+            assertEquals(player.pose, Poses.SNEAKING, "$protocol $height")
+            val floor = player.physics.position.y
+            player.input = PlayerMovementInput(forward = true)
+            player.tick(2)
+            assertEquals(player.pose, if (fits) Poses.STANDING else Poses.SNEAKING, "$protocol $height")
+            assertEquals(player.physics.position.y, floor, "$protocol $height")
+            player.tick(60)
+            assertTrue(player.physics.position.z > 9.5, "$protocol $height: ${player.physics.position.z}")
+            assertEquals(player.pose, Poses.STANDING, "$protocol $height")
+        }
+    }
+
     /** A swimmer is taller than a sneaking player there and may not fit. */
     fun `a player can crouch wherever the crouch fits`() {
         for ((protocol, lowest) in sneaking) for (height in heights.filter { it >= lowest && it < 1.8 }) {
@@ -91,8 +146,8 @@ class OldServerPhysicsIT {
         fun height(protocol: Int, pose: Poses) = session(protocol).spawn().getDimensions(pose)!!.y
         assertEquals(listOf(V1_8_9, V1_12_2, V1_16_5, CURRENT).map { height(it, Poses.SNEAKING) }, listOf(1.7375f, 1.5875f, 1.5f, 1.5f))
         assertEquals(listOf(V1_8_9, V1_12_2, V1_16_5, CURRENT).map { height(it, Poses.SWIMMING) }, listOf(1.7375f, 1.7375f, 0.6f, 0.6f))
+        assertEquals(listOf(V1_8_9, V1_12_2, V1_16_5, CURRENT).map { height(it, Poses.STANDING) }, listOf(1.7375f, 1.7375f, 1.8f, 1.8f))
         for (protocol in intArrayOf(V1_8_9, V1_12_2, V1_16_5, CURRENT)) {
-            assertEquals(height(protocol, Poses.STANDING), 1.8f)
             assertEquals(height(protocol, Poses.ELYTRA_FLYING), 0.6f)
         }
     }
@@ -178,6 +233,7 @@ class OldServerPhysicsIT {
         const val V1_9_4 = 110
         const val V1_8_9 = 47
         const val V1_12_2 = 340
+        const val V1_13_2 = 404
         const val V1_16_5 = 754
         const val CURRENT = 778
     }

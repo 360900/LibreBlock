@@ -13,12 +13,14 @@
 
 package org.libreblock.protocol
 
+import com.viaversion.viaversion.api.connection.UserConnection
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.via.ViaTranslation
+import com.viaversion.viaversion.api.minecraft.item.Item as ViaItem
 
 interface ServerConnection {
     val identifier: String
@@ -45,6 +47,12 @@ interface ServerConnection {
 
     /** Writes [packet] at once, before those held back. */
     fun write(packet: C2SPacket)
+
+    /** What the translation keeps of this connection, null without one. */
+    val translation: UserConnection? get() = null
+
+    /** Makes an item this client worked out itself known to the translation, for the clicks sent from now on. */
+    fun know(item: ViaItem) = Unit
 
     operator fun plusAssign(packet: C2SPacket) = send(packet)
 }

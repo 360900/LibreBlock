@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network
 
+import com.viaversion.viaversion.api.connection.UserConnection
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
@@ -30,6 +31,7 @@ import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import com.viaversion.viaversion.api.minecraft.item.Item as ViaItem
 
 class NetworkConnection(
     val address: ServerAddress,
@@ -96,5 +98,11 @@ class NetworkConnection(
 
     override fun write(packet: C2SPacket) {
         client?.send(packet)
+    }
+
+    override val translation: UserConnection? get() = client?.translation
+
+    override fun know(item: ViaItem) {
+        client?.know(item)
     }
 }

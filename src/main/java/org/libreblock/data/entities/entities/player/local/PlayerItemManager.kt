@@ -88,7 +88,10 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
             screenCloses++
             val opened = opened
             val named = containers[id]
-            if (named !== opened) named?.close(force = true)
+            if (named !== opened) {
+                named?.close(force = true)
+                named?.emptied()
+            }
             opened?.close(force = true)
         }
     }

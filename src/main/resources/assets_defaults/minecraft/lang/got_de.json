@@ -2936,7 +2936,7 @@
   "commands.gamerule.not_set": "𐍃𐍀𐌹𐌻𐌻𐌰𐍅𐌹𐍄𐍉𐌸 %1$s 𐌽𐌹𐍃𐍄 𐌲𐌰𐍃𐌰𐍄𐌹𐌳 (𐍆𐍂𐌿𐌼𐌰 %2$s)",
   "commands.gamerule.query": "𐍃𐍀𐌹𐌻𐌻𐌰𐍅𐌹𐍄𐍉𐌸 %1$s 𐌹𐍃𐍄 %2$s",
   "commands.gamerule.set": "𐌲𐌰𐍃𐌰𐍄𐌹𐌳𐌰 𐍃𐍀𐌹𐌻𐌻𐌰𐍅𐌹𐍄𐍉𐌸 %1$s 𐌳𐌿 %2$s",
-  "commands.gamerule.legacy.success": "𐌰𐌽𐌰𐌱𐌿𐍃𐌽𐍃 𐌻𐌴𐌹𐌺𐍉𐌽𐌹𐍃 𐌰𐌽𐌰𐌽𐌹𐌿𐌾𐌹𐌳𐌰",
+  "commands.gamerule.legacy.success": "𐍅𐌹𐍄𐍉𐌸 𐌻𐌰𐌹𐌺𐌹𐍃 𐌰𐍄𐍅𐌰𐌽𐌳𐌹𐌸 𐌹𐍃𐍄",
   "commands.give.failed.toomanyitems": "𐌼𐌰𐌹𐍃𐍄 %2$s 𐌸𐌰𐍄𐌴𐌹 𐌼𐌰𐌲𐍄 𐌲𐌹𐌱𐌰𐌽 𐌹𐍃𐍄 %1$s",
   "commands.give.success.multiple": "%3$s 𐍃𐍀𐌹𐌻𐌰𐌽𐌳𐌰𐌽𐍃 𐌰𐌽𐌳𐌽𐌴𐌼𐌿𐌽 %1$s %2$s",
   "commands.give.success.single": "%3$s 𐌰𐌽𐌳𐌽𐌰𐌼 %1$s %2$s",

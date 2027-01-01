@@ -33,13 +33,13 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.ItemBarCalculator
 import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.TextureHolder
+import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.WaypointStyles
@@ -505,7 +505,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             HudSpec.cooldownOverlay(y, fraction)?.let { (top, bottom) -> canvas.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
         }
         if (stack.count != 1) {
-            val count = TextComponent(stack.count)
+            val count = RawItemElement.countText(stack.count)
             canvas.text(count, x + 17 - canvas.width(count), y + 9)
         }
     }

@@ -68,6 +68,8 @@ class LocalPlayerEntity(
     val keyManagement: SignatureKeyManagement,
     additional: PlayerAdditional = PlayerAdditional(account.username, ping = 0, properties = account.properties, scoreboard = session.scoreboard),
 ) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, additional), EntityModelFactory<LocalPlayerEntity> {
+    override val fitsOldGaps get() = true
+
     override fun handleEvent(id: Int): Boolean {
         if (id == 9) using = null
         if (id !in 24..28) return super.handleEvent(id)

@@ -22,6 +22,7 @@ import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.ChatComponent
 
+/** An [empty] stack has a [count] of 0 or less, only servers before 1.9 have them: see [counted]. Everywhere else no stack is null. */
 data class ItemStack(
     val item: Item,
     val count: Int = 1,
@@ -31,12 +32,13 @@ data class ItemStack(
     val hide: HideProperty = HideProperty.DEFAULT,
     val nbt: NbtProperty = NbtProperty.DEFAULT,
     val components: ItemComponents = ItemComponents.EMPTY,
+    val empty: Boolean = false,
 ) {
     /** Ticks left of the hotbar pop animation (inventory/player-slots rule 22). */
     var popTime = 0
 
     init {
-        assert(count > 0) { "Must habe positive stack count: $count" }
+        assert((count > 0) != empty) { "Must have positive stack count: $count" }
         if (durability != null) {
             assert(item is DurableItem) { "Can not have durability set when item is not durable" }
         }
@@ -78,7 +80,7 @@ data class ItemStack(
     fun copy(): Unit = Broken()
 
     /** An independent copy of this stack, including its transient rendering and bundle state. */
-    fun copyStack(): ItemStack = copy(item, count, display, durability, enchanting, hide, nbt, components).also {
+    fun copyStack(): ItemStack = copy(item, count, display, durability, enchanting, hide, nbt, components, empty).also {
         it.popTime = popTime
         it.bundleSelectedIndex = bundleSelectedIndex
     }
@@ -95,8 +97,11 @@ data class ItemStack(
             durabilityProperty = durabilityProperty?.copy(durability = durability) ?: DurabilityProperty(durability = durability)
         }
 
-        return copy(count = count, durability = durabilityProperty)
+        return copy(count = count, durability = durabilityProperty, empty = false)
     }
+
+    /** The same with any [count], also one without items. */
+    fun counted(count: Int) = copy(count = count, empty = count <= 0)
 
     fun with(enchantment: Enchantment, level: Int): ItemStack {
         return copy(enchanting = enchanting.with(enchantment, level))
