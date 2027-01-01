@@ -9,7 +9,7 @@
     "files": [
       "AppImage-runtime.txt"
     ],
-    "source": "https://github.com/AppImage/type2-runtime",
+    "source": "https://github.com/AppImage/type2-runtime/tree/20251108",
     "note": "Only at the start of the AppImage file."
   },
   {
@@ -104,19 +104,19 @@
   {
     "name": "fmt",
     "inside": [
-      "org.lwjgl:lwjgl-openal:3.4.1"
+      "org.lwjgl:lwjgl-openal:3.4.3"
     ],
     "license": "MIT",
     "copyright": "Copyright (c) 2012 - present, Victor Zverovich and {fmt} contributors",
     "files": [
       "fmt.txt"
     ],
-    "source": "https://github.com/kcat/openal-soft/tree/c41d64c6a35f6174bf4a27010aeac52a8d3bb2c6/fmt-11.2.0"
+    "source": "https://github.com/kcat/openal-soft/tree/7f9c6de1162b1d4604b9a2f8bcd6c53021566221/fmt-11.2.0"
   },
   {
     "name": "FreeType",
     "inside": [
-      "org.lwjgl:lwjgl-freetype:3.4.1"
+      "org.lwjgl:lwjgl-freetype:3.4.3"
     ],
     "license": "FTL",
     "copyright": "Portions of this software are copyright © 2025 The FreeType Project (https://freetype.org). All rights reserved.",
@@ -126,7 +126,7 @@
       "FreeType-BDF.txt",
       "FreeType-PCF.txt"
     ],
-    "source": "https://github.com/freetype/freetype/tree/526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b"
+    "source": "https://github.com/freetype/freetype/tree/0a0221a1347e2f1e07c395263540026e9a0aa7c7"
   },
   {
     "name": "Galmuri7",
@@ -144,26 +144,26 @@
   {
     "name": "GLFW",
     "inside": [
-      "org.lwjgl:lwjgl-glfw:3.4.1"
+      "org.lwjgl:lwjgl-glfw:3.4.3"
     ],
     "license": "Zlib",
     "copyright": "Copyright (c) 2002-2006 Marcus Geelnard; Copyright (c) 2006-2019 Camilla Löwy",
     "files": [
       "GLFW.txt"
     ],
-    "source": "https://github.com/glfw/glfw/tree/9352d8fe93cd443be18157abe81f16500549aec0"
+    "source": "https://github.com/glfw/glfw/tree/d9d6f0f1f967807ffade6598ea9a631ebaf37a56"
   },
   {
     "name": "glslang",
     "inside": [
-      "org.lwjgl:lwjgl-shaderc:3.4.1"
+      "org.lwjgl:lwjgl-shaderc:3.4.3"
     ],
     "license": "BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 AND LicenseRef-NVIDIA",
     "copyright": "Copyright (C) 2015-2018 Google, Inc.; Copyright 2020 The Khronos Group Inc; Copyright (c) 2002, NVIDIA Corporation; and others, named in the text",
     "files": [
       "glslang.txt"
     ],
-    "source": "https://github.com/KhronosGroup/glslang/tree/f0bd0257c308b9a26562c1a30c4748a0219cc951"
+    "source": "https://github.com/KhronosGroup/glslang/tree/168d452a4f460d24b588fed08477a81c44ee27a1"
   },
   {
     "name": "GNU Unifont 18.0.02",
@@ -224,26 +224,26 @@
   {
     "name": "Guidelines Support Library",
     "inside": [
-      "org.lwjgl:lwjgl-openal:3.4.1"
+      "org.lwjgl:lwjgl-openal:3.4.3"
     ],
     "license": "MIT",
     "copyright": "Copyright (c) 2015 Microsoft Corporation",
     "files": [
       "GSL.txt"
     ],
-    "source": "https://github.com/kcat/openal-soft/tree/c41d64c6a35f6174bf4a27010aeac52a8d3bb2c6/gsl"
+    "source": "https://github.com/kcat/openal-soft/tree/7f9c6de1162b1d4604b9a2f8bcd6c53021566221/gsl"
   },
   {
     "name": "HarfBuzz",
     "inside": [
-      "org.lwjgl:lwjgl-freetype:3.4.1"
+      "org.lwjgl:lwjgl-freetype:3.4.3"
     ],
     "license": "MIT-Modern-Variant",
     "copyright": "Copyright © 2010-2022 Google, Inc. and others, named in the text",
     "files": [
       "HarfBuzz.txt"
     ],
-    "source": "https://github.com/harfbuzz/harfbuzz/tree/12.3.2"
+    "source": "https://github.com/harfbuzz/harfbuzz/tree/14.3.0"
   },
   {
     "name": "ICU4J",
@@ -439,14 +439,14 @@
   {
     "name": "libffi",
     "inside": [
-      "org.lwjgl:lwjgl:3.4.1"
+      "org.lwjgl:lwjgl:3.4.3"
     ],
     "license": "MIT",
     "copyright": "Copyright (c) 1996-2020 Anthony Green, Red Hat, Inc and others",
     "files": [
       "libffi-LWJGL.txt"
     ],
-    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1/modules/lwjgl/core"
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.3/modules/lwjgl/core"
   },
   {
     "name": "libffi",
@@ -476,46 +476,46 @@
   {
     "name": "libpng",
     "inside": [
-      "org.lwjgl:lwjgl-freetype:3.4.1"
+      "org.lwjgl:lwjgl-freetype:3.4.3"
     ],
     "license": "libpng-2.0",
-    "copyright": "Copyright (c) 1995-2025 The PNG Reference Library Authors; Copyright (c) 2018-2025 Cosmin Truta; Copyright (c) 1998-2018 Glenn Randers-Pehrson; Copyright (c) 1996-1997 Andreas Dilger; Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.",
+    "copyright": "Copyright (c) 1995-2026 The PNG Reference Library Authors; Copyright (c) 2018-2026 Cosmin Truta; Copyright (c) 1998-2018 Glenn Randers-Pehrson; Copyright (c) 1996-1997 Andreas Dilger; Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.",
     "files": [
       "libpng.txt"
     ],
-    "source": "https://github.com/pnggroup/libpng/tree/v1.6.50"
+    "source": "https://github.com/pnggroup/libpng/tree/v1.6.55"
   },
   {
     "name": "liburing",
     "inside": [
-      "org.lwjgl:lwjgl:3.4.1"
+      "org.lwjgl:lwjgl:3.4.3"
     ],
     "license": "MIT",
     "copyright": "Copyright 2020 Jens Axboe",
     "files": [
       "liburing.txt"
     ],
-    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1/modules/lwjgl/core",
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.3/modules/lwjgl/core",
     "note": "Linux only."
   },
   {
     "name": "LWJGL",
     "libraries": [
-      "org.lwjgl:lwjgl:3.4.1",
-      "org.lwjgl:lwjgl-freetype:3.4.1",
-      "org.lwjgl:lwjgl-glfw:3.4.1",
-      "org.lwjgl:lwjgl-openal:3.4.1",
-      "org.lwjgl:lwjgl-opengl:3.4.1",
-      "org.lwjgl:lwjgl-stb:3.4.1",
-      "org.lwjgl:lwjgl-shaderc:3.4.1",
-      "org.lwjgl:lwjgl-spvc:3.4.1"
+      "org.lwjgl:lwjgl:3.4.3",
+      "org.lwjgl:lwjgl-freetype:3.4.3",
+      "org.lwjgl:lwjgl-glfw:3.4.3",
+      "org.lwjgl:lwjgl-openal:3.4.3",
+      "org.lwjgl:lwjgl-opengl:3.4.3",
+      "org.lwjgl:lwjgl-stb:3.4.3",
+      "org.lwjgl:lwjgl-shaderc:3.4.3",
+      "org.lwjgl:lwjgl-spvc:3.4.3"
     ],
     "license": "BSD-3-Clause",
     "copyright": "Copyright (c) 2012-present Lightweight Java Game Library",
     "files": [
       "LWJGL.txt"
     ],
-    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1"
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.3"
   },
   {
     "name": "MBF for Kotlin",
@@ -542,16 +542,28 @@
     "source": "https://github.com/Lenni0451/MCStructs"
   },
   {
+    "name": "mimalloc",
+    "inside": [
+      "AppImage"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2018-2021 Microsoft Corporation, Daan Leijen",
+    "files": [
+      "mimalloc.txt"
+    ],
+    "source": "https://github.com/microsoft/mimalloc/tree/v2.1.7"
+  },
+  {
     "name": "miniz",
     "inside": [
-      "org.lwjgl:lwjgl:3.4.1"
+      "org.lwjgl:lwjgl:3.4.3"
     ],
     "license": "MIT",
     "copyright": "Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC",
     "files": [
       "miniz.txt"
     ],
-    "source": "https://github.com/richgel999/miniz/tree/3.0.2"
+    "source": "https://github.com/richgel999/miniz/tree/3.1.0"
   },
   {
     "name": "Mordant",
@@ -579,7 +591,7 @@
     "files": [
       "musl.txt"
     ],
-    "source": "https://musl.libc.org"
+    "source": "https://musl.libc.org/releases/musl-1.2.5.tar.gz"
   },
   {
     "name": "Netty",
@@ -620,7 +632,7 @@
   {
     "name": "OpenAL Soft",
     "inside": [
-      "org.lwjgl:lwjgl-openal:3.4.1"
+      "org.lwjgl:lwjgl-openal:3.4.3"
     ],
     "license": "LGPL-2.0-or-later",
     "copyright": "Copyright (C) 1999-2007 by authors; Copyright (c) 2019-2023, Christopher Robinson; and others, named in the texts",
@@ -629,19 +641,19 @@
       "OpenAL-Soft-BSD.txt",
       "OpenAL-Soft-PFFFT.txt"
     ],
-    "source": "https://github.com/kcat/openal-soft/tree/c41d64c6a35f6174bf4a27010aeac52a8d3bb2c6"
+    "source": "https://github.com/kcat/openal-soft/tree/7f9c6de1162b1d4604b9a2f8bcd6c53021566221"
   },
   {
     "name": "OpenGL headers",
     "inside": [
-      "org.lwjgl:lwjgl-opengl:3.4.1"
+      "org.lwjgl:lwjgl-opengl:3.4.3"
     ],
     "license": "MIT",
     "copyright": "Copyright (c) 2013-2014 The Khronos Group Inc.",
     "files": [
       "OpenGL-Khronos.txt"
     ],
-    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1/modules/lwjgl/opengl"
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.3/modules/lwjgl/opengl"
   },
   {
     "name": "OSHI",
@@ -696,14 +708,14 @@
   {
     "name": "Shaderc",
     "inside": [
-      "org.lwjgl:lwjgl-shaderc:3.4.1"
+      "org.lwjgl:lwjgl-shaderc:3.4.3"
     ],
     "license": "Apache-2.0",
     "copyright": "Copyright 2015 The Shaderc Authors",
     "files": [
       "Apache-2.0.txt"
     ],
-    "source": "https://github.com/google/shaderc/tree/301b4ede53d59b68bf55f95bb26412d9233c8187"
+    "source": "https://github.com/google/shaderc/tree/2c8cae778eec0283b44acbe7ed1a386865d78799"
   },
   {
     "name": "SLF4J",
@@ -744,39 +756,39 @@
   {
     "name": "SPIRV-Cross",
     "inside": [
-      "org.lwjgl:lwjgl-spvc:3.4.1"
+      "org.lwjgl:lwjgl-spvc:3.4.3"
     ],
     "license": "Apache-2.0 OR MIT",
     "copyright": "Copyright 2015-2021 Arm Limited; Copyright 2019-2021 Hans-Kristian Arntzen",
     "files": [
       "Apache-2.0.txt"
     ],
-    "source": "https://github.com/KhronosGroup/SPIRV-Cross/tree/a0fba56c34a6700f1724bf9b751da5b488a3775c"
+    "source": "https://github.com/KhronosGroup/SPIRV-Cross/tree/6c09849fe88c48eaed08413aa022aaa136a3a057"
   },
   {
     "name": "SPIRV-Headers",
     "inside": [
-      "org.lwjgl:lwjgl-shaderc:3.4.1",
-      "org.lwjgl:lwjgl-spvc:3.4.1"
+      "org.lwjgl:lwjgl-shaderc:3.4.3",
+      "org.lwjgl:lwjgl-spvc:3.4.3"
     ],
     "license": "MIT",
     "copyright": "Copyright (c) 2015-2024 The Khronos Group Inc.",
     "files": [
       "SPIRV-Headers.txt"
     ],
-    "source": "https://github.com/KhronosGroup/SPIRV-Headers/tree/04f10f650d514df88b76d25e83db360142c7b174"
+    "source": "https://github.com/KhronosGroup/SPIRV-Headers/tree/29981f65241605e08b0ede4cfeb999fe3b723c6a"
   },
   {
     "name": "SPIRV-Tools",
     "inside": [
-      "org.lwjgl:lwjgl-shaderc:3.4.1"
+      "org.lwjgl:lwjgl-shaderc:3.4.3"
     ],
     "license": "Apache-2.0",
     "copyright": "Copyright (c) 2015-2020 The Khronos Group Inc.; Copyright (c) 2016 Google Inc.; Copyright (C) 2020 Advanced Micro Devices, Inc.; and others",
     "files": [
       "Apache-2.0.txt"
     ],
-    "source": "https://github.com/KhronosGroup/SPIRV-Tools/tree/fbe4f3ad913c44fe8700545f8ffe35d1382b7093"
+    "source": "https://github.com/KhronosGroup/SPIRV-Tools/tree/b707790a898e44038547df54580022fc1cf89c3d"
   },
   {
     "name": "squashfuse",
@@ -793,14 +805,14 @@
   {
     "name": "stb",
     "inside": [
-      "org.lwjgl:lwjgl-stb:3.4.1"
+      "org.lwjgl:lwjgl-stb:3.4.3"
     ],
     "license": "MIT OR Unlicense",
     "copyright": "Copyright (c) 2017 Sean Barrett",
     "files": [
       "stb.txt"
     ],
-    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.1/modules/lwjgl/stb"
+    "source": "https://github.com/LWJGL/lwjgl3/tree/3.4.3/modules/lwjgl/stb"
   },
   {
     "name": "ThreeTenBP",
@@ -842,21 +854,31 @@
   {
     "name": "zlib",
     "inside": [
-      "org.lwjgl:lwjgl-freetype:3.4.1",
+      "org.lwjgl:lwjgl-freetype:3.4.3"
+    ],
+    "license": "Zlib",
+    "copyright": "Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler",
+    "files": [
+      "zlib.txt"
+    ],
+    "source": "https://github.com/madler/zlib/tree/v1.3.2"
+  },
+  {
+    "name": "zlib",
+    "inside": [
       "AppImage"
     ],
     "license": "Zlib",
     "copyright": "Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler",
     "files": [
-      "zlib.txt"
+      "zlib-AppImage.txt"
     ],
     "source": "https://github.com/madler/zlib/tree/v1.3.1"
   },
   {
     "name": "Zstandard",
     "inside": [
-      "com.github.luben:zstd-jni:1.5.7-10",
-      "AppImage"
+      "com.github.luben:zstd-jni:1.5.7-10"
     ],
     "license": "BSD-3-Clause",
     "copyright": "Copyright (c) Meta Platforms, Inc. and affiliates",
@@ -864,6 +886,19 @@
       "zstd.txt"
     ],
     "source": "https://github.com/facebook/zstd/tree/v1.5.7",
+    "note": "Also offered under GPL-2.0; used under the BSD license."
+  },
+  {
+    "name": "Zstandard",
+    "inside": [
+      "AppImage"
+    ],
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright (c) Meta Platforms, Inc. and affiliates",
+    "files": [
+      "zstd.txt"
+    ],
+    "source": "https://github.com/facebook/zstd/tree/v1.5.6",
     "note": "Also offered under GPL-2.0; used under the BSD license."
   },
   {
