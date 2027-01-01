@@ -802,14 +802,11 @@ class OptionScreenRowsTest {
         assertEquals(options.textBackgroundOpacity.value, 1.0)
     }
 
-    /** ui/widgets statement 31 and ui/screens statement 37: an inactive widget's label is grey 0xA0A0A0 and white again once active; inactive Telemetry shows its tooltip. */
+    /** ui/widgets statement 31 and ui/screens statement 37: an inactive widget's label is grey 0xA0A0A0 and white again once active. Options has no Telemetry. */
     fun `inactive widgets have grey labels`() = run { _ ->
         fire { gui.gui.push(OptionsMenu(gui)) }
         awaitFrames(2)
-        val telemetry = top<OptionsMenu>().widgets.first { it is TooltipButtonElement && label(it) == t("options.telemetry") } as TooltipButtonElement
-        assertTrue(telemetry.disabled)
-        assertEquals(telemetry.tooltip?.message, t("options.telemetry.disabled"))
-        assertEquals(telemetry.textElement.properties.fallbackColor, SliderElement.INACTIVE_LABEL)
+        assertFalse(top<OptionsMenu>().widgets.any { label(it) == t("options.telemetry") })
         options.textureFiltering.set(0)
         val video = open { VideoSettingsMenu(gui) }
         val anisotropy = video.widgets.first { label(it).startsWith(t("options.maxAnisotropy")) } as SliderElement

@@ -55,7 +55,6 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT)
         cycle = { GameOptionsManager.options.allowServerListing.value.let { CycleNarration(tr(SERVER_LISTING).message, onOff(it), onOff(!it)) } }
     }), ::serverListingText)
-    private val telemetry = TooltipButtonElement(guiRenderer, tr("options.telemetry"), tr(TELEMETRY_TOOLTIP)) {}.apply { size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT); disabled = true }
     private val grid: List<Element> = listOf(
         trButton("options.skinCustomisation") { guiRenderer.gui.push(SkinCustomizationMenu(guiRenderer)) },
         trButton("options.sounds") { guiRenderer.gui.push(MusicSettingsMenu(guiRenderer)) },
@@ -65,7 +64,6 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         trButton("options.chat") { guiRenderer.gui.push(ChatSettingsMenu(guiRenderer)) },
         trButton("options.resourcepack") { guiRenderer.gui.push(PackSelectionScreen(guiRenderer)) },
         trButton("options.accessibility") { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) },
-        relabelled(add(telemetry)) { tr("options.telemetry") },
         trButton("options.credits_and_attribution") { guiRenderer.gui.push(CreditsAndAttributionScreen(guiRenderer)) },
     )
     private val done = trButton("gui.done", 200) { guiRenderer.gui.pop() }
@@ -88,7 +86,6 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         super.relabel()
         cachedTitleWidth = null
         serverListing.tooltip = tr(SERVER_LISTING_TOOLTIP)
-        telemetry.tooltip = tr(TELEMETRY_TOOLTIP)
     }
 
     override fun onHide() {
@@ -125,7 +122,6 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     companion object : GUIBuilder<LayoutedGUIElement<OptionsMenu>> {
         private const val SERVER_LISTING = "options.allowServerListing"
         private const val SERVER_LISTING_TOOLTIP = "$SERVER_LISTING.tooltip"
-        private const val TELEMETRY_TOOLTIP = "options.telemetry.disabled"
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<OptionsMenu> {
             return LayoutedGUIElement(OptionsMenu(guiRenderer))
