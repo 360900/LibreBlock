@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "Rechazáronse %1$s ficheros",
   "gui.fileDropFailure.title": "Nun se pudieron añadir los ficheros",
-  "gui.friends.my_profile_name.narration": "El nome del to perfil ye %1$s",
+  "gui.friends.my_profile_name.narration": "Copiar el nome de perfil %1$s nel portapapeles",
   "gui.friends.player_options": "Opciones del xugador",
   "gui.friends.presence.status.offline": "Desconeutáu",
   "gui.friends.presence.status.online": "Conectáu",

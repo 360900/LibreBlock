@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s archivo mu la xkʼan",
   "gui.fileDropFailure.title": "Mu xuʼ xakʼ archivo",
-  "gui.friends.my_profile_name.narration": "Sbi ta aperfil: %1$s",
+  "gui.friends.my_profile_name.narration": "Kopiar ta portapapeles li sbi perfil %1$s",
   "gui.friends.player_options": "Opción ta jugador",
   "gui.friends.presence.status.offline": "Mu ta internet",
   "gui.friends.presence.status.online": "Ta internet",

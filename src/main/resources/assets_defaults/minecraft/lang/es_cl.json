@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "Se rechazaron %1$s archivos",
   "gui.fileDropFailure.title": "No se pudieron agregar los archivos",
-  "gui.friends.my_profile_name.narration": "Tu nombre de perfil es %1$s",
+  "gui.friends.my_profile_name.narration": "Copiar el nombre de perfil %1$s al portapapeles",
   "gui.friends.player_options": "Opciones del jugador",
   "gui.friends.presence.status.offline": "Desconectado",
   "gui.friends.presence.status.online": "En línea",

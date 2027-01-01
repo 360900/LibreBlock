@@ -1,0 +1,3 @@
+# Words that are rightly the same as in English, one key per line.
+key.zoom
+mods_packs.tab.mods
