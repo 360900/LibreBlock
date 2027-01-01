@@ -91,6 +91,29 @@ class GlfwWindowFullscreenTest {
         }
     }
 
+    @Test
+    @Timeout(10)
+    fun `a fullscreen window is hidden too`() = GlfwPlatform().use { select ->
+        select(GLFW_PLATFORM_NULL)
+        try {
+            assertTrue(glfwInit())
+            val window = GlfwWindow(UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext)
+            val type = GlfwWindow::class.java
+            glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API)
+            val monitor = glfwGetPrimaryMonitor()
+            val handle = glfwCreateWindow(640, 360, "LibreBlock", monitor, 0)
+            assertNotEquals(handle, 0L)
+            type.getDeclaredField("window").apply { isAccessible = true }.setLong(window, handle)
+            window.visible = true
+            assertEquals(monitor, glfwGetWindowMonitor(handle))
+            assertEquals(GLFW_TRUE, glfwGetWindowAttrib(handle, GLFW_VISIBLE))
+            window.visible = false
+            assertEquals(GLFW_FALSE, glfwGetWindowAttrib(handle, GLFW_VISIBLE))
+        } finally {
+            glfwTerminate()
+        }
+    }
+
     /** A removed monitor makes GLFW end fullscreen itself, at a place and size of its own. */
     private fun removeMonitor(saved: Vec2i, expected: Vec2i, then: (GlfwWindow, Long, poll: () -> Unit) -> Unit = { _, _, _ -> }) = GlfwPlatform().use { select ->
         select(GLFW_PLATFORM_NULL)

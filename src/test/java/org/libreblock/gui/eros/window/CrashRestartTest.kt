@@ -31,11 +31,11 @@ import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.Restart
 import org.libreblock.client.quickplay.QuickPlay
 import org.libreblock.gui.RenderLoop
-import org.libreblock.gui.eros.crash.ErosCrashReport.crash
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.RenderingStates
+import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.CommandLineArguments
 import org.libreblock.util.logging.ArgumentSecrets
@@ -45,6 +45,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.PrintWriter
+import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -79,7 +80,7 @@ class CrashRestartTest {
             try {
                 val output = client.inputStream.bufferedReader().readText()
                 assertTrue(client.waitFor(30, TimeUnit.SECONDS), output)
-                assertEquals(if (phase == "natives") 253 else if (phase == "shutdown") 250 else if (phase == "command") 1 else 255, client.exitValue(), output)
+                assertEquals(if (phase == "natives") 253 else if (phase == "shutdown") 250 else 255, client.exitValue(), output)
                 display.user("wait")
                 for (process in processes().filter { ReportWindow::class.java.name in it }) {
                     for (secret in listOf(SECRET, FLAG)) assertFalse(secret in process, process)
@@ -112,7 +113,7 @@ class CrashRestartTest {
                 val copied = display.clipboard()
                 assertEquals(reports.single().readText(), copied)
                 assertTrue("refused <hidden>, <hidden>, <hidden> and <hidden>, <hidden>" in copied, copied)
-                assertTrue("-Dtest.json" in copied, copied)
+                assertTrue("JVM Flags: 1 total; -Xmx300M\n" in copied, copied) // none of the others
                 assertFalse(Regex("k\\dw") in copied, copied)
             } finally {
                 client.destroyForcibly()
@@ -299,10 +300,11 @@ class CrashRestartTest {
                 Thread.sleep(1000)
                 assertEquals(frames, dir.resolve("frames").readText())
                 assertTrue(client.isAlive)
+                assertEquals("false", dir.resolve("visible").readText()) // the own window is gone
                 if (phase == "teardown") return
                 display.user("wait", "escape")
                 assertTrue(client.waitFor(10, TimeUnit.SECONDS))
-                assertEquals(1, client.exitValue(), output.get(10, TimeUnit.SECONDS))
+                assertEquals(255, client.exitValue(), output.get(10, TimeUnit.SECONDS))
             } finally {
                 clean(client)
             }
@@ -357,7 +359,7 @@ class CrashRestartTest {
 
     /** Nobody reads the output, and there is no room left in the pipe. */
     @ParameterizedTest
-    @CsvSource("startup,255", "loop,255", "command,1")
+    @CsvSource("startup,255", "loop,255", "command,255")
     fun `an output that takes nothing holds back neither the file nor the window`(phase: String, code: Int) {
         assumeTrue(WindowDisplay.available, "Xvfb is needed")
         WindowDisplay(dir).use { display ->
@@ -398,7 +400,7 @@ class CrashRestartTest {
     }
 
     @ParameterizedTest
-    @CsvSource("command then loop,1", "loop then command,255", "loop then shutdown,255")
+    @CsvSource("command then loop,255", "loop then command,255", "loop then shutdown,255")
     fun `a second crash meanwhile makes no second report`(phase: String, code: Int) {
         val output = crash(phase, code)
         assertTrue("first crash" in reports.single().readText(), output)
@@ -406,7 +408,7 @@ class CrashRestartTest {
     }
 
     @ParameterizedTest
-    @CsvSource("command broken,1", "loop broken,255", "startup broken,255")
+    @CsvSource("command broken,255", "loop broken,255", "startup broken,255")
     fun `an error that breaks the report still leaves a small one`(phase: String, code: Int) {
         val output = crash(phase, code)
         val report = reports.single().readText()
@@ -439,7 +441,7 @@ class CrashRestartTest {
                 "natives" -> ClientCrashes.natives(error)
                 "loop" -> ClientCrashes.crash(error)
                 "shutdown" -> ClientCrashes.shutdown(error)
-                "command" -> error.crash()
+                "command" -> Thread { ClientCrashes.crash(error) }.apply { start(); join() } // of the console
                 "teardown" -> ClientCrashes.sequence(
                     CrashReport("crash test", error), null, fill = {}, stop = { Thread.sleep(60_000) },
                     show = { file, text -> ClientCrashes.show(CrashActivity.UNKNOWN, error, file, text) },
@@ -465,12 +467,25 @@ class CrashRestartTest {
             }
         }
 
+        /** A window that only keeps in [file] whether it is visible. */
+        private fun window(file: File): Window {
+            file.writeText("true")
+            return Proxy.newProxyInstance(Window::class.java.classLoader, arrayOf(Window::class.java)) { _, method, arguments ->
+                when (method.name) {
+                    "getVisible" -> file.readText().toBoolean()
+                    "setVisible" -> file.writeText("${arguments[0]}")
+                    else -> null
+                }
+            } as Window
+        }
+
         /** A game that only counts its frames in [file]; as one that recovers from low memory it runs no tasks. */
         private fun draw(file: File) {
             fun set(type: Class<*>, name: String, instance: Any, value: Any) = type.getDeclaredField(name).apply { isAccessible = true }.set(instance, value)
             val context = UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext
             set(RenderContext::class.java, "state\$delegate", context, observed(RenderingStates.RUNNING))
             set(RenderContext::class.java, "rendering", context, UnsafeUtil.UNSAFE.allocateInstance(Rendering::class.java))
+            set(RenderContext::class.java, "window", context, window(file.resolveSibling("visible")))
             var frames = 0
             Thread {
                 while (true) RenderLoop.frame(context, draw = {

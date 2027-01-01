@@ -37,7 +37,9 @@ import org.libreblock.gui.eros.window.WindowProcess
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
+import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.SurfaceState
+import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.WindowCreationException
 import org.libreblock.modding.loader.ModLoader
 import org.libreblock.properties.LibreBlockP
@@ -721,14 +723,23 @@ object ClientCrashes {
     }
 
     /**
-     * At the end of each frame of [context]: when another thread crashed, the game goes silent and draws nothing as long as the window is open. That
-     * thread may still close the session then.
+     * At the end of each frame of [context]: when another thread crashed, the own window goes, and the game is silent and draws nothing as long as the
+     * one with the report is open. That thread may still close the session then.
      */
     fun rest(context: RenderContext) {
         val window = window ?: return
+        if (WindowProcess.bound) catchAll { hide(context.window) }
         if (!window.open) return
         catchAll { context.rendering.audioPlayer?.stopAll() }
         while (window.open && context.state.active) Thread.sleep(REST_MS) // any exit stops the game first
+    }
+
+    /** Not destroyed: its graphics are released at the exit. */
+    private fun hide(window: Window) {
+        if (!window.visible) return
+        window.cursorMode = CursorModes.NORMAL
+        window.visible = false
+        window.pollEvents() // sends it, which nothing else does while the game rests
     }
 
     private fun stop(client: Client?) {

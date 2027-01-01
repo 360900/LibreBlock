@@ -17,16 +17,18 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.DisabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.commands.nodes.RootNode
 import org.libreblock.gui.eros.Eros
-import org.libreblock.gui.eros.crash.ErosCrashReport.crash
 import org.libreblock.gui.eros.window.WindowProcess
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.terminal.commands.CrashCommand
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+/** The crash command of the console ends the client as a real crash does. */
 class CrashReportTest {
     @TempDir
     lateinit var dir: File
@@ -49,28 +51,30 @@ class CrashReportTest {
         try {
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "Crash process did not exit")
             val output = log.readText().replace("\r\n", "\n")
-            assertEquals(1, process.exitValue(), output)
+            assertEquals(if (OS.WINDOWS.isCurrentOs) -1 else 255, process.exitValue(), output)
             return output.substringAfter("$READY\n")
         } finally {
             process.destroyForcibly()
         }
     }
 
-    private fun report(): String {
+    private fun file(): File {
         val file = dir.resolve("crash-reports").listFiles()!!.single()
         assertTrue(file.isFile)
-        return file.readText().replace("\r\n", "\n")
+        assertTrue(Regex("""crash-\d{4}-\d\d-\d\d_\d\d\.\d\d\.\d\d-client\.txt""").matches(file.name), file.name)
+        return file
     }
+
+    private fun report() = file().readText().replace("\r\n", "\n")
 
     @Test
     fun `crash writes and prints the report without a window`() {
         val output = crash(disabled = true)
         val report = report()
-        assertTrue("RuntimeException: crash test" in report, report)
-        assertTrue(output.startsWith("$report\n"), output)
-        val rest = output.removePrefix("$report\n").trim().lines()
-        assertEquals(1, rest.size, output) // nothing else, no error either
-        assertTrue("Shutting down: crash" in rest.single(), output)
+        assertTrue("Description: Unexpected error\n\njava.lang.Throwable: Intended crash!" in report, report)
+        val (logged, printed) = output.trimEnd().lines().partition { "[FATAL]" in it } // the log has its own thread
+        assertTrue("Game crashed: Unexpected error" in logged.single(), output)
+        assertEquals("$report\n#@!@# Game crashed! Crash report saved to: #@!@# ${file().absolutePath}", printed.joinToString("\n"), output) // nothing else, no error either
         assertFalse(helper.exists())
         assertEquals("0", dir.resolve("children").readText())
     }
@@ -96,6 +100,6 @@ object CrashReportProcess {
         System.setProperty("java.home", File(args[0], "java").path)
         Runtime.getRuntime().addShutdownHook(Thread { File(args[0], "children").writeText("${ProcessHandle.current().children().count()}") })
         println(READY)
-        RuntimeException("crash test").crash()
+        RootNode().apply { addChild(CrashCommand.node) }.execute("crash")
     }
 }

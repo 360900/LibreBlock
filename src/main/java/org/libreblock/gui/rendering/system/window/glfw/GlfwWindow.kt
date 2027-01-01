@@ -207,7 +207,7 @@ class GlfwWindow(
                     show()
                     wayland?.shown()
                 }
-                false -> glfwHideWindow(window)
+                false -> hide()
             }
             field = value
         }
@@ -266,6 +266,12 @@ class GlfwWindow(
             fireSizeEvents()
             if (fullscreenValue != value) GameOptionsManager.options.fullscreen.set(fullscreenValue)
         }
+
+    private fun hide() {
+        // GLFW does not hide a window that is fullscreen on a monitor
+        if (glfwGetWindowMonitor(window) != MemoryUtil.NULL) glfwSetWindowMonitor(window, MemoryUtil.NULL, windowedPos.x, windowedPos.y, windowedSize.x, windowedSize.y, GLFW_DONT_CARE)
+        glfwHideWindow(window)
+    }
 
     private fun show() {
         val monitor = glfwGetWindowMonitor(window)
@@ -624,8 +630,7 @@ class GlfwWindow(
                 glfwDestroyWindow(window)
                 window = MemoryUtil.NULL
             } else { // a thread still works with one of them: the driver keeps what they share until the process ends
-                if (glfwGetWindowMonitor(window) != MemoryUtil.NULL) glfwSetWindowMonitor(window, MemoryUtil.NULL, windowedPos.x, windowedPos.y, windowedSize.x, windowedSize.y, GLFW_DONT_CARE)
-                glfwHideWindow(window)
+                hide()
             }
         }
 

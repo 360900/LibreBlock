@@ -14,11 +14,11 @@
 package org.libreblock.terminal.commands
 
 import de.bixilon.kutil.unsafe.UnsafeUtil
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.commands.nodes.LiteralNode
-import org.libreblock.gui.eros.crash.ErosCrashReport.crash
 
 object CrashCommand : Command {
     override var node = LiteralNode("crash", executor = {
-        Throwable("Intended crash!").crash()
+        ClientCrashes.crash(Throwable("Intended crash!"))
     }).addChild(LiteralNode("hard", executor = { UnsafeUtil.hardCrash() }))
 }
