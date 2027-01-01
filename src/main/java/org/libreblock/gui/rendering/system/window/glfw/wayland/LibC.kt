@@ -42,25 +42,44 @@ internal object LibC {
     private val close = function("close", JAVA_INT, JAVA_INT)
     private val write = function("write", JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG)
     private val memory by lazy { function("memfd_create", JAVA_INT, ADDRESS, JAVA_INT) }
+    private val open by lazy { function("open", JAVA_INT, ADDRESS, JAVA_INT) }
+    private val event by lazy { function("eventfd", JAVA_INT, JAVA_INT, JAVA_INT) }
+    private val signalEvent by lazy { function("eventfd_write", JAVA_INT, JAVA_INT, JAVA_LONG) }
+    private val clearEvent by lazy { function("eventfd_read", JAVA_INT, JAVA_INT, ADDRESS) }
 
     /** Whether [fd] has data, or its other end closed, within [timeout] ms. */
     fun readable(fd: Int, timeout: Int) = poll(fd, timeout) != 0
 
-    /** What happened to [fd] within [timeout] ms, 0 for nothing; [CLOSED] is set once its other end closed, also while there is data left. */
-    fun poll(fd: Int, timeout: Int): Int = Arena.ofConfined().use {
-        val descriptor = it.allocate(8L, 4L)
+    /**
+     * What happened to [fd], also returning when [wake] is readable. 0 for nothing on [fd], [CLOSED] once its other end closed.
+     * A negative [timeout] waits until something happens.
+     */
+    fun poll(fd: Int, timeout: Int, wake: Int = -1, events: Int = READABLE): Int = Arena.ofConfined().use {
+        val size = if (wake < 0) 1L else 2L
+        val descriptor = it.allocate(8L * size, 4L)
         descriptor.set(JAVA_INT, 0L, fd)
-        descriptor.set(JAVA_INT, 4L, POLLIN)
+        descriptor.set(JAVA_SHORT, 4L, events.toShort())
+        if (wake >= 0) {
+            descriptor.set(JAVA_INT, 8L, wake)
+            descriptor.set(JAVA_SHORT, 12L, READABLE.toShort())
+        }
         val error = it.allocate(Linker.Option.captureStateLayout())
         val end = System.nanoTime() + timeout * 1_000_000L
         var left = timeout
         do {
-            val count = poll.invokeWithArguments(error, descriptor, 1L, left) as Int
+            val count = poll.invokeWithArguments(error, descriptor, size, left) as Int
             val interrupted = count < 0 && error.get(JAVA_INT, 0L) == EINTR // by a signal, which says nothing about it
             if (interrupted && timeout > 0) left = ((end - System.nanoTime() + 999_999L) / 1_000_000L).toInt().coerceAtLeast(0)
         } while (interrupted)
         descriptor.get(JAVA_SHORT, 6L).toInt()
     }
+
+    /** Pins a Linux path without opening the device it names. */
+    fun openPath(path: String): Int = Arena.ofConfined().use { open.invokeWithArguments(it.allocateFrom(path), O_PATH or O_CLOEXEC) as Int }
+
+    fun event(): Int = (event.invokeWithArguments(0, O_CLOEXEC or O_NONBLOCK) as Int).also { check(it >= 0) { "No event descriptor" } }
+    fun signalEvent(fd: Int) { signalEvent.invokeWithArguments(fd, 1L) }
+    fun clearEvent(fd: Int) { Arena.ofConfined().use { clearEvent.invokeWithArguments(fd, it.allocate(JAVA_LONG)) } }
 
     /** The reading and the writing end of a new pipe; null if the system gives none, as when too many files are open. */
     fun pipe(flags: Int = O_CLOEXEC): IntArray? = Arena.ofConfined().use {
@@ -107,8 +126,11 @@ internal object LibC {
 
     /** POLLHUP */
     const val CLOSED = 0x10
-    private const val POLLIN = 1
+    const val READABLE = 1
+    const val WRITABLE = 4
     private const val EINTR = 4
+    private const val O_NONBLOCK = 0x800
     private const val O_CLOEXEC = 0x80000
+    private const val O_PATH = 0x200000
     private const val MFD_CLOEXEC = 1
 }

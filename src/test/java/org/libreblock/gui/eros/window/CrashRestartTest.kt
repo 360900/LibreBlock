@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.eros.window
 
+import com.sun.jna.NativeLibrary
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.unsafe.UnsafeUtil
@@ -38,6 +39,7 @@ import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.WindowCreationException
+import org.libreblock.gui.rendering.system.window.glfw.wayland.LibC
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.CommandLineArguments
 import org.libreblock.util.logging.ArgumentSecrets
@@ -223,6 +225,45 @@ class CrashRestartTest {
         }
     }
 
+    @Test
+    fun `the new client detaches when another terminal reuses the old path`() {
+        assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        val c = NativeLibrary.getInstance("c")
+        val masters = mutableListOf<Int>()
+        fun terminal(): String {
+            val fd = c.getFunction("posix_openpt").invokeInt(arrayOf(2 or 0x80000)) // O_RDWR | O_CLOEXEC
+            check(fd >= 0) { "No PTY master" }
+            masters += fd
+            assertEquals(0, c.getFunction("grantpt").invokeInt(arrayOf(fd)))
+            assertEquals(0, c.getFunction("unlockpt").invokeInt(arrayOf(fd)))
+            return c.getFunction("ptsname").invokeString(arrayOf(fd), false)
+        }
+
+        try {
+            val old = terminal()
+            WindowDisplay(dir).use { display ->
+                display.replaceClient(Again::class.java.name)
+                val client = display.child(Crashing::class.java.name, *arguments("loop"), options = listOf("-Xmx300M")) {
+                    listOf("sh", "-c", """exec "${'$'}@" < '$old' > '$old' 2>&1""", "sh") + it
+                }
+                try {
+                    assertTrue(client.waitFor(30, TimeUnit.SECONDS))
+                    display.user("wait")
+                    LibC.close(masters.removeFirst())
+                    // Keep this test's masters open until the old path names one of ours again.
+                    assertTrue((1..64).any { terminal() == old }, "PTY path $old was not reused")
+                    display.user("button:3")
+                    val streams = ReportWindowTest.Started.read(started).split('|')
+                    assertEquals(listOf("", "end"), streams.takeLast(2), streams.toString())
+                } finally {
+                    clean(client)
+                }
+            }
+        } finally {
+            masters.forEach(LibC::close)
+        }
+    }
+
     /** What [process] writes, read beside the test. */
     private fun output(process: Process) = CompletableFuture<String>().apply {
         Thread {
@@ -248,7 +289,7 @@ class CrashRestartTest {
 
     private fun send(signal: String, process: ProcessHandle) = assertEquals(0, ProcessBuilder("kill", "-$signal", "${process.pid()}").start().waitFor())
 
-    private fun ends(process: ProcessHandle) = runCatching { process.onExit().get(15, TimeUnit.SECONDS) }.isSuccess
+    private fun ends(process: ProcessHandle, seconds: Long = 15) = runCatching { process.onExit().get(seconds, TimeUnit.SECONDS) }.isSuccess
 
     /** A shell ignores Ctrl+C for what it starts in the background, and that goes on to the processes here. */
     private fun assumeInterrupts() {
@@ -302,6 +343,50 @@ class CrashRestartTest {
                 send(signal, again)
                 assertTrue(ends(again))
                 assertEquals(emptyList(), own("java"))
+            } finally {
+                clean(client)
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `the package launcher and its crash window survive a hangup and leave after Exit`(wayland: Boolean) {
+        if (wayland) assumeTrue(WindowCompositor.available, "The libraries of Wayland are needed") else assumeTrue(WindowDisplay.available, "Xvfb is needed")
+        val launcher = dir.resolve("bin/libreblock").apply { parentFile.mkdirs() }
+        File("packaging/linux/libreblock.sh").copyTo(launcher)
+        launcher.setExecutable(true)
+        dir.resolve("lib/libreblock/bin/libreblock").apply {
+            parentFile.mkdirs()
+            writeText("#!/bin/sh\nexec \"\$@\"\n")
+            setExecutable(true)
+        }
+        val runtime = dir.resolve("run").apply { mkdir() }
+        val desktop = if (wayland) WindowCompositor(dir) else WindowDisplay(dir)
+        desktop.use { display ->
+            val runtimePath = display.variables["XDG_RUNTIME_DIR"] ?: runtime.path
+            val client = display.child(
+                Crashing::class.java.name, *arguments("command"), options = listOf("-Xmx300M"),
+                variables = mapOf("APPIMAGE" to "/some.AppImage", "XDG_RUNTIME_DIR" to runtimePath),
+                prefix = { listOf(launcher.path) + it },
+            )
+            output(client)
+            try {
+                display.user("wait")
+                val crash = client.children().toList().single()
+                val window = crash.children().toList().single { it.info().command().orElse("").endsWith("/java") }
+                send("HUP", window)
+                send("HUP", client.toHandle())
+                Thread.sleep(500)
+                assertTrue(client.isAlive)
+                assertTrue(crash.isAlive)
+                assertTrue(window.isAlive)
+                display.user("button:4")
+                assertTrue(client.waitFor(20, TimeUnit.SECONDS))
+                assertEquals(255, client.exitValue())
+                assertTrue(ends(window, 20))
+                assertTrue(ends(crash, 20))
+                assertTrue(File(runtimePath).list().orEmpty().none { it.startsWith("libreblock.") })
             } finally {
                 clean(client)
             }
@@ -366,8 +451,17 @@ class CrashRestartTest {
                 Thread.sleep(1000)
                 val frames = dir.resolve("frames").readText()
                 assertTrue(frames.toInt() > 0)
+                val render = File("/proc/${client.pid()}/task").listFiles()!!.single {
+                    runCatching { it.resolve("comm").readText().trim() == "Audit rendering" }.getOrDefault(false)
+                }
+                fun wakeups() = render.resolve("status").useLines { lines ->
+                    lines.first { it.startsWith("voluntary_ctxt_switches:") }.substringAfter(':').trim().toLong()
+                }
+                val before = wakeups()
                 Thread.sleep(1000)
                 assertEquals(frames, dir.resolve("frames").readText())
+                val increased = wakeups() - before
+                assertTrue(increased <= 1, "The held render thread woke up $increased times in one second")
                 assertTrue(client.isAlive)
                 assertEquals("false", dir.resolve("visible").readText()) // the own window is gone
                 if (phase == "teardown") return
@@ -560,13 +654,13 @@ class CrashRestartTest {
             set(RenderContext::class.java, "rendering", context, UnsafeUtil.UNSAFE.allocateInstance(Rendering::class.java))
             set(RenderContext::class.java, "window", context, window(file.resolveSibling("visible")))
             var frames = 0
-            Thread {
+            Thread({
                 while (true) RenderLoop.frame(context, draw = {
                     file.resolveSibling("frame").apply { writeText("${++frames}") }.renameTo(file)
                     Thread.sleep(10)
                     if (frames % 2 == 0) throw IllegalStateException()
                 }, fail = {})
-            }.apply { isDaemon = true; start() }
+            }, "Audit rendering").apply { isDaemon = true; start() }
         }
 
         @JvmStatic

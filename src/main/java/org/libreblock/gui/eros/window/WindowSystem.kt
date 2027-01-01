@@ -107,7 +107,7 @@ class WindowSystem(
     }
 
     private fun start(restart: Restart, builder: ProcessBuilder): Process {
-        val (input, output, error) = restart.streams.map { path -> path.takeIf { it.isNotEmpty() }?.let(::File) }
+        val (input, output, error) = restart.streams.map(Restart::target)
         if (input != null) builder.redirectInput(input)
         builder.redirectOutput(output?.let(Redirect::appendTo) ?: Redirect.DISCARD)
         builder.redirectError(error?.let(Redirect::appendTo) ?: Redirect.DISCARD)

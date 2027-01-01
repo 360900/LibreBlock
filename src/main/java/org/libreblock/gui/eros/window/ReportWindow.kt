@@ -81,12 +81,14 @@ object ReportWindow {
     /** The first argument is the time in milliseconds that this window has until it is on the screen. */
     @JvmStatic
     fun main(arguments: Array<String>) {
-        if (!WindowProcess.bound) Hangup.survive() // a bound one ends with the client
+        Hangup.survive()
         val limit = arguments[0].toLong()
         val end = System.nanoTime() + limit * 1_000_000L
         try {
             limit(maxOf(limit - WindowFont.DELETE_MS, limit / 2), null) // the rest is for what has to be done then
-            val (content, report) = WindowContent.read(System.`in`)
+            val (received, report) = WindowContent.read(System.`in`)
+            val content = received.copy(restart = received.restart?.pinTerminals())
+            if (received.restart?.hasTerminals == true) WindowProcess.terminalsPinned()
             client = content.restart
             show(known(content), report, end)
         } catch (error: Throwable) {
@@ -138,7 +140,7 @@ object ReportWindow {
     /** The client that reads the errors may have ended already. Then they go where its own went, if that is a terminal or a file. */
     private fun tell(error: Throwable, end: Long) {
         if (shown || !System.err.checkError()) return
-        val file = client?.streams?.lastOrNull()?.ifEmpty { null } ?: return
+        val file = client?.streams?.lastOrNull()?.let(Restart::target) ?: return
         val done = Thread({
             try {
                 val text = ReportPrivacy.hide("The window for the crash report does not open: ${error.stackTraceToString()}").take(WindowProcess.ERRORS)
@@ -194,7 +196,7 @@ object ReportWindow {
         val builder = ProcessBuilder(WindowProcess.command(limit)).redirectError(ProcessBuilder.Redirect.INHERIT)
         builder.environment() -= "DISPLAY"
         val environment = content.environment + ("DISPLAY" to System.getenv("DISPLAY"))
-        if (!WindowProcess.bound) Hangup.ignore()
+        Hangup.ignore()
         val window = WindowProcess.launch(builder, content.copy(environment = environment), report, limit, follows = true, font = WindowProcess::font)
         if (!window.shown()) {
             window.end()

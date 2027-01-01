@@ -16,6 +16,8 @@ package org.libreblock.gui.eros.window
 
 import org.libreblock.LibreBlock
 import org.libreblock.gui.rendering.system.window.glfw.PointerCursor
+import org.libreblock.gui.rendering.system.window.glfw.wayland.LibC
+import org.libreblock.gui.rendering.system.window.glfw.wayland.LibWayland
 import org.libreblock.gui.rendering.system.window.glfw.wayland.WaylandClient
 import org.lwjgl.glfw.GLFW.*
 import org.lwjgl.glfw.GLFWErrorCallback
@@ -64,6 +66,8 @@ internal class GlfwReportWindow(
     private var copied = false
     /** What is to be done between two calls of GLFW: within its callbacks it can not be asked for more events. */
     private val tasks = ConcurrentLinkedQueue<() -> Unit>()
+    private var wake = -1
+    private val keysDown = mutableSetOf<Int>()
 
     override fun copy(text: String) {
         (clip ?: throw IllegalStateException("there is no clipboard")).copy(text)
@@ -74,11 +78,20 @@ internal class GlfwReportWindow(
         closing = true
     }
 
+    @Synchronized
     override fun later(action: () -> Unit) {
+        if (wake < 0) return
         tasks += {
             action()
             dirty = true
         }
+        LibC.signalEvent(wake)
+    }
+
+    @Synchronized
+    private fun stopWaiting() {
+        LibC.close(wake)
+        wake = -1
     }
 
     override fun resize() {
@@ -97,8 +110,10 @@ internal class GlfwReportWindow(
         GLFWErrorCallback.createPrint(System.err).set()
         check(glfwInit()) { "GLFW does not start" }
         val picture = open()
+        val display = GLFWNativeWayland.glfwGetWaylandDisplay()
+        wake = LibC.event()
         try {
-            clip = WindowClipboard(GLFWNativeWayland.glfwGetWaylandDisplay(), ::poll)
+            clip = WindowClipboard(display, ::poll)
         } catch (error: Throwable) {
             System.err.println("No clipboard: $error")
         }
@@ -130,13 +145,18 @@ internal class GlfwReportWindow(
                     else -> MemoryUtil.NULL
                 }
             }
-            events()
+            LibC.clearEvent(wake)
+            poll(0L)
+            while (wayland?.lost != true) (tasks.poll() ?: break)() // they call GLFW, and one that copies polls
             if (wayland?.lost == true) return lost(shown)
-            if (shown && !drawn && picture.drawn()) {
+            if (shown && picture.drawn() && !drawn) {
                 drawn = true
                 WindowProcess.shown()
             }
+            // GLFW needs polls for key repeat. After a socket wakeup, leave time between polls: KWin's text input can keep the socket readable.
+            if (!dirty && !closing && (keysDown.isNotEmpty() || LibWayland.awaitInput(display, wake))) Thread.sleep(POLL_MS)
         }
+        stopWaiting()
         glfwHideWindow(window)
         val stays = WindowProcess.close(content, copied)
         // the process may stay for the clipboard
@@ -190,23 +210,20 @@ internal class GlfwReportWindow(
     private fun follow(): PointerCursor {
         val cursor = PointerCursor({}, { glfwSetCursor(window, it) })
         if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) try {
-            wayland = WaylandClient(GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window), cursor::pointer)
+            wayland = WaylandClient(
+                GLFWNativeWayland.glfwGetWaylandDisplay(), GLFWNativeWayland.glfwGetWaylandWindow(window), cursor::pointer,
+                keyboard = { if (!it) keysDown.clear() },
+            )
         } catch (error: Throwable) {
             System.err.println("Can not follow the pointer: $error")
         }
         return cursor
     }
 
-    /** Never waits in GLFW: its text input and KWin answer each other's answers without end, and it would only return in between. */
-    private fun events() {
-        poll()
-        while (wayland?.lost != true) (tasks.poll() ?: break)() // they call GLFW, and one that copies polls
-    }
-
-    private fun poll(pause: Long = POLL_MS) {
+    private fun poll(pause: Long) {
         wayland?.poll(::glfwPollEvents) ?: glfwPollEvents()
         clip?.events()
-        Thread.sleep(pause)
+        if (pause > 0L) Thread.sleep(pause)
     }
 
     private fun listen() {
@@ -222,7 +239,11 @@ internal class GlfwReportWindow(
             }
         }
         glfwSetScrollCallback(window) { _, x, y -> tasks += { scroll(x, y) } }
-        glfwSetKeyCallback(window) { _, key, _, action, mods -> if (action != GLFW_RELEASE) tasks += { key(key, mods) } }
+        glfwSetWindowFocusCallback(window) { _, focused -> if (!focused) keysDown.clear() }
+        glfwSetKeyCallback(window) { _, key, scancode, action, mods ->
+            if (action == GLFW_PRESS) keysDown += scancode
+            if (action == GLFW_RELEASE) keysDown -= scancode else tasks += { key(key, mods) }
+        }
     }
 
     // region drawing

@@ -18,8 +18,10 @@ import org.libreblock.client.quickplay.QuickPlay
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.SingleplayerProfileManager
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.crash.ReportNames
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,6 +44,12 @@ object CrashNames {
         fun address(address: String) {
             addresses += address
             addresses += address.substringBeforeLast(':')
+        }
+
+        fun dimension(name: ResourceLocation) {
+            if (name.namespace == Namespaces.MINECRAFT && name.path in DIMENSIONS) return
+            worlds += name.toString()
+            if (name.path !in DIMENSIONS) worlds += name.path
         }
 
         fun names() = ReportNames(players.toSet(), worlds.toSet(), addresses.toSet())
@@ -79,7 +87,12 @@ object CrashNames {
     private fun session(session: PlaySession, found: Found) {
         catchAll { found.players += session.account.username }
         catchAll { found.address(session.connection.identifier) }
-        catchAll { session.world.name?.takeIf { it.namespace != Namespaces.MINECRAFT || it.path !in DIMENSIONS }?.let { found.worlds += it.path } }
+        catchAll {
+            val world = session.world
+            found.dimension(world.name ?: world.dimension.effects.identifier)
+        }
+        catchAll { session.knownDimensions.forEach(found::dimension) }
+        catchAll { SingleplayerSessions.manager(session)?.world?.let { found.worlds += listOf(it.name, it.directoryName) } }
         catchAll { session.tabList.exclusive { found.players += session.tabList.name.keys + session.tabList.seen.keys } }
         catchAll { session.world.entities.snapshot().filterIsInstance<PlayerEntity>().mapTo(found.players) { it.additional.name } }
     }

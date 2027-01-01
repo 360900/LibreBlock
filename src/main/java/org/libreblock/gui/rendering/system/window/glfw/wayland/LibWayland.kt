@@ -48,6 +48,7 @@ internal object LibWayland {
     private val readEvents = wayland.function("wl_display_read_events", int(JAVA_LONG))
     private val flush = wayland.function("wl_display_flush", int(JAVA_LONG))
     private val displayFd = wayland.function("wl_display_get_fd", int(JAVA_LONG))
+    private val displayError = wayland.function("wl_display_get_error", int(JAVA_LONG))
     private val createWrapper = wayland.function("wl_proxy_create_wrapper", pointer(JAVA_LONG))
     private val destroyWrapper = wayland.function("wl_proxy_wrapper_destroy", void(JAVA_LONG))
     private val setQueue = wayland.function("wl_proxy_set_queue", void(JAVA_LONG, JAVA_LONG))
@@ -74,6 +75,17 @@ internal object LibWayland {
 
     fun unwrap(wrapper: Long) = destroyWrapper.invokeWithArguments(wrapper)
     fun destroy(proxy: Long) = destroyProxy.invokeWithArguments(proxy)
+
+    /** Waits without reading any events. False when only the window's queue of work woke it. */
+    fun awaitInput(display: Long, wake: Int): Boolean {
+        val fd = displayFd.invokeWithArguments(display) as Int
+        while (flush(display) < 0) {
+            if (displayError.invokeWithArguments(display) as Int != 0) return true
+            val ready = LibC.poll(fd, -1, wake, LibC.READABLE or LibC.WRITABLE)
+            if (ready != LibC.WRITABLE) return ready != 0
+        }
+        return LibC.poll(fd, -1, wake) != 0
+    }
 
     /**
      * Waits up to [timeout] ms for events and dispatches those of [queue]; 0 when none came, below 0 when the connection is lost: then what was read last is not

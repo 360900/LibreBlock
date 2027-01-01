@@ -121,10 +121,10 @@ class Rendering(
         thread.start()
     }
 
-    private fun stopAudio() {
+    internal fun stopAudio() {
         val audioPlayer = this.audioPlayer
         audioPlayer?.stop()
-        audioThread?.join(1000)
+        audioThread?.takeUnless { it === Thread.currentThread() }?.join(1000)
         audioThread = null
         this.audioPlayer = null
     }

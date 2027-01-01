@@ -17,11 +17,43 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 class PackageFilesTest {
     /** Git may have changed the ends of the lines on Windows. */
     private fun read(path: String) = File(path).readText().replace("\r\n", "\n")
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `the AppImage launcher preserves inherited descriptors and the client's input`(@TempDir dir: File) {
+        val launcher = dir.resolve("bin/libreblock").apply { parentFile.mkdirs() }
+        File("packaging/linux/libreblock.sh").copyTo(launcher)
+        dir.resolve("lib/libreblock/bin/libreblock").apply {
+            parentFile.mkdirs()
+            writeText("#!/bin/sh\nset -e\nread -r mount <&3\nread -r other <&9\nread -r input\nprintf '%s\\n' \"\$mount\" \"\$other\" \"\$input\"\n")
+            setExecutable(true)
+        }
+        val mount = dir.resolve("mount").apply { writeText("mount stays open\n") }
+        val other = dir.resolve("other").apply { writeText("other stays open\n") }
+        val process = ProcessBuilder("sh", "-c", "exec 3<\"\$1\" 9<\"\$2\"; exec sh \"\$3\"", "sh", mount.path, other.path, launcher.path).apply {
+            environment()["APPIMAGE"] = dir.resolve("LibreBlock.AppImage").path
+            environment()["XDG_RUNTIME_DIR"] = dir.path
+            redirectErrorStream(true)
+        }.start()
+        try {
+            process.outputStream.bufferedWriter().use { it.write("client input\n") }
+            assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+            val output = process.inputStream.bufferedReader().readLines()
+            assertEquals(0, process.exitValue(), output.toString())
+            assertEquals(listOf("mount stays open", "other stays open", "client input"), output)
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+        }
+    }
 
     @Test
     fun `the rpm depends on xargs, the start script needs it`() {

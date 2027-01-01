@@ -54,6 +54,8 @@ object WindowProcess {
     private const val READY = "ready"
     private const val SHOWN = "shown"
     private const val CLOSED = "closed"
+    /** The original terminal descriptors were looked up while the client still had them. */
+    private const val TERMINALS = "terminals"
     /** With the folder of the font it made */
     private const val FONT = "font="
 
@@ -62,6 +64,7 @@ object WindowProcess {
 
     /** All a window has until its first picture is on the screen: for the start of its process, its input and a second kind of window. */
     const val LIMIT_MS = 18_000L
+    private const val PIN_MS = 3_000L
     private const val EXIT_MS = 2_000L
 
     /** How long whoever ends a window waits for its process to go, and for what it leaves behind. */
@@ -123,8 +126,10 @@ object WindowProcess {
             // options for the client, a debugger's port for example, would only disturb the window
             Restart.VARIABLES.forEach(builder.environment()::remove)
             // both outputs stay pipes of their own: whoever reads that of the client waits for its end, not for that of the window
-            if (!bound) Hangup.ignore() // the window stays when the terminal goes with the client, also before it can care for itself
-            return launch(builder, content.copy(environment = Restart.VARIABLES.associateWith(System::getenv)), report, LIMIT_MS, follows = true, failed = ::failed)
+            Hangup.ignore() // the window stays when the terminal goes, also before it can care for itself
+            val opened = launch(builder, content.copy(environment = Restart.VARIABLES.associateWith(System::getenv)), report, LIMIT_MS, follows = true, failed = ::failed)
+            if (content.restart?.hasTerminals == true) opened.awaitTerminals()
+            return opened
         } catch (error: Throwable) {
             try {
                 System.err.println("Can not open a window for the report: $error")
@@ -207,7 +212,8 @@ object WindowProcess {
     class Opened(val process: Process, private val end: Long, follows: Boolean, private val font: (Path) -> Unit = {}, private val failed: (String) -> Unit = {}) {
         private val shown = CountDownLatch(1)
         private val settled = CountDownLatch(1)
-        private val closed = CountDownLatch(1)
+        private val closed = CompletableFuture<Unit>()
+        private val terminals = CountDownLatch(1)
         private val gone = CountDownLatch(1)
         @Volatile private var visible = false
 
@@ -222,7 +228,7 @@ object WindowProcess {
         private val listener = if (follows) thread("Report window errors", ::listen) else null
 
         /** Whether the window is there; only known to a client that follows it. */
-        val open get() = visible && closed.count > 0L
+        val open get() = visible && !closed.isDone
 
         init {
             if (!follows || thread("Report window end", ::follow) == null) gone.countDown()
@@ -266,13 +272,16 @@ object WindowProcess {
                         shown.countDown()
                         if (drawn) settled.countDown()
                     } else if (it == CLOSED) {
-                        closed.countDown()
+                        closed.complete(Unit)
                         settled.countDown()
+                    } else if (it == TERMINALS) {
+                        terminals.countDown()
                     } else if (it.startsWith(FONT)) Path.of(URLDecoder.decode(it.removePrefix(FONT), StandardCharsets.UTF_8)).let { folder -> fonts.add(folder); font(folder) }
                 }
             } catch (_: Throwable) { // it ended
             }
-            for (latch in listOf(shown, settled, closed)) latch.countDown()
+            for (latch in listOf(shown, settled, terminals)) latch.countDown()
+            closed.complete(Unit)
             try {
                 val code = process.waitFor()
                 if (!visible) tell(code)
@@ -301,8 +310,20 @@ object WindowProcess {
         /** Waits until the window that is there was also [drawn], or is closed without that. */
         fun settled() = settled.await()
 
+        /** The client can exit as soon as the window knows its terminals, even if the desktop takes longer to show it. */
+        internal fun awaitTerminals() {
+            try {
+                terminals.await(minOf(PIN_MS, left(end)), TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+
         /** Waits until the window is closed; its process may stay on, see [close]. */
-        fun closed() = closed.await()
+        fun closed() { closed.get() }
+
+        /** Allows a held rendering thread to leave when it is told to stop. */
+        internal fun closed(until: CompletableFuture<Unit>) { CompletableFuture.anyOf(closed, until).get() }
 
         /** Waits until the process ended, and for a moment until the fonts it left are deleted; returns its exit code. */
         fun exited(): Int {
@@ -333,6 +354,7 @@ object WindowProcess {
     fun shown() = say(SHOWN)
     fun font(folder: Path) = say(FONT + URLEncoder.encode(folder.toString(), StandardCharsets.UTF_8))
     fun closed() = say(CLOSED)
+    internal fun terminalsPinned() = say(TERMINALS)
 
     /**
      * The window is closed. Whether its process has to stay on unseen, as long as others may want the text that was [copied] from it: on Linux the

@@ -18,6 +18,7 @@ import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.eros.window.WindowProcess
 import org.libreblock.gui.rendering.RenderingOptions
+import org.libreblock.gui.rendering.system.window.glfw.wayland.LibC
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.nio.charset.Charset
@@ -36,6 +37,19 @@ data class Restart(
     /** The terminals and files the client had as its input, output and error output; empty: another program, which only waits for the end of the client */
     val streams: List<String> = List(STREAMS) { "" },
 ) {
+
+    internal val hasTerminals get() = PlatformInfo.OS == OSTypes.LINUX && streams.any(::onClient)
+
+    private fun onClient(path: String) = path.startsWith("/proc/$pid/fd/") && PINNED.matches(path)
+
+    /** Takes over the client's pins while it is still there. A PTY's name and even its inode number can be reused. */
+    internal fun pinTerminals(): Restart {
+        if (!hasTerminals) return this
+        val original = started != null && started(pid) == started
+        return copy(streams = streams.map { path ->
+            if (!onClient(path)) path else if (original) pin(path) { terminal(it) && started(pid) == started } else ""
+        })
+    }
 
     companion object {
         const val MAIN = "org.libreblock.LibreBlock"
@@ -64,6 +78,9 @@ data class Restart(
         private val own by lazy { options(ManagementFactory.getRuntimeMXBean().inputArguments, System.getenv()) }
         private val started by lazy { started(ProcessHandle.current().pid()) }
         private val streams by lazy { List(STREAMS, ::stream) }
+
+        /** Remembers the streams before printing a crash can close stdout. */
+        internal fun rememberStreams() = streams
 
         /** The first thing `main` does. */
         fun begin(arguments: List<String>) {
@@ -140,7 +157,16 @@ data class Restart(
         /** What the stream [number] of this process is, if it is a terminal or a file. */
         private fun stream(number: Int): String = try {
             when (PlatformInfo.OS) {
-                OSTypes.LINUX -> Files.readSymbolicLink(Path.of("/proc/self/fd/$number")).toString().takeIf { keeps(it, number) }.orEmpty()
+                OSTypes.LINUX -> {
+                    val descriptor = "/proc/self/fd/$number"
+                    val path = Files.readSymbolicLink(Path.of(descriptor)).toString()
+                    when {
+                        terminal(path) -> pin(descriptor) { it == path }
+                        // A regular input file was read already.
+                        number > 0 && Files.isRegularFile(Path.of(path)) -> path
+                        else -> ""
+                    }
+                }
                 OSTypes.WINDOWS -> ""
                 else -> if (NativeLibrary.getInstance("c").getFunction("isatty").invokeInt(arrayOf(number)) == 1) TERMINAL else ""
             }
@@ -148,11 +174,32 @@ data class Restart(
             ""
         }
 
-        /** A file as the input was read already. */
-        private fun keeps(path: String, number: Int) =
-            path.startsWith("/dev/pts/") || path.startsWith("/dev/tty") || number > 0 && Files.isRegularFile(Path.of(path))
+        private fun pin(path: String, keep: (String) -> Boolean): String {
+            val fd = runCatching { LibC.openPath(path) }.getOrDefault(-1)
+            if (fd < 0) return ""
+            val pinned = "/proc/${ProcessHandle.current().pid()}/fd/$fd"
+            if (runCatching { keep(Files.readSymbolicLink(Path.of(pinned)).toString()) }.getOrDefault(false)) return pinned
+            LibC.close(fd)
+            return ""
+        }
+
+        private fun terminal(path: String) = !path.endsWith(" (deleted)") && (path.startsWith("/dev/pts/") || path.startsWith("/dev/tty"))
+
+        /** Reopens the pinned device, if its name still points to it, or the output file as before. */
+        internal fun target(stream: String): File? {
+            val file = stream.takeIf { it.isNotEmpty() }?.let(::File) ?: return null
+            if (PlatformInfo.OS != OSTypes.LINUX) return file
+            if (terminal(stream)) return null // it was not pinned
+            if (!PINNED.matches(stream)) return file
+            return runCatching {
+                val pinned = file.toPath()
+                val name = Files.readSymbolicLink(pinned)
+                file.takeIf { terminal(name.toString()) && Files.isSameFile(pinned, name) }
+            }.getOrNull()
+        }
 
         private const val STARTED = 19
         private const val TERMINAL = "/dev/tty"
+        private val PINNED = Regex("""/proc/\d+/fd/\d+""")
     }
 }

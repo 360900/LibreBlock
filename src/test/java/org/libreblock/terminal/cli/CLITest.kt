@@ -16,14 +16,18 @@ package org.libreblock.terminal.cli
 import org.jline.reader.EndOfFileException
 import org.jline.reader.LineReader
 import org.jline.reader.LineReaderBuilder
+import org.jline.terminal.Terminal
 import org.jline.terminal.TerminalBuilder
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import org.libreblock.gui.eros.crash.CrashReportState
 import java.io.IOError
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -57,6 +61,39 @@ class CLITest {
     @Test
     fun `any other error of the reader does not end the input`() {
         assertEquals(101, reads(IllegalStateException("something else")))
+    }
+
+    @Test
+    fun `a crash stops the CLI from reading more commands`() {
+        val crashed = CrashReportState::class.java.getDeclaredField("crashed").apply { isAccessible = true }
+        val previous = CrashReportState.crashed
+        try {
+            crashed.setBoolean(null, true)
+            assertEquals(0, reads(EndOfFileException()))
+        } finally {
+            crashed.setBoolean(null, previous)
+        }
+    }
+
+    @Test
+    fun `a crash closes the terminal from outside the CLI thread`() {
+        val closes = AtomicInteger()
+        val terminal = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Terminal::class.java)) { _, method, _ ->
+            check(method.name == "close")
+            closes.incrementAndGet()
+            null
+        } as Terminal
+        val field = CLI::class.java.getDeclaredField("activeTerminal").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val active = field.get(null) as AtomicReference<Terminal>
+        val previous = active.getAndSet(terminal)
+        try {
+            CLI.closeForCrash()
+            CLI.closeForCrash()
+            assertEquals(1, closes.get())
+        } finally {
+            active.set(previous)
+        }
     }
 
     @Test

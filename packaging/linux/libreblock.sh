@@ -28,15 +28,40 @@ finish() { # ends process $1 that started at $2, by force after $3 seconds
     ! alive "$1" "$2" || kill -KILL "$1" 2>/dev/null
 }
 
-exec 3<&0 # a program in the background would get no input
+# A background command in sh gets no stdin. Use a free descriptor, leaving all inherited ones alone.
+saved_input=
+for fd in 9 8 7 6 5 4 3; do
+    [ ! -L "/proc/$$/fd/$fd" ] || continue
+    saved_input=$fd
+    eval "exec $fd<&0"
+    break
+done
+tty_in= tty_out= tty_error=
+[ ! -t 0 ] || tty_in=true
+[ ! -t 1 ] || tty_out=true
+[ ! -t 2 ] || tty_error=true
 ended=
 process= # that gets the signals
-trap 'ended=true; [ -z "$process" ] || kill -TERM "$process" 2>/dev/null' TERM INT HUP
+hangup=
+interrupted=
+trap 'ended=true; [ -z "$process" ] || kill -TERM "$process" 2>/dev/null' TERM INT
+trap 'hangup=true; interrupted=true; [ -z "$process" ] || kill -HUP "$process" 2>/dev/null' HUP
 while :; do
-    "$lib/bin/libreblock" "$@" <&3 3<&- &
+    if [ -n "$saved_input" ]; then
+        eval "\"\$lib/bin/libreblock\" \"\$@\" <&$saved_input $saved_input<&- &"
+    else
+        "$lib/bin/libreblock" "$@" & # without stdin
+    fi
     process=$!
     [ -z "$ended" ] || kill -TERM "$process" 2>/dev/null # one came before there was a process
-    wait "$process" && code=0 || code=$?
+    [ -z "$hangup" ] || kill -HUP "$process" 2>/dev/null
+    code=127
+    while :; do
+        interrupted=
+        wait "$process" && last=0 || last=$?
+        [ "$last" = 127 ] || code=$last # a previous wait may have had the exit status already
+        [ -z "$ended" ] && [ -n "$interrupted" ] || break
+    done
     if [ -n "$ended" ]; then # a signal ends the wait
         finish "$process" "" 200 # the client takes up to 185 to save its worlds
         wait "$process" 2>/dev/null && last=0 || last=$?
@@ -44,9 +69,19 @@ while :; do
     fi
     process=
     [ -z "$ended" ] && [ -n "$state" ] && rm "$state/restart" 2>/dev/null || break
+    if [ -n "$hangup" ]; then
+        if [ -n "$tty_in" ]; then
+            exec </dev/null
+            [ -z "$saved_input" ] || eval "exec $saved_input<&0"
+        fi
+        [ -z "$tty_out" ] || exec >/dev/null
+        [ -z "$tty_error" ] || exec 2>/dev/null
+        hangup=
+    fi
     export LIBREBLOCK_RESTARTED=true
 done
-exec </dev/null >/dev/null 2>&1 3<&- # nobody has to wait for the end of the output meanwhile
+exec </dev/null >/dev/null 2>&1 # nobody has to wait for the end of the output meanwhile
+[ -z "$saved_input" ] || eval "exec $saved_input<&-"
 holder=
 [ -z "$state" ] || read -r holder started <"$state/clipboard" || :
 if [ -n "$holder" ]; then

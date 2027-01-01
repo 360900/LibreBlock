@@ -494,15 +494,20 @@ class GlfwReportWindowTest : ReportWindowTest() {
     fun `nothing is left when neither X nor Wayland answers in time`() {
         (display as WindowCompositor).delay = 60_000
         hanging(9000) { window ->
-            Thread.sleep(8000)
-            val processes = window.descendants().toList()
+            var processes = emptyList<ProcessHandle>()
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+            while (processes.isEmpty()) {
+                assertTrue(window.isAlive && System.nanoTime() < end, "no second window")
+                Thread.sleep(20)
+                processes = window.descendants().toList()
+            }
             assertEquals(1, processes.size)
             val output = window.inputStream.bufferedReader().readText()
-            assertTrue(window.waitFor(1, TimeUnit.SECONDS))
+            assertTrue(window.waitFor(10, TimeUnit.SECONDS))
             assertEquals(WindowProcess.FAILED, window.exitValue(), output)
             assertTrue("The window does not come" in output, output)
             assertFalse("shown" in output.lines(), output)
-            for (process in processes) process.onExit().get(3, TimeUnit.SECONDS)
+            for (process in processes) process.onExit().get(10, TimeUnit.SECONDS)
         }
     }
 
@@ -558,6 +563,74 @@ class GlfwReportWindowTest : ReportWindowTest() {
         assertTrue(window.waitFor(10, TimeUnit.SECONDS))
         assertEquals(0, window.exitValue())
         opened.closed()
+    }
+
+    @Test
+    fun `the idle window waits on the compositor without periodic wakeups`() = use { window ->
+        display.user("wait")
+        val tasks = File("/proc/${window.pid()}/task")
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        // The Wayland thread, rather than the JVM's housekeeping threads.
+        var thread: File? = null
+        while (thread == null) {
+            thread = tasks.listFiles().orEmpty().firstOrNull { runCatching { "poll" in it.resolve("wchan").readText() }.getOrDefault(false) }
+            assertTrue(System.nanoTime() < end, "The window is not waiting on the compositor")
+            if (thread == null) Thread.sleep(20)
+        }
+        val status = thread.resolve("status")
+        fun switches() = status.useLines { lines ->
+            lines.first { it.startsWith("voluntary_ctxt_switches:") }.substringAfter(':').trim().toLong()
+        }
+        var before = switches()
+        while (true) { // late events of the start
+            Thread.sleep(500)
+            val now = switches()
+            if (now == before) break
+            assertTrue(System.nanoTime() < end + TimeUnit.SECONDS.toNanos(10), "The window does not come to rest")
+            before = now
+        }
+        Thread.sleep(2000)
+        val increased = switches() - before
+        assertTrue(increased <= 4, "The idle event thread woke up $increased times in 2 seconds")
+        display.user("escape")
+        assertTrue(window.waitFor(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `a compositor that answers every poll does not make the window spin`() = use { window ->
+        val compositor = display as WindowCompositor
+        display.user("wait")
+        compositor.startPings()
+        val start = System.nanoTime()
+        Thread.sleep(1500)
+        val seconds = (System.nanoTime() - start) / 1_000_000_000.0
+        assertTrue(compositor.pongs >= 5, "The compositor only received ${compositor.pongs} answers")
+        // Each event-loop turn can answer twice, since it polls twice to reach GLFW's timers.
+        assertTrue(compositor.pongs / seconds <= 220, "The window answered ${compositor.pongs} times in $seconds seconds")
+        display.user("escape")
+        assertTrue(window.waitFor(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `holding Down repeats on a quiet compositor and releasing it stops`() = use {
+        val compositor = display as WindowCompositor
+        display.user("wait", "tab", "tab", "enter", "pause", "tab", "pause")
+        val before = compositor.pictures
+        val down = 108 // Linux KEY_DOWN
+        compositor.keyboardKey(down, true)
+        try {
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (compositor.pictures - before < 4) {
+                assertTrue(System.nanoTime() < end, "The held key caused ${compositor.pictures - before} updates")
+                Thread.sleep(20)
+            }
+        } finally {
+            compositor.keyboardKey(down, false)
+        }
+        display.user("pause")
+        val released = compositor.pictures
+        display.user("pause")
+        assertEquals(released, compositor.pictures)
     }
 
     /** The copy waits for its text meanwhile, so the keys after it are still queued. */

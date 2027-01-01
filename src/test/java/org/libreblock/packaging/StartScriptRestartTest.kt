@@ -30,7 +30,7 @@ class StartScriptRestartTest {
     @TempDir
     lateinit var dir: File
 
-    private fun start(client: String, bundled: Boolean, path: String = System.getenv("PATH")): Process {
+    private fun start(client: String, bundled: Boolean, path: String = System.getenv("PATH"), configure: ProcessBuilder.() -> Unit = {}): Process {
         val script = File("packaging/linux/libreblock.sh").copyTo(dir.resolve("bin/libreblock"), overwrite = true)
         dir.resolve("lib/libreblock/bin").mkdirs()
         dir.resolve("lib/libreblock/bin/libreblock").apply { writeText("#!/bin/sh\n$client\n"); setExecutable(true) }
@@ -38,6 +38,7 @@ class StartScriptRestartTest {
             environment() -= listOf("APPIMAGE", "LIBREBLOCK_RESTARTED", "LIBREBLOCK_START_SCRIPT")
             environment() += mapOf("XDG_RUNTIME_DIR" to dir.path, "PATH" to path)
             if (bundled) environment() += "APPIMAGE" to "/x"
+            configure()
         }.start()
     }
 
@@ -63,6 +64,17 @@ class StartScriptRestartTest {
         assertEquals("--width|a b||in\n--width|a b|true|\n", output)
         assertEquals(3, code)
         assertEquals(emptyList(), left())
+    }
+
+    /** A socket can't be opened by its path. */
+    @Test
+    fun `a client starts when every descriptor is taken`() {
+        val taken = "import os, socket, sys; pair = socket.socketpair(); s = os.dup(pair[0].fileno()); [os.dup2(s, fd) for fd in (0, *range(3, 10))]; " +
+            "[os.set_inheritable(fd, True) for fd in (0, *range(3, 10))]; os.execvp(sys.argv[1], sys.argv[1:])"
+        val process = start("echo run; exit 3", true) { command(listOf("python3", "-c", taken) + command()) }
+        assertEquals("run\n", process.inputStream.bufferedReader().readText())
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+        assertEquals(3, process.exitValue())
     }
 
     @Test
@@ -183,6 +195,46 @@ class StartScriptRestartTest {
     @Test
     fun `a bundled client keeps its code`() {
         assertEquals(255, run("exit 255", true).first)
+    }
+
+    @Test
+    fun `a hangup keeps redirected streams on restart`() {
+        val ready = dir.resolve("ready")
+        val stdout = dir.resolve("stdout")
+        val stderr = dir.resolve("stderr")
+        val client = """
+            if [ -n "${'$'}{LIBREBLOCK_RESTARTED-}" ]; then
+                read -r input || exit 99
+                echo "restarted: ${'$'}input"
+                echo "restarted error" >&2
+                exit 7
+            fi
+            trap '$press; exit 255' HUP
+            touch '${ready.path}'
+            while :; do sleep 0.05; done
+        """.trimIndent()
+        val process = start(client, true) {
+            redirectErrorStream(false)
+            redirectOutput(stdout)
+            redirectError(stderr)
+        }
+        try {
+            process.outputStream.bufferedWriter().use { it.write("kept input\n") }
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (!ready.exists()) {
+                assertTrue(process.isAlive && System.nanoTime() < end)
+                Thread.sleep(20)
+            }
+            assertEquals(0, ProcessBuilder("kill", "-HUP", process.pid().toString()).start().waitFor())
+            assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+            assertEquals("restarted: kept input\n", stdout.readText())
+            assertEquals("restarted error\n", stderr.readText())
+            assertEquals(7, process.exitValue())
+            assertEquals(emptyList(), left())
+        } finally {
+            process.descendants().forEach(ProcessHandle::destroyForcibly)
+            process.destroyForcibly()
+        }
     }
 
     @Test

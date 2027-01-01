@@ -19,6 +19,8 @@ import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.DataObserver.Companion.removeObserver
 import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.shutdown.ShutdownReason
 import org.libreblock.client.Client
@@ -50,6 +52,7 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.terminal.cli.CLI
 import org.libreblock.util.crash.ReportPrivacy
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -64,9 +67,11 @@ import java.nio.file.Files
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
+import kotlin.reflect.jvm.isAccessible
 import kotlin.system.exitProcess
 
 /** Crash reports of the client, the stored crash and the crash sequence */
@@ -90,7 +95,6 @@ object ClientCrashes {
     /** And this long after that the system ends it, if the halt itself does not come through. */
     private const val NATIVE_MS = 5000L
     private const val PRINT_MS = 3000L
-    private const val REST_MS = 50L
     const val MAX_SUPPRESSED = 8
     private val reload = ReloadRecord()
     private var stored: CrashReport? = null
@@ -629,6 +633,7 @@ object ClientCrashes {
      */
     private fun print(report: CrashReport, text: String, stream: PrintStream?, folder: File = folder(), trace: Throwable? = null): File? {
         val file = save(report, folder, text = text)
+        catchAll { if (WindowProcess.available()) Restart.rememberStreams() }
         printing {
             val out = stream ?: catchAll { Log.SYSTEM_OUT_STREAM } ?: output ?: System.out
             catchAll { trace?.printStackTrace() }
@@ -695,6 +700,10 @@ object ClientCrashes {
     /** Opens the window of the only report a process ends with, or, not [reported], that of a start that fails with [text]; whether there is one. */
     internal fun show(activity: CrashActivity, error: Throwable?, file: File?, text: String?, reported: Boolean = true): Boolean {
         if (!WindowProcess.available()) return false // the names of all worlds and players take time
+        if (WindowProcess.bound) {
+            catchAll { (Rendering.current?.rendering ?: Client.active?.rendering)?.stopAudio() }
+            catchAll { CLI.closeForCrash() }
+        }
         val content = WindowContent.crash(activity, CrashActivity.memory(error), file?.absolutePath).copy(reported = reported)
         window = WindowProcess.open(content, if (file == null) text else null)
         return window != null
@@ -733,7 +742,14 @@ object ClientCrashes {
         catchAll { hide(context.window) }
         if (!window.open) return
         catchAll { context.rendering.audioPlayer?.stopAll() }
-        while (window.open && context.state.active) Thread.sleep(REST_MS) // any exit stops the game first
+        val stopped = CompletableFuture<Unit>()
+        val state = context::state.apply { isAccessible = true }
+        val observer = state.observe(stopped, instant = true) { if (!it.active) stopped.complete(Unit) }
+        try {
+            window.closed(until = stopped)
+        } finally {
+            state.removeObserver(observer)
+        }
     }
 
     /** Not destroyed: its graphics are released at the exit. */

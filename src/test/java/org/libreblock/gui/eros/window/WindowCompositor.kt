@@ -131,6 +131,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         private var silent = false
         private var over = false
         private var selection = 0
+        private var pinging = false
         private var serial = 100
         private var made = SERVER_IDS
 
@@ -141,6 +142,14 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
 
         @Volatile
         var title: String? = null
+            private set
+
+        @Volatile
+        var pictures = 0
+            private set
+
+        @Volatile
+        var pongs = 0
             private set
 
         // region wire
@@ -238,6 +247,10 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
                 "wl_shm_pool" to 0 -> buffers[make("wl_buffer")] =
                     Buffer(pools.getValue(target), arguments.getInt(), arguments.getInt(), arguments.getInt(), arguments.getInt())
                 "xdg_wm_base" to 2 -> { frame = make("xdg_surface"); surface = arguments.getInt() }
+                "xdg_wm_base" to 3 -> if (pinging) {
+                    pongs++
+                    ping(target)
+                }
                 "xdg_surface" to 1 -> toplevel = make("xdg_toplevel")
                 "xdg_toplevel" to 2 -> title = arguments.string()
                 "xdg_toplevel" to 0 -> { toplevel = 0; image = null; focused = false }
@@ -335,6 +348,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
             val buffer = buffers[attached]
             image = buffer?.let(::read)
             if (buffer == null) return
+            pictures++
             send(attached, 0)
             draw()
             if (focused) return
@@ -351,6 +365,15 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         }
 
         private fun each(type: String, action: (Int) -> Unit) = types.filterValues { it == type }.keys.forEach(action)
+
+        private fun ping(base: Int) = send(base, 0) { putInt(++serial) }
+
+        /** One event for each answer, like a compositor and a client in a protocol feedback loop. */
+        @Synchronized
+        fun startPings() {
+            pinging = true
+            ping(types.entries.first { it.value == "xdg_wm_base" }.key)
+        }
 
         // region clipboard
 
@@ -445,6 +468,10 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     private fun window() = client?.image
 
     val title get() = client?.title
+    val pictures get() = client!!.pictures
+    val pongs get() = client!!.pongs
+
+    fun startPings() = client!!.startPings()
 
     private fun until(what: String, condition: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
