@@ -47,7 +47,7 @@ class BundledNativesTest {
         }
 
         val text = String(data, Charsets.ISO_8859_1)
-        for ((symbols, limit) in listOf("GLIBC" to floors.glibc, "GLIBCXX" to floors.glibcxx)) {
+        for ((symbols, limit) in listOf("GLIBC" to floors.glibc, "GLIBCXX" to floors.glibcxx, "CXXABI" to floors.cxxabi)) {
             val needed = Regex("""\b${symbols}_(\d+(?:\.\d+)+)\b""").findAll(text).map { version(it.groupValues[1]) }.maxWithOrNull(VERSIONS) ?: continue
             assertTrue(VERSIONS.compare(needed, limit) <= 0, "$name needs ${symbols}_${needed.joinToString(".")}, the packages declare ${limit.joinToString(".")}")
         }

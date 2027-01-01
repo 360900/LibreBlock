@@ -423,8 +423,8 @@ class GlfwReportWindowTest : ReportWindowTest() {
         leavesNoFont()
     }
 
-    /** The time until the window says [word], and what it said before. */
-    private fun until(word: String): Pair<Long, List<String>> = use { window ->
+    /** The time until the window says [word], and what it said before, with its errors in the order they came. */
+    private fun until(word: String): Pair<Long, List<String>> = use(merged = true) { window ->
         val lines = window.inputStream.bufferedReader().lineSequence()
         display.user("wait")
         val start = System.nanoTime()
@@ -439,15 +439,14 @@ class GlfwReportWindowTest : ReportWindowTest() {
         val (time, before) = until("shown")
         assertTrue(time > 200, "$time")
         assertFalse("ready" in before, "$before")
-        assertFalse("did not say" in windowErrors.readText(), windowErrors.readText())
+        assertFalse(before.any { NOT_DRAWN in it }, "$before")
     }
 
     @Test
     fun `a window that nobody sees is ready a little later, but not shown`() {
         (display as WindowCompositor).drawing = null
         val before = until("ready").second
-        val errors = windowErrors.readText()
-        assertTrue("did not say that it drew the window" in errors, errors)
+        assertTrue(before.any { NOT_DRAWN in it }, "$before")
         assertFalse("shown" in before)
         (display as WindowCompositor).drawing = 2500
         assertTrue("ready" in until("shown").second) // once somebody does
@@ -677,5 +676,9 @@ class GlfwReportWindowTest : ReportWindowTest() {
             assertTrue("The compositor takes no pictures from memory" in errors, errors)
             assertFalse("shown" in output.lines(), output)
         }
+    }
+
+    private companion object {
+        const val NOT_DRAWN = "did not say that it drew the window"
     }
 }

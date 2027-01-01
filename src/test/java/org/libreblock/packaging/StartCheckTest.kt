@@ -18,13 +18,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** packaging/linux/start-check.sh with clients that are only scripts; a file says which windows there are, and how they are mapped. */
+/** packaging/linux/start-check.sh with clients that are only scripts; files say which windows there are, how they are mapped, and which screen takes clicks. */
 @EnabledOnOs(OS.LINUX)
 class StartCheckTest {
     @TempDir
@@ -42,23 +44,43 @@ class StartCheckTest {
                 [ ! -f "${'$'}HOME/map" ] || echo '     0x200008 "LibreBlock 1.2.3* 26.4 | FPS: 46.3": ("libreblock" "org.libreblock.LibreBlock")  854x480+213+272  +213+272'
                 [ ! -f "${'$'}HOME/crashed" ] || echo '     0x200009 "LibreBlock crashed": ("libreblock" "libreblock")  854x480+213+272  +213+272'
             else
-                echo "  Map State: ${'$'}(cat "${'$'}HOME/map")"
+                printf '  Width: $WIDTH\n  Height: $HEIGHT\n  Map State: %s\n' "${'$'}(cat "${'$'}HOME/map")"
             fi
+            """.trimIndent()
+        )
+        val title = ScreenSpec.Title.buttons(WIDTH, HEIGHT).options
+        val listing = OptionsSpec.options(WIDTH, HEIGHT).serverListing
+        program(
+            "bin/xdotool", """
+            [ -f "${'$'}HOME/screen" ] || exit 0
+            read -r screen < "${'$'}HOME/screen"
+            inside() { [ "${'$'}x" -ge "${'$'}1" ] && [ "${'$'}x" -lt "${'$'}((${'$'}1 + ${'$'}3))" ] && [ "${'$'}y" -ge "${'$'}2" ] && [ "${'$'}y" -lt "${'$'}((${'$'}2 + 20))" ]; }
+            case "${'$'}*" in
+                "mousemove --window 0x200008 "*" click 1")
+                    x=${'$'}4 y=${'$'}5
+                    if [ "${'$'}screen" = title ] && inside ${title.x} ${title.y} 98; then echo options > "${'$'}HOME/screen"
+                    elif [ "${'$'}screen" = options ] && inside ${listing.x} ${listing.y} 150; then echo changed > "${'$'}HOME/screen"; fi ;;
+                "key Escape")
+                    [ "${'$'}screen" != changed ] || [ ! -d "${'$'}HOME/data/libreblock" ] || echo allowServerListing:false > "${'$'}HOME/data/libreblock/options.txt"
+                    echo title > "${'$'}HOME/screen" ;;
+                *) exit 1 ;;
+            esac
             """.trimIndent()
         )
     }
 
-    private val window = "echo IsViewable > \"\$HOME/map\"; mkdir -p \"\$XDG_DATA_HOME/libreblock/crash-reports\""
-    private val title = "echo 'Starting the in-game title screen!'"
+    private val window = "echo IsViewable > \"\$HOME/map\"; mkdir -p \"\$XDG_DATA_HOME/libreblock/crash-reports\"; echo startedCleanly:false >> \"\$XDG_DATA_HOME/libreblock/options.txt\""
+    private val loading = "echo 'Starting the in-game title screen!'"
+    private val title = "$loading; echo title > \"\$HOME/screen\""
     private val closes = "echo 'Render window destroyed!'"
 
     /** Waits for the signal and then does [end] */
     private fun wait(end: String = "$closes; exit 143") = "trap \"$end\" TERM; while :; do sleep 0.1; done"
 
-    private fun check(client: String): Pair<Int, String> {
+    private fun check(client: String, variables: Map<String, String> = emptyMap()): Pair<Int, String> {
         val process = ProcessBuilder("sh", "packaging/linux/start-check.sh", program("client", client).path).redirectErrorStream(true).apply {
             val temporary = dir.resolve("tmp").apply { mkdirs() }
-            environment() += mapOf("PATH" to "${dir.path}/bin:${System.getenv("PATH")}", "TMPDIR" to temporary.path, "START_LIMIT" to "3", "START_STAY" to "2", "END_LIMIT" to "2")
+            environment() += mapOf("PATH" to "${dir.path}/bin:${System.getenv("PATH")}", "TMPDIR" to temporary.path, "START_LIMIT" to "6", "START_STAY" to "2", "END_LIMIT" to "2") + variables
         }.start()
         val output = process.inputStream.bufferedReader().readText()
         assertTrue(process.waitFor(30, TimeUnit.SECONDS))
@@ -90,6 +112,44 @@ class StartCheckTest {
         }
         assertEquals(":99", value("DISPLAY"))
         assertFalse(lines.any { it.startsWith("WAYLAND_DISPLAY=") })
+    }
+
+    @Test
+    fun `the client gets nothing of the environment of the user`() {
+        val seen = dir.resolve("seen")
+        val sentinel = dir.resolve("sentinel").apply { writeText("keep") }
+        val inherited = listOf(
+            "JAVA_OPTS", "LIBREBLOCK_OPTS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "JAVA_HOME", "CLASSPATH", "LD_PRELOAD_TEST", "WAYLAND_DISPLAY",
+            "LIBREBLOCK_START_SCRIPT", "LIBREBLOCK_RESTARTED", "APPIMAGE", "XDG_SESSION_TYPE",
+        ).associateWith { sentinel.path } + mapOf("LIBREBLOCK_RESTART_FILE" to sentinel.path, "JAVA_TOOL_OPTIONS" to "-Dsentinel=true")
+        // the real client deletes that file first
+        val client = "env > '$seen'; rm -f \"\$LIBREBLOCK_RESTART_FILE\"; $window; $title; ${wait()}"
+        assertEquals(0 to "The client starts and ends\n", check(client, inherited))
+        assertEquals("keep", sentinel.readText())
+        val lines = seen.readLines()
+        assertFalse(lines.any { "sentinel" in it }, lines.toString())
+        val own = setOf(
+            "PATH", "HOME", "TMPDIR", "DISPLAY", "LC_ALL", "LIBGL_ALWAYS_SOFTWARE", "ALSOFT_DRIVERS", "LIBREBLOCK_NARRATOR", "JAVA_TOOL_OPTIONS", "DBUS_SESSION_BUS_ADDRESS",
+            "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
+        )
+        assertEquals(emptySet(), lines.map { it.substringBefore('=') }.toSet() - own - setOf("PWD", "SHLVL", "OLDPWD", "_")) // those are of the shell
+    }
+
+    @Test
+    fun `a title screen behind the loading overlay is no start`() = fails("The title menu does not answer", "$window; $loading; ${wait()}")
+
+    @Test
+    fun `a title menu that answers late is a start`() {
+        val late = "$window; $loading; (sleep 4; echo title > \"\$HOME/screen\") & ${wait()}"
+        assertEquals(0 to "The client starts and ends\n", check(late, mapOf("START_LIMIT" to "20")))
+    }
+
+    @Test
+    fun `the limit counts the time of a display that hangs`() {
+        program("bin/xwininfo", "exec sleep 60")
+        val start = System.nanoTime()
+        fails("No window with the title screen", "$window; $title; ${wait()}")
+        assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(12))
     }
 
     @Test
@@ -129,5 +189,10 @@ class StartCheckTest {
         for ((source, text) in sources.zip(listOf("Starting the in-game title screen", "Render window destroyed"))) {
             assertTrue("{ \"$text" in source && "grep -q '$text'" in File("packaging/linux/start-check.sh").readText(), text)
         }
+    }
+
+    private companion object {
+        const val WIDTH = 854
+        const val HEIGHT = 480
     }
 }

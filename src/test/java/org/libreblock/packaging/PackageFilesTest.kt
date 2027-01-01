@@ -86,7 +86,7 @@ class PackageFilesTest {
         fun dependencies(section: String) = section.substringAfter("depends: [").substringBefore("]\n").split(',').map { it.trim() }
         // YAML takes no braces in a list without quotes
         for (library in listOf("\"libc6 (>= \${GLIBC})\"", "libgcc-s1", "\"libstdc++6 (>= \${GCC})\"")) assertTrue(library in dependencies(deb), library)
-        for (library in listOf("\"libc.so.6(GLIBC_\${GLIBC})(64bit)\"", "libgcc_s.so.1()(64bit)", "\"libstdc++.so.6(GLIBCXX_\${GLIBCXX})(64bit)\"")) {
+        for (library in listOf("\"libc.so.6(GLIBC_\${GLIBC})(64bit)\"", "libgcc_s.so.1()(64bit)", "\"libstdc++.so.6(GLIBCXX_\${GLIBCXX})(64bit)\"", "\"libstdc++.so.6(CXXABI_\${CXXABI})(64bit)\"")) {
             assertTrue(library in dependencies(rpm), library)
         }
     }
@@ -108,6 +108,10 @@ class PackageFilesTest {
             val text = read(file.path)
             for (action in Regex("""uses: (\S+)""").findAll(text)) assertTrue(Regex("""@[0-9a-f]{40}$""").containsMatchIn(action.groupValues[1]), action.value)
             assertFalse("/continuous/" in text, file.name)
+            for (image in Regex("""(?m)^ +image: (.+)$""").findAll(text)) assertTrue(Regex("""@sha256:[0-9a-f]{64}$""").containsMatchIn(image.groupValues[1]), image.value)
+            assertFalse("trusted=yes" in text || "sources.list" in text, file.name) // what other repositories have can change
+            val lines = text.lines()
+            for ((index, line) in lines.withIndex()) if ("curl " in line) assertTrue("| sha256sum -c -" in lines[index + 1], line)
             val (common, jobs) = text.split("\njobs:\n")
             assertTrue("\npermissions:\n  contents: read\n" in common, file.name)
             val writing = Regex("""(?m)^  (\w[\w-]*):\n(?:(?:   .*)?\n)*?    permissions:\n      contents: write$""").findAll(jobs).map { it.groupValues[1] }.toList()

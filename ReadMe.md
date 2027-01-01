@@ -39,7 +39,7 @@ All but the AUR recipes start from an image with its own Java runtime. The JDK t
 ```sh
 ./gradlew runtimeImage # build/image/libreblock, runs as it is: bin/libreblock
 
-# deb and rpm for amd64 or arm64, needs nfpm, readelf and unzip; stops when the Java in the image needs more than they declare
+# deb and rpm for amd64 or arm64, needs nfpm, readelf and unzip; stops when the image is incomplete, for another architecture or needs more than they declare
 packaging/linux/build.sh 1.2.3 amd64 build/distributions
 
 # AppImage, needs appimagetool, curl, file and network access

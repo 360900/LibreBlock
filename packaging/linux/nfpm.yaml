@@ -52,7 +52,7 @@ overrides:
       libXtst.so.6()(64bit), libXcursor.so.1()(64bit), libXinerama.so.1()(64bit), libXrandr.so.2()(64bit),
       libfontconfig.so.1()(64bit), libEGL.so.1()(64bit), libwayland-client.so.0()(64bit), libwayland-cursor.so.0()(64bit),
       libwayland-egl.so.1()(64bit), libxkbcommon.so.0()(64bit), "libc.so.6(GLIBC_${GLIBC})(64bit)", libgcc_s.so.1()(64bit),
-      "libstdc++.so.6(GLIBCXX_${GLIBCXX})(64bit)", findutils,
+      "libstdc++.so.6(GLIBCXX_${GLIBCXX})(64bit)", "libstdc++.so.6(CXXABI_${CXXABI})(64bit)", findutils,
       font(cantarell) # openSUSE's fontconfig brings no font, and Java draws no text without one; Fedora's brings this one
     ]
     recommends: [libpulse.so.0()(64bit), xdg-utils]
