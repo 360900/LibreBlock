@@ -139,4 +139,12 @@ class PalettedArrayTest {
             assertSameEntries(source, paletted)
         }
     }
+
+    @Test
+    fun `a small array packed after a large one`() {
+        PalettedArray.of(Array<Any?>(4096) { it % 300 })
+        val values = Array<Any?>(64) { it % 5 }
+        val packed = PalettedArray.of(values)
+        assertEquals(values.toList(), List(64) { packed[it] })
+    }
 }

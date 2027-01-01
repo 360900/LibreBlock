@@ -40,6 +40,7 @@ class HotPathAllocationTest {
     private var sink: Any? = null
 
     private fun assertAllocates(limit: Long, runs: Int = 1000, action: () -> Any?) {
+        check(threads.currentThreadAllocatedBytes >= 0L)
         fun allocated(): Long {
             val before = threads.currentThreadAllocatedBytes
             repeat(runs) { sink = action() }
@@ -104,7 +105,7 @@ class HotPathAllocationTest {
     @Test
     fun `allocation rate between two samples`() {
         val rate = AllocationRate()
-        rate.sample()
+        rate.sample(Long.MAX_VALUE, 0L, 0L) // the next one is never due
         assertAllocates(16, runs = 100) { rate.sample() }
     }
 
