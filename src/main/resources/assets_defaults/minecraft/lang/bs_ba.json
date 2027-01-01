@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "Odbijene datoteke: %1$s",
   "gui.fileDropFailure.title": "Datoteke nije bilo moguće dodati",
-  "gui.friends.my_profile_name.narration": "Tvoje ime na profilu je %1$s",
+  "gui.friends.my_profile_name.narration": "Kopiraj ime profila %1$s u privremenu memoriju",
   "gui.friends.player_options": "Opcije igrača",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",

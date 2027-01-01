@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "Ôdrzucono %1$s plikōw",
   "gui.fileDropFailure.title": "Plikōw niy idzie dodać",
-  "gui.friends.my_profile_name.narration": "Twōj nick na profilu to %1$s",
+  "gui.friends.my_profile_name.narration": "Kopiuj nick profilu %1$s do schowka",
   "gui.friends.player_options": "Ôpcyje gracza",
   "gui.friends.presence.status.offline": "Ôffline",
   "gui.friends.presence.status.online": "Online",

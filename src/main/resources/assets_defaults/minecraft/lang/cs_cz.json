@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "Počet odmítnutých souborů: %1$s",
   "gui.fileDropFailure.title": "Soubory nebylo možné přidat",
-  "gui.friends.my_profile_name.narration": "Jméno vašeho profilu je %1$s",
+  "gui.friends.my_profile_name.narration": "Kopírovat jméno profilu %1$s do schránky",
   "gui.friends.player_options": "Možnosti hráče",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",
