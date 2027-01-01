@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "lo %1$s datni cu se zunti",
   "gui.fileDropFailure.title": "lo datni cu na ka'e se jmina",
-  "gui.friends.my_profile_name.narration": "lo cmene be lo do datni cu %1$s",
+  "gui.friends.my_profile_name.narration": "ko punji lo fukpi be lo kelci datni cmene po'u zoi gy. %1$s gy. be'o lo kopi dacti",
   "gui.friends.player_options": "lo se cuxna be lo kelci",
   "gui.friends.presence.status.offline": "na jorne",
   "gui.friends.presence.status.online": "jorne",

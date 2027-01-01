@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s filez got rejectd",
   "gui.fileDropFailure.title": "Filez Cud Not Be Addd",
-  "gui.friends.my_profile_name.narration": "Ur profile name iz %1$s",
+  "gui.friends.my_profile_name.narration": "Kopy profile name %1$s to ur clipboard",
   "gui.friends.player_options": "Playr Opshunz",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",

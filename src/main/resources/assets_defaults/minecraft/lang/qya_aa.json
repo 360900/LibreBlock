@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fili lá cilinë",
   "gui.fileDropFailure.title": "Fili lá poltë nancar",
-  "gui.friends.my_profile_name.narration": "Profile esselya ná %1$s",
+  "gui.friends.my_profile_name.narration": "Copië i profile essë «%1$s» na clipboard-tya",
   "gui.friends.player_options": "Tyálindo cestali",
   "gui.friends.presence.status.offline": "Lá yanwëa",
   "gui.friends.presence.status.online": "Yanwëa",

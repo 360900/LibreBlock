@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s files were rejected",
   "gui.fileDropFailure.title": "Files Could Not Be Added",
-  "gui.friends.my_profile_name.narration": "Copy profile name %1$s unto thy clipboard",
+  "gui.friends.my_profile_name.narration": "Copy the profile name %1$s unto thy clipboard",
   "gui.friends.player_options": "Player Options",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",

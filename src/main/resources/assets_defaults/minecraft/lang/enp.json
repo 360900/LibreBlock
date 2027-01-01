@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s files were turned away",
   "gui.fileDropFailure.title": "Files Could Not Be Put In",
-  "gui.friends.my_profile_name.narration": "Copy shown name %1$s to your clipboard",
+  "gui.friends.my_profile_name.narration": "Twin the shown name %1$s onto your clipboard",
   "gui.friends.player_options": "Player Ways",
   "gui.friends.presence.status.offline": "Off the Net",
   "gui.friends.presence.status.online": "On the Net",

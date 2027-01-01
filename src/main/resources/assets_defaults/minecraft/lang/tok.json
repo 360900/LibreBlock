@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "lipu %1$s li kama ala",
   "gui.fileDropFailure.title": "lipu li ken ala kama",
-  "gui.friends.my_profile_name.narration": "nimi pi poki jan sina li %1$s",
+  "gui.friends.my_profile_name.narration": "o kope e nimi «%1$s» pi poki jan tawa poki sitelen",
   "gui.friends.player_options": "nasin jan musi",
   "gui.friends.presence.status.offline": "linja ala",
   "gui.friends.presence.status.online": "linja lon",

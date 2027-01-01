@@ -1,0 +1,15 @@
+assets.missing.retry
+profiles.manager.block
+profiles.manager.gui
+profiles.manager.other
+profiles.profile.list.button.settings
+general.dialog.profile.create.name.label
+mod.name
+menu.options.clouds.title
+menu.options.clouds.enabled
+menu.options.clouds.flat
+wawla.health
+wawla.light
+menu.options.chat.hidden
+debug.environment.layers
+credits.roll.sounds

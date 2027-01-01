@@ -1,0 +1,7 @@
+main.account.state.offline
+main.account.add.offline.add_button
+profiles.manager.gui
+general.dialog.profile.create.name.label
+mod.name
+menu.options.chat.hidden
+debug.environment.layer.biome

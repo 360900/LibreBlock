@@ -1,0 +1,2 @@
+profiles.manager.eros
+mods_packs.tab.mods
