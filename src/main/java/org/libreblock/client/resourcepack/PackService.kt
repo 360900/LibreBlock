@@ -441,15 +441,14 @@ object PackService {
         }
     }
 
-    /** Saves the selection to the options; reloads when the selected ids changed */
-    fun commit(): Boolean {
-        val changed = synchronized(repository) {
-            val changed = options?.commit(repository) ?: return false
+    /** Saves the selection to the options; reloads when others are loaded. The options do not tell that: fresh ones list no pack, and a selection can wait since an earlier pack screen. */
+    fun commit() {
+        val outdated = synchronized(repository) {
+            options?.commit(repository) ?: return
             GameOptionsManager.save()
-            changed
+            reloads.outdated
         }
-        if (changed) reload()
-        return changed
+        if (outdated) reload()
     }
 
     fun refresh() = repository.refresh()

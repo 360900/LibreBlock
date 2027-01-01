@@ -82,6 +82,42 @@ class PackReloadsTest {
     }
 
     @Test
+    fun `a selection is outdated until it is loaded or being opened`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla"))
+        val during = mutableListOf<Boolean>()
+        lateinit var reloads: PackReloads
+        reloads = PackReloads(repository, object : ReloadHooks {
+            override fun apply(packs: List<Pack>) {
+                during += reloads.outdated
+                repository.select(listOf("vanilla", "file/a.zip")) // while the others are opened
+                during += reloads.outdated
+            }
+        })
+        assertTrue(reloads.outdated) // not known yet
+        reloads.reload()
+        assertEquals(listOf(false, true), during)
+        assertTrue(reloads.outdated)
+        reloads.reload()
+        assertFalse(reloads.outdated)
+        reloads.loaded(listOf("vanilla", "file/a.zip", "${PackSources.SERVER_PREFIX}x"))
+        assertFalse(reloads.outdated)
+        reloads.loaded(listOf("vanilla", "file/a.zip", "file/deleted.zip"))
+        assertTrue(reloads.outdated)
+    }
+
+    @Test
+    fun `packs that failed to load are not those in use`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val reloads = PackReloads(repository, Hooks(1))
+        reloads.reload()
+        assertFalse(reloads.outdated)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        assertTrue(reloads.outdated)
+    }
+
+    @Test
     fun `failed reload drops the user's packs`() {
         val repository = repository(vanilla, a)
         repository.select(listOf("vanilla", "file/a.zip"))

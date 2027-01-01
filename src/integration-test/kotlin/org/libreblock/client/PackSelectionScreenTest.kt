@@ -110,6 +110,7 @@ class PackSelectionScreenTest {
         profile().assets.incompatiblePacks.clear()
         profile().assets.selectedPacks.clear()
         profile().assets.selectedPacks += "vanilla"
+        PackService.reloads.loaded(PackService.repository.selectedIds) // the client loads none here
     }
 
     private fun run(test: (RenderContext, GUIRenderer) -> Unit) {
@@ -371,6 +372,64 @@ class PackSelectionScreenTest {
         assertEquals(PackService.repository.selectedIds, listOf("vanilla", "file/Alpha", "file/Beta"))
         assertEquals(profile().assets.selectedPacks, listOf("vanilla", "file/Alpha", "file/Beta"))
         await { reloads.get() > before }
+    }
+
+    fun `leaving with the selection of fresh options saves it without a reload`() = run { context, gui ->
+        profile().assets.selectedPacks.clear()
+        val screen = open(context, gui)
+        assertEquals(ids(screen.model.selected), listOf("vanilla"))
+        val before = reloads.get()
+        click(context, gui, screen.position(screen.done)!! + Vec2f(5, 5))
+        awaitPackThread()
+        assertEquals(reloads.get(), before)
+        assertEquals(profile().assets.selectedPacks, listOf("vanilla"))
+    }
+
+    fun `a selection left at the drop alert is loaded by a later Done`() = run { context, gui ->
+        val screen = open(context, gui)
+        val dropped = Files.writeString(folder.parent / "notes.txt", "").toString()
+        fire(context) {
+            screen.model.select(screen.model.columns.available.first { it.id == "file/Alpha" })
+            context.events.fire(FileDropEvent.of(context, listOf(dropped)))
+        }
+        awaitFrames(context, 1)
+        val confirm = screen<ConfirmScreen>(gui)!!
+        click(context, gui, confirm.position(confirm.yesButton)!! + Vec2f(5, 5))
+        assertTrue(screen<PackAlertScreen>(gui) != null)
+        val before = reloads.get()
+        key(context, KeyCodes.KEY_ESCAPE)
+        awaitFrames(context, 2)
+        assertTrue(screen<Any>(gui) is TitleScreen)
+        awaitPackThread()
+        assertEquals(reloads.get(), before)
+
+        val again = open(context, gui)
+        assertEquals(ids(again.model.selected), listOf("file/Alpha", "vanilla"))
+        click(context, gui, again.position(again.done)!! + Vec2f(5, 5))
+        awaitPackThread()
+        assertEquals(reloads.get(), before + 1)
+        assertEquals(profile().assets.selectedPacks, listOf("vanilla", "file/Alpha"))
+
+        await { gui.overlay == null } // it takes the clicks
+        val last = open(context, gui)
+        click(context, gui, last.position(last.done)!! + Vec2f(5, 5))
+        awaitPackThread()
+        assertEquals(reloads.get(), before + 1)
+    }
+
+    fun `Done after a loaded pack was deleted loads the others`() = run { context, gui ->
+        PackService.repository.select(listOf("vanilla", "file/Alpha", "file/Beta"))
+        profile().assets.selectedPacks += listOf("file/Alpha", "file/Beta")
+        PackService.reloads.loaded(PackService.repository.selectedIds)
+        val screen = open(context, gui)
+        assertEquals(ids(screen.model.selected), listOf("file/Beta", "file/Alpha", "vanilla"))
+        (folder / "Alpha").toFile().deleteRecursively()
+        await { ids(screen.model.selected) == listOf("file/Beta", "vanilla") }
+        val before = reloads.get()
+        click(context, gui, screen.position(screen.done)!! + Vec2f(5, 5))
+        awaitPackThread()
+        assertEquals(reloads.get(), before + 1)
+        assertEquals(profile().assets.selectedPacks, listOf("vanilla", "file/Beta"))
     }
 
     fun `dropped files`() = run { context, gui ->

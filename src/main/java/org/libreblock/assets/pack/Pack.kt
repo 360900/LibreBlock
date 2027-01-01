@@ -80,6 +80,9 @@ class PackRepository(private val sources: List<PackSourceProvider>) {
 
     val selectedIds get() = selected.map { it.id }
 
+    /** The selected ids the options hold */
+    val optionIds get() = selected.filterNot(Pack::fixed).map(Pack::id)
+
     operator fun get(id: String) = available[id]
 
     private fun discover(): Map<String, Pack> {

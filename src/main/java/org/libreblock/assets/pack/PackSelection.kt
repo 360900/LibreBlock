@@ -40,7 +40,7 @@ class PackOptions(val selected: MutableList<String> = mutableListOf(), val incom
     /** Rewrites both lists from the selection; returns whether [selected] changed */
     fun commit(repository: PackRepository): Boolean {
         val packs = repository.selected.filter { !it.fixed }
-        val ids = packs.map { it.id }
+        val ids = repository.optionIds
         val changed = ids != selected
         selected.clear()
         selected += ids

@@ -117,6 +117,10 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
     private class Loaded(val packs: List<String>? = null, val previous: List<String>? = null)
 
     private val loaded = AtomicReference(Loaded())
+    @Volatile private var opening: List<String>? = null
+
+    /** Whether other packs are selected than those in use, or being opened now; also while that is not known. Those of a server come and go with their own reloads. */
+    val outdated: Boolean get() = (opening ?: loaded.get().packs)?.filterNot { it.startsWith(PackSources.SERVER_PREFIX) } != repository.optionIds
 
     /** [packs] are in use now. The render thread says so for a join: it must not wait for a reload, which may wait for it. */
     fun loaded(packs: List<String>) {
@@ -144,6 +148,7 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         // The overlay can take a while to cover the screen.
         val packs = repository.selected
         val applied = packs.map { it.id }
+        opening = applied
         val failure = try {
             if (hooks.active()) hooks.apply(packs)
             null
@@ -152,6 +157,8 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         } finally {
             finished()
         }
+        if (failure == null && hooks.active()) loaded(applied)
+        opening = null
         if (failure is InterruptedException) {
             Thread.currentThread().interrupt()
             throw failure
@@ -159,7 +166,6 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         if (failure != null) logFailure(failure, recovered)
         if (!hooks.active()) return
         if (failure == null) {
-            loaded(applied)
             hooks.succeeded()
             if (recovered) hooks.toast(LOAD_FAIL, message) else if (freed == true) hooks.toast(OUT_OF_MEMORY, WORLD_LEFT)
             return

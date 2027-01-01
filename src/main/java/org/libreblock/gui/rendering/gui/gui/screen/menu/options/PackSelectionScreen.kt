@@ -92,9 +92,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         override val repository get() = PackService.repository
         override val folder: Path get() = PackService.folder
         override fun openFolder() = PackService.openFolder()
-        override fun commit() {
-            PackService.commit()
-        }
+        override fun commit() = PackService.commit()
 
         /** Without another selection nothing reloads, but the packs themselves can be others now. */
         override fun closed(client: Client?) {
