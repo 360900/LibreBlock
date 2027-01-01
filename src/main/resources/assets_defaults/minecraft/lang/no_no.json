@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s filer ble avvist",
   "gui.fileDropFailure.title": "Filene kunne ikke legges til",
-  "gui.friends.my_profile_name.narration": "Profilnavnet ditt er %1$s",
+  "gui.friends.my_profile_name.narration": "Kopier profilnavnet %1$s til utklippstavlen",
   "gui.friends.player_options": "Spillervalg",
   "gui.friends.presence.status.offline": "Frakoblet",
   "gui.friends.presence.status.online": "Pålogget",

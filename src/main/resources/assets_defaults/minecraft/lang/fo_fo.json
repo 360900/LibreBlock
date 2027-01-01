@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fílur vórðu vrakaðar",
   "gui.fileDropFailure.title": "Fílur kundu ikki leggjast aftrat",
-  "gui.friends.my_profile_name.narration": "Navnið á prófílinum tínum er %1$s",
+  "gui.friends.my_profile_name.narration": "Avrita profilnavnið %1$s til klippiborðið",
   "gui.friends.player_options": "Spælaravalmøguleikar",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",

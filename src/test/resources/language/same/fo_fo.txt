@@ -1,0 +1,3 @@
+# Words that are rightly the same as in English, one key per line.
+main.account.state.offline
+mods_packs.tab.mods
