@@ -53,7 +53,8 @@ open class MenuSlot(
     /** Result slots draw their item without a holder (common rule 5). */
     open val holderless: Boolean get() = false
 
-    open fun maxStackSize(stack: ItemStack) = minOf(limit, ItemRules.maxStackSize(stack))
+    /** How many of [stack] fit here; [most] is the limit of the item. */
+    open fun maxStackSize(stack: ItemStack, most: Int = ItemRules.maxStackSize(stack)) = minOf(limit, most)
 
     fun allowModification() = mayPickup() && stack.let { it == null || mayPlace(it) }
 
@@ -77,11 +78,11 @@ open class MenuSlot(
     /** Runs after the player took [stack] from this slot; returns the stack the player receives. */
     open fun onTake(stack: ItemStack): ItemStack = stack
 
-    /** Inserts up to [increment] items of [stack] and returns what is left (click rule 10). */
-    fun safeInsert(stack: ItemStack?, increment: Int = stack?.count ?: 0): ItemStack? {
+    /** Inserts up to [increment] items of [stack] and returns what is left; [most] is the limit of the item. */
+    fun safeInsert(stack: ItemStack?, increment: Int = stack?.count ?: 0, most: Int? = null): ItemStack? {
         if (stack == null || !mayPlace(stack)) return stack
         val current = this.stack
-        val count = minOf(increment, stack.count, maxStackSize(stack) - (current?.count ?: 0))
+        val count = minOf(increment, stack.count, maxStackSize(stack, most ?: ItemRules.maxStackSize(stack)) - (current?.count ?: 0))
         if (count <= 0) return stack
         if (current == null) {
             this.stack = stack.with(count = count)

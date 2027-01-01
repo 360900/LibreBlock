@@ -308,7 +308,7 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
         override val active get() = wrapped.active
         override fun mayPlace(stack: ItemStack) = wrapped.mayPlace(stack)
         override fun mayPickup() = wrapped.mayPickup()
-        override fun maxStackSize(stack: ItemStack) = wrapped.maxStackSize(stack)
+        override fun maxStackSize(stack: ItemStack, most: Int) = wrapped.maxStackSize(stack, most)
     }
 }
 

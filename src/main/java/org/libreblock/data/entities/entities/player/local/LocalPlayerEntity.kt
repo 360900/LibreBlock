@@ -249,9 +249,51 @@ class LocalPlayerEntity(
         distortion.tickSpin(effectBlend(VisionEffect.Nausea, 1.0f))
     }
 
+    /** The place a server gave while the ride goes on here: it ends there, see [org.libreblock.protocol.via.ViaTranslation.placesRiders]. */
+    private var placed: Vec3d? = null
+    private var placedTicks = 0
+
+    /** Keeps the current place for the end of the ride, which the server names next. */
+    fun keepPlace() {
+        placed = physics.position
+        placedTicks = PLACE_TICKS
+    }
+
+    override fun tickRiding() {
+        super.tickRiding()
+        if (placed != null && --placedTicks <= 0) placed = null
+    }
+
+    override fun onMount(vehicle: Entity) {
+        super.onMount(vehicle)
+        placed = null
+    }
+
     override fun onDismount(vehicle: Entity) {
         super.onDismount(vehicle)
         handsBusy = false
+        placed?.let { standAt(it) }
+    }
+
+    /** Runs [change], which takes all passengers off and seats them again: only a ride that is over after it ends at the kept place. */
+    fun reseat(change: () -> Unit) {
+        val seat = attachment.vehicle
+        val place = placed
+        placed = null
+        change()
+        if (place == null) return
+        when (attachment.vehicle) {
+            null -> standAt(place)
+            seat -> placed = place
+        }
+    }
+
+    private fun standAt(place: Vec3d) {
+        placed = null
+        forceTeleport(place)
+        physics.resetOld()
+        @Suppress("SENSELESS_COMPARISON")
+        if (renderInfo != null) renderInfo.reset()
     }
 
     override fun stopSleeping() {
@@ -261,6 +303,12 @@ class LocalPlayerEntity(
 
     override fun wake() {
         super.wake()
+        sleepTimer.wake()
+    }
+
+    /** Wakes where the server has already put the player. */
+    fun wakeInPlace() {
+        getUp()
         sleepTimer.wake()
     }
 
@@ -412,6 +460,7 @@ class LocalPlayerEntity(
         }
 
     private companion object {
+        const val PLACE_TICKS = 5
         const val NO_ID = -1
         const val HEALTH_DEFAULT = 1.0f
         const val MAX_HEALTH_DEFAULT = 20.0f

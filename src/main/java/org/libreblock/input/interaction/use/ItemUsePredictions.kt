@@ -94,6 +94,7 @@ import org.libreblock.protocol.network.session.play.tick.Ticks
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.tags.MinecraftTagTypes
 import java.util.Random
 import kotlin.math.max
@@ -431,11 +432,13 @@ class ItemUsePredictions(private val use: UseHandler) {
         val outcome = when {
             path == "end_crystal" -> PerItemPredictions.useEndCrystalOnBlock(stack, target.state.block.identifier.path, world[position + Directions.UP].isAir(), isEntityIn(PerItemPredictions.endCrystalClearanceBox(position)))
             path == "armor_stand" -> {
-                val at = BlockPlacement.Context(position, target.direction, target.position, target.inside, null, stack, 0.0f, 0.0f, player.isSneaking).let { if (it.replaceable(target.state, true)) position else position + target.direction }
+                val context = BlockPlacement.Context(position, target.direction, target.position, target.inside, null, stack, 0.0f, 0.0f, player.isSneaking)
+                val at = if (context.replaceable(target.state, true)) position else position + target.direction
                 val size = session.registries.entityType[ARMOR_STAND]
                 val half = (size?.width ?: 0.5f) / 2.0
                 val box = AABB(at.x + 0.5 - half, at.y.toDouble(), at.z + 0.5 - half, at.x + 0.5 + half, at.y + (size?.height ?: 1.975f).toDouble(), at.z + 0.5 + half)
-                PerItemPredictions.useArmorStandOnBlock(stack, target.direction, !world.isSpaceEmpty(aabb = box) || isEntityIn(box))
+                val filled = ViaTranslation.clearsArmorStands(session.connection) && !(context.replaceable(world[at], false) && context.replaceable(world[at + Directions.UP], false))
+                PerItemPredictions.useArmorStandOnBlock(stack, target.direction, !world.isSpaceEmpty(aabb = box) || isEntityIn(box) || filled)
             }
 
             PerItemPredictions.isMinecart(path) -> {

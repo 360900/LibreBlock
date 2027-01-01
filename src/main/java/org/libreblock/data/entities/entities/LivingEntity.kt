@@ -235,6 +235,10 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     /** Ends the sleep without waiting for the server: a bed still at the sleeping position is freed and stood up from. */
     open fun stopSleeping() {
         bedPosition?.let { leaveBed(it) }
+        getUp()
+    }
+
+    protected fun getUp() {
         data[POSE_DATA] = Poses.STANDING
         data[BED_POSITION_DATA] = null
         refreshDimensions()

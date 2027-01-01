@@ -131,6 +131,47 @@ class RiddenAndCarriedPlayerIT {
         assertEquals(session.packets().filterIsInstance<ConfirmTeleportC2SP>().map { it.teleportId }, listOf(3, 4, 5))
     }
 
+    fun `an older server places the rider before it ends the ride`() = place(0)
+
+    fun `an older server places the rider a tick before it ends the ride`() = place(1)
+
+    private fun place(ticks: Int) {
+        val (player, vehicle) = riding()
+        val session = player.session
+        (session.connection as TestNetwork).serverProtocol = 110
+        val place = Vec3d(1.5, 201.0876, 1.8875)
+        session.teleport(3, place)
+        repeat(ticks) { player.ride(vehicle) }
+        session.passengers(50)
+        player.position(place.x, place.y, place.z, 0.0)
+        assertEquals(session.packets().filterIsInstance<ConfirmTeleportC2SP>().map { it.position }, listOf(place))
+    }
+
+    fun `a passenger list that keeps the rider also keeps the place for the end of the ride`() {
+        val (player, vehicle) = riding()
+        val session = player.session
+        (session.connection as TestNetwork).serverProtocol = 110
+        val place = Vec3d(1.5, 201.0876, 1.8875)
+        session.teleport(3, place)
+        session.passengers(50, 1)
+        assertSame(player.attachment.vehicle, vehicle)
+        player.ride(vehicle)
+        assertTrue(player.physics.position != place, "sits again")
+        session.passengers(50, 1)
+        session.passengers(50)
+        player.position(place.x, place.y, place.z, 0.0)
+    }
+
+    fun `a place from long before is not where the ride ends`() {
+        val (player, vehicle) = riding()
+        (player.session.connection as TestNetwork).serverProtocol = 110
+        val place = Vec3d(1.5, 201.0876, 1.8875)
+        player.session.teleport(3, place)
+        repeat(6) { player.ride(vehicle); player.session.passengers(50, 1) }
+        player.session.passengers(50)
+        assertTrue(player.physics.position != place)
+    }
+
     fun `a rider and its vehicle say nothing before the answer that waits`() {
         val (player, ghast) = riding()
         val session = player.session

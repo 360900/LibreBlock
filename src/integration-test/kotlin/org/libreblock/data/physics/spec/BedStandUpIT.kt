@@ -34,9 +34,13 @@ import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.libreblock.protocol.packets.s2c.play.entity.EntityAnimationS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -96,6 +100,49 @@ class BedStandUpIT {
         wake().assertStands(1.5, 64.0, 0.5, 90.0f)
         wake(-90.0f).assertStands(-0.5, 64.0, 0.5, -90.0f)
         wake(90.0f).assertStands(1.5, 64.0, 0.5, 90.0f)
+    }
+
+    private fun PlaySession.place(position: Vec3d, flags: Int = 0) = PositionRotationS2CP(PlayInByteBuffer(PlayOutByteBuffer(this).apply {
+        writeVarInt(1)
+        for (value in doubleArrayOf(position.x, position.y, position.z, 0.0, 0.0, 0.0)) writeDouble(value)
+        writeFloat(0.0f); writeFloat(0.0f); writeInt(flags)
+    }.toArray(), this)).handle(this)
+
+    /** A sleeper who came from far away and is then told [position]. */
+    private fun placed(protocol: Int?, position: Vec3d, flags: Int = 0, setup: PlaySession.() -> Unit = {}): LocalPlayerEntity {
+        val session = world(state("stone"))
+        session.bed()
+        if (protocol != null) (session.connection as TestNetwork).serverProtocol = protocol
+        val player = session.spawn(x = 3000.5, z = -2000.5)
+        session.place(Vec3d(0.5, 64.0, 2.5))
+        player.sleep()
+        session.setup()
+        session.place(position, flags)
+        return player
+    }
+
+    private val beside = Vec3d(-0.5, 64.1f.toDouble(), 0.5)
+
+    fun `an older server wakes a sleeper by its own place beside the bed after a far teleport`() {
+        for (protocol in intArrayOf(110, 316, 404)) placed(protocol, beside).assertStands(beside.x, beside.y, beside.z)
+        for (protocol in listOf(477, null)) assertEquals(placed(protocol, beside).bedPosition, bed, "$protocol")
+    }
+
+    fun `a command that moves a sleeper beside the bed leaves them asleep`() {
+        val view = PositionRotationS2CP.RELATIVE_YAW or PositionRotationS2CP.RELATIVE_PITCH
+        val command = Vec3d(-0.5, 64.1, 0.5)
+        for ((place, flags) in listOf(command to view, command to 0, beside to view, beside + Vec3d(0.2, 0.0, 0.0) to 0)) {
+            assertEquals(placed(316, place, flags).bedPosition, bed, "$place $flags")
+        }
+        for (moved in listOf(Vec3d(30.5, 64.1f.toDouble(), 30.5), Vec3d(-0.5, 64.0, 0.5), Vec3d(0.5, 64.6875, 0.9))) assertEquals(placed(110, moved).bedPosition, bed, "$moved")
+    }
+
+    /** Recorded on 1.9.4 and 1.11.2: the two halves of the bed go, then the server names this place. */
+    fun `an older server wakes a sleeper whose bed is gone by any place of its own`() {
+        val above = Vec3d(0.3, 64.6875, 0.7)
+        val gone: PlaySession.() -> Unit = { this[0, 64, 0] = null; this[0, 64, 1] = null }
+        placed(110, above, setup = gone).assertStands(above.x, above.y, above.z)
+        assertEquals(placed(110, above, PositionRotationS2CP.RELATIVE_YAW or PositionRotationS2CP.RELATIVE_PITCH, gone).bedPosition, bed)
     }
 
     fun `the yaw is rounded once`() {

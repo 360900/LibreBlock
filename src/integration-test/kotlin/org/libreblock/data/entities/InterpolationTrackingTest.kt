@@ -53,6 +53,7 @@ import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -72,6 +73,7 @@ import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityAttachS2C
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityPassengerS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityObjectSpawnS2CP
 import org.libreblock.protocol.packets.s2c.play.tab.TabListS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.play.EntityMoveStep
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -199,6 +201,22 @@ class InterpolationTrackingTest {
         assertEquals(decoded.x, -4.999755859375)
         assertEquals(decoded.y, 64.0)
         assertEquals(decoded.z, 5.00048828125)
+    }
+
+    /** Recorded on 1.16.1: the boat rests at 4.523258, 18527 steps, and the player it let go stands on it at 5.085758. */
+    fun `an older server counts relative moves from places rounded down`() {
+        fun rest(protocol: Int): Double {
+            val session = createSession()
+            (session.connection as TestNetwork).serverProtocol = protocol
+            val boat = spawn<Entity>(session, "oak_boat", Vec3d(8.5, 5.1, 1010.5), id = 1)
+            for (step in intArrayOf(-983, -1330, -32, -23, 6)) RelativeMoveS2CP(session.packet { writeVarInt(1); writeVarInt(0); delta(0, step, 0) }).handle(session)
+            return boat.positionBase.y
+        }
+        for (protocol in intArrayOf(110, 736, 758)) {
+            assertEquals(rest(protocol), 18527 / 4096.0, "$protocol")
+            assertTrue(rest(protocol) + 0.5625 <= 5.085758214790598, "$protocol")
+        }
+        for (protocol in intArrayOf(762, ProtocolDefinition.PROTOCOL_VERSION)) assertEquals(rest(protocol), 18528 / 4096.0, "$protocol")
     }
 
     @Test(expectedExceptions = [IllegalStateException::class])

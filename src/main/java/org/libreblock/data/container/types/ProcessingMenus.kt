@@ -52,7 +52,7 @@ class FurnaceMenu(session: PlaySession, type: ContainerType, title: ChatComponen
     /** The fuel slot: a cooking fuel, or a bucket limited to one. */
     class FuelSlot(private val menu: Container) : MenuSlot(menu.items, 1, 56, 53, SlotSection.FUEL) {
         override fun mayPlace(stack: ItemStack) = ItemRules.cookingFuel(menu.session, stack) || ItemRules.isItem(stack, ItemRules.BUCKET)
-        override fun maxStackSize(stack: ItemStack) = if (ItemRules.isItem(stack, ItemRules.BUCKET)) 1 else super.maxStackSize(stack)
+        override fun maxStackSize(stack: ItemStack, most: Int) = if (ItemRules.isItem(stack, ItemRules.BUCKET)) 1 else super.maxStackSize(stack, most)
     }
 
     enum class Kind(id: String, val book: Int) {

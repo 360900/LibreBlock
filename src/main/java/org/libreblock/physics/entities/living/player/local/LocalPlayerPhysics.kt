@@ -57,6 +57,7 @@ import org.libreblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
 import org.libreblock.physics.parts.climbing.ClimbablePhysics
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.physics.parts.elytra.ElytraPhysics.tickElytra
+import org.libreblock.protocol.via.ViaTranslation
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -108,7 +109,15 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     val eyeInWater get() = submersion.eye is WaterFluid
     val inShallowWater get() = inWater && !wasEyeInWater
     internal val isVisuallyCrawling get() = entity.isVisuallySwimming && !submersion.inSwimmable
-    val isMovingSlowly get() = crouching || isVisuallyCrawling
+    val isMovingSlowly: Boolean
+        get() {
+            val connection = entity.session.connection
+            if (!ViaTranslation.slowsBySneakKey(connection)) return crouching || isVisuallyCrawling
+            return keys.sneak && (!entity.abilities.flying || ViaTranslation.slowsFlying(connection))
+        }
+
+    /** Forward enough for a sprint: on older servers the sneak key leaves too little, also in flight. */
+    private val sprintsForward get() = hasForwardImpulse && !(keys.sneak && ViaTranslation.slowsBySneakKey(entity.session.connection))
 
     override val movesAsSpectator: Boolean get() = entity.isLocalSpectator
 
@@ -212,7 +221,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         if (previous.sneak || usingForbids && !passenger || keys.backward) sprintTriggerTime = 0
 
         val eyeSwimmable = submersion.eyeInSwimmable
-        val canStart = !entity.isSprinting && hasForwardImpulse && canSprint(false) && !usingForbids && (!entity.isFlyingWithElytra || eyeSwimmable) && (!isMovingSlowly || eyeSwimmable)
+        val canStart = !entity.isSprinting && sprintsForward && canSprint(false) && !usingForbids && (!entity.isFlyingWithElytra || eyeSwimmable) && (!isMovingSlowly || eyeSwimmable)
         if (canStart && !wasForward) {
             if (sprintTriggerTime > 0) entity.isSprinting = true else sprintTriggerTime = sprintWindow
         }
@@ -222,7 +231,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         val stop = if (entity.isSwimming) {
             !canSprint(true) || !submersion.inSwimmable || !hasForwardImpulse && !onGround && !keys.sneak
         } else {
-            !canSprint(false) || !hasForwardImpulse || horizontalCollision && !minorHorizontalCollision
+            !canSprint(false) || !sprintsForward || horizontalCollision && !minorHorizontalCollision
         }
         if (stop) entity.isSprinting = false
     }

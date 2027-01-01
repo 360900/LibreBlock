@@ -28,6 +28,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.move.RotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.VehicleInputC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ToggleFlyC2SP
+import org.libreblock.protocol.via.ViaTranslation
 
 class MovementPacketSender(
     private val physics: LocalPlayerPhysics,
@@ -143,8 +144,9 @@ class MovementPacketSender(
 
     /** [keys] are the pressed ones, with the jump of an automatic one in the tick that makes it. */
     fun tick(keys: PlayerMovementInput) {
-        sendInput(keys)
         val vehicle = player.attachment.getRootVehicle()
+        if (vehicle == null && ViaTranslation.sprintsBeforeSneaking(session.connection)) sendSprinting(player.isSprinting)
+        sendInput(keys)
         if (vehicle != null) {
             sendVehicle(vehicle)
         } else {

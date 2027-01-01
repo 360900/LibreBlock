@@ -39,6 +39,11 @@ class EntityPassengerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Received passengers for unknown entity" }
             return
         }
+        session.player.reseat { seat(session, vehicle) }
+    }
+
+    private fun seat(session: PlaySession, vehicle: Entity) {
+        val entities = session.world.entities
         val player = session.player
         val riding = player.isPassengerOf(vehicle)
         vehicle.attachment.eject()

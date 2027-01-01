@@ -197,6 +197,33 @@ object ViaTranslation {
     /** Whether the server behind [connection] moves ridden boats and mounts itself, from the player's input: the packets that move them are newer (1.9). */
     fun movesVehicles(connection: ServerConnection) = older(connection, ProtocolVersion.v1_9)
 
+    /** Whether the server behind [connection] sends the place of a rider who gets off before it names the passengers without them. Measured on 1.9.4 to 1.16.5 each time, on 1.19.4 and 1.21.1 after a command. */
+    fun placesRiders(connection: ServerConnection) = older(connection, ProtocolVersion.v1_21_2)
+
+    /** Whether the server behind [connection] may stand a sleeper up by a place alone: it loses track of players after far teleports and then no longer tells them that they wake. Measured on 1.9.4 to 1.11.2; 1.12.2 and 1.13.2 stand them up in the same way. */
+    fun wakesByPlace(connection: ServerConnection) = older(connection, ProtocolVersion.v1_14)
+
+    /** Whether the clients of the server behind [connection] are slowed by the sneak key itself, from the tick it goes down, which also ends a sprint; newer ones by the pose, a tick later. 1.11.2 refuses a first step that is too fast. */
+    fun slowsBySneakKey(connection: ServerConnection) = older(connection, ProtocolVersion.v1_14)
+
+    /** Whether the sneak key also slows a flying player on the server behind [connection]. */
+    fun slowsFlying(connection: ServerConnection) = older(connection, ProtocolVersion.v1_9)
+
+    /** Whether the server behind [connection] is told of a sprint before the sneak key. */
+    fun sprintsBeforeSneaking(connection: ServerConnection) = older(connection, ProtocolVersion.v1_21_2)
+
+    /** Whether the server behind [connection] swaps a stack with an occupied slot by a number key under rules of its own, which are not followed here yet. */
+    fun swapsByRoom(connection: ServerConnection) = older(connection, ProtocolVersion.v1_9)
+
+    /** Whether the server behind [connection] sets armor stands only where both of their blocks can be replaced. Measured on 1.9.4 to 1.15.2; 1.16.1 no longer does. */
+    fun clearsArmorStands(connection: ServerConnection) = older(connection, ProtocolVersion.v1_16)
+
+    /** Whether the server behind [connection] puts a stack above the limit of its item down whole. Measured on 1.9.4 to 1.16.5; 1.17 no longer does. */
+    fun putsWholeStacks(connection: ServerConnection) = older(connection, ProtocolVersion.v1_17)
+
+    /** Whether the server behind [connection] rounds the places its relative moves are made of down, not to the nearest 1/4096. Measured on 1.16.1 to 1.18.2; 1.19.4 no longer does. */
+    fun floorsMoves(connection: ServerConnection) = older(connection, ProtocolVersion.v1_19)
+
     /** Whether the translation adds a movement to the answer to a teleport for the server behind [connection]: since 26.3 the answer holds the place itself. */
     fun movesToAnswer(connection: ServerConnection) = older(connection, ProtocolVersion.v26_3)
 

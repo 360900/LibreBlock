@@ -62,7 +62,9 @@ import org.libreblock.input.interaction.InteractionSpecUtil.packets
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.input.interaction.InteractionSpecUtil.tags
 import org.libreblock.input.interaction.use.UseHandler
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
@@ -795,6 +797,30 @@ class ItemUseGapsIT {
         }
         assertEquals(place(session.state("stone")), 1)
         assertEquals(place(session.state("oak_fence")), 2)
+    }
+
+    fun `an older server sets armor stands only where both blocks can be replaced`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(2, 64, 2)
+        session.world[position + Directions.DOWN] = session.state("stone")
+        fun place(protocol: Int, lower: BlockState?, upper: BlockState? = null): Int? {
+            (session.connection as TestNetwork).serverProtocol = protocol
+            session.world[position] = lower
+            session.world[position + Directions.UP] = upper
+            player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("armor_stand", 2)
+            player.useOn(position + Directions.DOWN, Directions.UP)
+            return player.items.inventory[EquipmentSlots.MAIN_HAND]?.count
+        }
+        val kept = listOf("torch", "oak_sign", "poppy", "dandelion").map { session.state(it) }
+        for (protocol in intArrayOf(210, 578)) {
+            assertEquals(place(protocol, null), 1, "$protocol")
+            assertEquals(place(protocol, session.state("short_grass")), 1, "$protocol")
+            for (state in kept) assertEquals(listOf(place(protocol, state), place(protocol, null, state)), listOf(2, 2), "$protocol $state")
+        }
+        for (protocol in intArrayOf(735, 736, ProtocolDefinition.PROTOCOL_VERSION)) {
+            for (state in kept) assertEquals(listOf(place(protocol, state), place(protocol, null, state)), listOf(1, 1), "$protocol $state")
+        }
     }
 
     fun `a boat is placed on top of a bottom slab`() {

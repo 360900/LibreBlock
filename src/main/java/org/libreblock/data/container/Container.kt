@@ -349,7 +349,7 @@ abstract class Container(
         val stack = slot.stack
         val carried = floating
         if (stack == null) {
-            if (carried != null) floating = slot.safeInsert(carried, if (button == 0) carried.count else 1)
+            if (carried != null) floating = slot.safeInsert(carried, if (button == 0) carried.count else 1, mostPut(carried))
             return
         }
         if (!slot.mayPickup()) return
@@ -358,7 +358,7 @@ abstract class Container(
         } else if (slot.mayPlace(carried)) {
             if (ItemRules.same(stack, carried)) {
                 floating = slot.safeInsert(carried, if (button == 0) carried.count else 1)
-            } else if (carried.count <= slot.maxStackSize(carried)) {
+            } else if (carried.count <= slot.maxStackSize(carried, mostPut(carried))) {
                 floating = stack
                 slot.stack = carried
             }
@@ -379,6 +379,9 @@ abstract class Container(
     /** The last shift-clicked stack, for the Shift double-click collect. */
     var lastQuickMoved: ItemStack? = null
 
+    /** How many of [stack] a click puts down where nothing of it lies. */
+    private fun mostPut(stack: ItemStack) = if (ViaTranslation.putsWholeStacks(session.connection)) OLD_STACK else ItemRules.maxStackSize(stack)
+
     private fun swap(slotIndex: Int, button: Int) {
         val slot = slots.getOrNull(slotIndex) ?: return
         val inventory = inventory
@@ -393,7 +396,7 @@ abstract class Container(
             if (taken !== stack) inventory.setInventoryItem(button, taken)
         } else if (stack == null) {
             if (!slot.mayPlace(source)) return
-            val max = slot.maxStackSize(source)
+            val max = slot.maxStackSize(source, mostPut(source))
             if (source.count > max) {
                 slot.stack = source.with(count = max)
                 inventory.setInventoryItem(button, source.with(count = source.count - max))
@@ -402,7 +405,7 @@ abstract class Container(
                 slot.stack = source
             }
         } else if (slot.mayPickup() && slot.mayPlace(source)) {
-            val max = slot.maxStackSize(source)
+            val max = if (ViaTranslation.swapsByRoom(session.connection)) slot.maxStackSize(source) else slot.maxStackSize(source, mostPut(source))
             if (source.count > max) {
                 slot.stack = source.with(count = max)
                 inventory.setInventoryItem(button, source.with(count = source.count - max))
@@ -478,7 +481,7 @@ abstract class Container(
             }
 
             2 -> {
-                if (quickCraftSlots.size == 1) {
+                if (quickCraftSlots.size == 1 && !ViaTranslation.putsWholeStacks(session.connection)) {
                     val index = quickCraftSlots.first().index
                     val type = quickCraftType
                     resetQuickCraft()
@@ -521,6 +524,7 @@ abstract class Container(
     }
 
     companion object {
+        private const val OLD_STACK = 64
         const val PICKUP = 0
         const val QUICK_MOVE = 1
         const val SWAP = 2

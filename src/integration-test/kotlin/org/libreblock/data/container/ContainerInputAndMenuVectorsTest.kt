@@ -496,6 +496,92 @@ class ContainerInputAndMenuVectorsTest {
         }
     }
 
+    fun `a stack above the limit of its item is put down whole on servers before 1_17`() {
+        fun counts(protocol: Int, number: Boolean, target: String? = null): List<Int?> {
+            val s = createSession()
+            (s.connection as TestNetwork).serverProtocol = protocol
+            val chest = ContainerTestUtil.createChest(s, id = 1)
+            val picks = s.item("diamond_pickaxe", 5)
+            chest.setItem(0, target?.let { s.item(it, 1) })
+            if (number) chest.inventory.setInventoryItem(0, picks) else chest.floating = picks
+            chest.click(0, 0, if (number) Container.SWAP else Container.PICKUP)
+            return listOf(chest[0]?.count, if (number) chest.inventory.getInventoryItem(0)?.count else chest.floating?.count)
+        }
+        for (protocol in listOf(316, 754)) {
+            assertEquals(counts(protocol, false), listOf(5, null), "$protocol")
+            assertEquals(counts(protocol, true), listOf(5, null), "$protocol")
+            assertEquals(counts(protocol, false, "bread"), listOf(5, 1), "$protocol")
+            assertEquals(counts(protocol, true, "bread"), listOf(5, 1), "$protocol")
+            assertEquals(counts(protocol, false, "diamond_pickaxe"), listOf(1, 5), "$protocol")
+        }
+        for (protocol in listOf(755, ProtocolDefinition.PROTOCOL_VERSION)) {
+            assertEquals(counts(protocol, false), listOf(1, 4), "$protocol")
+            assertEquals(counts(protocol, true), listOf(1, 4), "$protocol")
+            assertEquals(counts(protocol, false, "bread"), listOf(1, 5), "$protocol")
+        }
+    }
+
+    fun `a drag over one slot puts a stack down up to the limit of its item on servers before 1_17`() {
+        for ((protocol, type) in listOf(316 to 0, 754 to 0, 754 to 1, 755 to 0, ProtocolDefinition.PROTOCOL_VERSION to 0)) {
+            val s = createSession()
+            (s.connection as TestNetwork).serverProtocol = protocol
+            val chest = ContainerTestUtil.createChest(s, id = 1)
+            chest.floating = s.item("diamond_pickaxe", 5)
+            chest.click(Container.OUTSIDE, 4 * type, Container.QUICK_CRAFT)
+            chest.click(0, 4 * type + 1, Container.QUICK_CRAFT)
+            chest.click(Container.OUTSIDE, 4 * type + 2, Container.QUICK_CRAFT)
+            assertEquals(listOf(chest[0]?.count, chest.floating?.count), listOf(1, 4), "$protocol")
+            assertFalse(chest.quickCrafting)
+        }
+    }
+
+    fun `a clone drag over one slot fills it only on servers before 1_17`() {
+        for ((protocol, count) in listOf(47 to 64, 316 to 64, 754 to 64, 755 to null, ProtocolDefinition.PROTOCOL_VERSION to null)) {
+            val s = createSession()
+            (s.connection as TestNetwork).serverProtocol = protocol
+            s.player.abilities = s.player.abilities.copy(infiniteMaterials = true)
+            val chest = ContainerTestUtil.createChest(s, id = 1)
+            chest.floating = s.item("bread", 64)
+            chest.click(Container.OUTSIDE, 8, Container.QUICK_CRAFT)
+            chest.click(0, 9, Container.QUICK_CRAFT)
+            chest.click(Container.OUTSIDE, 10, Container.QUICK_CRAFT)
+            assertEquals(chest[0]?.count, count, "$protocol")
+            assertFalse(chest.quickCrafting)
+        }
+    }
+
+    fun `no click makes or loses items of a stack of more than 64`() {
+        for (protocol in listOf(47, 316, 754, 755, ProtocolDefinition.PROTOCOL_VERSION)) for (number in listOf(false, true)) for (target in listOf(null, "bread", "diamond_pickaxe")) for (button in 0..1) {
+            val s = createSession()
+            (s.connection as TestNetwork).serverProtocol = protocol
+            val chest = ContainerTestUtil.createChest(s, id = 1)
+            val picks = s.item("diamond_pickaxe", 70)
+            chest.setItem(0, target?.let { s.item(it, 1) })
+            if (number) chest.inventory.setInventoryItem(button, picks) else chest.floating = picks
+            chest.click(0, button, if (number) Container.SWAP else Container.PICKUP)
+            val stacks = chest.slots.mapNotNull { it.stack } + listOfNotNull(chest.floating)
+            fun count(path: String) = stacks.filter { it.item.identifier.path == path }.sumOf { it.count }
+            val case = "$protocol $number $target $button"
+            assertEquals(count("diamond_pickaxe"), if (target == "diamond_pickaxe") 71 else 70, case)
+            assertEquals(count("bread"), if (target == "bread") 1 else 0, case)
+            if (target == null && (number || button == 0)) assertEquals(chest[0]?.count, if (protocol < 755) 64 else 1, case)
+        }
+    }
+
+    fun `1_8 swaps with an occupied slot by rules of its own, so the limit of old stacks stays out of it`() {
+        fun swapped(protocol: Int): List<Int?> {
+            val s = createSession()
+            (s.connection as TestNetwork).serverProtocol = protocol
+            val chest = ContainerTestUtil.createChest(s, id = 1)
+            chest.setItem(0, s.item("bread", 1))
+            chest.inventory.setInventoryItem(0, s.item("diamond_pickaxe", 5))
+            chest.click(0, 0, Container.SWAP)
+            return listOf(chest[0]?.count, chest.inventory.getInventoryItem(0)?.count)
+        }
+        assertEquals(swapped(47), swapped(ProtocolDefinition.PROTOCOL_VERSION))
+        assertEquals(swapped(110), listOf(5, 1))
+    }
+
     fun `a quick move into a mount chest with room goes there on every server`() {
         for (protocol in listOf(47, 498, 573, ProtocolDefinition.PROTOCOL_VERSION)) {
             val menu = mountMenu(protocol, 5, 14)

@@ -15,14 +15,15 @@ package org.libreblock.protocol.protocol.buffers.play
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.interpolation.InterpolationPath
+import kotlin.math.floor
 
 /** Properties followed by the deltas of `Update Entity Position` and `Update Entity Position and Rotation`. */
 class EntityMovement(val onGround: Boolean, val startImmediately: Boolean, val steps: List<EntityMoveStep>, val stepped: Boolean = false) {
 
-    /** Decodes the steps against [base], each against the previous one (entity/client-entities 18). */
-    fun decode(base: Vec3d): InterpolationPath {
+    /** Decodes the steps against [base], each against the previous one; [floors] for a server that rounds down. */
+    fun decode(base: Vec3d, floors: Boolean = false): InterpolationPath {
         var previous = base
-        return InterpolationPath(steps.map { previous = it.decode(previous); InterpolationPath.Step(previous, it.tickOffset) }, stepped, startImmediately)
+        return InterpolationPath(steps.map { previous = it.decode(previous, floors); InterpolationPath.Step(previous, it.tickOffset) }, stepped, startImmediately)
     }
 }
 
@@ -30,12 +31,16 @@ class EntityMovement(val onGround: Boolean, val startImmediately: Boolean, val s
 class EntityMoveStep(val tickOffset: Int, val x: Int, val y: Int, val z: Int) {
     val delta: Vec3d get() = Vec3d(x / QUANTUM, y / QUANTUM, z / QUANTUM)
 
-    fun decode(base: Vec3d): Vec3d {
+    fun decode(base: Vec3d, floors: Boolean = false): Vec3d {
         if (x == 0 && y == 0 && z == 0) return base
-        return Vec3d(decode(base.x, x), decode(base.y, y), decode(base.z, z))
+        return Vec3d(decode(base.x, x, floors), decode(base.y, y, floors), decode(base.z, z, floors))
     }
 
-    private fun decode(base: Double, delta: Int) = if (delta == 0) base else (Math.round(base * QUANTUM) + delta) / QUANTUM
+    private fun decode(base: Double, delta: Int, floors: Boolean): Double {
+        if (delta == 0) return base
+        val quanta = base * QUANTUM
+        return ((if (floors) floor(quanta).toLong() else Math.round(quanta)) + delta) / QUANTUM
+    }
 
     private companion object {
         const val QUANTUM = 4096.0

@@ -272,7 +272,7 @@ abstract class Entity(
 
     /** Relative move and rotation packets (entity/interpolation-tracking 12). */
     fun move(movement: EntityMovement?, rotation: EntityRotation?, onGround: Boolean) {
-        val path = movement?.decode(positionBase)?.also { positionBase = it.end }
+        val path = movement?.decode(positionBase, ViaTranslation.floorsMoves(session.connection))?.also { positionBase = it.end }
         if (isLocallyAuthoritative) return
         if (path != null || rotation != null) moveOrInterpolate(path, rotation?.yaw, rotation?.pitch)
         setOnGround(onGround)

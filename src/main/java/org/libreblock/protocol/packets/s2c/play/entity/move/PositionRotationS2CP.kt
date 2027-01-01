@@ -15,8 +15,10 @@ package org.libreblock.protocol.packets.s2c.play.entity.move
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.bit.BitByte.isBitMask
+import org.libreblock.data.entities.BedStandUp
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.tick.TeleportAnswers
@@ -28,6 +30,8 @@ import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import kotlin.math.abs
+import kotlin.math.floor
 
 class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val teleportId = buffer.readVarInt()
@@ -39,7 +43,12 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         session.predictions.teleport()
         val entity = session.player
-        if (entity.attachment.vehicle == null) teleport(entity, position, velocity, rotation, flags)
+        val riding = entity.attachment.vehicle != null
+        if (!riding || ViaTranslation.placesRiders(session.connection)) {
+            teleport(entity, position, velocity, rotation, flags)
+            if (riding) entity.keepPlace()
+        }
+        entity.bedPosition?.let { if (ViaTranslation.wakesByPlace(session.connection) && standsUp(session, it)) entity.wakeInPlace() }
 
         val answer = ConfirmTeleportC2SP(teleportId, entity.physics.position, entity.physics.rotation)
         session.connection.teleports.confirm(answer, when {
@@ -53,6 +62,17 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             @Suppress("SENSELESS_COMPARISON")
             if (entity.renderInfo != null) entity.renderInfo.reset()
         }
+    }
+
+    /**
+     * Whether a server before 1.14 stands the sleeper of the bed at [bed] up with this packet, as measured on 1.9.4 and 1.11.2: nothing in it is relative, and the bed is gone
+     * or the place is the middle of a block near it, a tenth higher in single precision. A command that moves a sleeper leaves them asleep: it keeps the view, or names a height that is not rounded (64.1).
+     */
+    private fun standsUp(session: PlaySession, bed: BlockPosition): Boolean {
+        if (flags and RELATIVE_PLACE != 0) return false
+        if (abs(position.x - bed.x - 0.5) > STAND_UP_REACH || abs(position.y - bed.y) > STAND_UP_REACH || abs(position.z - bed.z - 0.5) > STAND_UP_REACH) return false
+        if (session.world.chunks[bed.chunkPosition] != null && !BedStandUp.isBed(session.world[bed])) return true
+        return position.x - floor(position.x) == 0.5 && position.z - floor(position.z) == 0.5 && position.y == (floor(position.y).toFloat() + STAND_UP_LIFT).toDouble()
     }
 
     override fun log(reducedLog: Boolean) {
@@ -69,6 +89,10 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         const val RELATIVE_VELOCITY_Y = 0x40
         const val RELATIVE_VELOCITY_Z = 0x80
         const val ROTATE_VELOCITY = 0x100
+
+        private const val STAND_UP_REACH = 3.5
+        private const val STAND_UP_LIFT = 0.1f
+        private const val RELATIVE_PLACE = RELATIVE_X or RELATIVE_Y or RELATIVE_Z or RELATIVE_YAW or RELATIVE_PITCH
 
         fun relativePosition(current: Vec3d, position: Vec3d, flags: Int) = Vec3d(
             if (flags.isBitMask(RELATIVE_X)) current.x + position.x else position.x,

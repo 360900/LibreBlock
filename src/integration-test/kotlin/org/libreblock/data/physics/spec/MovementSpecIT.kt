@@ -80,6 +80,7 @@ import org.libreblock.physics.parts.climbing.ClimbingPhysics
 import org.libreblock.physics.parts.elytra.ElytraPhysics.applyFireworkBoost
 import org.libreblock.physics.parts.input.InputPhysics.getGroundSpeed
 import org.libreblock.physics.submersion.SubmersionState
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
@@ -94,6 +95,7 @@ import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.libreblock.protocol.packets.s2c.play.entity.EntityAnimationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.PlayerRotationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.MinecraftTagTypes
@@ -582,6 +584,59 @@ class MovementSpecIT {
         val packets = player.session.packets()
         assertTrue(packets.any { it is EntityActionC2SP && it.action == EntityActionC2SP.EntityActions.START_SPRINTING && it.entityId == player.id }, packets.toString())
         assertTrue(packets.indexOfFirst { it is VehicleInputC2SP } < packets.indexOfFirst { it is EntityActionC2SP })
+    }
+
+    /** The first tick of sneaking out of a sprint ([sprint]) or from rest: whether the sprint goes on, and the step. */
+    private fun sneakStep(protocol: Int, sprint: Boolean, flying: Boolean = false): Pair<Boolean, Double> {
+        val session = world()
+        (session.connection as TestNetwork).serverProtocol = protocol
+        val velocity = Vec3d(0.0, if (flying) 0.0 else -0.0784, if (sprint) 0.1532167 else 0.0)
+        val player = session.spawn(y = if (flying) 80.0 else 64.0, velocity = velocity, onGround = !flying, input = PlayerMovementInput(forward = sprint, sprint = sprint))
+        if (flying) player.abilities = player.abilities.copy(allowFly = true, flying = true)
+        player.tick(1)
+        assertEquals(player.isSprinting, sprint)
+        val before = player.physics.position.z
+        player.input = PlayerMovementInput(forward = true, sprint = sprint, sneak = true)
+        player.tick(1)
+        return player.isSprinting to player.physics.position.z - before
+    }
+
+    fun `the sneak key slows at once and ends a sprint on servers before 1_14`() {
+        for (protocol in intArrayOf(47, 110, 210, 315, 316, 340, 404)) {
+            val (sprints, step) = sneakStep(protocol, true)
+            assertFalse(sprints, "$protocol")
+            assertEquals(step, 0.1532167 + 0.0294, 1.0E-4, "$protocol")
+            assertEquals(sneakStep(protocol, false).second, 0.0294, 1.0E-4, "$protocol")
+        }
+        for (protocol in intArrayOf(477, 754, 767, ProtocolDefinition.PROTOCOL_VERSION)) {
+            val (sprints, step) = sneakStep(protocol, true)
+            assertTrue(sprints, "$protocol")
+            assertEquals(step, 0.280617, 1.0E-4, "$protocol")
+            assertEquals(sneakStep(protocol, false).second, 0.098, 1.0E-4, "$protocol")
+        }
+    }
+
+    fun `the sneak key ends a sprint in flight on servers before 1_14 and slows flying only before 1_9`() {
+        val (slow, normal) = listOf(47, 340).map { sneakStep(it, false, flying = true).second }
+        assertEquals(slow / normal, 0.3, 1.0E-4)
+        assertEquals(sneakStep(ProtocolDefinition.PROTOCOL_VERSION, false, flying = true).second, normal, 1.0E-9)
+        assertEquals(listOf(47, 340, 477, ProtocolDefinition.PROTOCOL_VERSION).map { sneakStep(it, true, flying = true).first }, listOf(false, false, true, true))
+    }
+
+    fun `a server before 1_21_2 is told of a sprint before the sneak key`() {
+        fun order(protocol: Int): List<Boolean> {
+            val session = world()
+            (session.connection as TestNetwork).serverProtocol = protocol
+            val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(forward = true, sprint = true))
+            session.packets()
+            player.tick(1)
+            val packets = session.packets().map { it is EntityActionC2SP }
+            player.tick(1)
+            assertFalse(session.packets().any { it is VehicleInputC2SP || it is EntityActionC2SP })
+            return packets.take(2)
+        }
+        for (protocol in intArrayOf(47, 316, 340, 767)) assertEquals(order(protocol), listOf(true, false), "$protocol")
+        for (protocol in intArrayOf(768, ProtocolDefinition.PROTOCOL_VERSION)) assertEquals(order(protocol), listOf(false, true), "$protocol")
     }
 
     fun `49 and 50 position threshold`() {
