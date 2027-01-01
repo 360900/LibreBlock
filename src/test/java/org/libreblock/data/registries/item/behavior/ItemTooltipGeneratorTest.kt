@@ -13,16 +13,16 @@
 
 package org.libreblock.data.registries.item.behavior
 
-import org.libreblock.data.language.lang.LanguageFile
-import org.libreblock.data.language.LanguageUtil.applyDeprecations
 import org.junit.jupiter.api.Test
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.language.LanguageUtil.applyDeprecations
+import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
@@ -30,6 +30,8 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.test.BundledLanguages
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -63,6 +65,14 @@ class ItemTooltipGeneratorTest {
     private fun colorOf(c: ChatComponent): RGBAColor? = firstText(c).color
     private fun isItalic(c: ChatComponent): Boolean = FormattingCodes.ITALIC in firstText(c).formatting
     private fun isBold(c: ChatComponent): Boolean = FormattingCodes.BOLD in firstText(c).formatting
+
+    @Test
+    fun `every text of a tooltip is in the game's language file`() {
+        val source = File("src/main/java/org/libreblock/data/registries/item/behavior/ItemTooltipGenerator.kt").readText()
+        val keys = Regex("translate\\(\"([^\"$]+)\"").findAll(source).map { it.groupValues[1] }.toSet()
+        assertTrue(keys.size > 20)
+        assertEquals(emptySet(), keys - BundledLanguages.texts { it in keys }.getValue("en_us").keys)
+    }
 
     @Test
     fun `nested projectile keeps its name but hides its details`() {
@@ -366,13 +376,13 @@ class ItemTooltipGeneratorTest {
         )
         val opLines = ItemTooltipGenerator.generate(hiddenCmd, ItemTooltipGenerator.TooltipContext(creative = false, gamemasterPermission = true))
         assertEquals(3, opLines.size)
-        assertEquals("item.op_warning.line1", opLines[0].message)
+        assertEquals("item.op_block_warning.line1", opLines[0].message)
         assertEquals(ChatColors.RED, colorOf(opLines[0]))
         assertTrue(isBold(opLines[0]))
-        assertEquals("item.op_warning.line2", opLines[1].message)
+        assertEquals("item.op_block_warning.line2", opLines[1].message)
         assertEquals(ChatColors.RED, colorOf(opLines[1]))
         assertFalse(isBold(opLines[1]))
-        assertEquals("item.op_warning.line3", opLines[2].message)
+        assertEquals("item.op_block_warning.line3", opLines[2].message)
         assertEquals(ChatColors.RED, colorOf(opLines[2]))
     }
 
@@ -381,7 +391,7 @@ class ItemTooltipGeneratorTest {
         val data = mapOf(minecraft("block_entity_data") to mapOf("id" to "minecraft:command_block"))
         val chest = ItemStack(TestBlockItem("chest"), components = ItemComponents(added = data))
         val lines = ItemTooltipGenerator.generate(chest, ItemTooltipGenerator.TooltipContext(gamemasterPermission = true))
-        assertEquals(listOf("item.op_warning.line1", "item.op_warning.line2", "item.op_warning.line3"), lines.takeLast(3).map { it.message })
+        assertEquals(listOf("item.op_block_warning.line1", "item.op_block_warning.line2", "item.op_block_warning.line3"), lines.takeLast(3).map { it.message })
 
         val stick = ItemStack(TestItem("stick"), components = ItemComponents(added = data))
         assertTrue(ItemTooltipGenerator.generate(stick, ItemTooltipGenerator.TooltipContext(gamemasterPermission = true)).none { it.message.contains("item.op_warning") })
@@ -460,7 +470,7 @@ class ItemTooltipGeneratorTest {
         )
         val lines = ItemTooltipGenerator.generate(custom, ItemTooltipGenerator.TooltipContext())
         assertEquals("item.minecraft.shulker_box", lines[0].message)
-        assertEquals("item.container.item_count(7, Rock)", lines[1].message)
+        assertEquals("container.shulkerBox.itemCount(7, Rock)", lines[1].message)
     }
 
     @Test

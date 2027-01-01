@@ -411,8 +411,8 @@ class ContainerRecipeAndTooltipVectorsTest {
         // Vector 724: six stacks: five item_count lines, then one italic more_items line with 1
         val box = s.item("shulker_box", 1, ItemComponents(added = mapOf(ContainerTooltips.CONTAINER to List(6) { s.item("stone") })))
         val boxLines = ContainerTooltips.buildLines(s, box)
-        assertEquals(boxLines.subList(1, 6).map { it.message }, List(5) { "item.container.item_count(1,Stone)" })
-        assertEquals(boxLines[6].message, "item.container.more_items(1)")
+        assertEquals(boxLines.subList(1, 6).map { it.message }, List(5) { "container.shulkerBox.itemCount(1,Stone)" })
+        assertEquals(boxLines[6].message, "container.shulkerBox.more(1)")
         assertTrue(FormattingCodes.ITALIC in (boxLines[6] as TextComponent).formatting)
         assertEquals(boxLines.size, 7)
 

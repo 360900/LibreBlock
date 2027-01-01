@@ -517,7 +517,7 @@ object ItemTooltipGenerator {
 
     private fun appendContainerLoot(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
         if (!ItemData.has(stack, "minecraft:container_loot")) return
-        lines += ctx.translate("item.container.loot_table.unknown")
+        lines += ctx.translate("container.shulkerBox.unknownContents")
     }
 
     private fun appendContainer(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
@@ -528,12 +528,12 @@ object ItemTooltipGenerator {
             val sub = decodeStackEntry(entry, ctx) ?: continue
             total++
             if (shown < MAX_CONTAINER_LINES) {
-                lines += ctx.translate("item.container.item_count", sub.count, hoverName(sub, ctx))
+                lines += ctx.translate("container.shulkerBox.itemCount", sub.count, hoverName(sub, ctx))
                 shown++
             }
         }
         if (total > MAX_CONTAINER_LINES) {
-            lines += styled(ctx.translate("item.container.more_items", total - shown), color = null, italic = true)
+            lines += styled(ctx.translate("container.shulkerBox.more", total - shown), color = null, italic = true)
         }
     }
 
@@ -1139,9 +1139,9 @@ object ItemTooltipGenerator {
         val restrictedEntity = PerItemPredictions.isSpawnEgg(stack.item.identifier.path) && ItemData.entityType(stack, ctx.registries)?.let { ctx.isOpRestrictedEntity(it) } == true
         if (!restrictedBe && !restrictedEntity) return
 
-        lines += styled(ctx.translate("item.op_warning.line1"), ChatColors.RED, bold = true)
-        lines += styled(ctx.translate("item.op_warning.line2"), ChatColors.RED)
-        lines += styled(ctx.translate("item.op_warning.line3"), ChatColors.RED)
+        lines += styled(ctx.translate("item.op_block_warning.line1"), ChatColors.RED, bold = true)
+        lines += styled(ctx.translate("item.op_block_warning.line2"), ChatColors.RED)
+        lines += styled(ctx.translate("item.op_block_warning.line3"), ChatColors.RED)
     }
 
     private fun effectiveComponentCount(stack: ItemStack): Int {
