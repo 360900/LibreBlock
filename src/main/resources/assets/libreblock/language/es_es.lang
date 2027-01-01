@@ -1,76 +1,26 @@
-libreblock:general.empty=
-libreblock:general.cancel=Cancelar
-libreblock:general.confirm=Confirmar
-libreblock:general.delete=Eliminar
-libreblock:general.done=Hecho
-
-
-libreblock:server_type.custom=Personalizado
-libreblock:server_type.lan=LAN
-
-libreblock:server_info.server_name=Nombre del servidor
-libreblock:server_info.server_address=Dirección del servidor
-libreblock:server_info.real_server_address=Dirección real
-libreblock:server_info.forced_version=Forzar versión
-libreblock:server_info.remote_version=Versión remota
-libreblock:server_info.remote_brand=Marca remota
-libreblock:server_info.active_session=Conexiones activas
-libreblock:server_info.players_online=Jugadores conectados
-libreblock:server_info.ping=Latencia
-
-libreblock:server_info.delete.dialog.description=Estas seguro de que quieres eliminar el servidor: %1$s (%2$s)?
-
-libreblock:disconnect.unexpected=Se ha producido un error inesperado
-
-libreblock:session.status.state.waiting=Esperando...
-libreblock:session.status.state.resolving=Resolviendo direccion...
-libreblock:session.status.state.establishing=Estableciendo conexión...
-libreblock:session.status.state.handshaking=Negociando con el servidor...
-libreblock:session.status.state.querying_status=Descargando motd...
-libreblock:session.status.state.querying_ping=Calculando ping...
-libreblock:session.status.state.ping_done=Estado recibido!
-libreblock:session.status.state.error=¡Error en la conexion!
-
-
-libreblock:general.dialog.are_you_sure=Estas seguro?
-libreblock:general.dialog.warning=¡Alerta!
-
-
-libreblock:modify_server.name.label=Nombre del servidor
-libreblock:modify_server.name.placeholder=Servidor de LibreBlock
-libreblock:modify_server.address.label=Direccion del servidor
-libreblock:modify_server.address.placeholder=127.0.0.1:25565
-libreblock:modify_server.forced_version.label=Forzar version
-libreblock:modify_server.forced_version.automatic=Autodetectar
-libreblock:modify_server.forced_version.releases=Lanzamientos
-libreblock:modify_server.forced_version.snapshots=Snapshots
-libreblock:modify_server.profiles.label=Perfiles
-libreblock:modify_server.profiles.open_select_dialog=Abrir selector de perfiles
-
-libreblock:modify_server.add.title=Añadir servidor - LibreBlock
-libreblock:modify_server.add.description=Por favor, indica el nombre del servidor al igual que la IP y la version
-libreblock:modify_server.add.update_button=Añadir
-
-libreblock:modify_server.edit.title=Editar servidor - LibreBlock
-libreblock:modify_server.edit.description=Por favor cambia los detalles del servidor y guarda
-libreblock:modify_server.edit.update_button=Guardar
-
-libreblock:server_list.refresh.header=Actualizar
-libreblock:server_list.refresh.text1=Obtener la ultima
-libreblock:server_list.refresh.text2=información
-
+libreblock:menu.version=LibreBlock %1$s
+libreblock:menu.no_account=Sesión no iniciada
+libreblock:menu.mods_packs=Mods y paquetes
+libreblock:menu.loading=Cargando el juego...
+libreblock:menu.loading_assets=Descargando archivos del juego...
+libreblock:menu.loading_assets_count=Descargando archivos del juego... %1$s/%2$s
+libreblock:splash.holidays=¡Felices fiestas!
+libreblock:splash.new_year=¡Año nuevo, bloques nuevos!
+libreblock:splash.halloween=¡Bu! ¡Bloques de miedo!
+libreblock:splash.player_here=¡%1$s ESTÁ AQUÍ!
+libreblock:accessibility.onboarding.screen.title=Te damos la bienvenida a LibreBlock.\n\nActiva aquí el narrador o adapta el juego en las opciones de accesibilidad.
+libreblock:narrator.startup.unavailable=No se ha podido iniciar la biblioteca de síntesis de voz. ¿Quieres continuar sin el narrador?\nComunica el problema en %1$s
+libreblock:assets.missing.title=No se han podido descargar los archivos del juego
+libreblock:assets.missing.message=LibreBlock necesita estos archivos para los bloques, los objetos, los sonidos y la mayoría de los textos. Comprueba tu conexión a Internet e inténtalo otra vez.
+libreblock:assets.missing.details=Detalles: %1$s
+libreblock:assets.missing.retry=Volver a intentar
+libreblock:assets.missing.continue=Continuar sin archivos
 libreblock:main.account.title=Cuentas
-libreblock:main.account.list.info.button.check=Comprobar
-libreblock:main.account.list.info.button.use=Usar
-libreblock:main.account.list.info.button.add=Añadir cuenta
 libreblock:main.account.button.add_offline=Añadir cuenta sin conexión
 libreblock:main.account.button.add_microsoft=Añadir cuenta en línea
-libreblock:main.account.button.remove=Eliminar
+libreblock:main.account.list.info.button.check=Comprobar
+libreblock:general.delete=Eliminar
 libreblock:main.account.remove.title=¿Eliminar la cuenta?
-libreblock:main.account.no_account_selected=Sin cuenta seleccionada
-libreblock:main.account.type.microsoft=En línea
-libreblock:main.account.type.offline=Sin conexión
-
 libreblock:main.account.state.unchecked=Sin comprobar
 libreblock:main.account.state.checking=Comprobando...
 libreblock:main.account.state.refreshing=Actualizando...
@@ -78,97 +28,221 @@ libreblock:main.account.state.working=Activa
 libreblock:main.account.state.expired=Caducada
 libreblock:main.account.state.errored=Error
 libreblock:main.account.state.offline=Sin conexión
-
-libreblock:main.account.checking_dialog.title=Comprobando la cuenta... - LibreBlock
-libreblock:main.account.checking_dialog.header=Comprobando la cuenta... Espera un momento.
-
-libreblock:main.account.no_account.warning.title=No hay cuentas
-libreblock:main.account.no_account.warning.header=Aún no has añadido ninguna cuenta.
-libreblock:main.account.no_account.warning.description=Para usar LibreBlock, añade una cuenta en línea o sin conexión.\nLas cuentas sin conexión solo pueden jugar en servidores sin conexión.
-libreblock:main.account.no_account.warning.button=Gestionar cuentas
-
-libreblock:main.account.card.session_count=%1$s sesiones
-
-libreblock:main.account.account_info.id=Id
-libreblock:main.account.account_info.state=Estado
-libreblock:main.account.account_info.email=Correo electrónico
-libreblock:main.account.account_info.uuid=UUID
-
 libreblock:main.account.add.offline.title=Añadir cuenta sin conexión
-libreblock:main.account.add.offline.header=Añadir cuenta sin conexión
 libreblock:main.account.add.offline.description=Introduce el nombre de usuario de la cuenta.
 libreblock:main.account.add.offline.username.label=Usuario
 libreblock:main.account.add.offline.username.placeholder=Usuario de ejemplo
 libreblock:main.account.add.offline.add_button=Añadir
-libreblock:main.account.add.offline.cancel_button=Cancelar
-
-libreblock:main.account.add.microsoft.please_wait.device_code=Obteniendo el código del dispositivo... Espera un momento.
-libreblock:main.account.add.microsoft.title=Añadir cuenta en línea
 libreblock:main.account.add.microsoft.screen_title=Añadir cuenta en línea
 libreblock:main.account.add.microsoft.header=Abre %1$s en el navegador e introduce el siguiente código para iniciar sesión:
-libreblock:main.account.add.microsoft.cancel=Cancelar
 libreblock:main.account.add.microsoft.status.obtaining=Obteniendo el código del dispositivo...
 libreblock:main.account.add.microsoft.status.waiting=Esperando a que inicies sesión...
 libreblock:main.account.add.microsoft.status.logging_in=Iniciando sesión...
 libreblock:main.account.add.microsoft.status.success=Sesión iniciada
 libreblock:main.account.add.microsoft.status.error=No se pudo iniciar sesión: %1$s
-
-libreblock:main.account.please_wait.title=Espera un momento... - LibreBlock
-libreblock:main.account.please_wait.header=Espera un momento...
-
-libreblock:session.kick.title=Expulsado del servidor
-libreblock:session.kick.header=Te han expulsado
+libreblock:main.account.error.gaming_profile=Esta cuenta necesita un perfil de juego en línea.
+libreblock:main.account.error.country=El servicio de juego en línea no está disponible en tu país.
+libreblock:main.account.error.adult=Tu cuenta necesita una verificación de mayoría de edad (Corea del Sur)
+libreblock:main.account.error.child=¡Esta es una cuenta infantil!
+libreblock:main.account.error.not_purchased=Esta cuenta en línea necesita una licencia del juego.
+libreblock:main.account.error.timeout=El inicio de sesión no se confirmó a tiempo
+libreblock:main.account.error.unknown=Desconocido
+libreblock:disconnect.unexpected=Se ha producido un error inesperado
+libreblock:disconnect.name_too_long=El nombre del jugador es demasiado largo (máximo 16 caracteres)
+libreblock:disconnect.loginFailedInfo.signInAgain=%1$s\nLa sesión de esta cuenta ha caducado. Pulsa «Volver a iniciar sesión» para renovarla.
 libreblock:session.kick.reconnect_button=Reconectarse
-libreblock:session.kick.close_button=Cerrar
-
-libreblock:session.login_kick.title=Expulsado del servidor
-libreblock:session.login_kick.header=Te han expulsado
-
-
-
-libreblock:general.dialog.profile.select.title=Seleccionar perfiles
-libreblock:general.dialog.profile.select.header=Seleccionar perfiles
-
-libreblock:general.dialog.profile.select.column.type=Tipo
-libreblock:general.dialog.profile.select.column.profile=Perfil
-
-libreblock:general.dialog.profile.select.cancel_button=Cancelar
-libreblock:general.dialog.profile.select.confirm_button=Confirmar
-
-libreblock:general.dialog.profile.select.click_me_to_add=Doble click para añadir
-libreblock:general.dialog.profile.select.none=<Nada>
-libreblock:general.dialog.profile.select.create=<Crear>
-
+libreblock:session.kick.sign_in_again_button=Volver a iniciar sesión
+libreblock:account.refresh.offline.title=No se pudo contactar con el servicio de cuentas
+libreblock:account.refresh.offline.message=Se conserva tu cuenta. LibreBlock lo volverá a intentar más tarde.
+libreblock:account.refresh.running.title=Ya se está iniciando sesión
+libreblock:account.refresh.running.message=Espera a que termine el intento actual.
+libreblock:profiles.title=Perfiles
+libreblock:profiles.manager.account=Cuentas
+libreblock:profiles.manager.audio=Sonido
+libreblock:profiles.manager.block=Bloques
+libreblock:profiles.manager.controls=Controles
+libreblock:profiles.manager.entity=Entidades
+libreblock:profiles.manager.eros=Ajustes generales
+libreblock:profiles.manager.gui=Interfaz
+libreblock:profiles.manager.other=Otros
+libreblock:profiles.manager.particle=Partículas
+libreblock:profiles.manager.rendering=Gráficos
+libreblock:profiles.manager.resources=Recursos
+libreblock:profiles.manager.session=Sesión
+libreblock:profiles.manager.singleplayer=Un jugador
+libreblock:profiles.profile.list.button.set_primary=Usar como perfil principal
+libreblock:profiles.profile.list.button.create=Crear perfil
+libreblock:profiles.profile.list.button.settings=Ajustes...
+libreblock:profiles.profile.delete.title=¿Eliminar el perfil?
 libreblock:general.dialog.profile.create.title=Crear perfil
-libreblock:general.dialog.profile.create.header=Crear perfil
 libreblock:general.dialog.profile.create.description=Introduce los detalles para crear perfil
 libreblock:general.dialog.profile.create.type.label=Tipo de perfil
 libreblock:general.dialog.profile.create.name.label=Nombre
-libreblock:general.dialog.profile.create.name.placeholder=Perfil super molon
-libreblock:general.dialog.profile.create.description.label=Descripción
-libreblock:general.dialog.profile.create.description.placeholder=Mi nuevo perfil super molon
+libreblock:general.dialog.profile.create.name.placeholder=Perfil supermolón
 libreblock:general.dialog.profile.create.create_button=Crear
-libreblock:general.dialog.profile.create.cancel_button=Cancelar
-
-
-libreblock:profiles.profile.name=Nombre
-libreblock:profiles.profile.description=Descripción
-libreblock:profiles.profile.disk_path=Ruta del disco
-libreblock:profiles.manager.account=Cuentas
-
-libreblock:menu.no_account=Sesión no iniciada
-
-### Language Settings
-
-libreblock:menu.options.language.title=Ajustes de Idioma
-libreblock:menu.options.done=Hecho
-libreblock:improved_transparency.failed.title=La transparencia mejorada está desactivada
-libreblock:improved_transparency.failed.message=Un paquete de recursos cambia sus shaders de forma que no funcionan. Desactiva y activa la opción para intentarlo de nuevo.
-libreblock:singleplayer.saving.end=Terminar el servidor
-libreblock:singleplayer.saving.time=El servidor del mundo lleva %1$s segundos guardando.
-libreblock:singleplayer.saving.log=Escribió en su registro por última vez hace %1$s segundos.
+libreblock:mods_packs.tab.mods=Mods
+libreblock:mods_packs.tab.packs=Paquetes de recursos
+libreblock:mods_packs.no_mods=No hay mods instalados
+libreblock:mod.name=Nombre
+libreblock:mod.description=Descripción
+libreblock:mod.authors=Autoría
+libreblock:mod.website=Sitio web
+libreblock:mod.version=Versión
+libreblock:mod.main=Clase principal
+libreblock:mod.source=Origen
+libreblock:mod.phase=Fase de carga
+libreblock:mod.load.phases=Fases de carga
+libreblock:mod.load.depends=Depende de
+libreblock:mod.load.provides=Proporciona
+libreblock:mods_packs.restart.title=Es necesario reiniciar
+libreblock:mods_packs.restart.text=Se han guardado los cambios de los paquetes de recursos.\nReinicia LibreBlock para aplicarlos.
+libreblock:resourcePack.programmer_art.description=Texturas anteriores al rediseño
+libreblock:resourcePack.high_contrast.description=Controles negros con bordes claros
+libreblock:singleplayer.download.title=Descargar el servidor
+libreblock:singleplayer.download.text=Para jugar en solitario necesitas el software oficial del servidor y el cargador Fabric.\nSe descargan una sola vez desde sus sitios oficiales (unos 70 MB).
+libreblock:singleplayer.download.eula=Se aplican las condiciones de licencia (EULA) del servidor.
+libreblock:singleplayer.download.eula.open=Leer el EULA
+libreblock:singleplayer.download.accept=Aceptar y descargar
+libreblock:singleplayer.starting=Preparando el mundo...
+libreblock:singleplayer.restarting.title=Reiniciando el mundo
+libreblock:singleplayer.progress.locking=Bloqueando los archivos del mundo
+libreblock:singleplayer.progress.stopped=Detenido
+libreblock:singleplayer.progress.stale_processes=Deteniendo procesos del servidor que siguen abiertos
+libreblock:singleplayer.progress.checking_runtime=Comprobando el entorno de ejecución del servidor
+libreblock:singleplayer.progress.downloading=Descargando %1$s
+libreblock:singleplayer.progress.unpacking=Descomprimiendo el servidor
+libreblock:singleplayer.progress.starting_server=Iniciando el servidor
+libreblock:singleplayer.progress.waiting_server=Esperando al servidor
+libreblock:singleplayer.progress.upgrading=Actualizando el mundo
+libreblock:singleplayer.progress.upgrading.percent=Actualizando el mundo: %1$s %%
+libreblock:singleplayer.progress.upgrade_then_stop=Actualizando el mundo; después se detendrá el servidor
+libreblock:singleplayer.progress.upgrade_then_stop.percent=Actualizando el mundo (%1$s %%); después se detendrá el servidor
+libreblock:singleplayer.progress.loading=Cargando el mundo
+libreblock:singleplayer.progress.server_ready=Servidor listo
+libreblock:singleplayer.progress.connected=Conectado
+libreblock:singleplayer.progress.stopping=Deteniendo el mundo
+libreblock:singleplayer.progress.restarting=Reiniciando el servidor
+libreblock:singleplayer.progress.retry.bind_conflict=El puerto está ocupado. Reinicio en %1$s ms
+libreblock:singleplayer.progress.retry.panic=El servidor ha fallado. Reinicio en %1$s ms
+libreblock:singleplayer.progress.retry.exit_without_stop=El servidor se ha cerrado sin una orden de parada. Reinicio en %1$s ms
+libreblock:singleplayer.progress.retry.unknown=Error desconocido. Reinicio en %1$s ms
+libreblock:singleplayer.error.title=No se ha podido iniciar el mundo
+libreblock:singleplayer.error.log_file=Registro del fallo: %1$s
+libreblock:singleplayer.error.java=Para jugar en solitario necesitas Java %1$s o posterior.\nLibreBlock se está ejecutando con Java %2$s.
+libreblock:singleplayer.error.eula=Acepta primero la descarga del servidor en la lista de mundos.
+libreblock:singleplayer.stopping=Esperando a que se detenga el servidor del mundo...
+libreblock:singleplayer.saving.time=El servidor del mundo lleva %1$s s guardando los datos.
+libreblock:singleplayer.saving.log=Última entrada del registro del servidor: hace %1$s s.
 libreblock:singleplayer.saving.warning=Puede que siga trabajando. Si lo terminas ahora, se pierde todo lo que aún no se ha guardado.
 libreblock:singleplayer.saving.ending=Terminando el servidor...
+libreblock:singleplayer.saving.end=Terminar el servidor
+libreblock:singleplayer.server_lost=El servidor del mundo se ha detenido de forma inesperada.\nEl mundo se ha conservado. El registro del fallo está en su carpeta crash.
+libreblock:singleplayer.server_lost.no_log=El servidor del mundo se ha detenido de forma inesperada.\nEl mundo se ha conservado, pero no se ha podido escribir el registro del fallo.
+libreblock:singleplayer.force_game_mode.rejected=El servidor del mundo no ha aplicado el cambio de «Forzar modo de juego».
+libreblock:singleplayer.force_game_mode.rejected.publish=El servidor del mundo no ha aplicado el cambio de «Forzar modo de juego», así que no se ha abierto el mundo en LAN.
+libreblock:settings.broken.title=Archivo de configuración dañado
+libreblock:settings.broken.message=Se usan los ajustes predeterminados. El archivo anterior se guardó como %1$s
+libreblock:settings.newer.title=Ajustes de una versión más reciente
+libreblock:settings.newer.message=Se usan los ajustes predeterminados. El archivo anterior se guardó como %1$s
+libreblock:settings.older.title=Ajustes de una versión antigua
+libreblock:settings.older.message=Ya no se pueden leer. El archivo anterior se guardó como %1$s
+libreblock:settings.dropped.title=Archivo de configuración dañado
+libreblock:settings.dropped.message=Se ha omitido lo que no se pudo leer. El archivo anterior se guardó como %1$s
+libreblock:settings.partial.title=Archivo de configuración dañado
+libreblock:settings.partial.message=No se pudo leer una parte de %1$s. El archivo se ha dejado tal cual.
+libreblock:settings.unreadable.title=No se puede leer el archivo de configuración
+libreblock:settings.unreadable.message=No se pudo leer %1$s. El archivo se ha dejado tal cual y no se guardarán los cambios.
+libreblock:settings.unmoved.title=Ajustes de una versión antigua
+libreblock:settings.unmoved.message=No se pudieron mover a su nueva ubicación: %1$s. Se usan los ajustes predeterminados y no se guardarán los cambios. Se volverá a intentar en el próximo arranque.
+libreblock:settings.replaced.title=Ajustes de una versión antigua
+libreblock:settings.replaced.message=Se usan los ajustes más recientes. Los anteriores se guardaron como %1$s
+libreblock:settings.not_saved.title=No se guardan los ajustes
+libreblock:settings.not_saved.message=El sistema indica: %1$s
+libreblock:settings.denied.title=No se guardan los ajustes
+libreblock:settings.denied.message=LibreBlock no tiene permiso para escribir en %1$s
+libreblock:settings.pack.title=Paquete de recursos dañado
+libreblock:settings.pack.message=No se pudo leer %1$s y se ha desactivado.
+libreblock:packs.memory.title=Memoria insuficiente
+libreblock:packs.memory.message=Se ha cerrado el mundo para cargar los paquetes de recursos. Los paquetes siguen seleccionados.
+libreblock:improved_transparency.failed.title=La transparencia mejorada está desactivada
+libreblock:improved_transparency.failed.message=Un paquete de recursos cambia sus shaders de forma que no funcionan. Desactiva y activa la opción para intentarlo de nuevo.
+libreblock:menu.options.video.gui=Ajustes de interfaz...
+libreblock:menu.options.video.clouds=Nubes...
+libreblock:menu.options.video.fullbright=Brillo total
+libreblock:menu.options.video.fog=Niebla
+libreblock:menu.options.clouds.title=Ajustes de las nubes
+libreblock:menu.options.clouds.enabled=Nubes
+libreblock:menu.options.clouds.flat=Nubes planas
+libreblock:menu.options.clouds.movement=Movimiento de las nubes
+libreblock:menu.options.clouds.max_distance=Distancia máxima
+libreblock:menu.options.clouds.max_distance.unlimited=Sin límite
+libreblock:menu.options.clouds.layers=Capas de nubes
+libreblock:menu.options.gui.title=Ajustes de interfaz
+libreblock:menu.options.gui.hud_scale=Escala del HUD
+libreblock:menu.options.gui.force_unicode_font=Forzar la fuente Unicode
+libreblock:menu.options.gui.japanese_glyph_variants=Variantes japonesas de los caracteres
+libreblock:menu.options.gui.wawla=WAWLA
+libreblock:menu.options.gui.wawla_limit_reach=Limitar alcance de WAWLA
+libreblock:menu.options.gui.wawla_identifier=Identificador en WAWLA
+libreblock:menu.options.gui.wawla_block=Datos del bloque en WAWLA
+libreblock:menu.options.gui.wawla_entity=Datos de la entidad en WAWLA
+libreblock:menu.options.gui.wawla_entity_health=Salud de la entidad en WAWLA
+libreblock:menu.options.gui.wawla_entity_hand=Mano de la entidad en WAWLA
+libreblock:wawla.health=Salud: %1$s/%2$s
+libreblock:wawla.hand=Mano: %1$s× %2$s
+libreblock:wawla.light=Luz: %1$s (%2$s)
+libreblock:wawla.item=Objeto: %1$s
+libreblock:menu.options.vanilla_sounds=Sonidos originales
+libreblock:key.zoom=Zoom
+libreblock:menu.options.chat.hidden=Oculto
+libreblock:menu.options.chat.sign=Firmar mensajes del chat
+libreblock:menu.chat.signing.title=Este servidor pide que firmes el chat
+libreblock:menu.chat.signing.message=La opción «Firmar mensajes del chat» está desactivada, así que LibreBlock envía tus mensajes sin firmar. El servidor puede desconectarte por ello. Los mensajes firmados incluyen la clave de tu perfil y se pueden denunciar al servicio de cuentas.
+libreblock:menu.chat.signing.sign=Firmar siempre aquí
+libreblock:menu.chat.signing.session=Firmar esta vez
+libreblock:menu.chat.signing.off=Dejar el chat desactivado
+libreblock:chat.signing.blocked=El chat está desactivado en este servidor porque exige una firma y la opción «Firmar mensajes del chat» está desactivada.
+libreblock:chat.signing.kicked=LibreBlock ha enviado mensajes o comandos sin firmar porque la opción «Firmar mensajes del chat» estaba desactivada. Si el servidor exige firmas, actívala en los ajustes del chat.
+libreblock:chat.signing.no_key=No se ha enviado tu mensaje: LibreBlock no ha podido obtener la clave de tu perfil para firmarlo.
+libreblock:menu.pause.options.debug=Opciones de depuración
+libreblock:debug.menu.next_gamemode=Cambiar al siguiente modo de juego
+libreblock:debug.menu.fake_gamemode=Simular el siguiente modo de juego
+libreblock:debug.menu.fake_height=Simular altura y=100
+libreblock:debug.menu.toggle_flight=Alternar el permiso de vuelo
+libreblock:debug.options.profile=Perfil: %1$s
+libreblock:debug.options.scale=Escala de la interfaz de depuración: %1$s
+libreblock:debug.options.scale.unchanged=Sin cambios
+libreblock:debug.options.in_overlay=En panel
+libreblock:debug.options.reduced.tooltip=Oculto por la información de depuración reducida
+libreblock:debug.environment.title=Atributos del entorno
+libreblock:debug.environment.attributes=Atributos
+libreblock:debug.environment.layers=Capas
+libreblock:debug.environment.search=Buscar
+libreblock:debug.environment.none=(ninguno)
+libreblock:debug.environment.layer.timeline=Cronología
+libreblock:debug.environment.layer.biome=Bioma
+libreblock:debug.environment.layer.constant=Constante
+libreblock:debug.environment.layer.time_based=Según el tiempo
+libreblock:debug.environment.layer.positional=Según la posición
+libreblock:credits.roll.forked_from=Proyecto derivado de
+libreblock:credits.roll.minosoft=Minosoft, de Moritz Zwerger
+libreblock:credits.roll.contributors=Colaboradores
+libreblock:credits.roll.libreblock_contributors=La comunidad que contribuye a LibreBlock
+libreblock:credits.roll.thanks=Gracias a
+libreblock:credits.roll.data=Datos y documentación
+libreblock:credits.roll.projects=Proyectos
+libreblock:credits.roll.resources=Recursos predeterminados
+libreblock:credits.roll.textures=Texturas
+libreblock:credits.roll.pixel_perfection_legacy=Pixel Perfection Legacy, de NovaWostra
+libreblock:credits.roll.pixel_perfection=Pixel Perfection, de XSSheep
+libreblock:credits.roll.pixel_perfection_fidelity=Pixel Perfection Fidelity, de SourAlien
+libreblock:credits.roll.sounds=Sonidos
+libreblock:credits.roll.fonts=Fuentes
+libreblock:credits.roll.galmuri=Galmuri7, de Lee Minseo (quiple)
+libreblock:credits.roll.unifont=GNU Unifont, de Roman Czyborra, Paul Hardy y colaboradores
+libreblock:credits.roll.singleplayer=Un jugador
+libreblock:credits.roll.server_loader=Cargador del servidor
+libreblock:credits.roll.server_mods=Mods del servidor
 
 libreblock:crash.title=LibreBlock ha fallado
 libreblock:crash.starting=LibreBlock ha fallado al iniciarse.

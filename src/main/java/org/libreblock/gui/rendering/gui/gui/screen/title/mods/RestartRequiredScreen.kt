@@ -22,13 +22,14 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 class RestartRequiredScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
     init {
         add(TextElement(guiRenderer, "mods_packs.restart.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f)))
         add(TextElement(guiRenderer, "mods_packs.restart.text".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
         add(SpacerElement(guiRenderer, Vec2f(0.0f, 30.0f)))
-        add(ButtonElement(guiRenderer, "gui.ok".i18n()) { guiRenderer.gui.pop() })
+        add(ButtonElement(guiRenderer, ScreenText.tr(context, "gui.ok")) { guiRenderer.gui.pop() })
     }
 
     companion object {

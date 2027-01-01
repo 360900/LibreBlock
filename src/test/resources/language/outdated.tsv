@@ -1,0 +1,137 @@
+# Game texts whose English meaning changed: KEY, language, the translation of the old meaning, with tabs between. A language is unfinished while its file in assets_defaults/minecraft/lang still has the old one.
+gui.friends.my_profile_name.narration	af_za	Jou profielnaam is %1$s
+gui.friends.my_profile_name.narration	ar_sa	اسم ملفك الشخصي هو %1$s
+gui.friends.my_profile_name.narration	ast_es	El nome del to perfil ye %1$s
+gui.friends.my_profile_name.narration	az_az	Profil adınız: %1$s
+gui.friends.my_profile_name.narration	ba_ru	Профилдәге исемегеҙ %1$s
+gui.friends.my_profile_name.narration	bar	Dei Profilnama is %1$s
+gui.friends.my_profile_name.narration	be_by	Вашае імя ў профілі: %1$s
+gui.friends.my_profile_name.narration	be_latn	Vaše imia ŭ profili — %1$s
+gui.friends.my_profile_name.narration	bg_bg	Името в профила ти е %1$s
+gui.friends.my_profile_name.narration	br_fr	Anv ho profil eo %1$s
+gui.friends.my_profile_name.narration	brb	Uw profielnaam is %1$s
+gui.friends.my_profile_name.narration	bs_ba	Tvoje ime na profilu je %1$s
+gui.friends.my_profile_name.narration	ca_es	El nom del teu perfil és %1$s
+gui.friends.my_profile_name.narration	cbk_zam	Tu nombre na perfil es %1$s
+gui.friends.my_profile_name.narration	cs_cz	Jméno vašeho profilu je %1$s
+gui.friends.my_profile_name.narration	cv_cu	Профильти яту %1$s
+gui.friends.my_profile_name.narration	cy_gb	Enw eich proffil yw %1$s
+gui.friends.my_profile_name.narration	da_dk	Dit profilnavn er %1$s
+gui.friends.my_profile_name.narration	de_at	Dein Profilname ist %1$s
+gui.friends.my_profile_name.narration	de_ch	Dein Profilname ist %1$s
+gui.friends.my_profile_name.narration	de_de	Dein Profilname ist %1$s
+gui.friends.my_profile_name.narration	el_gr	Το όνομα του προφίλ σου είναι %1$s
+gui.friends.my_profile_name.narration	eo_uy	Via profila nomo estas %1$s
+gui.friends.my_profile_name.narration	es_ar	Tu nombre de perfil es %1$s
+gui.friends.my_profile_name.narration	es_cl	Tu nombre de perfil es %1$s
+gui.friends.my_profile_name.narration	es_ec	El nombre de tu perfil es %1$s
+gui.friends.my_profile_name.narration	es_es	El nombre de tu perfil es %1$s
+gui.friends.my_profile_name.narration	es_mx	Tu nombre de perfil es %1$s
+gui.friends.my_profile_name.narration	es_uy	Tu nombre de perfil es %1$s
+gui.friends.my_profile_name.narration	es_ve	El nombre de tu perfil es %1$s
+gui.friends.my_profile_name.narration	esan	Tu nombre de perfîh êh %1$s
+gui.friends.my_profile_name.narration	et_ee	Sinu profiili nimi on %1$s
+gui.friends.my_profile_name.narration	eu_es	Zure profileko izena %1$s da
+gui.friends.my_profile_name.narration	fa_ir	نام نمایهٔ شما %1$s است
+gui.friends.my_profile_name.narration	fi_fi	Profiilisi nimi on %1$s
+gui.friends.my_profile_name.narration	fil_ph	Ang pangalan ng profile mo ay %1$s
+gui.friends.my_profile_name.narration	fo_fo	Navnið á prófílinum tínum er %1$s
+gui.friends.my_profile_name.narration	fr_ca	Votre nom de profil est %1$s
+gui.friends.my_profile_name.narration	fr_ch	Votre nom de profil est %1$s
+gui.friends.my_profile_name.narration	fr_fr	Le nom de votre profil est %1$s
+gui.friends.my_profile_name.narration	fra_de	Dei Profilname is %1$s
+gui.friends.my_profile_name.narration	fur_it	Il non dal to profil al è %1$s
+gui.friends.my_profile_name.narration	fy_nl	Dyn profylnamme is %1$s
+gui.friends.my_profile_name.narration	ga_ie	Is é %1$s ainm do phróifíle
+gui.friends.my_profile_name.narration	gd_gb	Is e %1$s ainm do phròifil
+gui.friends.my_profile_name.narration	gl_es	O nome do teu perfil é %1$s
+gui.friends.my_profile_name.narration	go_fr	Votre nom de profil est %1$s
+gui.friends.my_profile_name.narration	got_de	𐌽𐌰𐌼𐍉 𐍀𐍂𐍉𐍆𐌴𐌹𐌻𐌹𐍃 𐌸𐌴𐌹𐌽𐌹𐍃 𐌹𐍃𐍄 %1$s
+gui.friends.my_profile_name.narration	hal_ua	Ваше ім'я в профілі: %1$s
+gui.friends.my_profile_name.narration	haw_us	ʻO %1$s kou inoa ʻaoʻao
+gui.friends.my_profile_name.narration	he_il	השם בפרופיל שלך הוא %1$s
+gui.friends.my_profile_name.narration	hi_in	आपकी प्रोफ़ाइल का नाम %1$s है
+gui.friends.my_profile_name.narration	hn_no	Profilnamnet ditt er %1$s
+gui.friends.my_profile_name.narration	hr_hr	Tvoje ime na profilu je %1$s
+gui.friends.my_profile_name.narration	hu_hu	A profilneved: %1$s
+gui.friends.my_profile_name.narration	hy_am	Ձեր պրոֆիլի անունը %1$s է
+gui.friends.my_profile_name.narration	id_id	Nama profilmu adalah %1$s
+gui.friends.my_profile_name.narration	ig_ng	Aha profaịlụ gị bụ %1$s
+gui.friends.my_profile_name.narration	io_en	Vua profilo-nomo esas %1$s
+gui.friends.my_profile_name.narration	is_is	Nafnið á prófílnum þínum er %1$s
+gui.friends.my_profile_name.narration	isv	Vaše ime v profilu jest %1$s
+gui.friends.my_profile_name.narration	it_it	Il nome del tuo profilo è %1$s
+gui.friends.my_profile_name.narration	ja_jp	あなたのプロフィール名は%1$sです
+gui.friends.my_profile_name.narration	jbo_en	lo cmene be lo do datni cu %1$s
+gui.friends.my_profile_name.narration	jv_id	Jeneng profilmu yaiku %1$s
+gui.friends.my_profile_name.narration	ka_ge	თქვენი პროფილის სახელია %1$s
+gui.friends.my_profile_name.narration	kk_kz	Профиль атыңыз: %1$s
+gui.friends.my_profile_name.narration	kn_in	ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಹೆಸರು %1$s
+gui.friends.my_profile_name.narration	ko_kr	프로필 이름은 %1$s입니다
+gui.friends.my_profile_name.narration	ksh	Dinge Profilnommel es %1$s
+gui.friends.my_profile_name.narration	kw_gb	Dha hanow profil yw %1$s
+gui.friends.my_profile_name.narration	ky_kg	Профилиңиздин аты %1$s
+gui.friends.my_profile_name.narration	la_la	Nomen profili tui est %1$s
+gui.friends.my_profile_name.narration	lb_lu	Däin Profilnumm ass %1$s
+gui.friends.my_profile_name.narration	li_li	Diene profielnaam is %1$s
+gui.friends.my_profile_name.narration	lmo	El to nom del profil l'è %1$s
+gui.friends.my_profile_name.narration	lo_la	ຊື່ໂປຣໄຟລ໌ຂອງເຈົ້າແມ່ນ %1$s
+gui.friends.my_profile_name.narration	lol_us	Ur profile name iz %1$s
+gui.friends.my_profile_name.narration	lt_lt	Tavo profilio vardas yra %1$s
+gui.friends.my_profile_name.narration	lv_lv	Tavs profila vārds ir %1$s
+gui.friends.my_profile_name.narration	lzh	汝之檔案名為 %1$s
+gui.friends.my_profile_name.narration	mk_mk	Името на твојот профил е %1$s
+gui.friends.my_profile_name.narration	mn_mn	Таны профайлын нэр %1$s
+gui.friends.my_profile_name.narration	ms_my	Nama profil anda ialah %1$s
+gui.friends.my_profile_name.narration	mt_mt	L-isem tal-profil tiegħek huwa %1$s
+gui.friends.my_profile_name.narration	nah	Mo perfil itoca %1$s.
+gui.friends.my_profile_name.narration	nds_de	Dien Profilnaam is %1$s
+gui.friends.my_profile_name.narration	nl_be	Je profielnaam is %1$s
+gui.friends.my_profile_name.narration	nl_nl	Je profielnaam is %1$s
+gui.friends.my_profile_name.narration	nn_no	Profilnamnet ditt er %1$s
+gui.friends.my_profile_name.narration	no_no	Profilnavnet ditt er %1$s
+gui.friends.my_profile_name.narration	oc_fr	Vòstre nom de perfil es %1$s
+gui.friends.my_profile_name.narration	ovd	Ditt profilnamn är %1$s
+gui.friends.my_profile_name.narration	pl_pl	Twoja nazwa profilu to %1$s
+gui.friends.my_profile_name.narration	pls	Tu nombre de perfil es %1$s
+gui.friends.my_profile_name.narration	pt_br	O nome do seu perfil é %1$s
+gui.friends.my_profile_name.narration	pt_pt	O nome do teu perfil é %1$s
+gui.friends.my_profile_name.narration	qcb_es	El nome del to perfil ye %1$s
+gui.friends.my_profile_name.narration	qid	Nama profilmoe adalah %1$s
+gui.friends.my_profile_name.narration	qya_aa	Profile esselya ná %1$s
+gui.friends.my_profile_name.narration	ro_ro	Numele profilului tău este %1$s
+gui.friends.my_profile_name.narration	rpr	Имя вашего профиля: %1$s
+gui.friends.my_profile_name.narration	ru_ru	Ваше имя в профиле: %1$s
+gui.friends.my_profile_name.narration	ry_ua	Твоє імя в профілю — %1$s
+gui.friends.my_profile_name.narration	sah_sah	Профилиҥ аата %1$s
+gui.friends.my_profile_name.narration	se_no	Du profiilanamma lea %1$s
+gui.friends.my_profile_name.narration	sk_sk	Tvoje profilové meno je %1$s
+gui.friends.my_profile_name.narration	sl_si	Tvoje ime v profilu je %1$s
+gui.friends.my_profile_name.narration	so_so	Magaca profile-kaagu waa %1$s
+gui.friends.my_profile_name.narration	sq_al	Emri i profilit tënd është %1$s
+gui.friends.my_profile_name.narration	sr_cs	Ime tvog profila je %1$s
+gui.friends.my_profile_name.narration	sr_sp	Твоје име на профилу је %1$s
+gui.friends.my_profile_name.narration	sv_se	Ditt profilnamn är %1$s
+gui.friends.my_profile_name.narration	sxu	Dei Profilname is %1$s
+gui.friends.my_profile_name.narration	szl	Twōj nick na profilu to %1$s
+gui.friends.my_profile_name.narration	ta_in	உங்கள் சுயவிவரப் பெயர் %1$s
+gui.friends.my_profile_name.narration	th_th	ชื่อโปรไฟล์ของคุณคือ %1$s
+gui.friends.my_profile_name.narration	tl_ph	Ang pangalan ng profile mo ay %1$s
+gui.friends.my_profile_name.narration	tlh_aa	profilelIj pong %1$s
+gui.friends.my_profile_name.narration	tok	nimi pi poki jan sina li %1$s
+gui.friends.my_profile_name.narration	tr_tr	Profil adın %1$s
+gui.friends.my_profile_name.narration	tt_ru	Профиль исемегез %1$s
+gui.friends.my_profile_name.narration	tzo_mx	Sbi ta aperfil: %1$s
+gui.friends.my_profile_name.narration	uk_ua	Ваше ім'я в профілі — %1$s
+gui.friends.my_profile_name.narration	uz_uz	Profil nomingiz %1$s
+gui.friends.my_profile_name.narration	val_es	El nom del teu perfil és %1$s
+gui.friends.my_profile_name.narration	vec_it	El nome del to profiło el xe %1$s
+gui.friends.my_profile_name.narration	vi_vn	Tên hồ sơ của bạn là %1$s
+gui.friends.my_profile_name.narration	vp_vl	Dur profil neim es %1$s
+gui.friends.my_profile_name.narration	vro	Sinu profiilinimi om %1$s
+gui.friends.my_profile_name.narration	yi_de	דיין פּראָפֿיל־נאָמען איז %1$s
+gui.friends.my_profile_name.narration	yo_ng	Orúkọ profáìlì rẹ ni %1$s
+gui.friends.my_profile_name.narration	zh_cn	你的个人资料名称为 %1$s
+gui.friends.my_profile_name.narration	zh_hk	你嘅個人檔案名稱係 %1$s
+gui.friends.my_profile_name.narration	zh_tw	你的個人檔案名稱為 %1$s
+gui.friends.my_profile_name.narration	zlm_arab	نام ڤروفيل اندا اياله %1$s

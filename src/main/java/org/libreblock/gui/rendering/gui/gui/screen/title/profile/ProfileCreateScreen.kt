@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 class ProfileCreateScreen(
     guiRenderer: GUIRenderer,
@@ -40,7 +41,7 @@ class ProfileCreateScreen(
         onChangeCallback = { updateCreate() },
     )
     private val createButton = ButtonElement(guiRenderer, "general.dialog.profile.create.create_button".i18n(), true) { create() }
-    private val cancelButton = ButtonElement(guiRenderer, "general.dialog.profile.create.cancel_button".i18n()) { guiRenderer.gui.pop() }
+    private val cancelButton = ButtonElement(guiRenderer, ScreenText.tr(context, "gui.cancel")) { guiRenderer.gui.pop() }
 
     init {
         this += TextElement(guiRenderer, "general.dialog.profile.create.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))

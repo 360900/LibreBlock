@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenRelayout
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -57,16 +58,17 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** The environment attribute screen (F3+5): chooses the attribute shown by the HUD entry and the world visualizer, and switches its layers. */
 class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
-    enum class Tab(val title: String) {
-        ATTRIBUTES("Attributes"),
-        LAYERS("Layers"),
+    enum class Tab(val key: String) {
+        ATTRIBUTES("debug.environment.attributes"),
+        LAYERS("debug.environment.layers"),
     }
 
     private val debug = guiRenderer.context.debug
     var tab = Tab.ATTRIBUTES
         private set
     val tabs = Tab.entries.map { add(TabButton(it)) }
-    val search = add(TextBoxElement(guiRenderer, hint = TextComponent("Search", color = ChatColors.GRAY).italic(), onChangeCallback = { filter() }))
+    private val searchHint = ScreenText.styled(tr("debug.environment.search")) { it.setFallbackColor(ChatColors.GRAY).italic() }
+    val search = add(TextBoxElement(guiRenderer, hint = searchHint, onChangeCallback = { filter() }))
     val list = add(AttributeList())
     private val done = trButton("gui.done") { guiRenderer.gui.pop() }
 
@@ -76,7 +78,7 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
     private val layerSelector = NarrationSelector<Element>()
 
     override val keepsState get() = true
-    override val narrationTitle get() = "Environment Attributes"
+    override val narrationTitle get() = tr("debug.environment.title").plain
 
     private val rowWidth get() = rowWidth(width)
     private val rowLeft get() = (width - rowWidth) / 2
@@ -118,7 +120,7 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
         val environment = context.session?.world?.environment
         val attribute = debug.selectedEnvironmentAttribute
         layers = if (environment == null || attribute == null) emptyList() else environment.layers(attribute).mapIndexed { index, kind ->
-            fun text() = OptionsSpec.onOff("$index. ${kind.text}", environment.isLayerEnabled(attribute, index), optionLabels)
+            fun text() = OptionsSpec.onOff("$index. ${tr(kind.key).message}", environment.isLayerEnabled(attribute, index), optionLabels)
             lateinit var button: ButtonElement
             button = ButtonElement(guiRenderer, text()) {
                 environment.setLayer(attribute, index, !environment.isLayerEnabled(attribute, index))
@@ -256,14 +258,14 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
         val hoveredTab = tabs.find { hovered(it) }
         val bar = NarratableEntry(tabs, focusedTab != null, hoveredTab != null) { output ->
             val button = WidgetNarration.narratedRow(output.trigger, hoveredTab, tabs[tab.ordinal])!!
-            WidgetNarration.tab(output, button.tab.title, "", null, button.tab.ordinal, tabs.size, null, focusedTab != null)
+            WidgetNarration.tab(output, tr(button.tab.key).plain, "", null, button.tab.ordinal, tabs.size, null, focusedTab != null)
         }
         val entries = arrayListOf(bar)
         if (layers.isNotEmpty()) entries += widgetRowList(layers, focusRows, layers.indexOfFirst { hovered(it) }.takeIf { it >= 0 }, layerSelector)
         return entries + super.narratables().filter { it.element !is TabButton && it.element !in layers }
     }
 
-    inner class TabButton(val tab: Tab) : MenuTabButton(guiRenderer, { TextComponent(tab.title) }, { tab == this@EnvironmentAttributeOptionsScreen.tab }, { selectTab(tab, true) })
+    inner class TabButton(val tab: Tab) : MenuTabButton(guiRenderer, { tr(tab.key) }, { tab == this@EnvironmentAttributeOptionsScreen.tab }, { selectTab(tab, true) })
 
     /** The attributes under a first row that stands for none; the selected row is the choice. */
     inner class AttributeList : Element(guiRenderer), BarScrolled, NarratableWidget {
@@ -290,8 +292,10 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
         private fun max() = ScreenRelayout.maxScroll(ROW_HEIGHT * entries.size, height)
         private fun entryTop(index: Int) = ScreenRelayout.FIRST_OFFSET - scroll.toInt() + ROW_HEIGHT * index
 
+        private fun label(index: Int) = entries[index]?.identifier?.let { TextComponent(it.toString()) } ?: tr("debug.environment.none")
+
         fun text(index: Int): ChatComponent {
-            val text = TextComponent(entries[index]?.identifier?.toString() ?: NONE)
+            val text = label(index)
             val limit = rowWidth - 2 * TEXT_OFFSET
             return if (TextLayout.width(text, context.font) <= limit) text else TextLayout.ellipsis(text, limit.toFloat(), context.font)
         }
@@ -319,7 +323,7 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
 
         override fun narrate(output: NarrationOutput, focused: Boolean) {
             val index = WidgetNarration.narratedRow(output.trigger, hovered?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }, selected) ?: return
-            WidgetNarration.selectionList(output, RowNarration.select(output, entries[index]?.identifier?.toString() ?: NONE), index, entries.size, focused)
+            WidgetNarration.selectionList(output, RowNarration.select(output, label(index).plain), index, entries.size, focused)
         }
 
         override fun onFocusChange(focused: Boolean) {
@@ -416,7 +420,6 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(g
     }
 
     companion object {
-        const val NONE = "(none)"
         const val HEADER = MenuTabButton.HEIGHT + 3
         const val LIST_TOP = HEADER + 18
         const val ROW_HEIGHT = 15

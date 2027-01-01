@@ -18,7 +18,7 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.util.KUtil.format
+import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 
 class RenderLight(val context: RenderContext) {
     private val session get() = context.requireSession()
@@ -36,7 +36,7 @@ class RenderLight(val context: RenderContext) {
             pressed = context.environment.profiles.rendering.light.fullbright,
         ) {
             context.environment.profiles.rendering.light.fullbright = it
-            session.util.sendDebugMessage("Fullbright: ${it.format()}")
+            session.util.sendDebugMessage(DebugKeyBindings.state("debug.key.fullbright", it))
         }
     }
 

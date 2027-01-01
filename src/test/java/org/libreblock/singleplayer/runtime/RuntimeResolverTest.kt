@@ -178,7 +178,7 @@ class RuntimeResolverTest {
     @Test
     fun `a failed download names its reason`() {
         // as the HTTP client reports them: without a message, the reason among the causes
-        fun reason(cause: Throwable) = RuntimeHttp().reason(URI.create("https://files.invalid/list.json"), ConnectException().apply { initCause(cause) })
+        fun reason(cause: Throwable) = RuntimeHttp().reason(URI.create("https://files.invalid/list.json"), ConnectException().apply { initCause(cause) }).english
         assertEquals("unknown host files.invalid", reason(ConnectException().apply { initCause(UnresolvedAddressException()) }))
         assertEquals("ClosedChannelException", reason(ClosedChannelException()))
         assertEquals("no route", reason(IOException("no route")))

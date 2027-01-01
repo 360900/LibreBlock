@@ -13,10 +13,7 @@
 
 package org.libreblock.protocol.network.session.status
 
-import org.libreblock.data.language.translate.Translatable
-import org.libreblock.data.registries.identified.Namespaces.libreblock
-
-enum class StatusSessionStates : Translatable {
+enum class StatusSessionStates {
     WAITING,
 
     RESOLVING,
@@ -29,7 +26,4 @@ enum class StatusSessionStates : Translatable {
     PING_DONE,
 
     ERROR,
-    ;
-
-    override val translationKey = libreblock("session.status.state.${name.lowercase()}")
 }

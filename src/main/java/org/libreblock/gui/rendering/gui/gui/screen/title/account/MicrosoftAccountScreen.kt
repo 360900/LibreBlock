@@ -18,6 +18,7 @@ import org.libreblock.client.account.MicrosoftAccountFlow
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.language.OwnText
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
@@ -31,6 +32,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 
 class MicrosoftAccountScreen(
@@ -42,7 +44,7 @@ class MicrosoftAccountScreen(
     private val description = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
     private val code = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
     private val status = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-    private val cancel = ButtonElement(guiRenderer, "main.account.add.microsoft.cancel".i18n()) { cancel() }
+    private val cancel = ButtonElement(guiRenderer, ScreenText.tr(context, "gui.cancel")) { cancel() }
     private var shownCode: String? = null
     private var shownStage: MicrosoftAccountFlow.Stage? = null
     private var completed = false
@@ -95,7 +97,7 @@ class MicrosoftAccountScreen(
                 MicrosoftAccountFlow.Stage.ERROR -> {
                     val error = when (val cause = flow.error) {
                         is MinecraftAPIException -> cause.error?.errorMessage ?: cause.error?.error
-                        else -> cause?.message
+                        else -> cause?.let(OwnText::of)?.text()?.message
                     } ?: free(libreblock("disconnect.unexpected")).message
                     status.text = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("main.account.add.microsoft.status.error"), error)
                 }

@@ -18,7 +18,7 @@ import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.language.OwnText
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -42,7 +42,7 @@ import org.libreblock.singleplayer.CrashKind
 import org.libreblock.singleplayer.SingleplayerCrashException
 import org.libreblock.singleplayer.SingleplayerEndpoint
 import org.libreblock.singleplayer.SingleplayerEulaException
-import org.libreblock.singleplayer.SingleplayerJavaException
+import org.libreblock.singleplayer.SingleplayerException
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerWorld
@@ -71,7 +71,7 @@ class StartingWorldScreen(
     private val joined: (PlaySession) -> Unit = {},
 ) : Menu(guiRenderer), EscapeHandler {
     private val status = TextElement(guiRenderer, "singleplayer.starting".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-    private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { cancel() }
+    private val cancelButton = ButtonElement(guiRenderer, ScreenText.tr(context, "gui.cancel")) { cancel() }
 
     @Volatile
     private var cancelled = false
@@ -85,6 +85,7 @@ class StartingWorldScreen(
     private val joinDecided = CountDownLatch(1)
     private var upgrading = false
     private var outcome: UpgradeWorldScreen.Outcome? = null
+    private var shownDetail: String? = null
 
     /** The first heading, above the status line. */
     val heading = TextElement(guiRenderer, title ?: ScreenText.tr(context, when {
@@ -122,8 +123,11 @@ class StartingWorldScreen(
             guiRenderer.gui.push(UpgradeWorldScreen(guiRenderer, { manager.upgrade }, { manager.state.isTerminal }, ::stop, ::upgraded))
         }
         if (leaving && stopped) return leave()
-        val detail = manager.progress.detail ?: return
-        if (status.text != detail) status.text = detail
+        val progress = manager.progress
+        val detail = progress.status?.text()?.message ?: progress.detail ?: return
+        if (shownDetail == detail) return
+        shownDetail = detail
+        status.text = detail
     }
 
     private fun upgraded(outcome: UpgradeWorldScreen.Outcome) {
@@ -179,8 +183,8 @@ class StartingWorldScreen(
     private fun start() {
         var preload: SessionPreload? = null
         try {
-            val account = this.account ?: guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected ?: throw IllegalStateException("No account selected")
-            val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
+            val account = this.account ?: guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected ?: throw SingleplayerException(OwnText("singleplayer.error.no_account"))
+            val version = Versions[VersionLoader.VANILLA] ?: throw SingleplayerException(OwnText("singleplayer.error.no_version", VersionLoader.VANILLA))
             val profiles = guiRenderer.environment.profiles
             val loading = context.rendering.client?.preload?.take(profiles, version) ?: SessionPreload(profiles, version).start()
             preload = loading
@@ -272,21 +276,20 @@ class StartingWorldScreen(
             return
         }
         val error = manager.error
-        val message = when (failure) {
-            is SingleplayerJavaException -> translated("singleplayer.error.java", failure.required, failure.current)
-            is SingleplayerEulaException -> translated("singleplayer.error.eula")
-            else -> error?.message ?: failure.message ?: failure.toString()
+        val lines = ArrayList<String>()
+        when (failure) {
+            is SingleplayerEulaException -> lines += failure.hint!!.text().message
+            else -> {
+                lines += (error?.text ?: OwnText.of(failure) ?: OwnText.plain(failure.toString())).text().message
+                error?.hint?.let { lines += it.text().message }
+            }
         }
-        val reason = buildString {
-            append(message)
-            if (failure !is SingleplayerJavaException && failure !is SingleplayerEulaException) error?.hint?.let { append('\n').append(it) }
-            (error?.crash ?: (failure as? SingleplayerCrashException)?.crashReport)?.let { append("\nCrash log: ").append(it.logFile) }
-        }
+        (error?.crash ?: (failure as? SingleplayerCrashException)?.crashReport)?.let { lines += IntegratedLanguage.ownText("singleplayer.error.log_file", it.logFile.toString()).message }
         DisconnectedScreen.open(
             guiRenderer,
             ChatComponent.of("singleplayer.error.title".i18n()),
-            ChatComponent.of(reason),
-            "gui.toTitle".i18n(),
+            ChatComponent.of(lines.joinToString("\n")),
+            ScreenText.tr(context, "gui.toTitle"),
         ) {
             context.rendering.client?.backToTitle() ?: guiRenderer.gui.open(TitleScreen)
         }
@@ -300,5 +303,3 @@ class StartingWorldScreen(
         const val NEW_WORLD_CLOSE_DELAY = 500L
     }
 }
-
-private fun translated(key: String, vararg data: Any?): String = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data).message

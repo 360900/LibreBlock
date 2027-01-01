@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
@@ -57,24 +58,24 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
     private val onDebugActions: () -> Unit = { rebuild() }
 
     init {
-        this += TextElement(guiRenderer, "Debug Options", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, tr("debug.options.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         guiRenderer.gui.narration.building(this)
-        search = TextBoxElement(guiRenderer, placeholder = "Search...", onChangeCallback = { rebuild(); guiRenderer.gui.narration.changed(this) })
+        search = TextBoxElement(guiRenderer, placeholder = tr("gui.recipebook.search_hint").message, onChangeCallback = { rebuild(); guiRenderer.gui.narration.changed(this) })
         this += search
         add(
-            ButtonElement(guiRenderer, "Profile: Default") { debug.load("default"); rebuild() },
-            ButtonElement(guiRenderer, "Profile: Performance") { debug.load("performance"); rebuild() },
+            ButtonElement(guiRenderer, tr("debug.options.profile", tr("debug.options.profile.default"))) { debug.load("default"); rebuild() },
+            ButtonElement(guiRenderer, tr("debug.options.profile", tr("debug.options.profile.performance"))) { debug.load("performance"); rebuild() },
         )
         val framebuffer = guiRenderer.context.window.size
         val maxScale = HudSpec.scale(framebuffer.x, framebuffer.y, forcedUnicode = guiRenderer.environment.profiles.gui.forceUnicodeFont).scale.coerceAtLeast(1)
-        scaleSlider = SliderElement(guiRenderer, "Debug GUI Scale", -1.0, maxScale.toDouble(), hud.debugScale.toDouble(), { value -> scaleText(value.roundToInt()) }) { value ->
+        scaleSlider = SliderElement(guiRenderer, "", -1.0, maxScale.toDouble(), hud.debugScale.toDouble(), { value -> scaleText(value.roundToInt()) }) { value ->
             hud.debugScale = value.roundToInt()
         }
         scaleSlider.discreteStep = { value, forward -> (value.roundToInt() + if (forward) 1 else -1).coerceIn(-1, maxScale).toDouble() }
         scaleSlider.onRelease = { scaleSlider.value = hud.debugScale.toDouble() }
         this += scaleSlider
         this += list
-        this += ButtonElement(guiRenderer, "Done") { guiRenderer.gui.pop() }
+        this += ButtonElement(guiRenderer, tr("gui.done")) { guiRenderer.gui.pop() }
         rebuild()
     }
 
@@ -91,13 +92,15 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
         guiRenderer.hud?.drawDebugCharts()
     }
 
-    private fun scaleText(scale: Int): String {
+    private fun tr(key: String, vararg arguments: Any?) = ScreenText.tr(guiRenderer.context, key, *arguments)
+
+    private fun scaleText(scale: Int): ChatComponent {
         val label = when (scale) {
-            -1 -> "Unchanged"
-            0 -> "Auto"
+            -1 -> tr("debug.options.scale.unchanged")
+            0 -> tr("options.guiScale.auto")
             else -> scale.toString()
         }
-        return "Debug GUI Scale: $label"
+        return tr("debug.options.scale", label)
     }
 
     override fun onOpen() {
@@ -123,7 +126,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
     ) : Element(guiRenderer), WidgetRow {
         private val dimmed = isDimmed(entry, reduced)
         private val statuses = listOf(DebugEntryStatus.NEVER, DebugEntryStatus.IN_OVERLAY, DebugEntryStatus.ALWAYS_ON)
-        private val labels = listOf("OFF", "In Overlay", "Always")
+        private val labels = listOf(tr("options.narrator.off"), tr("debug.options.in_overlay"), tr("debug.entry.always")).map { it.message }
         private val buttons = statuses.mapIndexed { index, status ->
             val label = labels[index]
             ButtonElement(guiRenderer, style(label), disabled = status == currentStatus()) {
@@ -132,7 +135,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
             }.apply {
                 cycle = { CycleNarration(entry.path, label, label, showsName = false) }
                 narrationTitle = { output -> RowNarration.debugButton(output, entry.path, dimmed, state(), label) }
-                tooltipNarration = { REDUCED_TOOLTIP.takeIf { dimmed } }
+                tooltipNarration = { if (dimmed) tr(REDUCED_TOOLTIP).message else null }
             }
         }
         private var hoveredButton: ButtonElement? = null
@@ -210,7 +213,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
             if (dimmed && popper == null) {
-                popper = TextPopper(guiRenderer, absolute, TextComponent(REDUCED_TOOLTIP), widget = Popper.widget(this, position, absolute)).also { guiRenderer.popper.add(it) }
+                popper = TextPopper(guiRenderer, absolute, tr(REDUCED_TOOLTIP), widget = Popper.widget(this, position, absolute)).also { guiRenderer.popper.add(it) }
             }
             return hover(position, absolute)
         }
@@ -241,7 +244,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
         private const val BUTTONS_WIDTH = 3 * BUTTON_WIDTH + 2 * BUTTON_GAP
         private const val LABEL_X = 4
         val DIMMED_COLOR = RGBColor(0x808080)
-        const val REDUCED_TOOLTIP = "Hidden by reduced debug info"
+        private const val REDUCED_TOOLTIP = "debug.options.reduced.tooltip"
 
         fun visibleEntries(query: String): List<ResourceLocation> {
             val needle = query.trim().lowercase()

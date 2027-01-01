@@ -43,12 +43,12 @@ class EnvironmentInput(
 }
 
 /** The kinds of the layers an attribute is made of. */
-enum class EnvironmentLayerKinds(val text: String) {
-    TIMELINE("Timeline"),
-    BIOME("Biome"),
-    CONSTANT("Constant"),
-    TIME_BASED("Time-based"),
-    POSITIONAL("Positional"),
+enum class EnvironmentLayerKinds(val key: String) {
+    TIMELINE("debug.environment.layer.timeline"),
+    BIOME("debug.environment.layer.biome"),
+    CONSTANT("debug.environment.layer.constant"),
+    TIME_BASED("debug.environment.layer.time_based"),
+    POSITIONAL("debug.environment.layer.positional"),
 }
 
 /** One layer of an attribute evaluation, with its modifier, contributing sources or description and resulting value. */

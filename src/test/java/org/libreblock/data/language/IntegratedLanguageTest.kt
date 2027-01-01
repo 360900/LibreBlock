@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 
 class IntegratedLanguageTest {
 
@@ -27,9 +28,8 @@ class IntegratedLanguageTest {
         if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
         IntegratedLanguage.load("en_us")
 
-        assertEquals("Play Multiplayer", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayer.title")).message)
-        assertEquals("Version: 1.20.1", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("server_edit.version"), "1.20.1").message)
-        assertEquals("Default", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("server_profiles.default")).message)
+        assertEquals("Accounts", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("main.account.title")).message)
+        assertEquals("Downloading server.jar", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("singleplayer.progress.downloading"), "server.jar").message)
     }
 
     @Test
@@ -38,14 +38,18 @@ class IntegratedLanguageTest {
         if (!assets.loaded) assets.load()
         val spanish = checkNotNull(LanguageUtil.loadLanguage("es_es", assets, json = false, path = libreblock("language/")))
         val english = assets[libreblock("language/en_us.lang")].bufferedReader().use { LanguageUtil.loadLanguage(it) }
-        for (key in english.keys.filter { it.startsWith("main.account.") } + listOf("menu.no_account", "general.done", "disconnect.unexpected")) {
+        val labels = english.keys.filter { it.startsWith("main.account.") }
+        assertTrue(labels.size > 30, "${labels.size}")
+        for (key in labels + listOf("menu.no_account", "disconnect.unexpected")) {
             assertFalse(spanish.template(libreblock(key)).isNullOrBlank(), key)
         }
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
+        val game = checkNotNull(LanguageUtil.loadLanguage("es_es", IntegratedAssets.DEFAULTS, json = true, path = minecraft("lang/")))
+        assertEquals(listOf("Hecho", "Cancelar", "Quitar"), listOf("gui.done", "gui.cancel", "gui.remove").map { game.template(minecraft(it)) })
+        assertEquals("Perfil supermolón", spanish.template(libreblock("general.dialog.profile.create.name.placeholder")))
 
         assertEquals("Cuentas", spanish.template(libreblock("main.account.title")))
         assertEquals("Añadir cuenta en línea", spanish.template(libreblock("main.account.button.add_microsoft")))
-        assertEquals("Hecho", spanish.template(libreblock("general.done")))
-        assertEquals("Cancelar", spanish.template(libreblock("main.account.add.microsoft.cancel")))
         val uri = "https://example.invalid"
         assertTrue(uri in spanish.forceTranslate(libreblock("main.account.add.microsoft.header"), uri).message)
         assertEquals("No se pudo iniciar sesión: Prueba", spanish.forceTranslate(libreblock("main.account.add.microsoft.status.error"), "Prueba").message)

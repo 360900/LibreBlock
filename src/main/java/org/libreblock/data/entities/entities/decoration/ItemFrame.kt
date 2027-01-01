@@ -25,11 +25,11 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.entities.wawla.EntityWawlaProvider
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
@@ -80,7 +80,7 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
     }
 
     override fun getWawlaInformation(session: PlaySession, target: EntityTarget): ChatComponent {
-        return TextComponent("Item: $item")
+        return IntegratedLanguage.ownText("wawla.item", item.toString())
     }
 
     companion object : EntityFactory<ItemFrame> {

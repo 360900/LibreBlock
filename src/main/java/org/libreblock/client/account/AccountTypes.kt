@@ -15,21 +15,10 @@ package org.libreblock.client.account
 
 import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
 import org.libreblock.data.accounts.types.offline.OfflineAccount
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 
 object AccountTypes {
-    val MICROSOFT = AccountType<MicrosoftAccount>(
-        identifier = MicrosoftAccount.identifier,
-        translationKey = libreblock("main.account.type.microsoft"),
-        additionalDetails = listOf(
-            libreblock("main.account.account_info.uuid") to { it.uuid },
-        ),
-    )
-
-    val OFFLINE = AccountType<OfflineAccount>(
-        identifier = OfflineAccount.identifier,
-        translationKey = libreblock("main.account.type.offline"),
-    )
+    val MICROSOFT = AccountType<MicrosoftAccount>(MicrosoftAccount.identifier)
+    val OFFLINE = AccountType<OfflineAccount>(OfflineAccount.identifier)
 
     val ALL = listOf(MICROSOFT, OFFLINE)
 }

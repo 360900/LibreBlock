@@ -13,6 +13,8 @@
 
 package org.libreblock.singleplayer.process
 
+import org.libreblock.data.language.OwnText
+import org.libreblock.data.language.OwnTextError
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.file.Files
@@ -45,12 +47,12 @@ class DownloadLock private constructor(
         fun acquire(path: Path, timeout: Duration = Duration.ofMinutes(10)): DownloadLock {
             val key = path.toAbsolutePath().normalize()
             val local = LOCKS.computeIfAbsent(key) { ReentrantLock() }
-            if (!local.tryLock(timeout.toMillis(), TimeUnit.MILLISECONDS)) throw TimeoutException("Timed out waiting for $key")
+            if (!local.tryLock(timeout.toMillis(), TimeUnit.MILLISECONDS)) throw DownloadLockTimeout(OwnText("singleplayer.error.download.waiting", key.toString()))
             try {
                 Files.createDirectories(key.parent)
                 val channel = FileChannel.open(key, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
                 try {
-                    return DownloadLock(local, channel, channel.lockBefore(System.nanoTime() + timeout.toNanos()))
+                    return DownloadLock(local, channel, channel.lockBefore(key, System.nanoTime() + timeout.toNanos()))
                 } catch (error: Throwable) {
                     channel.close()
                     throw error
@@ -61,12 +63,14 @@ class DownloadLock private constructor(
             }
         }
 
-        private fun FileChannel.lockBefore(deadline: Long): FileLock {
+        private fun FileChannel.lockBefore(path: Path, deadline: Long): FileLock {
             while (true) {
                 tryLock()?.let { return it }
-                if (System.nanoTime() - deadline > 0) throw TimeoutException("Timed out locking $this")
+                if (System.nanoTime() - deadline > 0) throw DownloadLockTimeout(OwnText("singleplayer.error.download.locking", path.toString()))
                 Thread.sleep(POLL_MILLIS)
             }
         }
     }
 }
+
+class DownloadLockTimeout(override val text: OwnText) : TimeoutException(text.english), OwnTextError

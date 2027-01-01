@@ -14,14 +14,16 @@
 package org.libreblock.util.account.microsoft.xbox
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
+import org.libreblock.data.language.OwnText
+import org.libreblock.data.language.OwnTextError
 import org.libreblock.util.http.HTTPResponse
 import org.libreblock.util.json.Jackson
 
 class XboxAPIException(
     val errorCode: Int,
     val error: XboxAPIError?,
-    message: String? = error?.error?.toString(),
-) : Exception(message) {
+    override val text: OwnText = error?.error?.let { OwnText.plain(it.toString()) } ?: OwnText("disconnect.unexpected"),
+) : Exception(text.english), OwnTextError {
 
     constructor(response: HTTPResponse<Map<String, Any>?>) : this(response.statusCode, response.body?.let { catchAll { Jackson.MAPPER.convertValue(it, XboxAPIError::class.java) } })
 }

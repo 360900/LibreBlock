@@ -14,10 +14,13 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.credits
 
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.assets.AssetsManager
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.misc.event.world.handler.win.WinGameEvent
@@ -96,27 +99,30 @@ class CreditsRollScreen(
     val speed get() = CreditsContent.speed(base, direction, speedup, controls.size)
 
     private fun load() {
-        val username = context.session?.account?.username ?: context.environmentOrNull?.profiles?.account?.selected?.username ?: ""
+        val environment = context.environmentOrNull
+        val username = context.session?.account?.username ?: environment?.profiles?.account?.selected?.username ?: ""
+        val locale = environment?.profiles?.eros?.general?.language // like the headings
         val lines = ArrayList<CreditsContent.Line>()
         val wrap = { text: String -> CreditsContent.wrap(text, CreditsContent.WRAP_WIDTH) { HudCanvas.width(guiRenderer, ChatComponent.of(it, ignoreJson = true)) } }
         val narration = ArrayList<String>()
-        fun add(file: ResourceLocation, parse: (String, MutableList<String>) -> List<CreditsContent.Line>) = read(file) {
+        fun add(file: ResourceLocation, locale: String? = null, parse: (String, MutableList<String>) -> List<CreditsContent.Line>) = read(file, locale) {
             val narrated = ArrayList<String>()
             lines += parse(it, narrated)
             narration += narrated
         }
-        if (poem) add(END) { text, narrated -> CreditsContent.poem(text, username, wrap, narrated) }
-        add(CREDITS) { text, narrated -> CreditsContent.credits(Jackson.MAPPER.readValue(text, List::class.java).unsafeCast(), narrated) }
-        if (poem) add(POST_CREDITS) { text, narrated -> CreditsContent.poem(text, username, wrap, narrated) }
+        if (poem) add(END, locale) { text, narrated -> CreditsContent.poem(text, username, wrap, narrated) }
+        add(CREDITS) { text, narrated -> CreditsContent.credits(Jackson.MAPPER.readValue(text, List::class.java).unsafeCast(), narrated, ::creditText) }
+        if (poem) add(POST_CREDITS, locale) { text, narrated -> CreditsContent.poem(text, username, wrap, narrated) }
         this.lines = lines
         narrationTitle = WidgetNarration.join(*narration.toTypedArray())
         loaded = true
         cacheUpToDate = false
     }
 
-    private fun read(file: ResourceLocation, consumer: (String) -> Unit) {
+    private fun read(file: ResourceLocation, locale: String?, consumer: (String) -> Unit) {
         try {
-            val text = context.environmentOrNull?.assets?.getOrNull(file)?.use { it.readBytes().decodeToString() } ?: return
+            val assets = context.environmentOrNull?.assets ?: return
+            val text = readText(assets, file, locale) ?: return
             consumer(text)
         } catch (error: Throwable) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load $file: $error" }
@@ -185,6 +191,20 @@ class CreditsRollScreen(
         private val END = libreblock("texts/end.txt")
         private val CREDITS = libreblock("texts/credits.json")
         private val POST_CREDITS = libreblock("texts/postcredits.txt")
+
+        /** LibreBlock's own [file] in the language [locale]; a resource pack that replaces the file wins. */
+        internal fun readText(assets: AssetsManager, file: ResourceLocation, locale: String?): String? {
+            val shown = assets.getOrNull(file)?.use { it.readBytes() }
+            val replaced = shown != null && IntegratedAssets.DEFAULT.getOrNull(file)?.use { it.readBytes() }?.contentEquals(shown) == false
+            val localized = locale?.takeUnless { replaced }?.let { assets.getOrNull(libreblock("${file.path.removeSuffix(".txt")}/${it.lowercase()}.txt"))?.use { stream -> stream.readBytes() } }
+            return (localized ?: shown)?.decodeToString()
+        }
+
+        internal fun creditText(label: String): String {
+            if (!label.startsWith("libreblock:credits.roll.")) return label
+            val key = ResourceLocation.of(label)
+            return IntegratedLanguage.OWN.template(key) ?: IntegratedLanguage.englishOwn.template(key) ?: label
+        }
 
         fun open(guiRenderer: GUIRenderer, poem: Boolean) {
             val screen = CreditsRollScreen(guiRenderer, poem)

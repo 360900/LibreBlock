@@ -19,17 +19,22 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.pack.FormatRange
 import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackDetector
 import org.libreblock.assets.pack.PackFormat
 import org.libreblock.assets.pack.PackMetadata
 import org.libreblock.assets.pack.PackPosition
+import org.libreblock.assets.pack.PackRepository
 import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.client.resourcepack.PackFolderWatcher
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -566,6 +571,25 @@ class PackSelectionScreenTest {
         assertEquals(parts.single { it.message == "plain" }.color, ChatColors.RED)
         assertEquals(parts.single { it.message == "built-in" }.color, ChatColors.GRAY)
         assertEquals(parts.single { it.message == " (" }.color, ChatColors.GRAY)
+    }
+
+    fun `the built-in high contrast description uses the selected language`() = run { context, gui ->
+        val vanilla = PackSources.vanilla { throw UnsupportedOperationException() }
+        val own = PackSources.builtIn(vanilla, listOf(PackSources.ownRoot()!!), PackDetector(SymlinkAllowList.NONE))
+        val repository = PackRepository(listOf(own)).apply { refresh() }
+        val contrast = repository[PackSources.HIGH_CONTRAST]!!
+        val screen = open(context, gui)
+        try {
+            IntegratedLanguage.load("de_de")
+            assertEquals(screen.description(contrast).message, "Schwarze Bedienelemente mit hellen Umrissen")
+            // the game's file and resource packs may have a text for this name too
+            val other = LanguageFile("de_de", Namespaces.MINECRAFT, mutableMapOf("resourcePack.high_contrast.description" to "Brand", "resourcePack.programmer_art.description" to "Brand"))
+            ScreenText.applyClient(ScreenText.ClientLoad(gui.environment.assets, gui.environment.profiles.eros.general.language, other, null))
+            assertEquals(screen.description(contrast).message, "Schwarze Bedienelemente mit hellen Umrissen")
+        } finally {
+            ScreenText.invalidate()
+            IntegratedLanguage.load("en_us")
+        }
     }
 
     fun `the pointing hand follows scrolling and refreshes`() = run { context, gui ->

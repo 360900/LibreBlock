@@ -1,3 +1,15 @@
+libreblock:menu.no_account=Ye haven't signed in
+libreblock:menu.mods_packs=Mods 'n' Packs
+libreblock:splash.holidays=Fair winds and happy holidays!
+libreblock:splash.new_year=New year, fresh cargo of blocks!
+libreblock:splash.halloween=Boo! Ghost blocks off the bow!
+libreblock:splash.player_here=AHOY, %1$s IS ABOARD!
+libreblock:accessibility.onboarding.screen.title=Welcome aboard LibreBlock!\n\nTurn on the Narrator here, or rig yer game the way ye like in Accessibility Settings.
+libreblock:narrator.startup.unavailable=The speech library won't come aboard. Sail on without the narrator?\nPlease report the trouble at %1$s
+libreblock:mods_packs.no_mods=No mods aboard
+libreblock:resourcePack.programmer_art.description=Textures from afore the refit
+libreblock:resourcePack.high_contrast.description=Black controls rimmed with bright lines
+
 libreblock:crash.title=LibreBlock be sunk
 libreblock:crash.starting=LibreBlock sank while settin' sail.
 libreblock:crash.library=LibreBlock couldn't set sail, 'cause one o' its libraries never came aboard.

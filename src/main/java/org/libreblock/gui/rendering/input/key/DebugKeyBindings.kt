@@ -19,9 +19,11 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.chat.message.ClientChatMessage
 import org.libreblock.data.chat.type.DefaultMessageTypes
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
@@ -59,6 +61,13 @@ object DebugKeyBindings {
         bindings.registerNetwork(context.requireSession())
     }
 
+    /** LibreBlock's own feedback about a switch or mode: the text [key] with the coloured name of its new [value]. */
+    fun state(key: String, value: Any): ChatComponent {
+        val shown = value.format()
+        val name = IntegratedLanguage.ownText("debug.value.${shown.message}").message
+        return IntegratedLanguage.ownText(key, TextComponent(name, color = (shown as TextComponent).color))
+    }
+
     /** Debug feedback: a chat line with the bold [debug.prefix] in yellow, or red for warnings */
     fun PlaySession.debugFeedback(key: String, warning: Boolean = false, vararg data: Any?) {
         val prefix = TextComponent(language.forceTranslate(minecraft("debug.prefix")).message, color = if (warning) ChatColors.RED else ChatColors.YELLOW).bold()
@@ -80,7 +89,7 @@ object DebugKeyBindings {
             ignoreConsumer = true,
         )) {
             val connection = session.connection.nullCast<NetworkConnection>() ?: return@register
-            session?.util?.sendDebugMessage("Pausing incoming packets: ${it.format()}")
+            session.util.sendDebugMessage(state("debug.key.pause_incoming", it))
             connection.client!!.receiver.paused = it
         }
 
@@ -90,7 +99,7 @@ object DebugKeyBindings {
             ignoreConsumer = true,
         )) {
             val connection = session.connection.nullCast<NetworkConnection>() ?: return@register
-            session?.util?.sendDebugMessage("Pausing outgoing packets: ${it.format()}")
+            session.util.sendDebugMessage(state("debug.key.pause_outgoing", it))
             connection.client!!.sender.paused = it
         }
     }
@@ -102,7 +111,7 @@ object DebugKeyBindings {
         )) {
             val world = context.framebuffer.world
             world.toggleWireframe()
-            context.session?.util?.sendDebugMessage("Polygon mode: ${world.polygonMode.format()}")
+            context.session?.util?.sendDebugMessage(state("debug.key.polygon_mode", world.polygonMode))
         }
 
 
@@ -112,7 +121,7 @@ object DebugKeyBindings {
             ignoreConsumer = true,
         ), pressed = true) {
             val next = context.input.handler.toggleCursor()
-            context.session?.util?.sendDebugMessage("Cursor mode: ${next.format()}")
+            context.session?.util?.sendDebugMessage(state("debug.key.cursor_mode", next))
         }
     }
 }

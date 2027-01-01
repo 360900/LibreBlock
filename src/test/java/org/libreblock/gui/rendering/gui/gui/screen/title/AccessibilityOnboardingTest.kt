@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title
 
 import org.junit.jupiter.api.Test
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.narrator.NarratorWarning
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen.Point
 import kotlin.test.assertEquals
@@ -86,7 +87,19 @@ class AccessibilityOnboardingTest {
         assertFalse(NarratorWarning.confirm(NarratorModes.ALL, false, { error("it was shown") }) { -1 })
         assertTrue(NarratorWarning.confirm(NarratorModes.OFF, false) { error("no box") })
         assertTrue(NarratorWarning.confirm(NarratorModes.ALL, true) { error("no box") })
-        assertFalse(NarratorWarning.MESSAGE.contains("Minecraft"))
-        assertEquals(2, NarratorWarning.MESSAGE.lines().size)
+        assertFalse(NarratorWarning.message().contains("Minecraft"))
+        assertEquals(2, NarratorWarning.message().lines().size)
+    }
+
+    @Test
+    fun `the narrator warning has English buttons before a language is loaded`() {
+        val loaded = IntegratedLanguage.LANGUAGE.translators.toMap()
+        IntegratedLanguage.LANGUAGE.translators.clear()
+        try {
+            assertEquals(listOf("Yes", "No"), NarratorWarning.answers().toList())
+            assertTrue(NarratorWarning.message().startsWith("The text-to-speech library could not be started."))
+        } finally {
+            IntegratedLanguage.LANGUAGE.translators += loaded
+        }
     }
 }

@@ -13,4 +13,7 @@
 
 package org.libreblock.util.account.microsoft.minecraft
 
-class MinecraftNotPurchasedError : Exception("This online account needs a game license.")
+import org.libreblock.data.language.OwnText
+import org.libreblock.data.language.OwnTextError
+
+class MinecraftNotPurchasedError(override val text: OwnText = OwnText("main.account.error.not_purchased")) : Exception(text.english), OwnTextError

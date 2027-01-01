@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -50,7 +51,7 @@ class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 *
     private fun tr(key: String) = ScreenText.tr(context, key)
 
     /** LibreBlock's own warning text: the game's names its publisher. */
-    private fun message() = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayerWarning.message"))
+    private fun message() = IntegratedLanguage.LANGUAGE.forceTranslate(minecraft("multiplayerWarning.message"))
 
     fun proceed() {
         if (check.state) {

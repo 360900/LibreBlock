@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.narrator.NarratableWidget
@@ -52,6 +53,7 @@ import org.libreblock.gui.rendering.gui.widgets.TextWrap
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.protocol.network.session.play.tick.TickUtil
+import kotlin.math.ceil
 
 /**
  * The accessibility onboarding screen of spec other/gaps-6 statements 22 to 29, shown once per run at startup while the onboarding option is on.
@@ -160,7 +162,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
             size = Vec2f(PANEL_WIDTH, panelHeight(lines.size))
         }
 
-        private fun lines(): List<String> = TextWrap.lines(text.message, WRAP, GlyphWidths.of(context))
+        private fun lines(): List<String> = wrap(text.message, WRAP, GlyphWidths.of(context))
 
         fun refresh() {
             text = source()
@@ -211,7 +213,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
             canvas.fill(PANEL_WIDTH - 1, 0, PANEL_WIDTH, height, outline)
             for ((index, line) in lines.withIndex()) {
                 val component = TextComponent(line)
-                canvas.text(component, (PANEL_WIDTH / 2 - canvas.width(component) / 2).toFloat(), (PADDING + index * GlyphWidths.LINE_HEIGHT).toFloat(), maxWidth = PANEL_WIDTH.toFloat())
+                canvas.text(component, (PANEL_WIDTH / 2 - canvas.width(TextComponent(shaped(line))) / 2).toFloat(), (PADDING + index * GlyphWidths.LINE_HEIGHT).toFloat(), maxWidth = PANEL_WIDTH.toFloat())
             }
         }
     }
@@ -303,6 +305,21 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         const val FADE_OUT = 1000.0f
         private const val BLACK = 0xFF000000.toInt()
         private const val OUTLINE = 0xFFA0A0A0.toInt()
+
+        /** Arabic letters are drawn joined, which makes them wider than the letters of the text itself. */
+        private fun shaped(text: String) = BidiUtil.shape(text) ?: text
+
+        /** The lines of [text], none of which is drawn wider than [room]. */
+        fun wrap(text: String, room: Int, glyphs: GlyphWidths): List<String> {
+            var width = room
+            while (true) {
+                val lines = TextWrap.lines(text, width, glyphs)
+                if (width <= 1 || shaped(text) == text) return lines
+                val widest = lines.maxOf { line -> shaped(line).codePoints().toArray().sumOf { glyphs.advance(it).toDouble() } }
+                if (widest <= room) return lines
+                width = maxOf(1, width - ceil(widest - room).toInt())
+            }
+        }
 
         fun panelHeight(lines: Int) = GlyphWidths.LINE_HEIGHT * lines + 2 * PADDING
 

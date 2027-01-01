@@ -13,15 +13,25 @@
 
 package org.libreblock.data.chat.message.internal
 
+import org.libreblock.commands.stack.print.PlayerPrintTarget
+import org.libreblock.commands.stack.print.PrintTarget
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 
-/** Debug feedback of spec ui/debug-overlay, Behavior 6.4: a yellow bold prefix, red bold for crash warnings. */
-class DebugChatMessage(message: ChatComponent, warning: Boolean = false) : InternalChatMessage(BaseComponent(if (warning) WARNING else PREFIX, ChatComponent.of(message).apply { this.setFallbackColor(ChatColors.WHITE) })) {
+/** Debug feedback: a yellow bold [prefix], red bold for crash warnings. */
+class DebugChatMessage(message: ChatComponent, warning: Boolean = false, prefix: String = PREFIX) : InternalChatMessage(BaseComponent((if (warning) "§c§l" else "§e§l") + "$prefix:§r ", ChatComponent.of(message).apply { this.setFallbackColor(ChatColors.WHITE) })) {
 
     companion object {
-        const val PREFIX = "§e§l[Debug]:§r "
-        const val WARNING = "§c§l[Debug]:§r "
+        /** The terminal speaks English. */
+        private const val PREFIX = "[Debug]"
+
+        /** The game's own word for it in the [language] of the chat. */
+        fun prefix(language: Translator) = language.template(minecraft("debug.prefix")) ?: PREFIX
+
+        /** The prefix for the answer of a command typed into the chat or the terminal. */
+        fun prefix(print: PrintTarget) = if (print is PlayerPrintTarget) prefix(print.session.languageView) else PREFIX
     }
 }

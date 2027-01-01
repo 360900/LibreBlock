@@ -17,6 +17,7 @@ import de.bixilon.kutil.collections.CollectionUtil.synchronizedListOf
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -225,7 +226,7 @@ class ServerPinger {
         fun translate(key: String, vararg data: Any?): ChatComponent = ScreenText.current(key, *data)
 
         /** LibreBlock's own name for a new server entry, the game's names its brand. */
-        fun defaultName(): String = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("selectServer.defaultName")).message
+        fun defaultName(): String = IntegratedLanguage.LANGUAGE.forceTranslate(minecraft("selectServer.defaultName")).message
 
         fun cannotConnect(): ChatComponent = TextComponent(translate("multiplayer.status.cannot_connect").message).color(CANNOT_CONNECT)
 

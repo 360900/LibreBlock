@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.data.language.OwnText
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -41,7 +42,7 @@ object PortAllocator {
             val port = ServerSocket(0, 1, LOOPBACK).use { it.localPort }
             if (port !in excluded && isFree(port)) return port
         }
-        throw IllegalStateException("Could not allocate a free loopback port")
+        throw SingleplayerException(OwnText("singleplayer.error.no_port"))
     }
 
     fun allocatePair(

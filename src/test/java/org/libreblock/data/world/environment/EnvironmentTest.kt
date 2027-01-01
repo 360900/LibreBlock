@@ -15,6 +15,7 @@ package org.libreblock.data.world.environment
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
+import org.libreblock.data.language.OwnText
 import org.libreblock.data.world.environment.AttributeModifier.Override
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.time.MoonPhases
@@ -200,7 +201,7 @@ class EnvironmentTest {
         val nether = input(6000, dimension = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!, biome = emptyMap())
         assertEquals(listOf(EnvironmentLayerKinds.CONSTANT), Environment.layers(A.FOG_START, nether))
         assertEquals(0.0f, eval(A.FOG_START, off(nether, A.FOG_START, 0)))
-        assertEquals(listOf("Timeline", "Biome", "Constant", "Time-based", "Positional"), EnvironmentLayerKinds.entries.map { it.text })
+        assertEquals(listOf("Timeline", "Biome", "Constant", "Time-based", "Positional"), EnvironmentLayerKinds.entries.map { OwnText(it.key).english })
     }
 
     @Test

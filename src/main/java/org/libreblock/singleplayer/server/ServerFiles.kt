@@ -19,6 +19,8 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.config.KeptFiles
 import org.libreblock.config.SettingsNotices
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.language.OwnFileError
+import org.libreblock.data.language.OwnText
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -122,10 +124,10 @@ object ServerFiles {
             val text = try {
                 String(Files.readAllBytes(file), UTF_8)
             } catch (error: IOException) {
-                throw IOException("$file can not be read", error)
+                throw OwnFileError(OwnText("singleplayer.error.file.unreadable", file.toString()), error)
             }
             val bans = repairedBans(text) ?: continue
-            if (!keep(file) { repairedBans(it) == null }) throw IOException("$file is damaged and can not be copied")
+            if (!keep(file) { repairedBans(it) == null }) throw OwnFileError(OwnText("singleplayer.error.file.damaged", file.toString()))
             write(file, bans)
         }
     }

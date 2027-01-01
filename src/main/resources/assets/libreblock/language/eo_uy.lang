@@ -1,3 +1,15 @@
+libreblock:menu.no_account=Neniu ensaluto
+libreblock:menu.mods_packs=Modifoj kaj pakaĵoj
+libreblock:splash.holidays=Feliĉajn festojn!
+libreblock:splash.new_year=Nova jaro, novaj blokoj!
+libreblock:splash.halloween=Bu! Timigaj blokoj!
+libreblock:splash.player_here=%1$s ALVENIS!
+libreblock:accessibility.onboarding.screen.title=Bonvenon al LibreBlock.\n\nŜaltu ĉi tie la rakontanton aŭ adaptu la ludon laŭ viaj bezonoj en la alireblaj agordoj.
+libreblock:narrator.startup.unavailable=Ne eblis startigi la bibliotekon por voĉlegi tekston. Ĉu daŭrigi sen la rakontanto?\nBonvolu raporti la problemon ĉe %1$s
+libreblock:mods_packs.no_mods=Neniu modifo instalita
+libreblock:resourcePack.programmer_art.description=Teksturoj de antaŭ la restrukturado
+libreblock:resourcePack.high_contrast.description=Nigraj regiloj kun helaj konturoj
+
 libreblock:crash.title=LibreBlock kraŝis
 libreblock:crash.starting=LibreBlock kraŝis dum la starto.
 libreblock:crash.library=LibreBlock ne povis starti, ĉar unu el ĝiaj bibliotekoj ne ŝargiĝis.

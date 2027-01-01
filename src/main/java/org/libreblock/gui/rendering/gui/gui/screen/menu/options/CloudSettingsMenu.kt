@@ -73,7 +73,7 @@ class CloudSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRendere
         this += layersSlider
 
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-        this += ButtonElement(guiRenderer, label("menu.options.done")) { guiRenderer.gui.pop() }
+        this += ButtonElement(guiRenderer, label("gui.done")) { guiRenderer.gui.pop() }
 
         updateDisabledStates()
     }

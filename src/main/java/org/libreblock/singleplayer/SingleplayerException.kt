@@ -13,18 +13,24 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.data.language.OwnText
+import org.libreblock.data.language.OwnTextError
+
 open class SingleplayerException(
-    message: String,
-    val hint: String? = null,
+    override val text: OwnText,
+    val hint: OwnText? = null,
     val report: CrashReport? = null,
     cause: Throwable? = null,
-) : RuntimeException(message, cause)
+) : RuntimeException(text.english, cause), OwnTextError
 
-class SingleplayerEulaException : SingleplayerException("The singleplayer server download was not accepted", "Accept it on the singleplayer screen first.")
+class SingleplayerEulaException : SingleplayerException(OwnText.plain("The singleplayer server download was not accepted"), OwnText("singleplayer.error.eula"))
 
-class SingleplayerJavaException(val required: Int, val current: Int) : SingleplayerException("The singleplayer server needs Java $required, LibreBlock runs on Java $current", "Run LibreBlock with Java $required or newer.")
+class SingleplayerJavaException(val required: Int, val current: Int) : SingleplayerException(OwnText("singleplayer.error.java", required, current)) {
+    /** One line for logs. */
+    override val message = "The singleplayer server needs Java $required, LibreBlock runs on Java $current. Run LibreBlock with Java $required or newer."
+}
 
 /** A stop, Cancel or the client's exit ended the start before the world was ready. */
-class SingleplayerCancelledException : SingleplayerException("The start of the world was cancelled")
+class SingleplayerCancelledException : SingleplayerException(OwnText.plain("The start of the world was cancelled"))
 
 class SingleplayerCrashException(val crashReport: CrashReport) : SingleplayerException(crashReport.summary, crashReport.hint, crashReport)

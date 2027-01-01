@@ -13,12 +13,13 @@
 
 package org.libreblock.assets.pack
 
-import kotlin.test.assertFalse
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.assets.minecraft.index.IndexPacks
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import java.nio.file.Path
 
 class OwnPacksTest {
@@ -66,9 +67,12 @@ class OwnPacksTest {
         assertEquals(PackText("resourcePack.programmer_art.name"), art.title)
         assertEquals(PackSource.BUILT_IN, art.source)
         assertEquals(KnownPack("minecraft", PackSources.PROGRAMMER_ART, PackSources.GAME_VERSION), art.known)
-        assertEquals(PackSources.PROGRAMMER_ART_DESCRIPTION, art.description)
-        assertFalse("minecraft" in PackSources.PROGRAMMER_ART_DESCRIPTION.lowercase())
-        assertEquals("Black widgets with bright outlines", repository[PackSources.HIGH_CONTRAST]!!.description)
+        val artDescription = art.description as PackText
+        assertEquals("libreblock:resourcePack.programmer_art.description", artDescription.key)
+        assertEquals("Textures from before the redesign", IntegratedLanguage.englishOwn.forceTranslate(libreblock(artDescription.key.removePrefix("libreblock:"))).message)
+        val contrastDescription = repository[PackSources.HIGH_CONTRAST]!!.description as PackText
+        assertEquals("libreblock:resourcePack.high_contrast.description", contrastDescription.key)
+        assertEquals("Black widgets with bright outlines", IntegratedLanguage.englishOwn.forceTranslate(libreblock(contrastDescription.key.removePrefix("libreblock:"))).message)
     }
 
     @Test

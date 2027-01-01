@@ -27,6 +27,7 @@ import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.OwnText
 import org.libreblock.data.text.TextComponent
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.gui.narrator.NarrationCollector
@@ -1835,14 +1836,14 @@ class WorldListScreenTest {
             throw IOException("No runtime for $gameVersion")
         }
 
-        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime = throw UnsupportedOperationException()
+        override fun install(manifest: RuntimeManifest, progress: (OwnText) -> Unit): InstalledRuntime = throw UnsupportedOperationException()
         override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = throw UnsupportedOperationException()
     }
 
     /** A server runtime that can not be resolved, so a start fails once the world is locked. */
     private object FailingRuntime : SingleplayerRuntime {
         override fun resolve(gameVersion: String): RuntimeManifest = throw IOException("No runtime for $gameVersion")
-        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime = throw UnsupportedOperationException()
+        override fun install(manifest: RuntimeManifest, progress: (OwnText) -> Unit): InstalledRuntime = throw UnsupportedOperationException()
         override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = throw UnsupportedOperationException()
     }
 

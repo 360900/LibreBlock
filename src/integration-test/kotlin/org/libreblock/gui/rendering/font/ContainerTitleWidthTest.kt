@@ -22,11 +22,21 @@ import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.LanguageUtil.languages
+import org.libreblock.data.language.placeholder.PlaceholderUtil
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.text.TextLayout
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
+import org.libreblock.gui.rendering.gui.widgets.TextWrap
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -106,6 +116,45 @@ class ContainerTitleWidthTest {
         assertEquals(MENUS.filter { it !in english }, emptyList<String>())
         val wide = languages().flatMap { (code, texts) -> MENUS.mapNotNull { key -> TextLayout.width(texts.getValue(key), fonts).takeIf { it > SMALLEST }?.let { "$code $key ${it.toInt()}: ${texts.getValue(key)}" } } }
         assertEquals(wide, emptyList<String>())
+    }
+
+    /** In every language that has the text, also with joined letters: no line is drawn wider than the panel's, and the panel stays below the logo of the smallest screen. */
+    fun `the welcome text fits the onboarding panel`() {
+        val fonts = fonts()
+        val glyphs = GlyphWidths { fonts.default[it]?.advance ?: 0.0f }
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        val wrap = AccessibilityOnboardingScreen.WRAP
+        assertEquals(wrap, 366)
+        var checked = 0
+        for (code in IntegratedAssets.DEFAULTS.languages().keys) {
+            val message = IntegratedAssets.DEFAULT.getOrNull(libreblock("language/$code.lang"))?.bufferedReader()?.use(LanguageUtil::loadLanguage)?.get("accessibility.onboarding.screen.title") ?: continue
+            checked++
+            val lines = AccessibilityOnboardingScreen.wrap(message, wrap, glyphs)
+            val panel = AccessibilityOnboardingScreen.layout(SMALLEST, 240, lines.size).panel
+            val logoBottom = AccessibilityOnboardingScreen.LOGO_Y + (ScreenSpec.Title.LOGO_ICON + 1) * ScreenSpec.Title.LOGO_SCALE
+            assertTrue(panel.y >= logoBottom, "$code: the logo overlaps the ${lines.size} lines of the welcome panel")
+            if (BidiUtil.shape(message).let { it == null || it == message }) assertEquals(lines, TextWrap.lines(message, wrap, glyphs), code)
+            for (line in lines) {
+                val drawn = BidiUtil.visual(listOf(line to Unit), false).sumOf { glyphs.advance(it.codePoint).toDouble() }
+                assertTrue(drawn <= wrap, "$code: $line is $drawn wide")
+            }
+        }
+        assertTrue(checked >= 14, "$checked languages")
+    }
+
+    fun `both Russian server listing states and the onboarding accessibility label fit`() {
+        val fonts = fonts()
+        val russian = IntegratedAssets.DEFAULTS[minecraft("lang/ru_ru.json")].readJsonObject()
+        val labels = OptionsSpec.Labels { key, args -> PlaceholderUtil.format(russian.getValue(key).toString(), data = args).message }
+        val buttonWidth = ScreenSpec.BUTTON_WIDTH - 2 * ScrollingLabel.MARGIN
+        val listing = russian.getValue("options.allowServerListing").toString()
+        for (enabled in listOf(false, true)) {
+            val label = OptionsSpec.onOff(listing, enabled, labels)
+            assertTrue(TextLayout.width(label, fonts) <= buttonWidth, label)
+        }
+        val accessibility = russian.getValue("accessibility.onboarding.accessibility.button").toString()
+        val iconLabelWidth = ScreenSpec.BUTTON_WIDTH - 15 - 4 - ScrollingLabel.MARGIN
+        assertTrue(TextLayout.width(accessibility, fonts) <= iconLabelWidth, accessibility)
     }
 
     private class Title(val x: Int = TITLE_X, val window: Int = 176, val centred: Boolean = false)

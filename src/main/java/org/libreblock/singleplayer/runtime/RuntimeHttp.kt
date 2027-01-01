@@ -15,6 +15,8 @@ package org.libreblock.singleplayer.runtime
 
 import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import org.libreblock.assets.util.HashTypes
+import org.libreblock.data.language.OwnText
+import org.libreblock.data.language.OwnTextError
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
@@ -39,7 +41,7 @@ class RuntimeHttp(
         val body = send(uri, HttpResponse.BodyHandlers.ofByteArray(), TEXT_TIMEOUT)
         if (sha1 != null) {
             val actual = HashTypes.SHA1.createDigest().digest(body).toHex()
-            if (actual != sha1) throw RuntimeVerificationException("SHA-1 of $uri is $actual, expected $sha1")
+            if (actual != sha1) throw RuntimeVerificationException(OwnText("singleplayer.error.download.hash", "SHA-1", uri.toString(), actual, sha1))
         }
         String(body, Charsets.UTF_8)
     }
@@ -73,21 +75,21 @@ class RuntimeHttp(
             try {
                 return block()
             } catch (error: HttpStatusException) {
-                if (!error.transient) throw RuntimeDownloadException("Download of $uri failed: ${error.message}", error)
+                if (!error.transient) throw RuntimeDownloadException(OwnText("singleplayer.error.download.failed", uri.toString(), error.message), error)
                 failure = error
             } catch (error: IOException) {
                 failure = error
             }
             if (attempt < attempts) Thread.sleep(retryDelay.toMillis() * attempt)
         }
-        throw RuntimeDownloadException("Download of $uri failed after $attempts attempts: ${failure?.let { reason(uri, it) }}", failure)
+        throw RuntimeDownloadException(OwnText("singleplayer.error.download.gave_up", uri.toString(), attempts, failure?.let { reason(uri, it) }), failure)
     }
 
     /** The HTTP client gives most of its connection errors no message. */
-    internal fun reason(uri: URI, error: IOException): String {
+    internal fun reason(uri: URI, error: IOException): OwnText {
         val causes = generateSequence<Throwable>(error) { it.cause }
-        if (causes.any { it is UnresolvedAddressException }) return "unknown host ${uri.host}"
-        return causes.firstNotNullOfOrNull { it.message } ?: causes.last().javaClass.simpleName
+        if (causes.any { it is UnresolvedAddressException }) return OwnText("singleplayer.error.download.unknown_host", uri.host)
+        return causes.firstNotNullOfOrNull(OwnText::of) ?: OwnText.plain(causes.last().javaClass.simpleName)
     }
 
     companion object {
@@ -97,9 +99,9 @@ class RuntimeHttp(
     }
 }
 
-class RuntimeDownloadException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+class RuntimeDownloadException(override val text: OwnText, cause: Throwable? = null) : RuntimeException(text.english, cause), OwnTextError
 
-class RuntimeVerificationException(message: String) : IOException(message)
+class RuntimeVerificationException(override val text: OwnText) : IOException(text.english), OwnTextError
 
 class HttpStatusException(val code: Int, uri: URI) : IOException("HTTP $code for $uri") {
     val transient = code == 408 || code == 425 || code == 429 || code in 500..599

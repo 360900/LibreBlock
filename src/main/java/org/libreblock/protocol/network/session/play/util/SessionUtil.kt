@@ -44,7 +44,7 @@ class SessionUtil(
     val chunkReceiver = ChunkReceiver(session)
 
     fun sendDebugMessage(raw: Any) {
-        session.chat.client(DebugChatMessage(ChatComponent.of(raw)))
+        session.chat.client(DebugChatMessage(ChatComponent.of(raw), prefix = DebugChatMessage.prefix(session.languageView)))
     }
 
     fun sendSystem(message: ChatComponent) {

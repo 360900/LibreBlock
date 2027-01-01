@@ -15,10 +15,8 @@ package org.libreblock.protocol.network.session.play
 
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
-import org.libreblock.data.language.translate.Translatable
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 
-enum class PlaySessionStates : Translatable {
+enum class PlaySessionStates {
     WAITING,
 
     WAITING_MODS,
@@ -42,9 +40,6 @@ enum class PlaySessionStates : Translatable {
 
     ERROR,
     ;
-
-    override val translationKey = libreblock("session.play.state.${name.lowercase()}")
-
 
     companion object : ValuesEnum<PlaySessionStates> {
         override val VALUES: Array<PlaySessionStates> = values()

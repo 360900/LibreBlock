@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -160,7 +161,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     fun name(pack: Pack): ChatComponent = (pack.title as? PackText)?.let { tr(it.key) } ?: TextComponent(pack.title.toString())
 
     /** The description as the text component its `pack.mcmeta` holds: a string is literal text, never JSON read again, and translations use the screen's language. */
-    fun description(pack: Pack, parent: TextComponent? = null): ChatComponent = (pack.description as? PackText)?.let { ScreenText.tr(context, it.key, parent = parent) } ?: ChatComponent.ofTree(pack.description, ScreenText.translator(context), parent, false)
+    fun description(pack: Pack, parent: TextComponent? = null): ChatComponent = (pack.description as? PackText)?.let { PackTexts.own(it.key, parent = parent) ?: ScreenText.tr(context, it.key, parent = parent) } ?: ChatComponent.ofTree(pack.description, ScreenText.translator(context), parent, false)
 
     /** Puts the description inside its source label; the description keeps its own formatting */
     fun decorated(pack: Pack): ChatComponent {

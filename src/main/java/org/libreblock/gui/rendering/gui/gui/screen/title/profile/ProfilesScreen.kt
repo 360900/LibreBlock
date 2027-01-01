@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ControlsSettings
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.GUISettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
 
@@ -56,7 +57,7 @@ class ProfilesScreen(
     private val deleteButton = ButtonElement(guiRenderer, "general.delete".i18n()) { delete() }
     private val selectButton = ButtonElement(guiRenderer, "profiles.profile.list.button.set_primary".i18n()) { select() }
     private val settingsButton = ButtonElement(guiRenderer, "profiles.profile.list.button.settings".i18n()) { settings() }
-    private val doneButton = ButtonElement(guiRenderer, "general.done".i18n()) { guiRenderer.gui.pop() }
+    private val doneButton = ButtonElement(guiRenderer, ScreenText.tr(context, "gui.done")) { guiRenderer.gui.pop() }
 
     var manager: StorageProfileManager<*>? = null
         private set

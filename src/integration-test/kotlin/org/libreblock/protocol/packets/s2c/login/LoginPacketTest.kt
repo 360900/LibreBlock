@@ -363,7 +363,7 @@ class LoginPacketTest {
 
             login.waitFor { kicks.isNotEmpty() }
             val (kick, onNetworkThread) = kicks.single()
-            assertEquals(kick.reason.message, "Could not sign in to the server: Your session is invalid, try restarting the game")
+            assertEquals(kick.reason.message, "Login didn't work: Your session is invalid, try restarting the game")
             assertFalse(kick.sessionExpired)
             assertTrue(onNetworkThread)
             login.waitFor { login.session.closed && login.connection.state == null }
@@ -384,7 +384,7 @@ class LoginPacketTest {
             login.onLoop { keyPacket(authenticate = true).handle(login.session) }
 
             login.waitFor { kicks.isNotEmpty() }
-            assertEquals(kicks.single().first.reason.message, "Could not sign in to the server: Login servers are unavailable right now. Try again later.")
+            assertEquals(kicks.single().first.reason.message, "Login didn't work: Login servers are unavailable right now. Try again later.")
             assertTrue(kicks.single().second)
             assertFalse(kicks.single().first.sessionExpired)
         }
@@ -417,7 +417,7 @@ class LoginPacketTest {
 
             login.waitFor { kicks.isNotEmpty() }
             val (kick, onNetworkThread) = kicks.single()
-            assertEquals(kick.reason.message, "Could not sign in to the server: Your session is invalid, try restarting the game\nYour sign-in for this account has expired. Choose Sign in again to renew it.")
+            assertEquals(kick.reason.message, "Login didn't work: Your session is invalid, try restarting the game\nYour sign-in for this account has expired. Choose Sign in again to renew it.")
             assertTrue(kick.sessionExpired)
             assertTrue(onNetworkThread)
             assertEquals(account.state, AccountStates.EXPIRED)

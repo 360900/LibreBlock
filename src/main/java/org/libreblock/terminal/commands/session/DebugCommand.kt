@@ -52,6 +52,6 @@ object DebugCommand : SessionCommand {
 
 
     private fun PrintTarget.sendDebugMessage(message: Any?) {
-        this.print(DebugChatMessage(message.format()))
+        this.print(DebugChatMessage(message.format(), prefix = DebugChatMessage.prefix(this)))
     }
 }

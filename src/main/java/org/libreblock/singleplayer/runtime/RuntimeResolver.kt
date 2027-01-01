@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer.runtime
 
+import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.runtime.RuntimeTasks.async
 import org.libreblock.singleplayer.runtime.RuntimeTasks.await
 import java.net.URI
@@ -34,7 +35,7 @@ class RuntimeResolver(
         }
         val fabric = async {
             val loader = FabricSource.newestLoader(http.text(FabricSource.loaders(fabricMeta, gameVersion)))
-                ?: throw RuntimeDownloadException("Fabric Loader has no stable release for $gameVersion")
+                ?: throw RuntimeDownloadException(OwnText("singleplayer.error.metadata.no_loader", gameVersion))
             FabricSource.profile(http.text(FabricSource.profile(fabricMeta, gameVersion, loader)), loader)
         }
         val resolved = async { mods(gameVersion, projects) }

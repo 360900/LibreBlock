@@ -17,6 +17,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
 import org.libreblock.client.DialogFlowHarness
@@ -26,12 +27,18 @@ import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.LanguageUtil
+import org.libreblock.data.language.OwnText
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.OptimizeScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
@@ -40,6 +47,9 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.RpcSignals
 import org.libreblock.singleplayer.process.ServerHandle
@@ -55,6 +65,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.SkipException
@@ -368,6 +379,96 @@ class StartCancelTest {
         assertReleased(store, world)
     }
 
+    /** The title and the reason that the error screen shows in upside-down English after the start of [world] failed. */
+    private fun shownFailure(world: SingleplayerWorld, store: WorldStore, manager: SingleplayerManager, started: (StartingWorldScreen) -> Unit = {}): List<String> {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { eros.general.language = "en_ud" })
+        try {
+            IntegratedLanguage.load("en_ud")
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!
+            val screen = CompletableFuture<StartingWorldScreen>()
+            client.context.queue += { screen.complete(open(gui, world, store, manager)) }
+            started(screen.get(30, TimeUnit.SECONDS))
+            fun failed() = (gui.gui.elementOrderSnapshot().firstOrNull() as? LayoutedGUIElement<*>)?.layout as? DisconnectedScreen
+            await { failed() != null }
+            return listOf("title", "reason").map { name -> (DisconnectedScreen::class.java.getDeclaredField(name).apply { isAccessible = true }[failed()] as TextElement).chatComponent.message }
+        } finally {
+            manager.stop()
+            client.stop()
+            IntegratedLanguage.load("en_us")
+        }
+    }
+
+    @Test(timeOut = 60_000)
+    fun `an interrupted wait for the next attempt is shown in the selected language`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Interrupted"))
+        val manager = manager(store, runtime("--crash"), retries = RetryPolicy(delays = listOf(5.minutes)))
+        val (title, reason) = shownFailure(world, store, manager) { screen ->
+            await { manager.progress.detail?.startsWith("Restarting after") == true }
+            (StartingWorldScreen::class.java.getDeclaredField("worker").apply { isAccessible = true }[screen] as Thread).interrupt()
+        }
+        val error = manager.error!!
+        assertEquals(error.text, OwnText("singleplayer.error.interrupted"))
+        assertEquals(manager.progress.status, error.text)
+        assertEquals(manager.progress.detail, "Interrupted while retrying")
+        val log = error.crash!!.logFile
+        assertTrue(Files.isRegularFile(log))
+        assertEquals(title, "pꞁɹoʍ ǝɥʇ ʇɹɐʇs ʇou pꞁnoƆ")
+        assertEquals(reason.lines(), listOf("ᵷuᴉʎɹʇǝɹ ǝꞁᴉɥʍ pǝʇdnɹɹǝʇuI", "$log :ᵷoꞁ ɥsɐɹƆ"))
+    }
+
+    @Test(timeOut = 60_000)
+    fun `a missing game version is shown in the selected language`() {
+        LibreBlockSIT.setup()
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Versionless"))
+        val runtime = runtime()
+        @Suppress("UNCHECKED_CAST")
+        val versions = Versions::class.java.getDeclaredField("name").apply { isAccessible = true }[Versions] as MutableMap<String, Version>
+        val version = versions.remove(VersionLoader.VANILLA)!!
+        try {
+            assertEquals(shownFailure(world, store, manager(store, runtime)), listOf("pꞁɹoʍ ǝɥʇ ʇɹɐʇs ʇou pꞁnoƆ", "pǝpɐoꞁ ʇou sᴉ 26.4 uoᴉsɹǝΛ"))
+        } finally {
+            versions[VersionLoader.VANILLA] = version
+        }
+        assertEquals(runtime.servers.size, 0)
+    }
+
+    @Test(timeOut = 60_000)
+    fun `the status follows the language while the progress stays the same`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Language"))
+        val manager = manager(store, runtime("--session", "--mute"))
+        val client = Client(createProfiles())
+        try {
+            IntegratedLanguage.load("de_de")
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!
+            val screen = CompletableFuture<StartingWorldScreen>()
+            client.context.queue += { screen.complete(open(gui, world, store, manager)) }
+            val starting = screen.get(30, TimeUnit.SECONDS)
+            awaitOpened(store.directory(world))
+            val status = StartingWorldScreen::class.java.getDeclaredField("status").apply { isAccessible = true }[starting] as TextElement
+            val progress = manager.progress
+            val expected = progress.status!!
+            val german = expected.text().message
+            await { status.chatComponent.message == german }
+            client.context.queue += { IntegratedLanguage.load("en_us") }
+            await { status.chatComponent.message == expected.english }
+            assertTrue(german != expected.english)
+            assertSame(manager.progress, progress)
+        } finally {
+            manager.stop()
+            client.stop()
+            IntegratedLanguage.load("en_us")
+        }
+    }
+
     @Test(timeOut = 60_000)
     fun `Cancel returns to the menu while the server is still being stopped`() {
         LibreBlockSIT.setup()
@@ -376,14 +477,22 @@ class StartCancelTest {
         val world = store.create(SingleplayerWorld(name = "Cancel"))
         val runtime = runtime("--session", "--mute", "--ignore-stop")
         val manager = manager(store, runtime, stopLimit = 10.seconds)
-        val client = Client(createProfiles())
+        val profiles = createProfiles().apply { eros.general.language = "de_de" }
+        val client = Client(profiles)
         try {
+            IntegratedLanguage.load("de_de")
             client.start(audio = false, assets = false)
             val gui = client.context.renderer[GUIRenderer]!!
             val screen = CompletableFuture<StartingWorldScreen>()
-            client.context.queue += { screen.complete(open(gui, world, store, manager)) }
+            val language = LanguageUtil.loadSession("de_de", IntegratedAssets.DEFAULTS)
+            client.context.queue += {
+                val environment = gui.environment
+                ScreenText.applyClient(ScreenText.ClientLoad(environment.assets, profiles.eros.general.language, language, null))
+                screen.complete(open(gui, world, store, manager))
+            }
             val starting = screen.get(30, TimeUnit.SECONDS)
             awaitOpened(store.directory(world))
+            assertEquals(button(starting).textElement.chatComponent.message, "Abbrechen")
 
             val drawn = CompletableFuture<Boolean>()
             val pressed = TimeSource.Monotonic.markNow()
@@ -401,6 +510,8 @@ class StartCancelTest {
         } finally {
             manager.stop()
             client.stop()
+            ScreenText.invalidate()
+            IntegratedLanguage.load("en_us")
         }
     }
 
@@ -628,7 +739,7 @@ class StartCancelTest {
         val refused = runtime()
         val failure = runCatching { manager(store, refused).start(world, "Player") }.exceptionOrNull()
         assertTrue(failure is SingleplayerException && "still in use" in failure.message!! && "${server.pid()}" in failure.message!!, "$failure")
-        val hint = (failure as SingleplayerException).hint!!
+        val hint = (failure as SingleplayerException).hint!!.english
         assertTrue("asked to stop" in hint && "${server.pid()}" in hint, hint)
         assertEquals(refused.servers.size, 0)
         assertEquals(store.summary(world)?.locked, true)
@@ -743,7 +854,7 @@ class StartCancelTest {
         val failure = start.failure.get(30, TimeUnit.SECONDS)
         assertTrue(failure is SingleplayerException && failure !is SingleplayerCancelledException, "$failure")
         assertEquals(manager.state, SingleplayerState.FAILED)
-        assertEquals(manager.error?.message, failure!!.message)
+        assertEquals(manager.error?.text?.english, failure!!.message)
         assertEquals(runtime.server!!.exitCode, 0)
         assertReleased(store, world)
     }
@@ -849,9 +960,9 @@ class StartCancelTest {
             fabric = RuntimeManifest.Fabric("0.20.1", "net.fabricmc.loader.impl.launch.knot.KnotServer"),
         )
 
-        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
+        override fun install(manifest: RuntimeManifest, progress: (OwnText) -> Unit): InstalledRuntime {
             installing()
-            progress("Downloading server.jar")
+            progress(OwnText("singleplayer.progress.downloading", "server.jar"))
             val directory = Files.createDirectories(data.resolve("runtime"))
             return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.createDirectories(directory.resolve("unpacked")), emptyList(), emptyList()).also { installed.countDown() }
         }

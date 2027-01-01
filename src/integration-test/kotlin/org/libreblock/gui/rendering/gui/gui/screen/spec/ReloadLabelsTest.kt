@@ -541,7 +541,7 @@ class ReloadLabelsTest {
         val (renderer, files) = renderer()
         try {
             files["minecraft:lang/en_us.json"] = """{"options.on":"On","options.off":"Off","gui.done":"Done"}"""
-            files["libreblock:lang/en_us.json"] = """{"menu.options.clouds.title":"Cloud Settings","menu.options.clouds.enabled":"Clouds","menu.options.clouds.flat":"Flat Clouds","menu.options.clouds.movement":"Cloud Movement","menu.options.clouds.max_distance":"Max Distance","menu.options.clouds.max_distance.unlimited":"Unlimited","menu.options.clouds.layers":"Cloud Layers","menu.options.done":"Done","menu.mods_packs":"Mods & Packs","mods_packs.tab.mods":"Mods","mods_packs.tab.packs":"Resource Packs","mods_packs.no_mods":"No mods installed"}"""
+            files["libreblock:lang/en_us.json"] = """{"menu.options.clouds.title":"Cloud Settings","menu.options.clouds.enabled":"Clouds","menu.options.clouds.flat":"Flat Clouds","menu.options.clouds.movement":"Cloud Movement","menu.options.clouds.max_distance":"Max Distance","menu.options.clouds.max_distance.unlimited":"Unlimited","menu.options.clouds.layers":"Cloud Layers","menu.mods_packs":"Mods & Packs","mods_packs.tab.mods":"Mods","mods_packs.tab.packs":"Resource Packs","mods_packs.no_mods":"No mods installed"}"""
             ScreenText.invalidate()
             val cloud = CloudSettingsMenu(renderer)
             val cloudElements = menuElements(cloud)
@@ -561,7 +561,7 @@ class ReloadLabelsTest {
             assertTrue(menuButtonMessages(mods).any { it == "Done" })
 
             files["minecraft:lang/en_us.json"] = """{"options.on":"AN","options.off":"AUS","gui.done":"Fertig"}"""
-            files["libreblock:lang/en_us.json"] = """{"menu.options.clouds.title":"Wolkeneinstellungen","menu.options.clouds.enabled":"Wolken","menu.options.clouds.flat":"Flache Wolken","menu.options.clouds.movement":"Wolkenbewegung","menu.options.clouds.max_distance":"Maximale Distanz","menu.options.clouds.max_distance.unlimited":"Unbegrenzt","menu.options.clouds.layers":"Wolkenschichten","menu.options.done":"Fertig","menu.mods_packs":"Mods und Pakete","mods_packs.tab.mods":"Modifikationen","mods_packs.tab.packs":"Ressourcenpakete","mods_packs.no_mods":"Keine Mods installiert"}"""
+            files["libreblock:lang/en_us.json"] = """{"menu.options.clouds.title":"Wolkeneinstellungen","menu.options.clouds.enabled":"Wolken","menu.options.clouds.flat":"Flache Wolken","menu.options.clouds.movement":"Wolkenbewegung","menu.options.clouds.max_distance":"Maximale Distanz","menu.options.clouds.max_distance.unlimited":"Unbegrenzt","menu.options.clouds.layers":"Wolkenschichten","menu.mods_packs":"Mods und Pakete","mods_packs.tab.mods":"Modifikationen","mods_packs.tab.packs":"Ressourcenpakete","mods_packs.no_mods":"Keine Mods installiert"}"""
             ScreenText.invalidate()
             cloud.tick()
             mods.tick()

@@ -1,0 +1,8 @@
+# No text of LibreBlock in any language names these; one regular expression per line, upper and lower case are the same.
+minecraft|mojang|microsoft|xbox
+майнкрафт|моджанг|майкрософт
+マインクラフト|マイクラ|モヤン|マイクロソフト
+我的世界|微软|微軟
+마인크래프트|모장|마이크로소프트
+ماينكرافت|ماینکرفت|موجانغ|موجانگ|مايكروسوفت|مایکروسافت
+מיינקראפט|מיקרוסופט

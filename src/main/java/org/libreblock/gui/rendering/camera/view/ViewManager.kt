@@ -21,7 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.camera.view.person.ThirdPersonView
-import org.libreblock.util.KUtil.format
+import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 
 class ViewManager(private val camera: Camera) {
     private val debug = DebugView(camera)
@@ -55,7 +55,7 @@ class ViewManager(private val camera: Camera) {
         ) {
             this.isDebug = it
             updateView()
-            camera.context.requireSession().util.sendDebugMessage("Camera debug view: ${it.format()}")
+            camera.context.requireSession().util.sendDebugMessage(DebugKeyBindings.state("debug.key.camera_view", it))
         }
 
         camera.context.input.bindings.register(

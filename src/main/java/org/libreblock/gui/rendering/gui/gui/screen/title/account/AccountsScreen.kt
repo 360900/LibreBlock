@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.AbstractConfirmationMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -54,7 +55,7 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
     private val addOffline = ButtonElement(guiRenderer, "main.account.button.add_offline".i18n()) { OfflineAccountScreen.open(guiRenderer) }
     private val addMicrosoft = ButtonElement(guiRenderer, "main.account.button.add_microsoft".i18n()) { MicrosoftAccountScreen.open(guiRenderer) }
     private val check = ButtonElement(guiRenderer, "main.account.list.info.button.check".i18n()) { check() }
-    private val remove = ButtonElement(guiRenderer, "main.account.button.remove".i18n()) { remove() }
+    private val remove = ButtonElement(guiRenderer, ScreenText.tr(context, "gui.remove")) { remove() }
     private var entries: List<AccountEntry> = emptyList()
 
     init {
@@ -62,7 +63,7 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
         this += list
         add(addOffline, addMicrosoft)
         add(check, remove)
-        this += ButtonElement(guiRenderer, "general.done".i18n()) { guiRenderer.gui.pop() }
+        this += ButtonElement(guiRenderer, ScreenText.tr(context, "gui.done")) { guiRenderer.gui.pop() }
         profile::entries.observeMap(this) { changed.set(true) }
     }
 

@@ -435,7 +435,7 @@ class TitleScreenTest {
 
     fun `icon row tooltips name what they open`() {
         val screen = screen()
-        assertEquals(screen.language.tooltip?.message, "Language Settings")
+        assertEquals(screen.language.tooltip?.message, "Choose the language for text in the game.")
         assertEquals(screen.accessibility.tooltip?.message, "Accessibility Settings")
     }
 

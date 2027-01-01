@@ -16,6 +16,8 @@ package org.libreblock.singleplayer
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.config.profile.storage.FileStorage
 import org.libreblock.config.profile.storage.StorageProfileManager
+import org.libreblock.data.language.OwnFileError
+import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.creation.GenerationRepair
 import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.singleplayer.server.ServerFiles
@@ -132,7 +134,7 @@ class WorldStore(
         }
     }
 
-    fun directory(world: SingleplayerWorld): Path = folder(world.directoryName) ?: throw IOException("Can not reach the world folder ${world.directoryName}")
+    fun directory(world: SingleplayerWorld): Path = folder(world.directoryName) ?: throw OwnFileError(OwnText("singleplayer.error.folder.unreachable", world.directoryName))
 
     /** The save folder the server keeps the world in. */
     fun saveFolder(world: SingleplayerWorld): Path = directory(world).resolve(ServerConfig.WORLD)
@@ -174,7 +176,7 @@ class WorldStore(
      * A world without its folder is left out but keeps its entry: its drive may only be unplugged, or the locale of this start can not name it.
      */
     fun summaries(): List<WorldSummary> {
-        if (Files.exists(saves) && !Files.isDirectory(saves)) throw IOException("$saves is not a directory")
+        if (Files.exists(saves) && !Files.isDirectory(saves)) throw OwnFileError(OwnText("singleplayer.error.folder.no_folder", saves.toString()))
         Files.createDirectories(saves)
         val allowList = allowList()
         val (named, unnamed) = worlds.partition { folder(it.directoryName) != null }

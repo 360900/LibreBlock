@@ -19,6 +19,7 @@ import com.github.ajalt.clikt.parameters.options.validate
 import org.libreblock.client.Client
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
+import org.libreblock.data.language.OwnText
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -45,7 +46,7 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
         val id = parse(raw) ?: throw IllegalArgumentException("--singleplayer expects a world id (UUID), got '$raw'")
 
         val store = WorldStore()
-        val world = store.get(id) ?: throw SingleplayerException("No singleplayer world with id $id")
+        val world = store.get(id) ?: throw SingleplayerException(OwnText.plain("No singleplayer world with id $id"))
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Starting singleplayer world \"${world.name}\" ($id)..." }
 
         val manager = SingleplayerManager(store)
@@ -60,7 +61,7 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
             Log.log(LogMessageType.AUTO_CONNECT, LogLevels.FATAL) {
                 buildString {
                     append(failure.message)
-                    failure.hint?.let { append(". ").append(it) }
+                    failure.hint?.let { append(". ").append(it.english) }
                     failure.report?.let { append(" Crash log: ").append(it.logFile) }
                 }
             }

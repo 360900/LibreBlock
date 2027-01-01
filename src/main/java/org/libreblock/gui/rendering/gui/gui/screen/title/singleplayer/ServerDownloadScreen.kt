@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.util.system.SystemUtil
 
 /** Asks once before the singleplayer server is downloaded; accepting stores the consent and continues, Cancel and Escape run [onCancel]. */
@@ -44,7 +45,7 @@ class ServerDownloadScreen(
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
         add(
             ButtonElement(guiRenderer, "singleplayer.download.accept".i18n()) { accept() },
-            ButtonElement(guiRenderer, "gui.cancel".i18n()) { cancel() },
+            ButtonElement(guiRenderer, ScreenText.tr(context, "gui.cancel")) { cancel() },
         )
     }
 

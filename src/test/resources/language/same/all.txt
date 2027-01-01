@@ -1,0 +1,3 @@
+# Names, the same in every language: a language may leave these texts out.
+menu.version
+menu.options.gui.wawla

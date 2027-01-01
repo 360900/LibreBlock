@@ -32,7 +32,6 @@ import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -349,7 +348,7 @@ class MultiplayerScreenTest {
         val profile = context.environment.profiles.gui
         fun scale(value: Float) { profile.scale = value; render(context) }
         var clicks = 0
-        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n()) { clicks++ }
+        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), ScreenText.tr(guiRenderer.context, "gui.toMenu")) { clicks++ }
         val screen = top<DisconnectedScreen>(guiRenderer)!!
         scale(1.0f)
         val target = screen.position(screen.back)!! + Vec2f(5.0f, 10.0f)
@@ -367,7 +366,7 @@ class MultiplayerScreenTest {
         fun fail(): DisconnectedScreen {
             ConnectScreen.open(guiRenderer, null)
             render(context)
-            DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n()) {}
+            DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), ScreenText.tr(guiRenderer.context, "gui.toMenu")) {}
             return top<DisconnectedScreen>(guiRenderer)!!
         }
         guiRenderer.gui.push(MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local")))
@@ -381,7 +380,7 @@ class MultiplayerScreenTest {
 
         guiRenderer.gui.clear()
         guiRenderer.widgetInput.setType(InputType.KEYBOARD_SELECTION)
-        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n()) {}
+        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), ScreenText.tr(guiRenderer.context, "gui.toMenu")) {}
         assertNull(top<DisconnectedScreen>(guiRenderer)!!.focusedElement)
     }
 
@@ -784,7 +783,7 @@ class MultiplayerScreenTest {
         for (line in after) assertTrue(line.width <= guiRenderer.scaledSize.x - 50, "line width ${line.width}")
     }
 
-    private fun text(key: String, vararg data: Any?) = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data).message
+    private fun text(key: String, vararg data: Any?) = IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(key), *data).message
 
     fun `reconfiguring enables disconnect after 600 ticks`() = withRendering(environment()) { guiRenderer, _ ->
         val screen = ReconfigureScreen(guiRenderer, createSession())
@@ -829,7 +828,7 @@ class MultiplayerScreenTest {
         CodeOfConductScreen.open(guiRenderer, session, "Be nice")
         assertFalse(top<CodeOfConductScreen>(guiRenderer)!!.canPop)
         render(context)
-        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n()) {}
+        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), ScreenText.tr(guiRenderer.context, "gui.toMenu")) {}
         assertFalse(top<DisconnectedScreen>(guiRenderer)!!.canPop)
         assertEquals(top<DisconnectedScreen>(guiRenderer)!!.back.textElement.chatComponent.message, text("gui.toMenu"))
         render(context)
@@ -959,7 +958,7 @@ class MultiplayerScreenTest {
         assertEquals(top<URLConfirmationDialog>(guiRenderer)!!.url, url)
         top<URLConfirmationDialog>(guiRenderer)!!.close()
 
-        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n(), reportLink = session.serverLinks.single().uri) {}
+        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), ScreenText.tr(guiRenderer.context, "gui.toMenu"), reportLink = session.serverLinks.single().uri) {}
         top<DisconnectedScreen>(guiRenderer)!!.report!!.submit()
         assertEquals(top<URLConfirmationDialog>(guiRenderer)!!.url, url)
     }

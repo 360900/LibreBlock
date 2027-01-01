@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.protocol.ProtocolDefinition
 
@@ -35,7 +36,7 @@ class OfflineAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
     private val profile: AccountProfile = guiRenderer.context.environment.profiles.account
     private val username = TextBoxElement(guiRenderer, "", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("main.account.add.offline.username.placeholder")).message, maxLength = 16, onChangeCallback = { updateAdd() })
     private val add = ButtonElement(guiRenderer, "main.account.add.offline.add_button".i18n(), true) { add() }
-    private val cancel = ButtonElement(guiRenderer, "main.account.add.offline.cancel_button".i18n()) { guiRenderer.gui.pop() }
+    private val cancel = ButtonElement(guiRenderer, ScreenText.tr(context, "gui.cancel")) { guiRenderer.gui.pop() }
 
     init {
         this += TextElement(guiRenderer, "main.account.add.offline.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))

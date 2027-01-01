@@ -12,8 +12,9 @@
  */
 package org.libreblock.data.dialog
 
-import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.registries.Registries
@@ -70,7 +71,7 @@ object DialogCodec {
         val canCloseWithEscape = boolean(node, "can_close_with_escape", true)
 
         val kind = when (type.toString()) {
-            "minecraft:notice" -> DialogType.Notice(node["action"]?.let { button(it) } ?: defaultNoticeAction())
+            "minecraft:notice" -> node["action"]?.let { DialogType.Notice(button(it)) } ?: DialogType.Notice(defaultNoticeAction(translator), standard = true)
             "minecraft:confirmation" -> DialogType.Confirmation(button(node["yes"] ?: fail("Missing yes button")), button(node["no"] ?: fail("Missing no button")))
             "minecraft:server_links" -> DialogType.ServerLinks(node["exit_action"]?.let { button(it) }, int(node, "columns", 2, 1, Int.MAX_VALUE), int(node, "button_width", DEFAULT_BUTTON_WIDTH, 1, 1024))
             "minecraft:dialog_list" -> {
@@ -339,7 +340,7 @@ object DialogCodec {
         return null
     }
 
-    private fun defaultNoticeAction() = DialogButton(ChatComponent.of("gui.ok".i18n()), null, null, DEFAULT_BUTTON_WIDTH)
+    private fun defaultNoticeAction(translator: Translator?) = DialogButton((translator ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft("gui.ok"), fallback = "OK"), null, null, DEFAULT_BUTTON_WIDTH)
 
     /**
      * The data form of a decoded [dialog]: fields at their decoding default are left out. [text] gives a text component's data form and
@@ -412,7 +413,7 @@ object DialogCodec {
         }
 
         private fun type(type: DialogType) = when (type) {
-            is DialogType.Notice -> form("type" to "minecraft:notice", "action" to button(type.action).unless(button(defaultNoticeAction())))
+            is DialogType.Notice -> form("type" to "minecraft:notice", "action" to if (type.standard) null else button(type.action))
             is DialogType.Confirmation -> form("type" to "minecraft:confirmation", "yes" to button(type.yes), "no" to button(type.no))
             is DialogType.MultiAction -> form("type" to "minecraft:multi_action", "actions" to type.actions.map(::button), "columns" to type.columns.unless(2), "exit_action" to button(type.exit))
             is DialogType.ServerLinks -> form(

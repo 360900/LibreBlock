@@ -14,6 +14,8 @@
 package org.libreblock.singleplayer
 
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
+import org.libreblock.data.language.OwnText
+import org.libreblock.data.language.OwnTextError
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -37,11 +39,15 @@ data class WorldLockOwner(
 
 open class WorldLockedException(
     val owner: WorldLockOwner?,
-    message: String = "World is already locked" + (owner?.let { " by pid ${it.pid}" + (it.started?.let { started -> " since $started" } ?: "") } ?: ""),
-) : IOException(message)
+    override val text: OwnText = when {
+        owner == null -> OwnText("singleplayer.error.locked")
+        owner.started == null -> OwnText("singleplayer.error.locked.pid", owner.pid.toString())
+        else -> OwnText("singleplayer.error.locked.since", owner.pid.toString(), owner.started.toString())
+    },
+) : IOException(text.english), OwnTextError
 
 /** No client has the world open, but a [server] that a client which is gone left still rewrites or saves it. */
-class WorldInUseException(val server: RecordedProcess) : WorldLockedException(WorldLockOwner(server.pid, server.started), "The world is still in use by server process ${server.pid}")
+class WorldInUseException(val server: RecordedProcess) : WorldLockedException(WorldLockOwner(server.pid, server.started), OwnText("singleplayer.error.in_use", server.pid.toString()))
 
 class WorldLock private constructor(
     val path: Path,

@@ -13,6 +13,8 @@
 
 package org.libreblock.singleplayer.server
 
+import org.libreblock.data.language.OwnFileError
+import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.WorldFiles
 import java.io.IOException
 import java.nio.file.Path
@@ -50,7 +52,7 @@ data class LevelData(
             val root = try {
                 WorldFiles.read(file, summary = true)
             } catch (error: IOException) {
-                throw IOException("Can not read $file: ${error.message}", error)
+                throw OwnFileError(OwnText("singleplayer.error.file.read", file.toString(), error.message), error)
             }
             return parse(root)
         }

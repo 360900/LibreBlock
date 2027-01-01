@@ -1,5 +1,5 @@
 {
-  "accessibility.onboarding.accessibility.button": "Специальные возможности",
+  "accessibility.onboarding.accessibility.button": "Доступность",
   "accessibility.onboarding.accessibility.button.narration": "Параметры специальных возможностей",
   "accessibility.onboarding.screen.narrator": "Рассказчик может читать текст и меню вслух. Включите его сейчас или измените позже в настройках специальных возможностей.",
   "accessibility.onboarding.screen.title": "Настройка специальных возможностей",
@@ -6487,7 +6487,7 @@
   "options.accessibility.tooltip": "Настройки доступности",
   "options.allowCursorChanges": "Разрешить изменение курсора",
   "options.allowCursorChanges.tooltip": "Позволить игре менять форму курсора.",
-  "options.allowServerListing": "Показывать меня в списках серверов",
+  "options.allowServerListing": "В списках серверов",
   "options.allowServerListing.tooltip": "Показывать ваше имя в общих списках игроков сервера.",
   "options.ao": "Плавное освещение",
   "options.ao.max": "Максимум",

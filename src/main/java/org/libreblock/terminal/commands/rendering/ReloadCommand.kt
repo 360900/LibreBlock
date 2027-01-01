@@ -31,7 +31,7 @@ object ReloadCommand : RenderingCommand {
         val context = Rendering.current ?: throw CommandException("Rendering is not loaded!")
         context.queue += {
             context.reload()
-            print.print(DebugChatMessage(ChatComponent.of("$name reloaded!")))
+            print.print(DebugChatMessage(ChatComponent.of("$name reloaded!"), prefix = DebugChatMessage.prefix(print)))
         }
     }
 }

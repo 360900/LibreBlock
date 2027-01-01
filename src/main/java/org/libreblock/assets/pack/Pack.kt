@@ -36,7 +36,7 @@ enum class PackSource(val key: String?) {
 
 enum class PackPosition { TOP, BOTTOM }
 
-/** A game text key used as pack title or description */
+/** A text key used as pack title or description: one of the game, or with `libreblock:` in front LibreBlock's own, which no pack can replace */
 data class PackText(val key: String)
 
 data class KnownPack(val namespace: String, val id: String, val version: String)
@@ -158,14 +158,14 @@ class PackRepository(private val sources: List<PackSourceProvider>) {
 object PackSources {
     const val VANILLA = "vanilla"
     const val PROGRAMMER_ART = "programmer_art"
-    /** The downloaded file's own text names the game. */
-    const val PROGRAMMER_ART_DESCRIPTION = "Textures from before the redesign"
     const val HIGH_CONTRAST = "high_contrast"
     const val FOLDER_PREFIX = "file/"
     const val SERVER_PREFIX = "server/"
     const val GAME_VERSION = "26.4"
 
     val VANILLA_METADATA = PackMetadata(PackText("resourcePack.vanilla.description"), FormatRange(PackFormat.GAME, PackFormat(PackFormat.GAME.major, PackFormat.OPEN)))
+    private val PROGRAMMER_ART_DESCRIPTION = PackText("libreblock:resourcePack.programmer_art.description")
+    private val HIGH_CONTRAST_DESCRIPTION = PackText("libreblock:resourcePack.high_contrast.description")
 
     /** LibreBlock's own built-in packs, the folder `resourcepacks/` of the program's files (data/resource-packs rule 3); null when it is missing */
     fun ownRoot(): Path? {
@@ -212,17 +212,22 @@ object PackSources {
         }
     }
 
-    private fun builtInPack(name: String, path: Path): Pack? {
+    private fun builtInPack(name: String, path: Path, own: Boolean): Pack? {
         val id = name.removeSuffix(".zip")
-        return filePack(id, builtInTitle(id), path, PackSource.BUILT_IN, false, PackPosition.TOP, false, KnownPack("minecraft", id, GAME_VERSION), description = PROGRAMMER_ART_DESCRIPTION.takeIf { id == PROGRAMMER_ART })
+        val description = when {
+            id == PROGRAMMER_ART -> PROGRAMMER_ART_DESCRIPTION
+            own && id == HIGH_CONTRAST -> HIGH_CONTRAST_DESCRIPTION
+            else -> null
+        }
+        return filePack(id, builtInTitle(id), path, PackSource.BUILT_IN, false, PackPosition.TOP, false, KnownPack("minecraft", id, GAME_VERSION), description = description)
     }
 
     /** Built-in packs: vanilla, the asset store's packs ([store], file name to file), then every pack below the given roots, later ones replacing earlier ones */
     fun builtIn(vanilla: Pack, roots: List<Path>, detector: PackDetector, store: Map<String, Path> = emptyMap()) = PackSourceProvider { consumer ->
         consumer(vanilla)
-        for ((name, path) in store) builtInPack(name, path)?.let(consumer)
+        for ((name, path) in store) builtInPack(name, path, own = false)?.let(consumer)
         for (root in roots) {
-            scan(root, detector) { name, path -> builtInPack(name, path)?.let(consumer) }
+            scan(root, detector) { name, path -> builtInPack(name, path, own = true)?.let(consumer) }
         }
     }
 

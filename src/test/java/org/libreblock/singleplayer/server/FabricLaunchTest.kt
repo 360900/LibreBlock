@@ -15,6 +15,9 @@
 package org.libreblock.singleplayer.server
 
 import org.junit.jupiter.api.Test
+import org.libreblock.data.language.OwnText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec.Upgrade
+import org.libreblock.singleplayer.process.WorldUpgrade
 import org.libreblock.singleplayer.runtime.InstalledLibrary
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeAsset
@@ -38,9 +41,13 @@ class FabricLaunchTest {
 
     @Test
     fun `shows world upgrade progress as a percentage`() {
-        assertEquals("25%", FabricServer.upgrade(0.25))
-        assertEquals(listOf("1%", "60%", "100%"), listOf(0.01, 0.6, 1.0).map(FabricServer::upgrade))
-        assertEquals("0%", FabricServer.upgrade(Double.NaN))
+        val vectors = mapOf(0.0f to 0, 0.009f to 0, 0.01f to 1, 0.25f to 25, 0.5f to 50, 0.6f to 60, 1.0f to 100, 1.5f to 100, Float.NaN to 0)
+        for ((progress, expected) in vectors) {
+            assertEquals("Upgrading the world: $expected%", FabricServer.upgrading(WorldUpgrade(progress)).english)
+        }
+        for (step in 0..1000) assertEquals(OwnText("singleplayer.progress.upgrading.percent", Upgrade.percentage(step / 1000.0f)), FabricServer.upgrading(WorldUpgrade(step / 1000.0f)))
+        assertEquals("Upgrading the world", FabricServer.upgrading(null).english)
+        assertEquals("Upgrading the world: 25%, stopping afterwards", FabricServer.upgrading(WorldUpgrade(0.25f), stopping = true).english)
     }
 
     @Test

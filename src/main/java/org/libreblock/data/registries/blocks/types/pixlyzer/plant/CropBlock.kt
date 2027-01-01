@@ -14,6 +14,7 @@
 package org.libreblock.data.registries.blocks.types.pixlyzer.plant
 
 import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -21,7 +22,6 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.wawla.BlockWawlaProvider
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -38,13 +38,8 @@ open class CropBlock(identifier: ResourceLocation, registries: Registries, data:
     override fun getWawlaInformation(session: PlaySession, target: BlockTarget): ChatComponent {
         val light = session.world.getLight(target.blockPosition)
 
-        val component = BaseComponent("Light: ")
-
-        component += TextComponent(light.block).color(if (light.block < MIN_LIGHT_LEVEL) ChatColors.RED else ChatColors.GREEN)
-
-        component += " (${light.sky})"
-
-        return component
+        val block = TextComponent(light.block).color(if (light.block < MIN_LIGHT_LEVEL) ChatColors.RED else ChatColors.GREEN)
+        return IntegratedLanguage.ownText("wawla.light", block, light.sky)
     }
 
     companion object : PixLyzerBlockFactory<CropBlock> {

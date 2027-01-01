@@ -96,7 +96,7 @@ class MultiplayerSessionTest {
     }
 
     private fun loginFailed(key: String) = IntegratedLanguage.LANGUAGE.forceTranslate(
-        libreblock("disconnect.loginFailedInfo"),
+        minecraft("disconnect.loginFailedInfo"),
         IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(key)),
     ).message
 
@@ -110,7 +110,7 @@ class MultiplayerSessionTest {
         assertEquals(reasonFor(failure("InsufficientPrivilegesException")), loginFailed("disconnect.loginFailedInfo.insufficientPrivileges"))
         assertEquals(reasonFor(failure("UserBannedException")), loginFailed("disconnect.loginFailedInfo.userBanned"))
         assertEquals(reasonFor(failure("UserMigratedException")), loginFailed("disconnect.loginFailedInfo.userBanned"))
-        assertEquals(reasonFor(failure("OtherException", "service message")), IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), "service message").message)
+        assertEquals(reasonFor(failure("OtherException", "service message")), IntegratedLanguage.LANGUAGE.forceTranslate(minecraft("disconnect.loginFailedInfo"), "service message").message)
         assertEquals(reasonFor(MinecraftAPIException(503, null)), loginFailed("disconnect.loginFailedInfo.serversUnavailable"))
         assertTrue(EncryptionS2CP.join(createSession()) {})
         val stalled = createSession()

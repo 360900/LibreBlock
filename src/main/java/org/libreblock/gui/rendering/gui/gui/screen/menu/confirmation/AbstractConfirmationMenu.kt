@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 abstract class AbstractConfirmationMenu(
     guiRenderer: GUIRenderer,
@@ -51,7 +52,7 @@ abstract class AbstractConfirmationMenu(
             add(button)
         }
 
-        add(ButtonElement(guiRenderer, "Cancel") {
+        add(ButtonElement(guiRenderer, ScreenText.tr(context, "gui.cancel")) {
             close()
         })
     }

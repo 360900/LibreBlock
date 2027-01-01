@@ -16,6 +16,8 @@ package org.libreblock.util.account.microsoft
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler.runLater
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.language.OwnText
+import org.libreblock.data.language.OwnTextError
 import org.libreblock.util.account.microsoft.code.MicrosoftDeviceCode
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -63,7 +65,7 @@ class DeviceCodeLogin(
         try {
             val response = check(code)
             if (cancelled) return
-            if (now() > end) throw TimeoutException("The sign-in was not confirmed in time")
+            if (now() > end) throw SignInTimeout()
             if (response == null) return later(code.interval.seconds) { poll(code, end) }
             Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "The device code was confirmed, logging in..." }
             onSuccess(response)
@@ -78,3 +80,6 @@ class DeviceCodeLogin(
         onError(exception)
     }
 }
+
+/** The player did not confirm the code before it expired. */
+class SignInTimeout(override val text: OwnText = OwnText("main.account.error.timeout")) : TimeoutException(text.english), OwnTextError

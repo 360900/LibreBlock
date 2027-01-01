@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer.process
 
+import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.SingleplayerCancelledException
 import org.libreblock.singleplayer.management.ManagementMessage
 import org.libreblock.singleplayer.management.ServerManagement
@@ -44,7 +45,7 @@ interface ServerHandle : AutoCloseable {
     fun launched(listener: () -> Unit) = Unit
 
     /** Returns once the server is ready. [cancelled] is asked all the time and ends the wait with a [SingleplayerCancelledException]; the server then still runs. */
-    fun start(cancelled: () -> Boolean = { false }, progress: (String) -> Unit = {})
+    fun start(cancelled: () -> Boolean = { false }, progress: (OwnText) -> Unit = {})
     fun console(line: String)
     fun requestStop()
     fun awaitExit(timeout: Duration = 30.seconds): Boolean

@@ -6,15 +6,15 @@
         "discipline": "",
         "titles": [
           {
-            "title": "Forked from",
+            "title": "libreblock:credits.roll.forked_from",
             "names": [
-              "Minosoft by Moritz Zwerger"
+              "libreblock:credits.roll.minosoft"
             ]
           },
           {
-            "title": "Contributors",
+            "title": "libreblock:credits.roll.contributors",
             "names": [
-              "The LibreBlock contributors"
+              "libreblock:credits.roll.libreblock_contributors"
             ]
           }
         ]
@@ -22,13 +22,13 @@
     ]
   },
   {
-    "section": "Thanks to",
+    "section": "libreblock:credits.roll.thanks",
     "disciplines": [
       {
-        "discipline": "Data and documentation",
+        "discipline": "libreblock:credits.roll.data",
         "titles": [
           {
-            "title": "Projects",
+            "title": "libreblock:credits.roll.projects",
             "names": [
               "PixLyzer",
               "Burger",
@@ -40,43 +40,43 @@
         ]
       },
       {
-        "discipline": "Default resources",
+        "discipline": "libreblock:credits.roll.resources",
         "titles": [
           {
-            "title": "Textures",
+            "title": "libreblock:credits.roll.textures",
             "names": [
-              "Pixel Perfection Legacy by NovaWostra",
-              "Pixel Perfection by XSSheep",
-              "Pixel Perfection Fidelity by SourAlien"
+              "libreblock:credits.roll.pixel_perfection_legacy",
+              "libreblock:credits.roll.pixel_perfection",
+              "libreblock:credits.roll.pixel_perfection_fidelity"
             ]
           },
           {
-            "title": "Sounds",
+            "title": "libreblock:credits.roll.sounds",
             "names": [
               "Mineclonia",
               "VoxeLibre"
             ]
           },
           {
-            "title": "Fonts",
+            "title": "libreblock:credits.roll.fonts",
             "names": [
-              "Galmuri7 by Lee Minseo (quiple)",
-              "GNU Unifont by Roman Czyborra, Paul Hardy and contributors"
+              "libreblock:credits.roll.galmuri",
+              "libreblock:credits.roll.unifont"
             ]
           }
         ]
       },
       {
-        "discipline": "Singleplayer",
+        "discipline": "libreblock:credits.roll.singleplayer",
         "titles": [
           {
-            "title": "Server loader",
+            "title": "libreblock:credits.roll.server_loader",
             "names": [
               "Fabric Loader"
             ]
           },
           {
-            "title": "Server mods",
+            "title": "libreblock:credits.roll.server_mods",
             "names": [
               "Lithium",
               "FerriteCore"

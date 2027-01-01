@@ -14,6 +14,7 @@
 package org.libreblock.singleplayer
 
 import org.libreblock.config.KeptFiles
+import org.libreblock.data.language.OwnText
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
@@ -22,15 +23,19 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
 
-enum class CrashKind(val retryable: Boolean, val message: String, val hint: String?) {
-    BIND_CONFLICT(true, "could not bind its loopback port", "Another process is using the port. Retry with a new port."),
-    OUT_OF_MEMORY(false, "ran out of memory", "Close other worlds or free memory before retrying."),
-    PANIC(true, "crashed", "Retry once. Report the crash log upstream if it repeats."),
-    EXIT_WITHOUT_STOP(true, "exited without a stop request", "Retry to restart the world."),
-    UNKNOWN(true, "stopped unexpectedly", "Retry once. Check the crash log for details."),
-    CONFIGURATION(false, "has an invalid configuration", "Fix the world settings before retrying."),
-    DATA_PACKS(false, "could not load the world's data packs", "Fix the data packs or load the world in safe mode."),
-    UPGRADE(false, "could not upgrade the world", "Restore a backup of the world before retrying."),
+enum class CrashKind(val retryable: Boolean) {
+    BIND_CONFLICT(true),
+    OUT_OF_MEMORY(false),
+    PANIC(true),
+    EXIT_WITHOUT_STOP(true),
+    UNKNOWN(true),
+    CONFIGURATION(false),
+    DATA_PACKS(false),
+    UPGRADE(false),
+    ;
+
+    val text = OwnText("singleplayer.crash.${name.lowercase()}")
+    val hint = OwnText("singleplayer.crash.${name.lowercase()}.hint")
 }
 
 data class CrashReport(
@@ -44,8 +49,8 @@ data class CrashReport(
     val sourceLog: Path?,
     val tail: List<String>,
 ) {
-    val summary: String get() = "$component ${kind.message}"
-    val hint: String? get() = kind.hint
+    val summary: OwnText get() = kind.text
+    val hint: OwnText get() = kind.hint
 }
 
 class CrashHandler(

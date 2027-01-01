@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 
 /** Game texts of the pack screens: the session's language, else our own English texts; keys of LibreBlock are its own texts */
 object PackTexts {
@@ -32,8 +33,14 @@ object PackTexts {
     /** A [PackText] or any text component source */
     fun of(value: Any): ChatComponent = if (value is PackText) text(value.key) else ChatComponent.of(value)
 
+    /** The text of a `libreblock:` [key] from LibreBlock's own files alone, null for any other key. */
+    fun own(key: String, vararg args: Any?, parent: TextComponent? = null): ChatComponent? {
+        if (!key.startsWith(OWN)) return null
+        return IntegratedLanguage.LANGUAGE.forceTranslate(ResourceLocation.of(key), parent, data = args)
+    }
+
     fun text(key: String, vararg args: Any?): ChatComponent {
-        if (key.startsWith(OWN)) return IntegratedLanguage.LANGUAGE.forceTranslate(ResourceLocation.of(key), data = args)
+        own(key, *args)?.let { return it }
         val translator = Client.active?.session?.takeIf { runCatching { it.language }.isSuccess }?.languageView ?: defaults
         return translator?.forceTranslate(minecraft(key), *args) ?: ChatComponent.of(key)
     }

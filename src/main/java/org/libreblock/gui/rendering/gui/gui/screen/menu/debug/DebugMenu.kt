@@ -27,26 +27,28 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 class DebugMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
     private val session = guiRenderer.context.requireSession()
+    private fun tr(key: String) = ScreenText.tr(guiRenderer.context, key)
 
     init {
-        this += TextElement(guiRenderer, "Debug options", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, tr("menu.pause.options.debug"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += SpacerElement(guiRenderer, Vec2f(0, 10))
 
-        this += ButtonElement(guiRenderer, "Switch to next gamemode") { session.util.typeChat("/gamemode ${session.player.gamemode.next().name.lowercase()}") }
-        this += ButtonElement(guiRenderer, "Hack to next gamemode") { session.player.additional.apply { gamemode = gamemode.next() } }
-        this += ButtonElement(guiRenderer, "Fake y=100") {
+        this += ButtonElement(guiRenderer, tr("debug.menu.next_gamemode")) { session.util.typeChat("/gamemode ${session.player.gamemode.next().name.lowercase()}") }
+        this += ButtonElement(guiRenderer, tr("debug.menu.fake_gamemode")) { session.player.additional.apply { gamemode = gamemode.next() } }
+        this += ButtonElement(guiRenderer, tr("debug.menu.fake_height")) {
             val entity = session.player
             val position = entity.physics.position
 
             entity.forceTeleport(Vec3d(position.x, 100.0, position.z))
         }
-        this += ButtonElement(guiRenderer, "Toggle allow flight") { session.player.apply { abilities = abilities.copy(allowFly = !abilities.allowFly) } }
+        this += ButtonElement(guiRenderer, tr("debug.menu.toggle_flight")) { session.player.apply { abilities = abilities.copy(allowFly = !abilities.allowFly) } }
         this += ButtonElement(guiRenderer, TextComponent("☀").color(ChatColors.YELLOW)) { session.world.weather = WorldWeather.SUNNY }
 
-        this += ButtonElement(guiRenderer, "Back") { guiRenderer.gui.pop() }
+        this += ButtonElement(guiRenderer, tr("gui.back")) { guiRenderer.gui.pop() }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<DebugMenu>> {

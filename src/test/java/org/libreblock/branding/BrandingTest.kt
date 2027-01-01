@@ -21,16 +21,20 @@ import org.libreblock.commands.nodes.LiteralNode
 import org.libreblock.commands.nodes.RootNode
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.util.CommandReader
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsContent
+import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.terminal.commands.AccountManageCommand
 import org.libreblock.terminal.commands.HelpCommand
 import org.libreblock.terminal.commands.QuitCommand
 import org.libreblock.test.BundledLanguages
+import java.nio.file.Path
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -59,6 +63,11 @@ class BrandingTest {
             assertFalse(line.contains("minecraft", ignoreCase = true), "Splash mentions Minecraft: $line")
             assertFalse(line.contains("mojang", ignoreCase = true), "Splash mentions Mojang: $line")
         }
+        for (code in CREATIVE_LOCALES) {
+            val localized = TitleScreen.loadSplashes(IntegratedAssets.DEFAULT, code)
+            assertEquals(splashes.size, localized.size, code)
+            assertTrue(localized.zip(splashes).all { (translation, english) -> translation != english }, code)
+        }
     }
 
     @Test
@@ -68,6 +77,42 @@ class BrandingTest {
         val poem = stream.bufferedReader().use { it.readText() }
         assertTrue(poem.contains("PLAYERNAME"))
         assertFalse(BRANDS.containsMatchIn(poem))
+        val file = libreblock("texts/end.txt")
+        assertEquals(poem, CreditsRollScreen.readText(IntegratedAssets.DEFAULT, file, "xx_unknown"))
+        val after = libreblock("texts/postcredits.txt")
+        val englishAfter = assertNotNull(CreditsRollScreen.readText(IntegratedAssets.DEFAULT, after, "en_us"))
+        for (code in CREATIVE_LOCALES) {
+            val localized = assertNotNull(CreditsRollScreen.readText(IntegratedAssets.DEFAULT, file, code))
+            assertTrue(localized != poem && !BRANDS.containsMatchIn(localized), code)
+            assertEquals(1, Regex("PLAYERNAME").findAll(localized).count(), code)
+            val localizedAfter = assertNotNull(CreditsRollScreen.readText(IntegratedAssets.DEFAULT, after, code))
+            assertTrue(localizedAfter.isNotBlank() && localizedAfter != englishAfter, code)
+            val speech = ArrayList<String>()
+            val lines = CreditsContent.poem(localized, "River_19", { listOf(it) }, speech)
+            val named = lines.single { it.text.contains("River_19") }
+            assertTrue(named.text in speech, code)
+        }
+    }
+
+    @Test
+    fun `the credits roll translates headings and narrates them along with literal names`() {
+        try {
+            IntegratedLanguage.load("de_de")
+            val section = mapOf("section" to "libreblock:credits.roll.thanks", "disciplines" to listOf(
+                mapOf("discipline" to "", "titles" to listOf(mapOf("title" to "libreblock:credits.roll.projects", "names" to listOf("Fabric Loader")))),
+            ))
+            val speech = ArrayList<String>()
+            val credits = CreditsContent.credits(listOf(section), speech, CreditsRollScreen.Companion::creditText)
+            assertEquals(listOf("Danke an", "Projekte", "Fabric Loader"), speech)
+            assertTrue(credits.any { it.text == "Danke an" && it.centered })
+
+            IntegratedLanguage.load("ar_sa")
+            val attribution = CreditsRollScreen.creditText("libreblock:credits.roll.minosoft")
+            assertEquals(Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC, Character.getDirectionality(attribution.first()))
+            assertTrue("Minosoft" in attribution && "Moritz Zwerger" in attribution)
+        } finally {
+            IntegratedLanguage.load("en_us")
+        }
     }
 
     @Test
@@ -178,7 +223,33 @@ class BrandingTest {
         }
     }
 
+    @Test
+    fun `no own text in any language names a vanilla brand`() {
+        val own = Path.of("src/main/resources/assets/libreblock").toFile()
+        val files = own.resolve("language").listFiles()!!.toList() + own.resolve("texts").walk().filter { it.extension == "txt" }
+        assertTrue(files.size > 145, "${files.size}")
+        for (file in files) assertEquals(emptyList(), branded(file.readLines(), file.extension == "lang", file.nameWithoutExtension == "en_ud"), "$file")
+        assertEquals(listOf("libreblock:a=Mojang"), branded(listOf("# Mojang", "libreblock:mojang=b", "libreblock:a=Mojang"), keys = true))
+        assertEquals(listOf("Mojang = fun", "# Mojang"), branded(listOf("Mojang = fun", "# Mojang", "fun"), keys = false))
+    }
+
+    /** The lines that name a brand: only a language file has comments and [keys], the player sees whole lines of the others. */
+    private fun branded(lines: List<String>, keys: Boolean, flipped: Boolean = false) = lines.filter { line ->
+        if (keys && line.startsWith("#")) return@filter false
+        val text = if (keys) line.substringAfter('=') else line
+        BRANDS.containsMatchIn(if (flipped) text.unflip() else text)
+    }
+
+    @Test
+    fun `the brands of the language script are those of this test`() {
+        val names = Path.of("src/test/resources/language/brands.txt").toFile().readLines().filter { it.isNotBlank() && !it.startsWith("#") }.flatMap { it.split('|') }
+        assertTrue(names.size > 20)
+        for (name in names) assertTrue(BRANDS.matches(name), name)
+        assertEquals(names.joinToString("|"), BRANDS.pattern.substringAfter("(?:").removeSuffix(")"))
+    }
+
     companion object {
+        private val CREATIVE_LOCALES = listOf("ar_sa", "de_de", "en_pt", "eo_uy", "es_es", "ja_jp", "ru_ru", "tr_tr")
         private val BRANDS = Regex("(?=[mxмマモ我微마모مמ])(?:minecraft|mojang|microsoft|xbox|майнкрафт|моджанг|майкрософт|マインクラフト|マイクラ|モヤン|マイクロソフト|我的世界|微软|微軟|마인크래프트|모장|마이크로소프트|ماينكرافت|ماینکرفت|موجانغ|موجانگ|مايكروسوفت|مایکروسافت|מיינקראפט|מיקרוסופט)", RegexOption.IGNORE_CASE) // looking at the first letter alone rules out most places
         private val FLIPPED = "ɐqɔpǝɟᵷɥᴉɾʞꞁɯuodbɹsʇnʌʍxʎzⱯᗺƆᗡƎℲ⅁HIՐꞰꞀWNOԀῸᴚSⱵ∩ΛMX⅄Z".zip("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ").toMap()
 

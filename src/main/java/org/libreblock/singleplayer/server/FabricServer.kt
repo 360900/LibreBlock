@@ -17,6 +17,7 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.SingleplayerCancelledException
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.management.ManagementClient
@@ -64,7 +65,7 @@ class FabricServer(
     private var opening: TimeSource.Monotonic.ValueTimeMark? = null
 
     @Volatile
-    private var progress: (String) -> Unit = {}
+    private var progress: (OwnText) -> Unit = {}
 
     @Volatile
     private var upgrade: WorldUpgrade? = null
@@ -129,7 +130,7 @@ class FabricServer(
     }
 
     /** Starts the server; ready at `server/started` through the management API, or at the console's ready line without it (statements 7 and 8). */
-    override fun start(cancelled: () -> Boolean, progress: (String) -> Unit) {
+    override fun start(cancelled: () -> Boolean, progress: (OwnText) -> Unit) {
         this.progress = progress
         prepare()
         if (cancelled()) throw SingleplayerCancelledException()
@@ -227,7 +228,7 @@ class FabricServer(
         if (state == upgrade) return
         upgrade = state
         progress(when {
-            state.finished -> "Loading the world"
+            state.finished -> OwnText("singleplayer.progress.loading")
             else -> upgrading(state)
         })
         upgrades(state)
@@ -314,9 +315,12 @@ class FabricServer(
             return address.substringAfterLast(':').toIntOrNull()?.takeIf { it in 1..65535 }
         }
 
-        fun upgrading(state: WorldUpgrade?) = "Upgrading the world${state?.progress?.let { ": ${upgrade(it.toDouble())}" } ?: ""}"
-
-        fun upgrade(progress: Double): String = "${(progress * 100).toInt().coerceIn(0, 100)}%"
+        fun upgrading(state: WorldUpgrade?, stopping: Boolean = false): OwnText {
+            val key = if (stopping) "singleplayer.progress.upgrade_then_stop" else "singleplayer.progress.upgrading"
+            val progress = state?.progress ?: return OwnText(key)
+            val percent = (progress * 100.0f).toInt().coerceIn(0, 100)
+            return OwnText("$key.percent", percent)
+        }
 
         /** The class path names the world's own libraries, or the shared ones where the JVM can not load classes from the world's [directory]. */
         fun command(runtime: InstalledRuntime, config: ServerConfig, memory: Int, java: Path = java(), archive: ClassArchive? = null, directory: Path? = null): List<String> = buildList {

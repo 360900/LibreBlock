@@ -13,6 +13,8 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.data.language.OwnText
+
 enum class SingleplayerState {
     IDLE,
     PREPARING,
@@ -33,11 +35,12 @@ enum class SingleplayerState {
 data class SingleplayerProgress(
     val state: SingleplayerState,
     val detail: String? = null,
+    val status: OwnText? = null,
 )
 
 data class SingleplayerError(
-    val message: String,
-    val hint: String? = null,
+    val text: OwnText,
+    val hint: OwnText? = null,
     val retryable: Boolean = false,
     val crash: CrashReport? = null,
 )

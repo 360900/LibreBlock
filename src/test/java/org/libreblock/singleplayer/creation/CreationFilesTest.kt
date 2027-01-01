@@ -16,6 +16,7 @@ package org.libreblock.singleplayer.creation
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.pack.SymlinkAllowList
+import org.libreblock.data.language.OwnFileError
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.CreationSettings
@@ -159,6 +160,13 @@ class CreationFilesTest {
         assertFalse(CreationFiles.level(save, world()))
         assertEquals("not level data", Files.readString(level))
         assertFalse(Files.exists(settings))
+    }
+
+    @Test
+    fun `a file in place of a folder is named`() {
+        Files.createDirectories(save)
+        val data = Files.writeString(save.resolve("data"), "a file")
+        assertEquals("$data is not a folder", assertFailsWith<OwnFileError> { CreationFiles.level(save, world()) }.message)
     }
 
     @Test

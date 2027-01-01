@@ -37,7 +37,7 @@ class LicenseTextsTest {
 
     @Test
     fun `the credits say where the license texts are`() {
-        assertTrue(CreditsScreen.GPL_NOTICE.any { FOLDER.removePrefix("/") in it.text })
+        assertTrue(CreditsScreen.notice().any { FOLDER.removePrefix("/") in it.text })
     }
 
     private companion object {

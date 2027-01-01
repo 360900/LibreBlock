@@ -31,6 +31,7 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.chat.message.internal.DebugChatMessage
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
@@ -58,7 +59,6 @@ import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
-import org.libreblock.util.KUtil.format
 import org.libreblock.util.delegate.RenderingDelegate.runInContext
 import org.libreblock.util.system.SystemUtil
 import oshi.SystemInfo
@@ -284,7 +284,7 @@ class DebugShortcuts(
         chord("debug_smart_culling", KeyCodes.KEY_K) {
             val performance = context.environment.profiles.rendering.performance
             performance.smartCulling = !performance.smartCulling
-            message("Smart culling: ${performance.smartCulling.format()}")
+            message(DebugKeyBindings.state("debug.key.smart_culling", performance.smartCulling))
         }
         chord("debug_chunk_section_octree", KeyCodes.KEY_O) { context.debug.toggle(DebugEntries.CHUNK_SECTION_OCTREE) }
         chord("debug_chunk_section_visibility", KeyCodes.KEY_J) { context.debug.toggle(DebugEntries.CHUNK_SECTION_VISIBILITY) }
@@ -451,7 +451,7 @@ class DebugShortcuts(
     }
 
     private fun profilingFailed(error: Throwable) {
-        if (ClientCrashes.enabled) ClientCrashes.relayWorker(Thread.currentThread(), error) else message("Failed to save profiling archive: $error")
+        if (ClientCrashes.enabled) ClientCrashes.relayWorker(Thread.currentThread(), error) else message(IntegratedLanguage.ownText("debug.profiling.failed", error.toString()))
     }
 
     /** The F3 + S dump of the atlases, their sprite lists and the glyph and palette sheets. */
@@ -481,7 +481,7 @@ class DebugShortcuts(
 
     private fun message(text: Any, warning: Boolean = false) {
         val session = context.session ?: return
-        session.chat.client(DebugChatMessage(ChatComponent.of(text, translator = session.languageView), warning))
+        session.chat.client(DebugChatMessage(ChatComponent.of(text, translator = session.languageView), warning, DebugChatMessage.prefix(session.languageView)))
     }
 
     private companion object {

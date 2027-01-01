@@ -25,6 +25,7 @@ import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.OwnText
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -1839,7 +1840,8 @@ class SingleplayerManagerTest {
 
         assertEquals(25, failure.required)
         assertEquals(21, failure.current)
-        assertTrue(manager.error!!.message.contains("Java 25"))
+        assertEquals("The singleplayer server needs Java 25, LibreBlock runs on Java 21. Run LibreBlock with Java 25 or newer.", failure.message)
+        assertTrue(manager.error!!.text.english.contains("Java 25"))
         assertEquals(SingleplayerState.FAILED, manager.state)
         assertEquals(listOf("resolve 26.4"), runtime.calls)
         assertNull(runtime.server)
@@ -2484,10 +2486,10 @@ class SingleplayerManagerTest {
             )
         }
 
-        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
+        override fun install(manifest: RuntimeManifest, progress: (OwnText) -> Unit): InstalledRuntime {
             calls += "install"
             installFailure?.let { throw it }
-            progress("Downloading server.jar")
+            progress(OwnText("singleplayer.progress.downloading", "server.jar"))
             val directory = Files.createDirectories(Path.of(System.getProperty("java.io.tmpdir"), "libreblock-test-runtime"))
             return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.createDirectories(directory.resolve("unpacked")), emptyList(), emptyList())
         }

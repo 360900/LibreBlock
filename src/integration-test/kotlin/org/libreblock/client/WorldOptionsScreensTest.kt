@@ -19,6 +19,7 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.language.OwnText
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipButton
@@ -853,7 +854,7 @@ class WorldOptionsScreensTest {
             fabric = RuntimeManifest.Fabric("0.20.1", "net.fabricmc.loader.impl.launch.knot.KnotServer"),
         )
 
-        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
+        override fun install(manifest: RuntimeManifest, progress: (OwnText) -> Unit): InstalledRuntime {
             val directory = Files.createDirectories(root.resolve("runtime"))
             return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.createDirectories(directory.resolve("unpacked")), emptyList(), emptyList())
         }

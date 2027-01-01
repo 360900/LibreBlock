@@ -21,12 +21,16 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.client.quickplay.QuickPlayJoin
 import org.libreblock.client.server.ServerList
+import org.libreblock.commands.stack.print.PlayerPrintTarget
+import org.libreblock.commands.stack.print.SystemPrintTarget
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.gui.GUIProfileManager
 import org.libreblock.data.chat.message.internal.DebugChatMessage
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
@@ -50,9 +54,9 @@ import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.util.collections.floats.FloatListUtil
 import org.libreblock.util.collections.ints.IntListUtil
-import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -132,6 +136,19 @@ class OwnFeaturesTest {
             context.session = null
         }
         assertEquals(shown.map { it.substringAfter("[Debug]: ").substringBefore(": ") }, listOf("Cursor mode", "Polygon mode"))
+    }
+
+    fun `debug lines in the chat speak the language of the session`() {
+        LibreBlockSIT.setup()
+        val session = createSession()
+        session::util.forceSet(SessionUtil(session))
+        session.language = LanguageFile("es_es", Namespaces.MINECRAFT, mutableMapOf("debug.prefix" to "[Depuración]"))
+        val shown = mutableListOf<String>()
+        session.events.listen<ChatMessageEvent> { shown += it.message.text.message }
+        session.util.sendDebugMessage("Listo")
+        assertEquals(shown, listOf("[INTERNAL] [Depuración]: Listo"))
+        assertEquals(DebugChatMessage.prefix(PlayerPrintTarget(session)), "[Depuración]")
+        assertEquals(DebugChatMessage.prefix(SystemPrintTarget), "[Debug]")
     }
 
     fun `the debug lines take no more room than their text`() = run { _, gui ->

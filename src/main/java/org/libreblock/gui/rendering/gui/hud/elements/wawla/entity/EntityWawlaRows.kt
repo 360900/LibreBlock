@@ -20,9 +20,9 @@ import org.libreblock.config.profile.profiles.gui.hud.wawla.WawlaC
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.wawla.EntityWawlaProvider
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.text.BaseComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.hud.elements.wawla.WawlaRow
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -43,12 +43,13 @@ object EntityWawlaRows {
         val entity = target.entity
         val component = BaseComponent()
         if (entity is LivingEntity && profile.entity.health) {
-            component += TextComponent("Health: ${entity.health.rounded10}/${java.lang.Float.max(0.0f, entity.attributes[MinecraftAttributes.MAX_HEALTH].toFloat() + entity.absorptionHearts)}")
+            val maxHealth = java.lang.Float.max(0.0f, entity.attributes[MinecraftAttributes.MAX_HEALTH].toFloat() + entity.absorptionHearts)
+            component += IntegratedLanguage.ownText("wawla.health", entity.health.rounded10, maxHealth)
             component += "\n"
         }
         val hand = entity.nullCast<LivingEntity>()?.equipment?.get(EquipmentSlots.MAIN_HAND)
         if (profile.entity.hand && hand != null) {
-            component += TextComponent("Hand: ${hand.count}x ${hand.item}")
+            component += IntegratedLanguage.ownText("wawla.hand", hand.count, hand.item.toString())
             component += "\n"
         }
         return component

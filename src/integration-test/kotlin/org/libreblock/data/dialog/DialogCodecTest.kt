@@ -13,9 +13,10 @@
 
 package org.libreblock.data.dialog
 
-import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.registry.PacketExtraHandler
@@ -49,6 +50,22 @@ class DialogCodecTest {
 
     private fun Dialog.action() = (type as DialogType.Notice).action.action
 
+    fun `the OK button speaks the language of the dialog`() {
+        val spoken = LanguageFile("xx_xx", Namespaces.MINECRAFT, mutableMapOf("gui.ok" to "Jawohl"))
+        fun label(translator: Translator) = (DialogCodec.decode(notice(), registries, translator).type as DialogType.Notice).action.label.message
+        assertEquals(label(spoken), "Jawohl")
+        assertEquals(label(LanguageFile("xx_xx", Namespaces.MINECRAFT, mutableMapOf())), "OK")
+    }
+
+    fun `an action left out stays left out whatever the OK button reads`() {
+        val languages = listOf("Jawohl", "D'accord").map { LanguageFile("xx_xx", Namespaces.MINECRAFT, mutableMapOf("gui.ok" to it)) }
+        fun encoded(translator: Translator, vararg fields: Pair<String, Any?>) = DialogCodec.encode(DialogCodec.decode(notice(*fields), registries, translator), { it.message }, { emptyMap() })
+        for (language in languages) {
+            assertEquals(encoded(language), notice())
+            for (label in listOf("OK", "Jawohl", "D'accord")) assertEquals(encoded(language, "action" to mapOf("label" to label)), notice("action" to mapOf("label" to label)))
+        }
+    }
+
     fun `defaults`() {
         val dialog = decode(notice())
         assertEquals(dialog.pause, true)
@@ -56,7 +73,7 @@ class DialogCodecTest {
         assertEquals(dialog.afterAction, DialogAfterAction.CLOSE)
         assertNull(dialog.externalTitle)
         val button = (dialog.type as DialogType.Notice).action
-        assertEquals(button.label.message, ChatComponent.of("gui.ok".i18n()).message)
+        assertEquals(button.label.message, "OK")
         assertEquals(button.width, 150)
         assertNull(button.action)
     }

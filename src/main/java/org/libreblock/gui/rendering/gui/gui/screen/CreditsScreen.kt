@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
@@ -153,12 +154,13 @@ class CreditsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         private val LINK = Regex("""\[([^]]+)]\([^)]+\)""")
         private val WHITESPACE = Regex("""\s+""")
 
-        val GPL_NOTICE: List<Entry> = listOf(
-            Entry("License", heading = true),
+        /** The licence notice itself is the English original in every language. */
+        fun notice(): List<Entry> = listOf(
+            Entry(IntegratedLanguage.ownText("credits.license").message, heading = true),
             Entry("LibreBlock is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version."),
             Entry("This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details."),
             Entry("You should have received a copy of the GNU General Public License along with this program. If not, see https://www.gnu.org/licenses/."),
-            Entry("The license texts of the libraries, fonts and other files from others are in the folder \"licenses\" next to LICENSE.md, and inside the client's jar in META-INF/libreblock/licenses."),
+            Entry(IntegratedLanguage.ownText("credits.license.texts").message),
         )
 
         fun cleanMarkdown(text: String): String = LINK.replace(text, "$1").replace("`", "").trim()
@@ -193,7 +195,7 @@ class CreditsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
                 }
             }
             flush()
-            return entries + GPL_NOTICE
+            return entries + notice()
         }
 
         fun loadCredits(assets: AssetsManager): List<Entry> {

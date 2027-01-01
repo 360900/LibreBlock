@@ -13,6 +13,8 @@
 
 package org.libreblock.singleplayer.creation
 
+import org.libreblock.data.language.OwnFileError
+import org.libreblock.data.language.OwnText
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.CreationSettings
@@ -86,7 +88,7 @@ object CreationFiles {
                 folder(parent)
             }
             val level = save.resolve(WorldFiles.LEVEL)
-            if (Files.isDirectory(settings, NOFOLLOW_LINKS)) throw IOException("$settings is a folder")
+            if (Files.isDirectory(settings, NOFOLLOW_LINKS)) throw OwnFileError(OwnText("singleplayer.error.file.folder", settings.toString()))
             val stagedSettings = stage(settings, mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to settings(world, creation)))
             val stagedLevel = stage(level, mapOf("Data" to data(world, creation)))
             Files.move(stagedSettings, settings, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -97,9 +99,9 @@ object CreationFiles {
 
     /** [path] is a real folder, created when missing; a link or a file there is refused. */
     private fun folder(path: Path) {
-        if (Files.isSymbolicLink(path)) throw IOException("$path is a link")
+        if (Files.isSymbolicLink(path)) throw OwnFileError(OwnText("singleplayer.error.folder.link", path.toString()))
         if (!Files.exists(path, NOFOLLOW_LINKS)) Files.createDirectory(path)
-        if (!Files.isDirectory(path, NOFOLLOW_LINKS)) throw IOException("$path is not a folder")
+        if (!Files.isDirectory(path, NOFOLLOW_LINKS)) throw OwnFileError(OwnText("singleplayer.error.folder.file", path.toString()))
     }
 
     /** Writes [root] gzip-compressed next to [target] under a fixed name, replacing what an earlier interrupted write left there. */

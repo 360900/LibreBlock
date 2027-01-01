@@ -14,7 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen
 
 import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarrationCollector
@@ -52,7 +52,7 @@ class MessageNarrationTest {
         val renderer = GuiRenderTestUtil.create()
         renderer.context.session = createSession()
         val screen = MultiplayerWarningScreen(renderer)
-        assertMessageFirst(screen.narratables(), IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayerWarning.message")).plain)
+        assertMessageFirst(screen.narratables(), IntegratedLanguage.LANGUAGE.forceTranslate(minecraft("multiplayerWarning.message")).plain)
     }
 
     fun `code of conduct message is a focusable candidate`() {

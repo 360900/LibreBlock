@@ -19,7 +19,6 @@ import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.client.server.ServerPinger
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.lang.GameLanguageTest.MemoryPack
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.status.ServerStatus
 import kotlin.test.assertEquals
@@ -107,7 +106,7 @@ class ScreenTextTest {
     @Test
     fun `the multiplayer warning text has LibreBlock translations`() {
         if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
-        val key = libreblock("multiplayerWarning.message")
+        val key = minecraft("multiplayerWarning.message")
         try {
             IntegratedLanguage.load("de_de")
             assertTrue(IntegratedLanguage.LANGUAGE.forceTranslate(key).message.startsWith("Das Beitreten zu Servern anderer"))

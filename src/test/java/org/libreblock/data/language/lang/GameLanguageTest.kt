@@ -101,7 +101,7 @@ class GameLanguageTest {
         assertNull(language.template(minecraft("addServer.add")))
         assertEquals("F", language.forceTranslate(minecraft("addServer.add"), fallback = "F").message)
         assertEquals("addServer.add", language.forceTranslate(minecraft("addServer.add")).message)
-        assertEquals("Play Multiplayer", language.forceTranslate(libreblock("multiplayer.title")).message)
+        assertEquals("Accounts", language.forceTranslate(libreblock("main.account.title")).message)
     }
 
     @Test

@@ -50,9 +50,9 @@ class DisconnectMessagesTest {
     @Test
     fun `titles by phase`() {
         assertEquals("Couldn't connect to the server.", DisconnectMessages.title(transfer = false, configured = false).message)
-        assertEquals("Failed to transfer to the server", DisconnectMessages.title(transfer = true, configured = false).message)
+        assertEquals("Couldn't connect to the new server.", DisconnectMessages.title(transfer = true, configured = false).message)
         assertEquals("Lost connection to the server", DisconnectMessages.title(transfer = true, configured = true).message)
-        assertEquals("Couldn't start Quick Play", DisconnectMessages.title(transfer = false, configured = false, quickPlay = true).message)
+        assertEquals("Couldn't Join", DisconnectMessages.title(transfer = false, configured = false, quickPlay = true).message)
         assertEquals("Lost connection to the server", DisconnectMessages.title(transfer = false, configured = true, quickPlay = true).message)
     }
 

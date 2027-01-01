@@ -19,6 +19,7 @@ import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import org.junit.jupiter.api.Test
 import org.libreblock.client.DisconnectMessages
+import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.SingleplayerException
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -57,7 +58,7 @@ class SingleplayerArgumentTest {
 
     @Test
     fun `a missing world is one line in the log`() {
-        assertEquals("No singleplayer world", DisconnectMessages.joinFailed(SingleplayerException("No singleplayer world")))
+        assertEquals("No singleplayer world", DisconnectMessages.joinFailed(SingleplayerException(OwnText.plain("No singleplayer world"))))
     }
 
     private class TestCommand : CliktCommand("test") {

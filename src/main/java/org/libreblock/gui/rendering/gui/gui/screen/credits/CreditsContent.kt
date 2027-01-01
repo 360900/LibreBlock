@@ -63,26 +63,27 @@ object CreditsContent {
     }
 
     /** The lines of a credits JSON array of sections; [narration] takes the narrated ones. */
-    fun credits(sections: List<Map<String, Any?>>, narration: MutableList<String> = ArrayList()): List<Line> {
+    fun credits(sections: List<Map<String, Any?>>, narration: MutableList<String> = ArrayList(), translate: (String) -> String = { it }): List<Line> {
         val lines = ArrayList<Line>()
-        fun narrated(text: String, line: Line) {
-            lines += line
+        fun narrated(label: String, centered: Boolean = false, color: Int = WHITE, indent: String = "") {
+            val text = translate(label)
+            lines += Line(indent + text, centered, color)
             narration += text
         }
         for (section in sections) {
             lines += Line(RULE, centered = true)
-            (section["section"] as String).let { narrated(it, Line(it, centered = true, color = YELLOW)) }
+            narrated(section["section"] as String, centered = true, color = YELLOW)
             lines += Line(RULE, centered = true)
             lines += Line.EMPTY; lines += Line.EMPTY
             for (discipline in section.list("disciplines")) {
                 val name = discipline["discipline"] as String
                 if (name.isNotEmpty()) {
-                    narrated(name, Line(name, centered = true, color = YELLOW))
+                    narrated(name, centered = true, color = YELLOW)
                     lines += Line.EMPTY; lines += Line.EMPTY
                 }
                 for (title in discipline.list("titles")) {
-                    (title["title"] as String).let { narrated(it, Line(it, color = GRAY)) }
-                    for (person in title["names"] as List<*>) narrated(person as String, Line(INDENT + person))
+                    narrated(title["title"] as String, color = GRAY)
+                    for (person in title["names"] as List<*>) narrated(person as String, indent = INDENT)
                     lines += Line.EMPTY; lines += Line.EMPTY
                 }
             }

@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.physics.VanillaMath
 import java.time.LocalDate
 import java.time.Month
@@ -206,13 +207,14 @@ object ScreenSpec {
 
         /** The splash text (statement 20), null without lines; the date and username lines are LibreBlock's own. */
         fun splash(date: LocalDate, lines: List<String>, user: String?, random: Random): String? {
+            fun text(key: String, vararg data: Any?) = IntegratedLanguage.ownText(key, *data).message
             when {
-                date.month == Month.DECEMBER && date.dayOfMonth == 24 -> return "Happy holidays!"
-                date.month == Month.JANUARY && date.dayOfMonth == 1 -> return "New year, new blocks!"
-                date.month == Month.OCTOBER && date.dayOfMonth == 31 -> return "Boo! Spooky blocks!"
+                date.month == Month.DECEMBER && date.dayOfMonth == 24 -> return text("splash.holidays")
+                date.month == Month.JANUARY && date.dayOfMonth == 1 -> return text("splash.new_year")
+                date.month == Month.OCTOBER && date.dayOfMonth == 31 -> return text("splash.halloween")
             }
             if (lines.isEmpty()) return null
-            if (user != null && random.nextInt(lines.size) == 42) return user.uppercase() + " IS HERE!"
+            if (user != null && random.nextInt(lines.size) == 42) return text("splash.player_here", user.uppercase())
             return lines[random.nextInt(lines.size)]
         }
     }

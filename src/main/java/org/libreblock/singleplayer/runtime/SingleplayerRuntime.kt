@@ -15,6 +15,7 @@ package org.libreblock.singleplayer.runtime
 
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.server.ClassArchive
 import org.libreblock.singleplayer.server.FabricServer
@@ -28,7 +29,7 @@ import java.nio.file.Path
 
 interface SingleplayerRuntime {
     fun resolve(gameVersion: String): RuntimeManifest
-    fun install(manifest: RuntimeManifest, progress: (String) -> Unit = {}): InstalledRuntime
+    fun install(manifest: RuntimeManifest, progress: (OwnText) -> Unit = {}): InstalledRuntime
     fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle
 }
 
@@ -65,7 +66,7 @@ class FabricRuntime(
         }
     }
 
-    override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
+    override fun install(manifest: RuntimeManifest, progress: (OwnText) -> Unit): InstalledRuntime {
         val installed = RuntimeManifest.load(root, manifest.gameVersion)
         val runtime = try {
             installer.install(manifest, progress)

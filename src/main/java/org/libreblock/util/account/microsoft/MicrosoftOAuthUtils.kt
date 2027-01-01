@@ -18,6 +18,7 @@ import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
 import org.libreblock.data.accounts.types.microsoft.MicrosoftTokens
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.data.language.OwnText
 import org.libreblock.util.account.AccountUtil
 import org.libreblock.util.account.microsoft.code.MicrosoftDeviceCode
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
@@ -162,14 +163,14 @@ object MicrosoftOAuthUtils {
 
         if (response.statusCode != 200) {
             val error = Jackson.MAPPER.convertValue(response.body, XboxAPIError::class.java)
-            val errorMessage = when (error.error) {
-                2148916233 -> "This account needs an online gaming profile."
-                2148916235 -> "The online gaming service is unavailable in your country."
-                2148916236, 2148916237 -> "Your account needs adult verification (South Korea)"
-                2148916238 -> "This account is a child account!"
-                else -> error.message ?: "Unknown"
+            val text = when (error.error) {
+                2148916233 -> OwnText("main.account.error.gaming_profile")
+                2148916235 -> OwnText("main.account.error.country")
+                2148916236, 2148916237 -> OwnText("main.account.error.adult")
+                2148916238 -> OwnText("main.account.error.child")
+                else -> error.message?.let(OwnText::plain) ?: OwnText("main.account.error.unknown")
             }
-            throw XboxAPIException(response.statusCode, error, errorMessage)
+            throw XboxAPIException(response.statusCode, error, text)
         }
 
         return Jackson.MAPPER.convertValue(response.body, XSTSToken::class.java)

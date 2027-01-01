@@ -16,6 +16,7 @@ package org.libreblock.singleplayer.runtime
 import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.assets.util.HashTypes
+import org.libreblock.data.language.OwnText
 import org.libreblock.singleplayer.process.DownloadLock
 import org.libreblock.singleplayer.runtime.RuntimeTasks.async
 import org.libreblock.singleplayer.runtime.RuntimeTasks.await
@@ -56,8 +57,8 @@ class RuntimeInstaller(
     private val unpacker: ServerUnpacker = BundledServerUnpacker,
 ) {
     /** Checks or downloads every file at once; the server unpacks while the libraries and mods download. */
-    fun install(manifest: RuntimeManifest, report: (String) -> Unit = {}): InstalledRuntime {
-        val progress: (String) -> Unit = { synchronized(report) { report(it) } }
+    fun install(manifest: RuntimeManifest, report: (OwnText) -> Unit = {}): InstalledRuntime {
+        val progress: (OwnText) -> Unit = { synchronized(report) { report(it) } }
         val server = async { install(manifest.server, "server", manifest.gameVersion, progress).let { it to unpack(it, manifest, progress) } }
         val libraries = manifest.fabric.libraries.map { async { InstalledLibrary(it.path, install(it.file, root / "runtimes" / LIBRARIES / it.path.substringBeforeLast('/'), progress)) } }
         val mods = manifest.mods.map { async { install(it.file, it.project, it.version, progress) } }
@@ -67,7 +68,7 @@ class RuntimeInstaller(
     }
 
     /** Unpacks the server once into the shared runtime folder; worlds hard-link its files. */
-    fun unpack(server: Path, manifest: RuntimeManifest, progress: (String) -> Unit = {}): Path {
+    fun unpack(server: Path, manifest: RuntimeManifest, progress: (OwnText) -> Unit = {}): Path {
         val directory = root / "runtimes" / "server" / directoryName(manifest.gameVersion) / UNPACKED
         val marker = directory / ".complete"
         val expected = manifest.server.hash ?: digest(server, HashTypes.SHA256)
@@ -75,12 +76,12 @@ class RuntimeInstaller(
         Files.createDirectories(directory.parent)
         DownloadLock.acquire(directory.resolveSibling(".$UNPACKED.lock")).use {
             if (unpacked(marker, expected)) return directory
-            progress("Unpacking the server")
+            progress(OwnText("singleplayer.progress.unpacking"))
             directory.toFile().deleteRecursively()
             Files.createDirectories(directory)
             try {
                 unpacker.unpack(server, directory)
-                if (!Files.isDirectory(directory / LIBRARIES) || !Files.isDirectory(directory / "versions")) throw RuntimeVerificationException("The server did not unpack its libraries")
+                if (!Files.isDirectory(directory / LIBRARIES) || !Files.isDirectory(directory / "versions")) throw RuntimeVerificationException(OwnText("singleplayer.error.unpack.libraries"))
                 Files.writeString(marker, expected)
             } catch (error: Throwable) {
                 // a full disk stops it half way; the log stays
@@ -97,9 +98,9 @@ class RuntimeInstaller(
         false
     }
 
-    fun install(asset: RuntimeAsset, component: String, version: String, progress: (String) -> Unit = {}): Path = install(asset, root / "runtimes" / directoryName(component) / directoryName(version), progress)
+    fun install(asset: RuntimeAsset, component: String, version: String, progress: (OwnText) -> Unit = {}): Path = install(asset, root / "runtimes" / directoryName(component) / directoryName(version), progress)
 
-    fun install(asset: RuntimeAsset, directory: Path, progress: (String) -> Unit = {}): Path {
+    fun install(asset: RuntimeAsset, directory: Path, progress: (OwnText) -> Unit = {}): Path {
         val file = directory / asset.name
         if (verified(file, asset)) return file
 
@@ -108,7 +109,7 @@ class RuntimeInstaller(
             if (verified(file, asset)) return file
             Files.deleteIfExists(file)
             Files.deleteIfExists(marker(file))
-            progress("Downloading ${asset.name}")
+            progress(OwnText("singleplayer.progress.downloading", asset.name))
             val part = directory / "${asset.name}.part"
             try {
                 val digest = http.download(URI.create(asset.url), part, asset.hashType ?: HashTypes.SHA256) { verify(asset, part, it) }
@@ -122,8 +123,8 @@ class RuntimeInstaller(
     }
 
     private fun verify(asset: RuntimeAsset, part: Path, digest: String) {
-        if (asset.size >= 0 && Files.size(part) != asset.size) throw RuntimeVerificationException("${asset.name} has ${Files.size(part)} bytes, expected ${asset.size}")
-        if (asset.hash != null && digest != asset.hash) throw RuntimeVerificationException("${asset.hashType!!.digestName} of ${asset.name} is $digest, expected ${asset.hash}")
+        if (asset.size >= 0 && Files.size(part) != asset.size) throw RuntimeVerificationException(OwnText("singleplayer.error.download.size", asset.name, Files.size(part).toString(), asset.size.toString()))
+        if (asset.hash != null && digest != asset.hash) throw RuntimeVerificationException(OwnText("singleplayer.error.download.hash", asset.hashType!!.digestName, asset.name, digest, asset.hash))
     }
 
     private fun verified(file: Path, asset: RuntimeAsset): Boolean = try {
@@ -177,7 +178,7 @@ object BundledServerUnpacker : ServerUnpacker {
             throw error
         }
         try {
-            if (!process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) throw RuntimeVerificationException("Unpacking the server took longer than $TIMEOUT_MINUTES minutes")
+            if (!process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) throw RuntimeVerificationException(OwnText("singleplayer.error.unpack.timeout", TIMEOUT_MINUTES.toString()))
         } finally {
             if (process.isAlive) process.destroyForcibly()
             try {
@@ -185,6 +186,6 @@ object BundledServerUnpacker : ServerUnpacker {
             } catch (_: IllegalStateException) {
             }
         }
-        if (process.exitValue() != 0) throw RuntimeVerificationException("Unpacking the server failed with exit code ${process.exitValue()}")
+        if (process.exitValue() != 0) throw RuntimeVerificationException(OwnText("singleplayer.error.unpack.exit", process.exitValue().toString()))
     }
 }

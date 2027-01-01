@@ -80,7 +80,8 @@ sealed interface DialogInputControl {
 data class DialogInput(val key: String, val control: DialogInputControl)
 
 sealed interface DialogType {
-    data class Notice(val action: DialogButton) : DialogType
+    /** [standard]: the dialog names no action and gets the OK button in the language of its reader. */
+    data class Notice(val action: DialogButton, val standard: Boolean = false) : DialogType
     data class Confirmation(val yes: DialogButton, val no: DialogButton) : DialogType
     data class MultiAction(val actions: List<DialogButton>, val exit: DialogButton?, val columns: Int) : DialogType
     data class ServerLinks(val exit: DialogButton?, val columns: Int, val buttonWidth: Int) : DialogType

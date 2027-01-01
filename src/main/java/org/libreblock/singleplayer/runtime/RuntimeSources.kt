@@ -14,6 +14,7 @@
 package org.libreblock.singleplayer.runtime
 
 import com.fasterxml.jackson.databind.JsonNode
+import org.libreblock.data.language.OwnText
 import org.libreblock.util.json.Jackson
 import java.net.URI
 import java.net.URLEncoder
@@ -30,15 +31,15 @@ object GameServerSource {
 
     fun version(manifest: String, version: String): RuntimeAsset {
         val entry = Jackson.MAPPER.readTree(manifest)["versions"]?.firstOrNull { it.text("id") == version }
-            ?: throw RuntimeDownloadException("The version manifest has no version $version")
+            ?: throw RuntimeDownloadException(OwnText("singleplayer.error.metadata.no_version", version))
         return RuntimeAsset("$version.json", entry.field("url"), entry.field("sha1"))
     }
 
     fun release(json: String): ServerRelease {
         val node = Jackson.MAPPER.readTree(json)
-        val server = node["downloads"]?.get("server") ?: throw RuntimeDownloadException("Version ${node.text("id")} has no dedicated server")
+        val server = node["downloads"]?.get("server") ?: throw RuntimeDownloadException(OwnText("singleplayer.error.metadata.no_server", node.text("id")))
         val java = node["javaVersion"]?.get("majorVersion")?.takeIf { it.canConvertToInt() }?.asInt()
-            ?: throw RuntimeDownloadException("Version ${node.text("id")} names no Java version")
+            ?: throw RuntimeDownloadException(OwnText("singleplayer.error.metadata.no_java", node.text("id")))
         return ServerRelease(
             version = node.field("id"),
             server = RuntimeAsset("server.jar", server.field("url"), server.field("sha1"), server["size"]?.asLong() ?: -1),
@@ -60,7 +61,7 @@ object FabricSource {
     /** The server launch profile: main class, JVM options and the libraries with the hashes the meta publishes, if any. */
     fun profile(json: String, loader: String): RuntimeManifest.Fabric {
         val node = Jackson.MAPPER.readTree(json)
-        val libraries = node["libraries"]?.map(::library) ?: throw RuntimeDownloadException("The Fabric profile lists no libraries")
+        val libraries = node["libraries"]?.map(::library) ?: throw RuntimeDownloadException(OwnText("singleplayer.error.metadata.no_libraries"))
         val jvm = node["arguments"]?.get("jvm")?.mapNotNull { it.takeIf(JsonNode::isTextual)?.asText() } ?: emptyList()
         return RuntimeManifest.Fabric(loader, node.field("mainClass"), jvm, libraries)
     }
@@ -68,7 +69,7 @@ object FabricSource {
     private fun library(node: JsonNode): RuntimeManifest.Library {
         val name = node.field("name")
         val parts = name.split(':')
-        if (parts.size !in 3..4 || parts.any { it.isEmpty() || '/' in it || '\\' in it || it == "." || it == ".." }) throw RuntimeDownloadException("Invalid library name: $name")
+        if (parts.size !in 3..4 || parts.any { it.isEmpty() || '/' in it || '\\' in it || it == "." || it == ".." }) throw RuntimeDownloadException(OwnText("singleplayer.error.metadata.library_name", name))
         val (group, artifact, version) = parts
         val file = "$artifact-$version${parts.getOrNull(3)?.let { "-$it" } ?: ""}.jar"
         val path = "${group.replace('.', '/')}/$artifact/$version/$file"
@@ -76,7 +77,7 @@ object FabricSource {
         val asset = try {
             RuntimeAsset(file, node.field("url").trimEnd('/') + "/" + path, hash, node["size"]?.takeIf { it.canConvertToLong() }?.asLong() ?: -1)
         } catch (error: IllegalArgumentException) {
-            throw RuntimeDownloadException("Invalid library $name: ${error.message}")
+            throw RuntimeDownloadException(OwnText("singleplayer.error.metadata.library", name, error.message))
         }
         return RuntimeManifest.Library(name, path, asset)
     }
@@ -138,6 +139,6 @@ private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UT
 
 private fun JsonNode.text(name: String): String? = get(name)?.takeIf { it.isTextual }?.asText()
 
-private fun JsonNode.field(name: String): String = text(name) ?: throw RuntimeDownloadException("Missing \"$name\" in runtime metadata")
+private fun JsonNode.field(name: String): String = text(name) ?: throw RuntimeDownloadException(OwnText("singleplayer.error.metadata.missing", name))
 
 private fun JsonNode.strings(name: String): List<String> = get(name)?.mapNotNull { it.takeIf(JsonNode::isTextual)?.asText() } ?: emptyList()
