@@ -1,0 +1,8 @@
+# Words that are rightly the same as in English, one key per line.
+main.account.state.offline
+profiles.manager.audio
+profiles.manager.eros
+profiles.manager.rendering
+profiles.manager.session
+mod.version
+debug.value.normal

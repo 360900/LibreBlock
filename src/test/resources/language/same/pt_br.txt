@@ -1,2 +1,5 @@
 # Words that are rightly the same as in English, one key per line.
 mods_packs.tab.mods
+wawla.item
+key.zoom
+debug.value.normal

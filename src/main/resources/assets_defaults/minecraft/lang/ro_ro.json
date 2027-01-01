@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s fișiere au fost respinse",
   "gui.fileDropFailure.title": "Fișierele nu au putut fi adăugate",
-  "gui.friends.my_profile_name.narration": "Numele profilului tău este %1$s",
+  "gui.friends.my_profile_name.narration": "Copiază numele de profil %1$s în clipboard",
   "gui.friends.player_options": "Opțiuni jucător",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",

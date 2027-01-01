@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s file rifiutad",
   "gui.fileDropFailure.title": "I file se poden minga sgiontà",
-  "gui.friends.my_profile_name.narration": "El to nom del profil l'è %1$s",
+  "gui.friends.my_profile_name.narration": "Copia el nom del profil %1$s in di apunti",
   "gui.friends.player_options": "Opzion del giugador",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",

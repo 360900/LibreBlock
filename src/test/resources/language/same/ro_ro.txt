@@ -1,0 +1,9 @@
+# Words that are rightly the same as in English, one key per line.
+main.account.state.offline
+profiles.manager.audio
+profiles.manager.eros
+profiles.manager.singleplayer
+key.zoom
+debug.environment.layer.constant
+debug.value.normal
+credits.roll.singleplayer

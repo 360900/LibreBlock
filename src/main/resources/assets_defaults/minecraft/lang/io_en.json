@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s faili rejektesis",
   "gui.fileDropFailure.title": "Faili Ne Povis Esar Adjonita",
-  "gui.friends.my_profile_name.narration": "Vua profilo-nomo esas %1$s",
+  "gui.friends.my_profile_name.narration": "Kopiar la profilo-nomo %1$s a la klipo-tabulo",
   "gui.friends.player_options": "Ludanto-Opcioni",
   "gui.friends.presence.status.offline": "Deskonektita",
   "gui.friends.presence.status.online": "Konektita",

@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s file i xe stà refudà",
   "gui.fileDropFailure.title": "I file no i xe stà zontà",
-  "gui.friends.my_profile_name.narration": "El nome del to profiło el xe %1$s",
+  "gui.friends.my_profile_name.narration": "Copia el nome del profiło %1$s inte i apunti",
   "gui.friends.player_options": "Opzion del zugador",
   "gui.friends.presence.status.offline": "Desconetào",
   "gui.friends.presence.status.online": "Conetào",
