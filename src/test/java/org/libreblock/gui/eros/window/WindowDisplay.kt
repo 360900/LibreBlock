@@ -63,26 +63,32 @@ abstract class WindowDesktop(protected val folder: File) : AutoCloseable {
         vararg arguments: String,
         options: List<String> = listOf("-Xmx256M"),
         variables: Map<String, String> = emptyMap(),
+        errorFile: File? = null,
         prefix: (List<String>) -> List<String> = { it },
     ): Process {
         val path = listOf(folder.resolve("client").path, System.getProperty("java.class.path")).joinToString(File.pathSeparator)
         val java = File(System.getProperty("java.home"), "bin/java").path
         val temporary = "-Djava.io.tmpdir=${System.getProperty("java.io.tmpdir")}"
         val command = listOf(java, temporary) + options + listOf("--enable-native-access=ALL-UNNAMED", "-cp", path, name) + arguments
-        return ProcessBuilder(prefix(command)).redirectErrorStream(true).apply {
+        return ProcessBuilder(prefix(command)).apply {
+            if (errorFile == null) redirectErrorStream(true) else redirectError(errorFile)
             environment() -= setOf("DISPLAY", "WAYLAND_DISPLAY", WindowProcess.SWITCH, "APPIMAGE", "LIBGL_ALWAYS_SOFTWARE", Restart.SCRIPT, Restart.RESTARTED)
             environment() += "XDG_DATA_HOME" to folder.path
             environment() += "LC_ALL" to "C.UTF-8"
             environment() += "PATH" to "${folder.path}/bin:${System.getenv("PATH")}"
             environment() += this@WindowDesktop.variables
             environment() += variables
-        }.start().also { if (name == ReportWindow::class.java.name) window = it }
+        }.start().also { if (name == ReportWindow::class.java.name) { window = it; errors = errorFile } }
     }
 
     /** The last window that was started here, unless a client did it */
     @Volatile
     protected var window: Process? = null
         private set
+
+    /** Where the errors of [window] go, unless they are in its output */
+    @Volatile
+    private var errors: File? = null
 
     /** What [window] wrote so far, and what it does if it still runs. */
     protected fun state(): String {
@@ -92,7 +98,7 @@ abstract class WindowDesktop(protected val folder: File) : AutoCloseable {
             window.waitFor(2, TimeUnit.SECONDS)
         }
         val output = window.inputStream.let { it.readNBytes(it.available()).decodeToString() }
-        return "${if (window.isAlive) "it runs" else "exit code ${window.exitValue()}"}:\n$output"
+        return "${if (window.isAlive) "it runs" else "exit code ${window.exitValue()}"}:\n$output${errors?.readText() ?: ""}"
     }
 
     /** Does [steps], returns what they print. */

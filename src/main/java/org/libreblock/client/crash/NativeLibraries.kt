@@ -71,7 +71,13 @@ object NativeLibraries {
         return Library(name) { prepare(); Class.forName(type, true, NativeLibraries::class.java.classLoader) }
     }
 
-    internal val SYSTEM = Library("LWJGL system") { org.lwjgl.system.Library.initialize() }
+    internal val SYSTEM = Library("LWJGL system") {
+        // The default backend's warning can block on a full stderr
+        if (Runtime.version().feature() >= 25 && Configuration.MEMORY_BACKEND.get() == null) {
+            Configuration.MEMORY_BACKEND.set("ffm")
+        }
+        org.lwjgl.system.Library.initialize()
+    }
 
     /** The libraries loaded after [SYSTEM], in random order: only with rendering, and only those of this build. */
     internal fun libraries(rendering: Boolean, present: (String) -> Boolean = ::present): List<Library> {

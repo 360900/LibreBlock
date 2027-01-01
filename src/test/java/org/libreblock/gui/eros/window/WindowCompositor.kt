@@ -139,6 +139,10 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
         var image: BufferedImage? = null
             private set
 
+        @Volatile
+        var title: String? = null
+            private set
+
         // region wire
 
         private fun send(target: Int, opcode: Int, file: Int? = null, arguments: ByteBuffer.() -> Unit = {}) {
@@ -235,6 +239,7 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
                     Buffer(pools.getValue(target), arguments.getInt(), arguments.getInt(), arguments.getInt(), arguments.getInt())
                 "xdg_wm_base" to 2 -> { frame = make("xdg_surface"); surface = arguments.getInt() }
                 "xdg_surface" to 1 -> toplevel = make("xdg_toplevel")
+                "xdg_toplevel" to 2 -> title = arguments.string()
                 "xdg_toplevel" to 0 -> { toplevel = 0; image = null; focused = false }
                 "wl_seat" to 0 -> make("wl_pointer")
                 "wl_seat" to 1 -> {
@@ -438,6 +443,8 @@ class WindowCompositor(folder: File) : WindowDesktop(folder) {
     // region user
 
     private fun window() = client?.image
+
+    val title get() = client?.title
 
     private fun until(what: String, condition: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)

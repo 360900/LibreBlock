@@ -51,6 +51,7 @@ abstract class ReportWindowTest {
     lateinit var dir: File
     protected lateinit var display: WindowDesktop
     private val file get() = dir.resolve("reports/crash.txt")
+    protected val windowErrors get() = dir.resolve("window.err")
 
     @BeforeEach
     fun start() {
@@ -70,15 +71,16 @@ abstract class ReportWindowTest {
     protected fun content(restart: Restart? = this.restart) =
         WindowContent("LibreBlock crashed while loading a world.", null, file.path, restart = restart, environment = mapOf("LIBGL_ALWAYS_SOFTWARE" to null))
 
-    private fun open(content: WindowContent, report: String = DETAILS, limit: Long = WindowProcess.LIMIT_MS): Process {
+    private fun open(content: WindowContent, report: String, limit: Long, merged: Boolean): Process {
         val variables = mapOf("LIBGL_ALWAYS_SOFTWARE" to "true", Restart.SCRIPT to dir.path)
-        val window = display.child(ReportWindow::class.java.name, "$limit", variables = variables)
+        // The client reads the window's stdout as a protocol, warnings of the VM are not part of it
+        val window = display.child(ReportWindow::class.java.name, "$limit", variables = variables, errorFile = if (merged) null else windowErrors)
         content.write(window.outputStream, report)
         return window
     }
 
-    protected fun <T> use(content: WindowContent = content(), report: String = DETAILS, limit: Long = WindowProcess.LIMIT_MS, action: (Process) -> T): T {
-        val window = open(content, report, limit)
+    protected fun <T> use(content: WindowContent = content(), report: String = DETAILS, limit: Long = WindowProcess.LIMIT_MS, merged: Boolean = false, action: (Process) -> T): T {
+        val window = open(content, report, limit, merged)
         try {
             return action(window)
         } finally {
@@ -92,8 +94,8 @@ abstract class ReportWindowTest {
     /** The exit code of the window after [steps]. */
     protected fun close(vararg steps: String, content: WindowContent = content()): Int = use(content) { window ->
         display.user("wait", *steps)
-        assertTrue(window.waitFor(20, TimeUnit.SECONDS), "still open after ${steps.toList()}")
-        assertEquals(listOf("shown", "closed"), said(window).toList())
+        assertTrue(window.waitFor(20, TimeUnit.SECONDS), "still open after ${steps.toList()}: ${windowErrors.readText()}")
+        assertEquals(listOf("shown", "closed"), said(window).toList(), windowErrors.readText())
         window.exitValue()
     }
 
@@ -251,7 +253,7 @@ abstract class ReportWindowTest {
     fun `the copied report survives the exit of a bound window, and the start script knows`() = use(content().copy(bound = true)) { window ->
         display.user("wait", "button:0", "pause", "button:4", "gone")
         assertEquals("${window.pid()} ${Restart.started(window.pid())}", dir.resolve("clipboard").readText().trim())
-        assertEquals(listOf("shown", "closed"), said(window).take(2).toList())
+        assertEquals(listOf("shown", "closed"), said(window).take(2).toList(), windowErrors.readText())
         assertEquals(DETAILS, display.clipboard())
     }
 
@@ -436,14 +438,16 @@ class GlfwReportWindowTest : ReportWindowTest() {
         (display as WindowCompositor).drawing = 900
         val (time, before) = until("shown")
         assertTrue(time > 200, "$time")
-        assertFalse(before.any { "did not say" in it || it == "ready" }, "$before")
+        assertFalse("ready" in before, "$before")
+        assertFalse("did not say" in windowErrors.readText(), windowErrors.readText())
     }
 
     @Test
     fun `a window that nobody sees is ready a little later, but not shown`() {
         (display as WindowCompositor).drawing = null
         val before = until("ready").second
-        assertTrue(before.any { "did not say that it drew the window" in it }, "$before")
+        val errors = windowErrors.readText()
+        assertTrue("did not say that it drew the window" in errors, errors)
         assertFalse("shown" in before)
         (display as WindowCompositor).drawing = 2500
         assertTrue("ready" in until("shown").second) // once somebody does
@@ -519,7 +523,7 @@ class GlfwReportWindowTest : ReportWindowTest() {
             (display as WindowCompositor).answers = answer
             use(limit = SHORT) { window ->
                 val output = window.inputStream.bufferedReader().readText()
-                assertEquals(WindowProcess.FAILED, window.waitFor(), output)
+                assertEquals(WindowProcess.FAILED, window.waitFor(), windowErrors.readText())
                 assertFalse("shown" in output.lines() || "ready" in output.lines(), output)
             }
         }
@@ -530,7 +534,7 @@ class GlfwReportWindowTest : ReportWindowTest() {
     fun `why there is no window goes where the errors of the client went`() {
         (display as WindowCompositor).memory = false
         val errors = dir.resolve("errors.txt").apply { writeText("before\n") }
-        use(content(restart.copy(streams = listOf("", "", errors.path)))) { window ->
+        use(content(restart.copy(streams = listOf("", "", errors.path))), merged = true) { window -> // its errors have no reader either
             window.inputStream.close()
             assertEquals(WindowProcess.FAILED, window.waitFor())
         }
@@ -570,6 +574,12 @@ class GlfwReportWindowTest : ReportWindowTest() {
     }
 
     @Test
+    fun `the window says that LibreBlock crashed`() = use {
+        display.user("wait")
+        assertEquals("LibreBlock crashed", (display as WindowCompositor).title)
+    }
+
+    @Test
     fun `a closed window with a copied report ends with its compositor`() = use { window ->
         display.user("wait", "button:0", "pause", "button:4", "gone")
         assertFalse(window.waitFor(1, TimeUnit.SECONDS))
@@ -588,8 +598,10 @@ class GlfwReportWindowTest : ReportWindowTest() {
         (display as WindowCompositor).memory = false
         use { window ->
             val output = window.inputStream.bufferedReader().readText()
-            assertEquals(WindowProcess.FAILED, window.waitFor(), output)
-            assertTrue("The compositor takes no pictures from memory" in output, output)
+            val code = window.waitFor()
+            val errors = windowErrors.readText()
+            assertEquals(WindowProcess.FAILED, code, errors)
+            assertTrue("The compositor takes no pictures from memory" in errors, errors)
             assertFalse("shown" in output.lines(), output)
         }
     }

@@ -455,7 +455,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         private const val FRAME_BUDGET = 8_000_000L
         private val SOFTWARE = listOf("llvmpipe", "softpipe", "swiftshader", "software rasterizer")
         private const val COMPLETION_STATUS = KHRParallelShaderCompile.GL_COMPLETION_STATUS_KHR
-        // LWJGL 3.4.1 defines GL_GEOMETRY_INPUT_TYPE as the ARB/EXT token (0x8DDB), not the OpenGL 3.2 core token.
+        // LWJGL defines GL_GEOMETRY_INPUT_TYPE as the ARB/EXT token (0x8DDB), not the OpenGL 3.2 core token.
         private const val GEOMETRY_INPUT_TYPE_CORE = 0x8917
         private val STATES = listOf(
             RenderSettings(),

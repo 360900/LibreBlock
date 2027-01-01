@@ -1,5 +1,4 @@
-# deb and rpm from `./gradlew runtimeImage`; run from the repository root:
-# VERSION=1.2.3 ARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p deb -t build/distributions
+# deb and rpm from `./gradlew runtimeImage`, see build.sh
 name: libreblock
 version: ${VERSION}
 arch: ${ARCH}
@@ -43,7 +42,8 @@ overrides:
   deb:
     depends: [
       libgl1, libx11-6, libxext6, libxrender1, libxi6, libxtst6, libxcursor1, libxinerama1, libxrandr2, libfontconfig1, libegl1,
-      libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0
+      libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0,
+      "libc6 (>= ${GLIBC})", libgcc-s1, "libstdc++6 (>= ${GCC})"
     ]
     recommends: [libpulse0 | libasound2t64 | libasound2, xdg-utils]
   rpm:
@@ -51,7 +51,8 @@ overrides:
       libGL.so.1()(64bit), libX11.so.6()(64bit), libXext.so.6()(64bit), libXrender.so.1()(64bit), libXi.so.6()(64bit),
       libXtst.so.6()(64bit), libXcursor.so.1()(64bit), libXinerama.so.1()(64bit), libXrandr.so.2()(64bit),
       libfontconfig.so.1()(64bit), libEGL.so.1()(64bit), libwayland-client.so.0()(64bit), libwayland-cursor.so.0()(64bit),
-      libwayland-egl.so.1()(64bit), libxkbcommon.so.0()(64bit), findutils,
+      libwayland-egl.so.1()(64bit), libxkbcommon.so.0()(64bit), "libc.so.6(GLIBC_${GLIBC})(64bit)", libgcc_s.so.1()(64bit),
+      "libstdc++.so.6(GLIBCXX_${GLIBCXX})(64bit)", findutils,
       font(cantarell) # openSUSE's fontconfig brings no font, and Java draws no text without one; Fedora's brings this one
     ]
     recommends: [libpulse.so.0()(64bit), xdg-utils]

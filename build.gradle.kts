@@ -48,6 +48,10 @@ import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
 import java.time.Instant
 import java.util.stream.Collectors
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 
 plugins {
@@ -168,6 +172,43 @@ when (os) {
     }
 }
 
+// JLine and JNA ship the natives of all platforms in one jar, packages take only those of their target
+val targetNatives = run {
+    val (jline, jna) = when (os) {
+        OSTypes.LINUX -> "Linux" to "linux"
+        OSTypes.MAC -> "Mac" to "darwin"
+        OSTypes.WINDOWS -> "Windows" to "win32"
+        else -> throw IllegalArgumentException("Can not determinate natives for $os")
+    }
+    val (jlineArchitecture, jnaArchitecture) = when (architecture) {
+        Architectures.AMD64 -> "x86_64" to "x86-64"
+        Architectures.X86 -> "x86" to "x86"
+        Architectures.AARCH64 -> "arm64" to "aarch64"
+        Architectures.ARM -> "arm" to "arm"
+        else -> throw IllegalArgumentException("Can not determinate natives for $architecture")
+    }
+    listOf("org/jline/nativ/$jline/$jlineArchitecture/", "com/sun/jna/$jna-$jnaArchitecture/")
+}
+val bundledNative = Regex("""(?:org/jline/nativ|com/sun/jna)/.+\.(?:so|dll|jnilib|a)""")
+
+fun foreignNative(path: String) = bundledNative.matches(path) && targetNatives.none(path::startsWith)
+
+fun stripForeignNatives(distribution: File) {
+    for (jar in distribution.resolve("lib").listFiles { file -> file.extension == "jar" }.orEmpty()) {
+        if (ZipFile(jar).use { zip -> zip.entries().asSequence().none { foreignNative(it.name) } }) continue
+        val bytes = jar.readBytes()
+        ZipOutputStream(jar.outputStream().buffered()).use { output -> // the file keeps its permissions
+            val input = ZipInputStream(bytes.inputStream())
+            for (entry in generateSequence { input.nextEntry }) {
+                if (foreignNative(entry.name)) continue
+                output.putNextEntry(ZipEntry(entry.name).apply { time = entry.time })
+                input.copyTo(output)
+                output.closeEntry()
+            }
+        }
+    }
+}
+
 
 /**
  * How many test JVMs run at once: each has two processors and [memory] GiB, beside the 5 that Gradle, the compiler and the system take. So there is one where memory is short, on a machine or in a container with 8 GB for example.
@@ -241,6 +282,7 @@ testing {
                 implementation("com.github.ajalt.clikt:clikt:5.1.0")
                 implementation("dnsjava:dnsjava:3.6.5")
                 implementation("com.viaversion:viaversion-common:5.13.0")
+                implementation("org.lwjgl:lwjgl:$lwjglVersion")
 
                 implementation("de.bixilon:mbf-kotlin:1.0.3") { exclude("com.github.luben", "zstd-jni") }
 
@@ -696,7 +738,11 @@ distributions.main {
 }
 
 // Sync rewrites files in place: a client still running from the install would read its jars at stale offsets (NoClassDefFoundError), unlinked ones stay intact
-tasks.installDist { dependsOn(checkLicenses); doFirst { destinationDir.deleteRecursively() } }
+tasks.installDist {
+    dependsOn(checkLicenses)
+    doFirst { destinationDir.deleteRecursively() }
+    doLast { stripForeignNatives(destinationDir) }
+}
 
 var destination: File? = null
 
@@ -714,15 +760,7 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude("META-INF/maven/**")
 
-
-    exclude("com/sun/jna/*sparc*/**")
-    exclude("com/sun/jna/*ppc*/**")
-    exclude("com/sun/jna/*mips*/**")
-    exclude("com/sun/jna/*riscv*/**")
-    exclude("com/sun/jna/*s390x*/**")
-
     if (os != OSTypes.WINDOWS) {
-        exclude("com/sun/jna/win32*/**")
         exclude("com/sun/jna/platform/win32/**")
         exclude("com/sun/jna/platform/wince/**")
         exclude("org/lwjgl/system/windows/**")
@@ -731,7 +769,6 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
         exclude("oshi/driver/windows/**")
     }
     if (os != OSTypes.MAC) {
-        exclude("com/sun/jna/darwin*/**")
         exclude("com/sun/jna/platform/mac/**")
         exclude("org/lwjgl/system/macosx/**")
         exclude("oshi/software/os/mac/**")
@@ -739,11 +776,6 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
         exclude("oshi/driver/mac/**")
     }
     if (os != OSTypes.UNIX) {
-        exclude("com/sun/jna/aix*/**")
-        exclude("com/sun/jna/sunos*/**")
-        exclude("com/sun/jna/freebsd*/**")
-        exclude("com/sun/jna/openbsd*/**")
-        exclude("com/sun/jna/dragonflybsd*/**")
         exclude("com/sun/jna/platform/bsd/**")
         exclude("oshi/software/os/unix/**")
         exclude("oshi/hardware/platform/unix/**")
@@ -755,31 +787,15 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
     }
     if (os != OSTypes.LINUX) {
         exclude("com/sun/jna/platform/linux/**")
-        exclude("com/sun/jna/linux*/**")
         exclude("org/lwjgl/system/linux/**")
         exclude("oshi/software/os/linux/**")
         exclude("oshi/hardware/platform/linux/**")
         exclude("oshi/driver/linux/**")
     }
 
-    exclude("com/sun/jna/*loongarch64/**")
-    exclude("com/sun/jna/*armel/**")
-    if (architecture != Architectures.AMD64) {
-        exclude("com/sun/jna/*x86-64/**")
-    }
-    if (architecture != Architectures.X86) {
-        exclude("com/sun/jna/*x86/**")
-    }
-    if (architecture != Architectures.ARM) {
-        exclude("com/sun/jna/*arm/**")
-    }
-    if (architecture != Architectures.AARCH64) {
-        exclude("com/sun/jna/*aarch64/**")
-    }
-
-
     // TODO: This is bad! dnsjava is a multi release jar, and that a class is only present with java>18. See https://github.com/dnsjava/dnsjava/issues/329 and https://github.com/Bixilon/Minosoft/issues/33
     exclude("META-INF/services/java.net.spi.InetAddressResolverProvider")
+    exclude { foreignNative(it.path) }
     from(configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) })
     with(tasks["jar"] as CopySpec)
 })
@@ -811,14 +827,46 @@ val testBundledRuntime = tasks.register<Exec>("testBundledRuntime") {
 }
 
 // installDist with the runtime in runtime/; packaging/ wraps it into distro packages
-tasks.register<Sync>("runtimeImage") {
+val runtimeImage = tasks.register<Sync>("runtimeImage") {
     group = "distribution"
     dependsOn(testBundledRuntime, checkLicenses)
     with(distributions.main.get().contents)
     from(jlinkRuntime) { into("runtime") }
     doFirst { destinationDir.walk().forEach { it.setWritable(true) }; destinationDir.deleteRecursively() } // jlink marks legal files read-only; see installDist
-    doLast { if (!destinationDir.resolve("runtime/legal/java.base/LICENSE").isFile) throw GradleException("The Java runtime has no license texts: use a JDK whose modules have a legal folder") }
+    doLast {
+        if (!destinationDir.resolve("runtime/legal/java.base/LICENSE").isFile) throw GradleException("The Java runtime has no license texts: use a JDK whose modules have a legal folder")
+        stripForeignNatives(destinationDir)
+    }
     into(layout.buildDirectory.dir("image/${project.name}"))
+}
+
+val packageFiles = files("packaging", ".github/workflows", "gradle.properties", "licenses")
+
+val unitTest = tasks.named<Test>("test") {
+    inputs.files(packageFiles)
+    filter { excludeTestsMatching("*.BundledNativesTest") } // packageTest
+}
+
+tasks.register<Test>("packageTest") {
+    group = "verification"
+    description = "Verify the natives in the Linux fat jar, and in the runtime image if it is for this machine."
+    onlyIf("the target is Linux") { os == OSTypes.LINUX }
+    testClassesDirs = unitTest.get().testClassesDirs
+    classpath = unitTest.get().classpath
+    useJUnitPlatform()
+    filter { includeTestsMatching("*.BundledNativesTest") }
+    testLogging { exceptionFormat = TestExceptionFormat.FULL }
+    inputs.files(packageFiles)
+    val jar = fatJar.flatMap { it.archiveFile }
+    inputs.file(jar)
+    systemProperty("libreblock.architecture", architecture.name)
+    systemProperty("libreblock.fatJar", jar.get().asFile.path)
+    if (PlatformInfo.OS == os && PlatformInfo.ARCHITECTURE == architecture) {
+        dependsOn(runtimeImage)
+        val image = runtimeImage.get().destinationDir
+        inputs.dir(image)
+        systemProperty("libreblock.runtimeImage", image.path)
+    }
 }
 
 tasks.register("assetsProperties", fun JavaExec.() {

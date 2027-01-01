@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.sound.OpenALBackend
 import org.libreblock.gui.rendering.sound.SoundBackend
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.lwjgl.system.MemoryUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -115,8 +116,16 @@ class CrashReportTitleScreenTest {
     @Suppress("UNCHECKED_CAST")
     private fun cache(backend: OpenALBackend, bytes: Int) {
         val type = Class.forName("${OpenALBackend::class.java.name}\$StaticBuffer")
-        val buffer = type.getDeclaredConstructor(Int::class.java, Int::class.java, ByteBuffer::class.java).apply { isAccessible = true }.newInstance(1, 44100, ByteBuffer.allocate(bytes))
+        val constructor = type.getDeclaredConstructor(Int::class.java, Int::class.java, ByteBuffer::class.java).apply { isAccessible = true }
         val buffers = OpenALBackend::class.java.getDeclaredField("buffers").apply { isAccessible = true }.get(backend) as MutableMap<Any, CompletableFuture<Any?>>
-        synchronized(buffers) { buffers[minecraft("test")] = CompletableFuture.completedFuture(buffer) }
+        // The backend frees cached samples with MemoryUtil.memFree when it exits.
+        val data = MemoryUtil.memAlloc(bytes)
+        try {
+            val buffer = constructor.newInstance(1, 44100, data)
+            synchronized(buffers) { buffers[minecraft("test")] = CompletableFuture.completedFuture(buffer) }
+        } catch (error: Throwable) {
+            MemoryUtil.memFree(data)
+            throw error
+        }
     }
 }
