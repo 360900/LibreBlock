@@ -4,7 +4,6 @@ ar_sa
 ast_es
 az_az
 ba_ru
-bar
 be_by
 be_latn
 bg_bg
@@ -17,9 +16,6 @@ cs_cz
 cv_cu
 cy_gb
 da_dk
-de_at
-de_ch
-de_de
 el_gr
 en_pt
 enp
@@ -42,7 +38,6 @@ fo_fo
 fr_ca
 fr_ch
 fr_fr
-fra_de
 fur_it
 fy_nl
 ga_ie
@@ -71,11 +66,9 @@ ka_ge
 kk_kz
 kn_in
 ko_kr
-ksh
 kw_gb
 ky_kg
 la_la
-lb_lu
 li_li
 lmo
 lo_la
@@ -88,7 +81,6 @@ mn_mn
 ms_my
 mt_mt
 nah
-nds_de
 nl_be
 nl_nl
 nn_no
@@ -115,7 +107,6 @@ sq_al
 sr_cs
 sr_sp
 sv_se
-sxu
 szl
 ta_in
 th_th
@@ -132,7 +123,6 @@ vec_it
 vi_vn
 vp_vl
 vro
-yi_de
 yo_ng
 zh_cn
 zh_hk

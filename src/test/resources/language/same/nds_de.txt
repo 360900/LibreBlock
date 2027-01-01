@@ -1,0 +1,5 @@
+# Words that are rightly the same as in English, one key per line.
+key.zoom
+main.account.state.offline
+mod.version
+mods_packs.tab.mods

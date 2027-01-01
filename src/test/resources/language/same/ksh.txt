@@ -1,0 +1,7 @@
+# Words that are rightly the same as in English, one key per line.
+debug.value.normal
+key.zoom
+main.account.state.offline
+mod.name
+mod.version
+mods_packs.tab.mods

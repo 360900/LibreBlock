@@ -1,0 +1,7 @@
+# Words that are rightly the same as in English, one key per line.
+credits.roll.singleplayer
+debug.value.normal
+key.zoom
+main.account.state.offline
+mods_packs.tab.mods
+profiles.manager.singleplayer

@@ -1,0 +1,11 @@
+# Words that are rightly the same as in English, one key per line.
+assets.missing.details
+credits.roll.singleplayer
+debug.value.normal
+key.zoom
+main.account.state.offline
+mod.version
+mod.website
+mods_packs.tab.mods
+profiles.manager.singleplayer
+wawla.item
