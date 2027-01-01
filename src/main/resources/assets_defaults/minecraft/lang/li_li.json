@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s bestenj woorte geweigerd",
   "gui.fileDropFailure.title": "Bestenj kóste neet toegevoegd weure",
-  "gui.friends.my_profile_name.narration": "Diene profielnaam is %1$s",
+  "gui.friends.my_profile_name.narration": "Kopieër profielnaam %1$s nao 't klembord",
   "gui.friends.player_options": "Sjpeleropties",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",

@@ -1,0 +1,2 @@
+profiles.manager.gui
+mods_packs.tab.mods

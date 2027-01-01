@@ -1,0 +1,11 @@
+assets.missing.details
+main.account.title
+main.account.state.offline
+profiles.manager.account
+profiles.manager.audio
+profiles.manager.gui
+profiles.manager.singleplayer
+mods_packs.tab.mods
+mod.website
+credits.roll.singleplayer
+credits.roll.server_mods

@@ -4329,7 +4329,7 @@
   "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s bestanden zijn geweigerd",
   "gui.fileDropFailure.title": "Bestanden konden nie toegevoegd worden",
-  "gui.friends.my_profile_name.narration": "Uw profielnaam is %1$s",
+  "gui.friends.my_profile_name.narration": "Kopieer profielnaam %1$s naar 't klembord",
   "gui.friends.player_options": "Speleropties",
   "gui.friends.presence.status.offline": "Offline",
   "gui.friends.presence.status.online": "Online",
