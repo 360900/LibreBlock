@@ -471,6 +471,7 @@ abstract class StaticTextureArray(
         lock.locked { pending += oversized }
         layout.refit(fits.associateWith { it.size }, maxLayers)
         reupload(fits.map { layout[it]!! })
+        refreshShaders() // the textures moved, also when none is left to place
         place(null)
         for (texture in reloadable) if (texture.uploaded && layout[texture] != null) texture.animation?.let(animator::add)
         return uploads(first)

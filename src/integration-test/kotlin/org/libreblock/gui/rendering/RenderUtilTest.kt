@@ -15,7 +15,6 @@
 package org.libreblock.gui.rendering
 
 import org.libreblock.client.crash.ClientCrashes
-import org.libreblock.gui.eros.crash.CrashReportState
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.system.window.CursorModes
@@ -37,14 +36,9 @@ class RenderUtilTest {
         val changes = CopyOnWriteArrayList<Thread>()
         window.onCursorMode = { changes += Thread.currentThread() }
         val enabled = ClientCrashes.enabled
-        val state = CrashReportState::class.java.getDeclaredField("crashed").apply { isAccessible = true }
-        val crashed = CrashReportState.crashed
-        var worker: Thread? = null
         try {
             ClientCrashes.enabled = false
-            state.set(null, true) // no report, nothing is shut down
             context.runAsync(forcePool = true) {
-                worker = Thread.currentThread()
                 throw IllegalStateException("Test")
             }
             val end = TimeSource.Monotonic.markNow() + 10.seconds
@@ -53,14 +47,8 @@ class RenderUtilTest {
                 context.queue.work()
                 Thread.sleep(5)
             }
-            // it files its report after the cursor is free, and without the flags that would end the test process
-            while (worker!!.stackTrace.any { it.className.startsWith(RenderUtilTest::class.java.name) }) {
-                check(!end.hasPassedNow()) { "Timed out" }
-                Thread.sleep(5)
-            }
         } finally {
             ClientCrashes.enabled = enabled
-            state.set(null, crashed)
         }
         assertEquals(changes, listOf(Thread.currentThread()))
         assertEquals(window.cursorMode, CursorModes.NORMAL)

@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.data.physics.spec.MovementSpecUtil.packets
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
@@ -44,6 +45,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirma
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
 import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
@@ -55,9 +57,11 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -371,6 +375,49 @@ class GuiManagerStackTest {
             assertTrue("The LibreBlock contributors" in credits.narrationTitle, credits.narrationTitle)
             assertEquals(next.take(2), listOf(Long.MAX_VALUE, Long.MAX_VALUE))
             assertTrue(next.last() < Long.MAX_VALUE)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `what lies still below the top screen is uploaded once`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val renderer = context.renderer[GUIRenderer]!!
+            val system = context.system as DummyRenderSystem
+            context.environment.profiles.gui.menuBackgroundBlur = 0 // a frame blurs only once
+            fun uploads(draw: () -> Unit): List<Int> {
+                val uploads = ArrayList<Int>()
+                runOnRenderThread(context) {
+                    draw() // what the elements have yet to upload themselves
+                    renderer.gui.draw()
+                    repeat(3) {
+                        var count = 0
+                        system.onUpload = { count++ }
+                        try {
+                            draw()
+                        } finally {
+                            system.onUpload = null
+                        }
+                        uploads += count
+                    }
+                }
+                return uploads
+            }
+
+            val behind = OptionsMenu(renderer)
+            runOnRenderThread(context) { renderer.gui.push(PopupScreen(renderer, behind, ChatComponent.of("Title"), ChatComponent.of("Message"), emptyList())) }
+            awaitFrames(context, 2)
+            assertEquals(uploads { renderer.gui.draw() }, listOf(0, 0, 0))
+
+            runOnRenderThread(context) { renderer.gui.push(CreditsRollScreen(renderer, poem = false)) }
+            awaitFrames(context, 2)
+            assertEquals(uploads { context.renderer[TitleBackgroundRenderer]!!.draw() }, listOf(0, 0, 0))
         } finally {
             client.stop()
         }

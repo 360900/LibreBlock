@@ -68,6 +68,7 @@ import org.libreblock.gui.narrator.ScreenNarrator
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.input.DraggableHandler
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
+import org.libreblock.gui.rendering.gui.mesh.KeptGuiMeshes
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -76,8 +77,6 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.util.Initializable
-import org.libreblock.util.collections.floats.FloatListUtil
-import org.libreblock.util.collections.ints.IntListUtil
 
 class GUIManager(
     private val guiRenderer: GUIRenderer,
@@ -105,12 +104,8 @@ class GUIManager(
 
     private var order: Collection<GUIElement> = emptyList()
     private var preservedChat: GUIElement? = null
-    // made again after an unload: the title goes on with new assets
-    private var panoramaData = panoramaData()
-    private var panoramaIndex = panoramaIndex()
-
-    private fun panoramaData() = lazy { FloatListUtil.direct(512, false) }
-    private fun panoramaIndex() = lazy { IntListUtil.direct(128, false) }
+    /** What is drawn below the top screen: the panorama and the screens behind it */
+    private val below = KeptGuiMeshes(guiRenderer)
 
     val narration by lazy { ScreenNarrator(context.narrator, { guiRenderer.widgetInput.inputType.isKeyboard }) }
 
@@ -303,7 +298,7 @@ class GUIManager(
                         screen.drawBelow(
                             context.environment.profiles.gui.menuBackgroundBlur >= 1,
                             ::drawPanorama,
-                            { below -> drawMesh { below.forceRender(Vec2f.EMPTY, it, null) } },
+                            { behind -> drawMesh { behind.forceRender(Vec2f.EMPTY, it, null) } },
                             { context.framebuffer.blurMenu(still) },
                         )
                     }
@@ -324,6 +319,7 @@ class GUIManager(
             }
             element.mesh?.draw()
         }
+        below.finish()
     }
 
     /** Identifies what is blurred below [screen] while it is the same picture in every frame, null when it may change. */
@@ -336,18 +332,7 @@ class GUIManager(
 
     private fun drawPanorama() = drawMesh { ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, it, null)) }
 
-    private fun drawMesh(draw: (GuiMeshBuilder) -> Unit) {
-        val builder = GuiMeshBuilder(context, guiRenderer.halfSize, panoramaData.value, panoramaIndex.value)
-        draw(builder)
-        builder.fixIndex()
-        val data = builder._data
-        if (data == null || data.isEmpty) return
-        val mesh = builder.bake()
-        mesh.load()
-        guiRenderer.setup()
-        mesh.draw()
-        mesh.dispose()
-    }
+    private fun drawMesh(draw: (GuiMeshBuilder) -> Unit) = below.draw(guiRenderer::setup, draw)
 
     private fun GUIElement.screen() = (this as? LayoutedGUIElement<*>)?.element as? Screen
 
@@ -845,10 +830,7 @@ class GUIManager(
         } finally {
             orderLock.unlock()
         }
-        if (panoramaData.isInitialized()) panoramaData.value.free()
-        if (panoramaIndex.isInitialized()) panoramaIndex.value.free()
-        panoramaData = panoramaData()
-        panoramaIndex = panoramaIndex()
+        below.unload()
     }
 
     fun <T : GUIElement> getOrNull(builder: GUIBuilder<T>): T? {

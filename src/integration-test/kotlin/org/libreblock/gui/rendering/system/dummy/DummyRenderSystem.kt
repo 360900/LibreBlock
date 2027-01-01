@@ -134,6 +134,9 @@ class DummyRenderSystem(
     /** Called with every vertex buffer that is uploaded. */
     var onUpload: ((DummyVertexBuffer) -> Unit)? = null
 
+    /** Called with every vertex buffer that is freed. */
+    var onUnload: ((DummyVertexBuffer) -> Unit)? = null
+
     override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {
         return DummyVertexBuffer(this, struct, data, index, primitive)
     }

@@ -14,7 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.RenderContext
@@ -46,10 +46,10 @@ open class GUIMeshElement<T : Element>(
     override val guiRenderer: GUIRenderer = element.guiRenderer
     override val context: RenderContext = guiRenderer.context
     private val clickCounter = MouseClickCounter()
-    private val data = FloatListUtil.direct(1024, false)
-    private val index = IntListUtil.direct(1024 / 4, false)
+    private var data = FloatListUtil.direct(1024, false)
+    private var index = IntListUtil.direct(1024 / 4, false)
     /** What [mesh] was built from */
-    private val uploaded = FloatListUtil.direct(1024, false)
+    private var uploaded = FloatListUtil.direct(1024, false)
     private val check by lazy { GuiCacheCheck() }
     var mesh: Mesh? = null
     private var unloaded = false
@@ -254,13 +254,13 @@ open class GUIMeshElement<T : Element>(
             this.mesh = null
 
             this.data.free()
-            this::data.forceSet(null)
+            this.data = unsafeNull()
 
             this.index.free()
-            this::index.forceSet(null)
+            this.index = unsafeNull()
 
             this.uploaded.free()
-            this::uploaded.forceSet(null)
+            this.uploaded = unsafeNull()
         }
     }
 }

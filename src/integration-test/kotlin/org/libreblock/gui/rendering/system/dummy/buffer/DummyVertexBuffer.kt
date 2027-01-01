@@ -46,6 +46,7 @@ class DummyVertexBuffer(
     }
 
     override fun unload() {
+        system.onUnload?.invoke(this)
     }
 
     override val vertices: Int = indexData?.remaining() ?: (vertexData?.remaining()?.div(struct.floats) ?: 0)

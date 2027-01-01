@@ -150,6 +150,19 @@ class OpenGlArrayGrowthTest {
 
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
+    fun `a reload that moves the textures tells what was drawn with them`(direct: Boolean) = scene(direct) {
+        add(3)
+        val before = textures.map { it.shaderId }
+        val revision = static.revision
+        for (texture in textures) (texture.loader as Pixels).size = 64
+        static.rebuild(2)
+        assertNotEquals(before, textures.map { it.shaderId })
+        assertNotEquals(revision, static.revision)
+        assertDrawn()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
     fun `a static array grows ahead in frames and keeps every texture`(direct: Boolean) = scene(direct) {
         add(100, 64)
         val requests = storage.requests.size

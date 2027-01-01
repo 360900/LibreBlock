@@ -234,7 +234,7 @@ class ChunkRendererTest {
         player::type.forceSet(IT.REGISTRIES.entityType[PlayerEntity]!!)
         player::attributes.forceSet(EntityAttributes())
         PlayerEntity::class.java.getFieldOrNull("profile")!!.field[player] = PlayerAdditional("Dummy")
-        player::class.java.getFieldOrNull("physics")!!.field[player] = PlayerPhysics(player)
+        player::class.java.getFieldOrNull("basePhysics")!!.field[player] = PlayerPhysics(player)
 
 
         session::load.forceSet(ClientLoad(session))

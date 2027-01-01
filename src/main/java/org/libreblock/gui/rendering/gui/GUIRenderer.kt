@@ -509,7 +509,7 @@ class GUIRenderer(
         if (context.applyingReload) return drawOverlay()
         if (overlayPhase != ReloadOverlay.Phases.COVERED) {
             hud?.draw()
-            context.renderer[TitleBackgroundRenderer]?.takeUnless { it.skip }?.draw()
+            context.renderer[TitleBackgroundRenderer]?.draw()
             gui.draw()
             preedit.draw()
             tooltipLayer?.let {
